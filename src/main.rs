@@ -58,10 +58,50 @@ fn save(p: &Path, b: &[u8]) -> R<()> {
     f.persist(p).map_err(err)?;
     Ok(())
 }
-fn backup(dir: &Path, d: &Scan) -> R<String> {
+fn inventory_meta(t: &mut impl Transport, d: &Scan, dir: &Path) -> Value {
+    let mut versions = json!({});
+    let mut ratings = json!({});
+    let cats = catalogs(dir);
+    for u in &d.users {
+        if let Some(id) = u.id
+            && u.issues.is_empty()
+        {
+            if d.sdk.unwrap_or_default() >= 28
+                && let Ok(v) = shell(
+                    t,
+                    &d.serial,
+                    &format!("pm list packages -s -u --show-versioncode --user {id}"),
+                )
+            {
+                let mut entries = json!({});
+                for line in v.lines() {
+                    if let Some((p, code)) = line
+                        .strip_prefix("package:")
+                        .and_then(|x| x.split_once(" versionCode:"))
+                        && u.rows.contains_key(p)
+                        && code.parse::<u64>().is_ok()
+                    {
+                        entries[p] = json!(code);
+                    }
+                }
+                versions[id.to_string()] = entries;
+            }
+            for p in u.rows.keys() {
+                let values: Vec<_> = cats
+                    .iter()
+                    .filter_map(|c| c["data"][p]["removal"].as_str())
+                    .collect();
+                ratings[p] = json!(values.join("/"));
+            }
+        }
+    }
+    json!({"versions":versions,"ratings":ratings})
+}
+fn backup(dir: &Path, d: &Scan, meta: Value) -> R<String> {
     let p = dir.join("backups").join(hash(d.serial.as_bytes()));
     fs::create_dir_all(&p).map_err(err)?;
-    let v = snapshot(d, now());
+    let mut v = snapshot(d, now());
+    v["meta"] = meta;
     validate(&v)?;
     let mut f = tempfile::Builder::new()
         .prefix(&format!("{}-", now()))
@@ -249,11 +289,15 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         Job::Storage => Ok(
             json!({"data":shell(&mut t,s,"df -k /data")?,"battery":shell(&mut t,s,"dumpsys battery").ok(),"boot":shell(&mut t,s,"getprop sys.boot_completed").ok()}),
         ),
+        Job::Probe { user, package, op } if op == "verify_apk" => {
+            lab::verify_archive(&dir, &d, user, &package)
+        }
         Job::Probe { user, package, op } => lab::inspect(&mut t, &d, user, &package, &dir, &op),
         Job::Profile { .. } | Job::List => unreachable!(),
         Job::Scan => {
             let mut v = json!(d);
             v["policy"] = json!(policy);
+            v["meta"] = inventory_meta(&mut t, &d, &dir);
             v["roles"] = json!(roles);
             v["critical"] = json!(
                 d.users
@@ -276,7 +320,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
             }
             Ok(json!(package_flags(&mut t, s, user, &package)?))
         }
-        Job::Backup => Ok(json!(backup(&dir, &d)?)),
+        Job::Backup => Ok(json!(backup(&dir, &d, inventory_meta(&mut t, &d, &dir))?)),
         Job::Reboot => Ok(json!(reboot(&mut t, s, stopped)?)),
         Job::Preview { goals } => {
             let cats = catalogs(&dir);
@@ -298,7 +342,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
             if policy == "read" {
                 return Err("Read only".into());
             }
-            let point = backup(&dir, &d)?;
+            let point = backup(&dir, &d, inventory_meta(&mut t, &d, &dir))?;
             let batch = now();
             log(
                 &dir,
@@ -553,8 +597,8 @@ mod tests {
             }],
             ..Default::default()
         };
-        let a = backup(tmp.path(), &d).unwrap();
-        let b = backup(tmp.path(), &d).unwrap();
+        let a = backup(tmp.path(), &d, Value::Null).unwrap();
+        let b = backup(tmp.path(), &d, Value::Null).unwrap();
         assert_ne!(a, b);
         let ids = snapshots(tmp.path(), &d.serial).unwrap();
         assert_eq!(ids.len(), 2);

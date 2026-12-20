@@ -36,7 +36,7 @@ const tool = (name, args = {}) => call("tools/call", { name, arguments: args });
   });
   console.log(init.serverInfo);
   await call("notifications/initialized", {}, true);
-  assert.equal((await call("tools/list", {})).tools.length, 36);
+  assert.equal((await call("tools/list", {})).tools.length, 37);
   let s = await tool("status");
   console.log(
     "Profiles",
@@ -64,7 +64,7 @@ const tool = (name, args = {}) => call("tools/call", { name, arguments: args });
     if (s.devices.some(([serial]) => serial === "emulator-5584")) {
       const emu = await tool("sync", { serial: "emulator-5584" });
       assert.equal(emu.serial, "emulator-5584");
-      assert.equal(emu.selected.length, 0);
+      assert.equal(emu.selected.length, s.serial === emu.serial ? 1 : 0);
       assert.equal(emu.profile, 0);
       assert.equal(
         (await tool("profile", { serial: emu.serial, user: 0, retry: true }))

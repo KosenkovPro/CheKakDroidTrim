@@ -94,7 +94,8 @@ async function task(fn) {
   try {
     return await fn();
   } catch (e) {
-    if (d && e !== "cancelled") stale = true;
+    if (d && /offline|timeout|stale|unauthorized|transport/i.test(String(e)))
+      stale = true;
     toast(e);
     phase = String(e);
     if (mcpActive !== null) throw e;
@@ -189,6 +190,7 @@ async function sync(wait = false) {
     stale = !!d;
     return;
   }
+  stale = !!d;
   const next = await run("Scan");
   if (stop) return;
   let prev = user;
@@ -220,6 +222,31 @@ async function sync(wait = false) {
     focus = "";
   }
   stale = false;
+  const fingerprint = d.props["ro.build.fingerprint"];
+  if (fingerprint && opts().build && opts().build !== fingerprint) {
+    const id = (await file("snapshots", serial))[0];
+    if (id) {
+      const old = await saved(id);
+      const src = old.users.find((u) => u.id === user.id);
+      if (src && !src.issues?.length && !user.issues.length) {
+        d.ota = {
+          from: old.props?.["ro.build.fingerprint"],
+          to: fingerprint,
+          changes: diff(snapshotRows(old), user.rows),
+        };
+        toast(
+          T(
+            "Сборка изменилась. Изменений пакетов: ",
+            "Build changed. Package changes: ",
+          ) + d.ota.changes.length,
+        );
+      }
+    }
+  }
+  if (fingerprint) {
+    opts().build = fingerprint;
+    save();
+  }
   refresh();
   selected = new Set(rows.filter((r) => selected.has(r.p)).map((r) => r.p));
   if (user.issues.length)
@@ -246,7 +273,11 @@ function importTxt(data) {
     missing = [];
   selected.clear();
   for (const x of a)
-    if (Object.hasOwn(user.rows, x) && !row([x, user.rows[x]]).unsafe)
+    if (
+      Object.hasOwn(user.rows, x) &&
+      !row([x, user.rows[x]]).unsafe &&
+      !assess(row([x, user.rows[x]])).role
+    )
       selected.add(x);
     else missing.push(x);
   toast(
@@ -266,7 +297,8 @@ function diagnosticReport() {
     .map(({ time, entry: e }) => [
       time,
       e.stage
-        ?.replace(/ --user (\d+) .+$/, " --user $1 [package]")
+        ?.replace(/^(pull|connect|disconnect) .+$/, "$1 [private]")
+        .replace(/ --user (\d+) .+$/, " --user $1 [package]")
         .replace(/dumpsys package .+$/, "dumpsys package [package]"),
       e.ms,
       e.code,
@@ -378,6 +410,7 @@ function render() {
 function can(r, to) {
   return (
     !stale &&
+    (to === "Enabled" || !assess(r).role) &&
     access() !== "read" &&
     !user.cached &&
     d?.sdk >= 19 &&
@@ -510,6 +543,11 @@ function details() {
   el.innerHTML =
     btn("close", "×", "push") +
     btn(
+      "x:verify_apk",
+      T("Проверить копию APK", "Verify APK backup"),
+      "outline",
+    ) +
+    btn(
       "inspect",
       T("Сверить с Android", "Check Android flags"),
       "accent",
@@ -628,6 +666,14 @@ function page() {
                 "disable",
                 T("Отключать вместо удаления", "Disable instead of removing"),
                 opts().disable,
+              ) +
+              box(
+                "archive",
+                T(
+                  "Сохранить APK перед удалением",
+                  "Archive APKs before removal",
+                ),
+                opts().archive,
               ) +
               box(
                 "force",
@@ -751,6 +797,13 @@ async function perform(goals, notes = [], preview = false) {
       (reason || p.Ok.join("\n"))
     );
   });
+  if (opts().archive && ok.some((x) => x.to === "Uninstalled"))
+    notes.push(
+      T(
+        "Перед удалением сохранить APK на ПК",
+        "Archive APKs locally before removal",
+      ),
+    );
   const groups = {};
   for (let g of ok) {
     let key =
@@ -802,6 +855,14 @@ async function perform(goals, notes = [], preview = false) {
     ))
   )
     return;
+  if (opts().archive) {
+    for (let g of ok.filter((x) => x.to === "Uninstalled"))
+      await run("Probe", {
+        user: g.user,
+        package: g.package,
+        op: "backup_apk",
+      });
+  }
   stale = true;
   let result = await run("Apply", { goals: ok, expert: !!opts().expert });
   const verified = result.filter((x) => x.result.Ok).length;
@@ -888,12 +949,13 @@ async function update(manual = false, install = "") {
   }
 }
 async function action(k) {
-  if (k.startsWith("x:") && !busy) return centerAction(k);
+  if (k.startsWith("x:")) return busy ? undefined : centerAction(k);
   if (["yes", "no"].includes(k)) return $("dialog").close(k);
   if (k === "cancel") {
     stop = true;
     return invoke("cancel");
   }
+  if (k.startsWith("tab") && busy) return;
   if (k.startsWith("tab")) {
     tab = +k.slice(3);
     if (tab === 2) historyRows = await file("history");
@@ -1061,6 +1123,7 @@ document.onchange = (e) => {
     return task(sync);
   }
   if (id === "profile") {
+    report = "";
     user = d.users.find((u) => String(u.id) === value);
     opts().profile = user.id;
     selected.clear();
@@ -1069,7 +1132,9 @@ document.onchange = (e) => {
     reset();
   } else if (id === "check") {
     for (let r of filtered)
-      checked ? !r.unsafe && selected.add(r.p) : selected.delete(r.p);
+      checked
+        ? !r.unsafe && !assess(r).role && selected.add(r.p)
+        : selected.delete(r.p);
   } else if (id === "state") state = value;
   else if (id === "category") category = value;
   else if (id === "risk") risk = value;

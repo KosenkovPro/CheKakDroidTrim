@@ -3,6 +3,7 @@ let mcpActive = null,
   mcpEnabled = false;
 const overview = () => ({
   devices,
+  ota: d?.ota,
   policy: access(),
   serial,
   adb,
@@ -72,6 +73,7 @@ async function mcpTool(name, a) {
       const u = d.users.find((x) => x.id === a.user);
       if (!u) throw "Unknown profile";
       if (user !== u) {
+        report = "";
         user = u;
         opts().profile = u.id;
         save();
@@ -117,7 +119,10 @@ async function mcpTool(name, a) {
       render();
       const ids = a.mode.endsWith("Filtered")
         ? filtered
-            .filter((x) => a.mode === "clearFiltered" || !x.unsafe)
+            .filter(
+              (x) =>
+                a.mode === "clearFiltered" || (!x.unsafe && !assess(x).role),
+            )
             .map((x) => x.p)
         : a.packages || [];
       if (ids.some((p) => !Object.hasOwn(user.rows, p)))
@@ -155,7 +160,7 @@ async function mcpTool(name, a) {
     case "settings":
       if (a.key === "expert")
         return task(() =>
-          extra("policy", { mode: a.value ? "expert" : "safe" }),
+          extra("policy", { serial, mode: a.value ? "expert" : "safe" }),
         );
       if (
         !["en", "light"].includes(a.key) &&

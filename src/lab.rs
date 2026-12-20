@@ -192,3 +192,60 @@ pub fn inspect(
     }
     Ok(result)
 }
+
+/// Check the newest local archive without trusting file names from its manifest.
+pub fn verify_archive(dir: &Path, d: &Scan, user: u32, p: &str) -> R<Value> {
+    if !valid(p)
+        || !d
+            .users
+            .iter()
+            .any(|u| u.id == Some(user) && u.issues.is_empty())
+    {
+        return Err("Profile or package".into());
+    }
+    let root = dir
+        .join("apk")
+        .join(hash(d.serial.as_bytes()))
+        .join(user.to_string())
+        .join(hash(p.as_bytes()));
+    let folder = fs::read_dir(root)
+        .map_err(err)?
+        .flatten()
+        .filter(|e| {
+            e.file_name().to_string_lossy().parse::<u128>().is_ok()
+                && e.file_type().is_ok_and(|f| f.is_dir())
+        })
+        .map(|e| e.path())
+        .max()
+        .ok_or("Archive missing")?;
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(folder.join("manifest.json")).map_err(err)?)
+            .map_err(err)?;
+    if manifest["profile"] != user || manifest["package"] != p {
+        return Err("Wrong archive".into());
+    }
+    let files = manifest["files"]
+        .as_array()
+        .filter(|x| !x.is_empty())
+        .ok_or("Empty archive")?;
+    for (i, item) in files.iter().enumerate() {
+        let mut f = fs::File::open(folder.join(format!("{i}.apk"))).map_err(err)?;
+        let mut h = Sha256::new();
+        let size = std::io::copy(&mut f, &mut h).map_err(err)?;
+        if item["bytes"] != size || item["sha256"] != format!("{:x}", h.finalize()) {
+            return Err("APK checksum mismatch".into());
+        }
+    }
+    let meta = metadata(&folder.join("0.apk"))?;
+    let identity = meta["package"]
+        .as_str()
+        .is_some_and(|v| v.starts_with(&format!("name='{p}' ")));
+    let sdk = meta["sdk"].as_str().and_then(|v| v.parse::<u32>().ok());
+    let build = d
+        .props
+        .get("ro.build.fingerprint")
+        .is_some_and(|v| manifest["fingerprint"] == *v);
+    Ok(
+        json!({"package":p,"verifiedFiles":files.len(),"sameBuild":build,"packageMatches":identity,"minSdk":sdk,"sdkSupported":sdk.zip(d.sdk).map(|(min,s)|s>=min),"folder":folder}),
+    )
+}

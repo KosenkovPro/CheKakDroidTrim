@@ -76,6 +76,17 @@ const { chromium } = require("playwright-core"),
     );
     await page.waitForSelector(".item", { timeout: 4000 });
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
+    await page.click("[data-do=tab5]");
+    await page.click('[data-do="x:analyze_device"]');
+    await page.waitForSelector("#result");
+    await page.click('[data-do="x:close"]');
+    await page.evaluate(() => (document.querySelector("main").scrollTop = 0));
+    await page.screenshot({ path: "docs/center.png" });
+    await page.click('[data-do="x:recommend"]');
+    await page.waitForSelector(".reportList");
+    await page.locator(".reportList button").first().click();
+    assert.equal(await page.locator(".item").count(), 1);
+    await page.click("[data-do=reset]");
     await page.click("[data-do=uad]");
     await page.click("#check");
     assert.match(await page.innerText("footer"), /3333/);

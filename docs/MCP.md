@@ -46,3 +46,40 @@ tool_timeout_sec = 300
 - apply возвращает result и counts с verified, refused, unknown, skipped для запущенной партии. При cancelled или stale выполните sync перед повторным планированием.
 
 [Результаты проверки](TESTING.md) · [Прогон 16 инструментов](mcp-result.txt)
+
+## Версия 1.0.0
+
+Всего 37 инструментов. Через CLI доступен один вызов на запуск в графическом сеансе. Пример для PowerShell 7
+
+```powershell
+.\CheKakDroidTrim.exe --call status | Out-String
+.\CheKakDroidTrim.exe --call explain_package '{"package":"com.android.egg"}' | Out-String
+```
+
+CLI использует начальное устройство и выбранный профиль. Для серии вызовов и выбора конкретной цели используйте процесс --mcp. Проверяйте serial, user и stale перед каждым действием. Все подтверждения проходят в окне приложения. Входные схемы находятся в [mcp-tools.json](../mcp-tools.json).
+
+| Инструмент | Применение |
+|---|---|
+| policy | Без параметров читает режим. mode принимает read, safe, advanced, expert. При повышении доступа нужны serial и локальное согласие. |
+| analyze_device | Модель, сборка, роли, защищённые пакеты, распределение оценок |
+| assess_risk | packages или выделение, без выделения весь профиль. Причины, источники и последствия |
+| dependencies | package, связи из каталогов |
+| explain_package | package, описание, последствия, записи источников и заметка |
+| recommend | Активные Recommended без обнаруженных предупреждений для ручной проверки |
+| compare_devices | other с идентификатором второго устройства. Сопоставляет одинаковый номер профиля |
+| permissions | package, доступные через dumpsys сведения и признаки известных библиотек. Обнаружение строки не доказывает слежку |
+| storage | df для /data, заряд, состояние запуска |
+| metadata | package, временное копирование APK, метаданные aapt, встроенный PNG при наличии |
+| backup_apk | packages или выделение. Сохраняет APK и части с манифестом в каталоге данных после согласия |
+| verify_apk | package, проверяет последнюю копию, SHA-256, ID, минимальный SDK и прошивку. Установка не выполняется |
+| rollback | action list, preview или apply. batch строкой, по умолчанию последняя партия. Для apply нужен serial. Пропускает изменившиеся цели |
+| presets | action list, save, load или delete. name и необязательные packages. Загрузка меняет выделение |
+| health_check | Повторный опрос, доступность профилей, батарея и роли |
+| wireless | action discover, pair, connect, disconnect, list или forget. addr в формате IP:порт, pin для pair. PIN проходит через клиент и аргументы ADB |
+| changes | id и other для двух снимков. По умолчанию последний и текущее состояние. versions и ratings равны null при отсутствии данных |
+| view | sort, secondary, width, compact, favorite с ID пакета, favorites, hideCategory, hideRisk |
+| trash | Системные пакеты в Disabled и Uninstalled. Для возврата используйте preview и apply с Enabled |
+| activity | Последние 100 вызовов текущего сеанса без аргументов |
+| knowledge | Поиск query по локальным двуязычным записям |
+
+navigate поддерживает center. settings с ключом archive запрашивает копирование APK перед удалением. При отказе копирования удаление прерывается. Параметр expert управляет режимом через локальное подтверждение. status может вернуть ota при изменении прошивки. Идентификаторы, пути, журнал, сведения о ПО и значки могут попасть в контекст модели. Не передавайте эти сведения недоверенному клиенту.

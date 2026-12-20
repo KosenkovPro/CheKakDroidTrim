@@ -49,6 +49,12 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - if: matrix.os == 'windows-2022'
+        shell: pwsh
+        run: |
+          npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund
+          $env:NODE_PATH="$pwd/target/tools/node_modules"
+          node docs/test.cjs
       - run: cargo test --workspace --locked --release --target ${{ matrix.target }}
       - run: npx --yes @tauri-apps/cli@2 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
       - shell: bash

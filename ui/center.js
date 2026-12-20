@@ -1,9 +1,7 @@
 "use strict";
 const activity = [],
   media = new Map();
-let report = "",
-  lastBatch = "",
-  lastSnapshot = "";
+let report = "";
 const database = {
   "com.android.egg": [
     "Пасхальное яйцо Android",
@@ -173,7 +171,7 @@ function diff(a, b) {
 const saved = (id) => file("saved", JSON.stringify([serial, id]));
 function snapshotRows(s) {
   const u = s.users.find((x) => x.id === user.id);
-  if (!u) throw "Profile missing";
+  if (!u || u.issues?.length) throw "Profile missing or incomplete";
   return Object.fromEntries(u.packages.map((x) => [x.name, x.state]));
 }
 async function batches() {
@@ -207,6 +205,7 @@ const toolsExtra = new Set([
   "permissions",
   "storage",
   "backup_apk",
+  "verify_apk",
   "rollback",
   "presets",
   "health_check",
@@ -228,6 +227,13 @@ async function extra(name, a = {}) {
         .includes((a.query || "").toLowerCase()),
     );
   if (name === "wireless") {
+    const known = pref.endpoints || [];
+    if (a.action === "list") return known;
+    if (a.action === "forget") {
+      pref.endpoints = known.filter((x) => x !== a.addr);
+      save();
+      return pref.endpoints;
+    }
     if (
       a.action !== "discover" &&
       !(await confirmPlan("ADB · " + a.action + " " + a.addr))
@@ -239,10 +245,22 @@ async function extra(name, a = {}) {
       pin: a.pin || "",
     });
     if (["connect", "disconnect"].includes(a.action)) await sync();
+    if (
+      a.action === "connect" &&
+      devices.some(([x, s]) => x === a.addr && s === "device")
+    ) {
+      pref.endpoints = [...new Set([...known, a.addr])];
+      save();
+    }
     return result;
   }
   if (!d || !user || stale) throw "Sync first";
   const profile = user.id;
+  if (
+    ["changes", "recommend", "compare_devices"].includes(name) &&
+    (user.issues.length || user.cached)
+  )
+    throw "Incomplete profile";
   const ids = a.packages ?? [...selected];
   const resolve = (p) => {
     let r = rows.find((x) => x.p === p);
@@ -317,6 +335,7 @@ async function extra(name, a = {}) {
         catalogs: resolve(a.package).a,
         note: localStorage["note:" + a.package],
       };
+    case "verify_apk":
     case "permissions":
       return probe(a.package, name);
     case "metadata": {
@@ -375,6 +394,14 @@ async function extra(name, a = {}) {
         next = a.other ? await saved(a.other) : d;
       return {
         id,
+        versions:
+          old.meta?.versions?.[profile] && next.meta?.versions?.[profile]
+            ? diff(old.meta.versions[profile], next.meta.versions[profile])
+            : null,
+        ratings:
+          old.meta?.ratings && next.meta?.ratings
+            ? diff(old.meta.ratings, next.meta.ratings)
+            : null,
         firmwareChanged:
           old.props?.["ro.build.fingerprint"] !==
           next.props?.["ro.build.fingerprint"],
@@ -448,6 +475,44 @@ async function extra(name, a = {}) {
     }
   }
 }
+function resultView() {
+  let data = JSON.parse(report);
+  const items = Array.isArray(data)
+    ? data
+    : data?.changes || data?.protected || [];
+  const list = items.filter(
+    (x) => x?.package && user && Object.hasOwn(user.rows, x.package),
+  );
+  const raw = '<pre id="result">' + esc(report) + "</pre>";
+  if (!list.length) return raw;
+  return (
+    '<div class="reportList">' +
+    list
+      .map(
+        (x) =>
+          '<div class="row">' +
+          btn("x:open:" + encodeURIComponent(x.package), x.package, "accent") +
+          "<small>" +
+          esc(
+            [
+              x.before && stateName(x.before),
+              x.after && "→ " + stateName(x.after),
+              x.state && stateName(x.state),
+              x.rating,
+              x.role,
+              x.impact,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ) +
+          "</small></div>",
+      )
+      .join("") +
+    "</div><details><summary>JSON</summary>" +
+    raw +
+    "</details>"
+  );
+}
 function center(card) {
   const b = (id, label, style = "outline") =>
     btn("x:" + id, label, style, "", busy);
@@ -517,10 +582,7 @@ function center(card) {
     (report
       ? card(
           T("Результат", "Result"),
-          '<pre id="result">' +
-            esc(report) +
-            "</pre>" +
-            b("close", T("Закрыть", "Close")),
+          resultView() + b("close", T("Закрыть", "Close")),
         )
       : "") +
     (d
@@ -574,9 +636,17 @@ function center(card) {
       : "") +
     pane(
       "ADB · Wi-Fi",
+      select(
+        "zknown",
+        [
+          ["", T("Сохранённые", "Saved")],
+          ...(pref.endpoints || []).map((x) => [x, x]),
+        ],
+        "",
+      ),
       input("addr", "IP:port"),
       input("pin", "PIN", "password"),
-      ...["discover", "pair", "connect", "disconnect"].map((k, i) =>
+      ...["discover", "pair", "connect", "disconnect", "forget"].map((k, i) =>
         b(
           "wireless:" + k,
           [
@@ -584,6 +654,7 @@ function center(card) {
             T("Сопряжение", "Pair"),
             T("Подключить", "Connect"),
             T("Отключить", "Disconnect"),
+            T("Забыть", "Forget"),
           ][i],
         ),
       ),
@@ -599,6 +670,13 @@ function center(card) {
 async function centerAction(k) {
   const [, name, action] = k.split(":"),
     field = (x) => $("#z" + x)?.value || "";
+  if (name === "open") {
+    focus = decodeURIComponent(action);
+    reset();
+    query = focus;
+    tab = 0;
+    return render();
+  }
   if (name === "close") {
     report = "";
     return render();
@@ -607,7 +685,7 @@ async function centerAction(k) {
     action,
     mode: action,
     package: focus,
-    addr: field("addr"),
+    addr: field("addr") || field("known"),
     pin: field("pin"),
     batch: field("batch"),
     id: field("id"),
@@ -626,7 +704,11 @@ async function centerAction(k) {
   }
   await task(async () => {
     const v = await extra(name, a);
-    if (name === "view" || name === "policy" || name === "metadata") return;
+    if (name === "metadata") {
+      toast(v.metadata?.error || v.metadata?.label || v.package);
+      return;
+    }
+    if (name === "view" || name === "policy") return;
     if (name === "presets" && action === "load") {
       tab = 0;
       return;

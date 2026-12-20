@@ -72,7 +72,7 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 36);
+  assert.equal(names.length, 37);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   assert.deepEqual(
@@ -166,10 +166,17 @@ async function main() {
       console.log(result[0].error || result[0].files);
       assert(result[0].files.length);
     }
-    if (name === "metadata")
-      console.log("label", result.metadata.label, result.metadata.error);
+    if (name === "metadata") assert(result.metadata.label);
   }
+  const verified = await tool("verify_apk", { package: pkg });
+  assert(
+    verified.packageMatches && verified.sdkSupported && verified.sameBuild,
+  );
   await tool("wireless", { action: "discover" });
+  assert(Array.isArray(await tool("wireless", { action: "list" })));
+  const before = await tool("changes", { id });
+  assert.deepEqual(before.versions, []);
+  assert.deepEqual(before.ratings, []);
   await tool("compare_devices", { other: "emulator-5588" });
   await tool("view", { compact: true, sort: "name" });
   await tool("presets", { action: "save", name: "lab", packages: [pkg] });

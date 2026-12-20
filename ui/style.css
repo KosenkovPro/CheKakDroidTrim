@@ -430,10 +430,9 @@ body.compact .item small {
   display: none;
 }
 .grid {
-  grid-template-columns: 26px minmax(0, 1fr) var(--status) var(
-      --group,
-      99px
-    ) var(--rating, 106px);
+  grid-template-columns:
+    26px minmax(0, 1fr) var(--status) var(--group, 99px)
+    var(--rating, 106px);
 }
 .hideCategory {
   --group: 0px;
@@ -447,4 +446,16 @@ body.compact .item small {
   border-radius: 8px;
   border: 1px solid var(--line);
   width: 170px;
+}
+.reportList {
+  max-height: 40vh;
+  overflow: auto;
+}
+.reportList .row {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.reportList button {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

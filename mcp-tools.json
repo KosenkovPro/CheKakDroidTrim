@@ -267,7 +267,8 @@
             "wipe",
             "expert",
             "auto",
-            "legacyClear"
+            "legacyClear",
+            "archive"
           ]
         },
         "value": {
@@ -722,7 +723,9 @@
             "discover",
             "connect",
             "disconnect",
-            "pair"
+            "pair",
+            "list",
+            "forget"
           ]
         },
         "addr": {
@@ -889,6 +892,28 @@
         }
       },
       "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "verify_apk",
+    "description": "Verify newest APK archive hashes, package ID, firmware and minimum SDK",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
       "additionalProperties": false
     }
   }

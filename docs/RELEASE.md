@@ -1,16 +1,20 @@
-CheKakDroidTrim управляет системными приложениями Android через ADB без root. Поддерживаются несколько устройств и профилей, каталоги UAD и UAD NG, сравнение снимков, журнал, русский и английский интерфейс и локальный MCP с 16 инструментами.
+# CheKakDroidTrim 1.0.0
 
-| Система | Файл |
+В «Центре» доступны режим доступа, проверка устройства, сравнение профилей и снимков, список отключённых и удалённых системных пакетов, откат партий, сценарии и подключение по Wi-Fi. Все новые инструменты доступны локально через MCP и CLI.
+
+**После обновления каждое устройство открывается только для чтения.** Проверьте серийный номер и профиль. Если нужны изменения, выберите режим в «Центре». Начните с отключения одного приложения. Любая оценка риска может быть неполной, особенно на модифицированных прошивках.
+
+| Платформа | Окончание имени файла |
 |---|---|
-| Windows x64 | x64-setup.exe |
-| Linux x64 | amd64.deb для Debian и Ubuntu или amd64.AppImage |
-| macOS, Apple Silicon | aarch64.dmg |
-| macOS, Intel | x64.dmg |
+| Windows x64 / ARM64 | x64-setup.exe / arm64-setup.exe или соответствующий portable.exe |
+| Debian, Ubuntu x64 / ARM64 | amd64.deb / arm64.deb |
+| Другие дистрибутивы Linux x64 | amd64.AppImage |
+| macOS Intel / Apple Silicon | x64.dmg / aarch64.dmg |
 
-Установите [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) отдельно. Выберите adb в настройках, если приложение не нашло его автоматически. Для Windows нужен WebView2. Контрольные суммы приведены в SHA256SUMS.txt.
+Нужны [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) и, для Windows, WebView2. Portable запускается без установки и хранит настройки в профиле ОС. Для чтения имён, значков и проверки совместимости APK установите Android SDK Build Tools с aapt. Программа использует ANDROID_HOME или ANDROID_SDK_ROOT.
 
-**Перед изменениями сделайте резервную копию данных.** Снимок сохраняет состояния пакетов. Он не возвращает данные приложений. Перед подтверждением проверьте устройство, профили и команды.
+**Сделайте отдельную резервную копию данных.** Откат меняет только состояния пакетов. Копии APK сохраняют установочные файлы без данных. Возврат через Android зависит от наличия пакета в системе. Не отключайте приложения, назначение которых неизвестно.
 
-Сценарии с Android проверялись на Windows. Для Linux и macOS это первые сборки с автоматическими тестами. Приложение не подписано сертификатом издателя, нотаризация Apple не выполнялась. Для AppImage используйте ручное обновление через GitHub Releases.
+Проверяйте SHA256SUMS.txt и аттестации сборок GitHub. Для встроенной установки следующих обновлений нужен настроенный GitHub CLI. Ручная установка доступна через Releases. Подпись издателя Windows и нотарификация macOS отсутствуют. Основные испытания ADB проводились на эмуляторах под Windows. Полноценное сопряжение по Wi-Fi и установка на каждой ОС отдельно не проверены.
 
-[Руководство](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v0.1.1/README.md) · [MCP](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v0.1.1/docs/MCP.md)
+[Руководство](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.0.0/README.md) · [English](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.0.0/docs/EN.md) · [MCP](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.0.0/docs/MCP.md)

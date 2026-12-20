@@ -1,0 +1,22 @@
+name: Package report / Отчёт о пакете
+description: Compatibility and side effects / Совместимость и последствия
+body:
+  - type: markdown
+    attributes:
+      value: Remove personal data and serials. Удалите личные данные и серийные номера.
+  - type: input
+    id: package
+    attributes:
+      label: Package ID / Идентификатор пакета
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Model, Android and firmware / Модель, Android и прошивка
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Steps, symptoms and recovery / Действия, симптомы и восстановление
+    validations:
+      required: true
