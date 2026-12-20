@@ -187,6 +187,9 @@ pub fn inspect(
     result["analysis"] = json!(analysis);
     result["space"] = json!({"apkDataPartitionBytes":reclaimable,"guaranteedBytes":0,"profileOnly":true,"dataAndCacheBytes":null});
     result["fingerprint"] = json!(d.props.get("ro.build.fingerprint"));
+    if let Some(mode) = op.strip_prefix("decompile:") {
+        return decompile::run(dir, temp.path(), d, user, p, &result, mode);
+    }
     if op == "backup_apk" {
         let dest = root.join(now().to_string());
         save(

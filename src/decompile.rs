@@ -1,0 +1,383 @@
+//! Only DEX streams with generated names reach the pinned local Java process.
+use super::*;
+use std::io::{Read, Seek, SeekFrom};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+const JAR: &str = "jadx-1.5.7-all.jar";
+const DIGEST: &str = "31d8d8add65e5c7fcc130c9acc006a45466a1345155d722fb6577e0975136ecf";
+fn checked(dir: &Path) -> R<PathBuf> {
+    let jar = dir.join(JAR);
+    let mut h = Sha256::new();
+    std::io::copy(
+        &mut fs::File::open(&jar).map_err(|_| "Install JADX first (jadx_setup)")?,
+        &mut h,
+    )
+    .map_err(err)?;
+    if format!("{:x}", h.finalize()) != DIGEST {
+        return Err("JADX SHA-256 mismatch".into());
+    }
+    Ok(jar)
+}
+pub async fn setup(dir: &Path) -> R<Value> {
+    if checked(dir).is_err() {
+        let b = updates::get(
+            "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip",
+            80 << 20,
+        )
+        .await?;
+        if hash(&b) != "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3" {
+            return Err("JADX archive SHA-256".into());
+        }
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(b)).map_err(err)?;
+        let mut jar = Vec::new();
+        zip.by_name(&format!("lib/{JAR}"))
+            .map_err(err)?
+            .take(82 << 20)
+            .read_to_end(&mut jar)
+            .map_err(err)?;
+        if hash(&jar) != DIGEST {
+            return Err("JADX JAR SHA-256".into());
+        }
+        save(&dir.join(JAR), &jar)?;
+    }
+    Ok(json!({"engine":"JADX 1.5.7","sha256":DIGEST,"installed":true}))
+}
+fn scope(dir: &Path, s: &str, user: u32, p: &str) -> PathBuf {
+    dir.join("sources")
+        .join(hash(json!([s, user, p]).to_string().as_bytes()))
+}
+fn collect(root: &Path, dir: &Path, depth: usize, paths: &mut Vec<String>) -> R<()> {
+    if depth > 96 || stopped() {
+        return Err("Source tree too deep or cancelled".into());
+    }
+    for item in fs::read_dir(dir).map_err(err)? {
+        let item = item.map_err(err)?;
+        let typ = item.file_type().map_err(err)?;
+        let path = item.path();
+        if typ.is_dir() {
+            collect(root, &path, depth + 1, paths)?
+        } else if typ.is_file() && path.extension().is_some_and(|s| s == "java") {
+            if paths.len() >= 500000 {
+                return Err("Source count limit".into());
+            }
+            paths.push(
+                path.strip_prefix(root)
+                    .map_err(err)?
+                    .to_str()
+                    .ok_or("Source path")?
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
+}
+pub fn run(
+    dir: &Path,
+    input: &Path,
+    d: &Scan,
+    user: u32,
+    p: &str,
+    report: &Value,
+    mode: &str,
+) -> R<Value> {
+    let jar = checked(dir)?;
+    if !matches!(mode, "auto" | "fallback" | "simple") {
+        return Err("JADX mode".into());
+    }
+    let base = scope(dir, &d.serial, user, p);
+    fs::create_dir_all(&base).map_err(err)?;
+    let tmp = tempfile::tempdir_in(&base).map_err(err)?;
+    let out = tmp.path().join("java");
+    let mut args = vec![];
+    let mut parts = vec![];
+    let mut bytes = 0;
+    for i in 0..report["files"].as_array().ok_or("files")?.len() {
+        let mut zip =
+            zip::ZipArchive::new(fs::File::open(input.join(format!("{i}.apk"))).map_err(err)?)
+                .map_err(err)?;
+        for j in 0..zip.len() {
+            let f = zip.by_index(j).map_err(err)?;
+            let name = f.name().to_owned();
+            if !name.starts_with("classes") || !name.ends_with(".dex") || name.contains(['/', '\\'])
+            {
+                continue;
+            }
+            if args.len() >= 512 || stopped() {
+                return Err("DEX count limit or cancelled".into());
+            }
+            let path = input.join(format!("code{}.dex", args.len()));
+            let size = std::io::copy(
+                &mut f.take((128 << 20) + 1),
+                &mut fs::File::create(&path).map_err(err)?,
+            )
+            .map_err(err)?;
+            bytes += size;
+            if size == 0 || size > 128 << 20 || bytes > 1024 << 20 {
+                return Err("DEX size limit".into());
+            }
+            parts.push(json!({"part":i,"name":name,"bytes":size}));
+            args.push(path);
+        }
+    }
+    if args.is_empty() {
+        return Err("No classes*.dex".into());
+    }
+    let mut command = Command::new("java");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let log = tmp.path().join("jadx.log");
+    let writer = fs::File::create(&log).map_err(err)?;
+    let mut child = command
+        .current_dir(input)
+        .env("JADX_CONFIG_DIR", input.join("config"))
+        .env("JADX_CACHE_DIR", input.join("cache"))
+        .args([
+            "-Xmx2048m",
+            "-Xss8m",
+            "-XX:ActiveProcessorCount=4",
+            "-Dfile.encoding=UTF-8",
+            "-Djava.awt.headless=true",
+            "-cp",
+        ])
+        .arg(jar)
+        .arg("jadx.cli.JadxCLI")
+        .args([
+            "--config",
+            "none",
+            "-j",
+            "3",
+            "-r",
+            "--show-bad-code",
+            "--log-level",
+            "error",
+            "-m",
+            mode,
+            "-ds",
+        ])
+        .arg(&out)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(writer.try_clone().map_err(err)?)
+        .stdout(writer)
+        .spawn()
+        .map_err(|e| format!("Java 17+ required: {e}"))?;
+    drop(command);
+    let start = Instant::now();
+    let status = loop {
+        if let Some(code) = child.try_wait().map_err(err)? {
+            break code;
+        }
+        if stopped() || start.elapsed() > Duration::from_secs(900) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(if stopped() {
+                "cancelled"
+            } else {
+                "JADX time limit"
+            }
+            .into());
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    };
+    let mut diagnostics = Vec::new();
+    fs::File::open(&log)
+        .map_err(err)?
+        .take(4096)
+        .read_to_end(&mut diagnostics)
+        .map_err(err)?;
+    let diagnostics =
+        String::from_utf8_lossy(&diagnostics).replace(input.to_string_lossy().as_ref(), "<input>");
+    let mut paths = Vec::new();
+    if out.is_dir() {
+        collect(&out, &out, 0, &mut paths)?
+    }
+    if paths.is_empty() {
+        return Err(format!("JADX produced no Java files: {diagnostics}"));
+    }
+    paths.sort();
+    let mut issues = Vec::new();
+    for (index, name) in paths.iter().enumerate() {
+        if stopped() {
+            return Err("cancelled".into());
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(out.join(name))
+            .map_err(err)?
+            .take(16 << 20)
+            .read_to_end(&mut bytes)
+            .map_err(err)?;
+        let text = String::from_utf8_lossy(&bytes);
+        let count =
+            text.matches("JADX ERROR:").count() + text.matches("Method not decompiled:").count();
+        if count > 0 {
+            issues.push(json!({"index":index,"path":name,"markers":count}));
+        }
+    }
+    let id = hash(tmp.path().as_os_str().as_encoded_bytes());
+    save(
+        &tmp.path().join("issues.json"),
+        &serde_json::to_vec(&issues).map_err(err)?,
+    )?;
+    let dest = base.join(&id);
+    let summary = json!({"engine":"JADX 1.5.7","mode":mode,"package":p,"profile":user,"run":id,"folder":dest.join("java"),"files":report["files"],"dexInputs":parts,"javaFiles":paths.len(),"partial":!status.success() || !issues.is_empty(),"issueFiles":issues.len(),"issueExamples":&issues[..issues.len().min(20)],"exitCode":status.code(),"diagnostics":diagnostics,"fingerprint":report["fingerprint"]});
+    save(
+        &tmp.path().join("index.json"),
+        &serde_json::to_vec(&paths).map_err(err)?,
+    )?;
+    save(
+        &tmp.path().join("summary.json"),
+        &serde_json::to_vec(&summary).map_err(err)?,
+    )?;
+    fs::rename(tmp.path(), &dest).map_err(err)?;
+    save(&base.join("latest"), id.as_bytes())?;
+    Ok(summary)
+}
+#[derive(Deserialize)]
+pub struct Browse {
+    pub user: u32,
+    pub package: String,
+    run: Option<String>,
+    query: Option<String>,
+    issues: Option<bool>,
+    index: Option<usize>,
+    offset: Option<u64>,
+}
+pub fn browse(dir: &Path, s: &str, b: Browse) -> R<Value> {
+    let base = scope(dir, s, b.user, &b.package);
+    let id = match b.run {
+        Some(v) => v,
+        None => fs::read_to_string(base.join("latest")).map_err(|_| "Decompile first")?,
+    };
+    if id.len() != 64 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Invalid run".into());
+    }
+    let folder = base.join(id);
+    let mut v: Value = serde_json::from_slice(&fs::read(folder.join("summary.json")).map_err(err)?)
+        .map_err(err)?;
+    let paths: Vec<String> =
+        serde_json::from_slice(&fs::read(folder.join("index.json")).map_err(err)?).map_err(err)?;
+    let offset = b.offset.unwrap_or_default();
+    v["offset"] = json!(offset);
+    if let Some(i) = b.index {
+        let name = paths.get(i).ok_or("Source index")?;
+        let root = folder.join("java").canonicalize().map_err(err)?;
+        let path = root.join(name).canonicalize().map_err(err)?;
+        if !path.starts_with(&root) || path.extension().is_none_or(|v| v != "java") {
+            return Err("Source path".into());
+        }
+        let mut f = fs::File::open(path).map_err(err)?;
+        let size = f.metadata().map_err(err)?.len();
+        if offset > size {
+            return Err("Source offset".into());
+        }
+        f.seek(SeekFrom::Start(offset)).map_err(err)?;
+        let mut buf = vec![];
+        f.take(32768).read_to_end(&mut buf).map_err(err)?;
+        let text = match std::str::from_utf8(&buf) {
+            Ok(t) => t,
+            Err(e) if e.error_len().is_none() => {
+                std::str::from_utf8(&buf[..e.valid_up_to()]).map_err(err)?
+            }
+            Err(_) => return Err("Invalid UTF-8 offset".into()),
+        };
+        let end = offset + text.len() as u64;
+        if end < size && text.is_empty() {
+            return Err("Invalid Java encoding".into());
+        }
+        v["source"] = json!(text);
+        v["index"] = json!(i);
+        v["path"] = json!(name);
+        v["bytes"] = json!(size);
+        v["next"] = json!((end < size).then_some(end));
+    } else {
+        let q = b.query.unwrap_or_default().to_lowercase();
+        let filter = if b.issues.unwrap_or_default() {
+            let entries: Vec<Value> =
+                serde_json::from_slice(&fs::read(folder.join("issues.json")).map_err(err)?)
+                    .map_err(err)?;
+            Some(
+                entries
+                    .iter()
+                    .filter_map(|x| x["index"].as_u64())
+                    .collect::<std::collections::BTreeSet<_>>(),
+            )
+        } else {
+            None
+        };
+        v["issues"] = json!(filter.is_some());
+        let list: Vec<_> = paths
+            .iter()
+            .enumerate()
+            .filter(|(i, name)| {
+                filter.as_ref().is_none_or(|f| f.contains(&(*i as u64)))
+                    && name.to_lowercase().contains(&q)
+            })
+            .skip(offset as usize)
+            .take(51)
+            .map(|(i, name)| json!({"index":i,"path":name}))
+            .collect();
+        v["query"] = json!(q);
+        v["next"] = json!((list.len() > 50).then(|| offset + 50));
+        v["sources"] = json!(&list[..list.len().min(50)]);
+    }
+    Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn browse_request(user: u32, run: Option<String>, index: Option<usize>, offset: u64) -> Browse {
+        Browse {
+            user,
+            package: "demo".into(),
+            run,
+            index,
+            offset: Some(offset),
+            query: None,
+            issues: None,
+        }
+    }
+    #[test]
+    fn scoped_source_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = scope(dir.path(), "emulator-1", 0, "demo");
+        let id = hash(b"demo");
+        let folder = base.join(&id);
+        let root = folder.join("java");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(base.join("latest"), id).unwrap();
+        fs::write(folder.join("summary.json"), "{}").unwrap();
+        let mut names: Vec<_> = (0..51).map(|i| format!("Demo{i}.java")).collect();
+        names.push("../Outside.java".into());
+        fs::write(
+            folder.join("index.json"),
+            serde_json::to_vec(&names).unwrap(),
+        )
+        .unwrap();
+        fs::write(folder.join("Outside.java"), "no").unwrap();
+        fs::write(root.join("Demo0.java"), "a".repeat(32767) + "Я").unwrap();
+        let read = |b| browse(dir.path(), "emulator-1", b);
+        let page = read(browse_request(0, None, None, 0)).unwrap();
+        assert_eq!(page["next"], 50);
+        let page = read(browse_request(0, None, None, 50)).unwrap();
+        assert_eq!(page["sources"].as_array().unwrap().len(), 2);
+        let first = read(browse_request(0, None, Some(0), 0)).unwrap();
+        assert_eq!(first["next"], 32767);
+        let last = read(browse_request(0, None, Some(0), 32767)).unwrap();
+        assert_eq!(last["source"], "Я");
+        assert!(last["next"].is_null());
+        assert!(read(browse_request(0, None, Some(0), 32768)).is_err());
+        assert!(read(browse_request(0, None, Some(51), 0)).is_err());
+        assert!(read(browse_request(0, Some("../demo".into()), None, 0)).is_err());
+        assert!(read(browse_request(10, None, None, 0)).is_err());
+    }
+    #[test]
+    fn reject_unverified_engine() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join(JAR), b"invalid").unwrap();
+        assert!(checked(tmp.path()).is_err());
+    }
+}

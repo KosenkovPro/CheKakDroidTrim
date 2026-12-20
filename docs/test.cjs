@@ -49,6 +49,12 @@ const { chromium } = require("playwright-core"),
                       "ro.product.model": "Android Test",
                       "ro.build.version.release": "16",
                     },
+                    oem: {
+                      family: "Samsung",
+                      evidence: { "ro.build.version.oneui": "70000" },
+                      prefixes: ["com.samsung."],
+                      components: {},
+                    },
                     sdk: 36,
                     users: [
                       {
@@ -105,6 +111,33 @@ const { chromium } = require("playwright-core"),
         !links.includes("<demo>"),
       ];
     });
+    const extraPanels = await page.evaluate(async () => {
+      const o = await extra("oem_profile");
+      const summary = analysisPanel(o, "");
+      const java = analysisPanel(
+        {
+          engine: "JADX",
+          package: "demo",
+          mode: "auto",
+          javaFiles: 1,
+          dexInputs: [{}],
+          source: "<script>bad</script>",
+          partial: true,
+          diagnostics: "<b>bad</b>",
+          next: 50,
+        },
+        "",
+      );
+      return [
+        summary.includes("Samsung"),
+        summary.includes("70000"),
+        !java.includes("<script>"),
+        !java.includes("<b>bad"),
+        java.includes("x:dex_sources:next"),
+        java.includes("x:decompile_dex:fallback"),
+      ];
+    });
+    assert(extraPanels.every(Boolean));
     const pixels = await page.evaluate(async () => {
       const icon = renderVector([
         `E: vector (line=1)

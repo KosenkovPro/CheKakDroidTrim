@@ -361,6 +361,10 @@ pub fn scan(t: &mut impl Transport, s: &str) -> R<Scan> {
             Ok(v) if !v.is_empty() => {
                 d.props.insert(key.into(), v);
             }
+            _ if matches!(
+                key,
+                "ro.build.version.emui" | "ro.miui.ui.version.name" | "ro.build.version.oneui"
+            ) => {}
             v => d
                 .issues
                 .push(format!("{key}: {}", v.err().unwrap_or("empty".into()))),

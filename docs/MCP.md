@@ -111,3 +111,32 @@ view принимает nameWidth, checkWidth, groupWidth, riskWidth и width (�
 | dex_scan | Для каждого DEX доступны stringIds, typeIds, fieldIds, methodIds, prototypes и сводки definedNamespaces, externalTypeNamespaces, externalMemberOwners, inheritanceAndInterfaces. Внешняя ссылка может вести в другой DEX того же приложения. Число идентификаторов методов включает ссылки и не равно числу реализаций |
 | verify_apk | splitNames перечисляет части архива |
 | install_apk | verifiedInstalledFiles показывает число повторно считанных APK с подтверждёнными SHA-256. При ошибке сверки установка могла уже состояться. Повторите sync и проверьте состояние |
+
+## Версия 1.3.0
+
+47 инструментов. Для крупных приложений увеличьте tool_timeout_sec до 1200. Перед анализом синхронизируйте устройство и выберите профиль. Не запускайте восстановленный код автоматически. Содержимое исходников, локальные пути и сообщения диагностик могут передаваться MCP-клиенту.
+
+| Инструмент | Вызов |
+|---|---|
+| jadx_setup | Без аргументов. Загружает ZIP из релиза JADX 1.5.7 на GitHub, сверяет SHA-256 архива и JAR. Движок сохраняется в каталоге данных приложения. Повторный запуск проверяет локальную копию. Нужна Java 17+ в PATH |
+| decompile_dex | Обязательный package, необязательные serial, user и mode. По умолчанию auto восстанавливает Java, simple упрощает структуру, fallback показывает инструкции. Возвращает run, folder, входные dexInputs, число javaFiles, partial, exitCode, diagnostics, issueFiles и issueExamples |
+| dex_sources | Обязательный package. Необязательные serial, user, run (по умолчанию последний для устройства, профиля и пакета), query (подстрока пути), issues (только файлы с отметками ошибок), index (открыть файл), offset. Без index выдаётся до 50 записей. С index выдаётся до 32 КиБ UTF-8. Для продолжения передайте next в offset с прежними параметрами, пока next не станет null |
+| oem_profile | Необязательные serial и user. Возвращает family, evidence, prefixes, components, profiles и packages текущего профиля. Критичные роли и точные совпадения защищены также на этапе выполнения. Префикс сам по себе исключает автоматическую рекомендацию, не блокируя ручной выбор |
+
+Пример последовательности после sync
+
+```json
+[
+  {"name":"jadx_setup","arguments":{}},
+  {"name":"decompile_dex","arguments":{"package":"com.android.egg","mode":"auto"}},
+  {"name":"dex_sources","arguments":{"package":"com.android.egg","query":".java"}},
+  {"name":"dex_sources","arguments":{"package":"com.android.egg","index":0}},
+  {"name":"oem_profile","arguments":{}}
+]
+```
+
+У каждого запуска отдельный каталог. После обновления пакета повторите декомпиляцию. Для сравнения сохраните run. Удалять ненужные результаты можно вручную, удалив каталог конкретного запуска, содержащий java и summary.json. Программа не отправляет APK в сервис декомпиляции.
+
+Обрабатываются стандартные classes*.dex в корне APK, до 512 DEX, 128 МиБ на файл, суммарно до 1 ГиБ. Лимит процесса Java составляет 15 минут и 2 ГиБ кучи. Ограничение индекса — 500 000 Java-файлов. Диагностика в ответе ограничена первыми 4096 байтами журнала, весь журнал лежит рядом с java. Поиск отметок JADX ERROR и Method not decompiled выполняется в первых 16 МиБ каждого файла. Даже partial=false не доказывает точную реконструкцию кода.
+
+Семейства OEM включают Samsung, Xiaomi (включая POCO и Redmi), Honor, Huawei, OnePlus, realme, OPPO, vivo (включая iQOO), Motorola, Lenovo, Sony, ASUS, Transsion, Nothing, Meizu и Google. При неизвестной прошивке сохраняются проверки системных ролей и точных имён пакетов. Сведения о профилях с ограниченным доступом могут быть неполными.

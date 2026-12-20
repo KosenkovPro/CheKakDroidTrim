@@ -1,6 +1,6 @@
 use super::*;
 const REPO: &str = "KosenkovPro/CheKakDroidTrim";
-async fn get(url: &str, max: usize) -> R<Vec<u8>> {
+pub(super) async fn get(url: &str, max: usize) -> R<Vec<u8>> {
     let mut r = reqwest::Client::builder()
         .https_only(true)
         .user_agent("CheKakDroidTrim")
@@ -37,6 +37,9 @@ async fn get(url: &str, max: usize) -> R<Vec<u8>> {
 #[tauri::command]
 pub async fn update(app: AppHandle, kind: String, install: String) -> R<Value> {
     let dir = root(&app)?;
+    if kind == "jadx" {
+        return decompile::setup(&dir).await;
+    }
     if kind != "app" {
         let url = match kind.as_str() {
             "NG" => {

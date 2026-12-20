@@ -15,11 +15,13 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use trim_core::{actions::*, data::*, *};
 mod archive;
+mod decompile;
 mod dex;
 mod guard;
 mod lab;
 mod links;
 mod mcp;
+mod oem;
 mod updates;
 static BUSY: Mutex<()> = Mutex::new(());
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -147,6 +149,9 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    Sources {
+        browse: decompile::Browse,
+    },
     Links {
         user: u32,
     },
@@ -248,6 +253,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
     let s = &serial;
+    if let Job::Sources { browse } = job {
+        return decompile::browse(&dir, s, browse);
+    }
     // Independent MCP and desktop instances must not interleave writes.
     let _lease = if matches!(job, Job::Apply { .. } | Job::Reboot | Job::Policy { .. })
         || matches!(&job,Job::Probe{op,..} if op=="install_apk")
@@ -305,7 +313,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         }
     }
     match job {
-        Job::Wireless { .. } => unreachable!(),
+        Job::Sources { .. } | Job::Wireless { .. } => unreachable!(),
         Job::Links { user } => links::read(&mut t, &d, user),
         Job::Policy { mode } => guard::change(&dir, s, &mode),
         Job::Storage => Ok(
@@ -336,6 +344,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
             let mut v = json!(d);
             v["policy"] = json!(policy);
             v["meta"] = inventory_meta(&mut t, &d, &dir);
+            v["oem"] = oem::detect(&mut t, &d);
             v["roles"] = json!(roles);
             v["critical"] = json!(
                 d.users

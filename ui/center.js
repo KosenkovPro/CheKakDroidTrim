@@ -138,18 +138,17 @@ const access = () => d?.policy || "read";
 function assess(r) {
   const role =
     d?.roles?.[user.id]?.[r.p] ||
+    d?.oem?.components?.[r.p] ||
     (d?.critical?.includes(r.p) ? "system" : null);
   const linked = [...new Set(r.a.flatMap((x) => x.neededBy || []))].filter(
     (p) => user.rows[p] === "Enabled",
   );
   const impact = localInfo(r.p)[pref.en ? 3 : 2];
-  const vendor =
-    /^(com\.huawei\.|com\.hihonor\.)/.test(r.p) &&
-    /huawei|honor/i.test(JSON.stringify(d.props));
+  const vendor = d?.oem?.prefixes?.some((prefix) => r.p.startsWith(prefix));
   const flags = [
     role,
     linked.length ? "dependencies" : null,
-    vendor ? "Huawei/Honor" : null,
+    vendor ? d.oem.family : null,
     r.risk !== "Recommended" ? r.risk : null,
     !r.a.length ? "unknown" : null,
     impact,
@@ -202,6 +201,10 @@ const modeNames = () => [
   T("Эксперт", "Expert"),
 ];
 const toolsExtra = new Set([
+  "jadx_setup",
+  "decompile_dex",
+  "dex_sources",
+  "oem_profile",
   "policy",
   "analyze_device",
   "assess_risk",
@@ -231,6 +234,8 @@ const toolsExtra = new Set([
   "knowledge",
 ]);
 async function extra(name, a = {}) {
+  if (name === "jadx_setup")
+    return invoke("update", { kind: "jadx", install: "" });
   if (name === "activity") return activity.slice();
   if (name === "knowledge")
     return Object.entries(database).filter((x) =>
@@ -283,6 +288,44 @@ async function extra(name, a = {}) {
   const probe = (p, op) =>
     run("Probe", { user: profile, package: resolve(p).p, op });
   switch (name) {
+    case "oem_profile": {
+      const o = d.oem;
+      return {
+        ...o,
+        components: Object.fromEntries(
+          Object.entries(o.components).filter(([id]) =>
+            Object.hasOwn(user.rows, id),
+          ),
+        ),
+        profile,
+        profiles: d.users.map((u) => ({
+          id: u.id,
+          work: u.work,
+          issues: u.issues,
+        })),
+        packages: rows
+          .filter(
+            (r) =>
+              o.prefixes.some((prefix) => r.p.startsWith(prefix)) ||
+              o.components[r.p],
+          )
+          .map((r) => ({ package: r.p, state: r.s, role: assess(r).role })),
+      };
+    }
+    case "decompile_dex":
+      return probe(a.package, "decompile:" + (a.mode || "auto"));
+    case "dex_sources":
+      return run("Sources", {
+        browse: {
+          package: resolve(a.package).p,
+          user: profile,
+          run: a.run,
+          issues: a.issues,
+          index: a.index,
+          offset: a.offset,
+          query: a.query,
+        },
+      });
     case "policy":
       if (
         mcpActive !== null &&
@@ -314,6 +357,7 @@ async function extra(name, a = {}) {
     case "analyze_device":
       return {
         ...overview(),
+        oem: d.oem,
         roles: d.roles,
         critical: d.critical,
         counts: rows.reduce(
@@ -667,6 +711,7 @@ function center(card) {
               ),
             ) +
             row(
+              b("oem_profile", "OEM · " + (d.oem?.family || "—")),
               b("analyze_device", T("Диагностика", "Inventory")),
               b("health_check", T("Проверить систему", "Health check")),
               b("storage", T("Память и заряд", "Storage and battery")),
@@ -762,6 +807,7 @@ function center(card) {
     pane(
       "CheKak · MCP",
       input("search", T("Поиск по базе", "Search knowledge")),
+      b("jadx_setup", T("Установить JADX · 75 МБ", "Install JADX · 75 MB")),
       b("firmware", T("Отчёты прошивки", "Firmware reports")),
       b("scenario", T("Подобрать сценарий", "Match scenario")),
       b("scenario:load", T("Выделить по сценарию", "Select scenario")),
@@ -804,6 +850,20 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "dex_sources" && action) {
+    const previous = JSON.parse(report);
+    a.package = previous.package;
+    a.run = previous.run;
+    a.issues = action === "issues" || (action === "next" && previous.issues);
+    a.query = action === "search" ? field("java") : previous.query;
+    if (action === "next") {
+      a.index = previous.index;
+      a.offset = previous.next;
+    }
+    if (action === "read") a.index = Number(k.split(":")[3]);
+  }
+  if (name === "decompile_dex" && action && report)
+    a.package = JSON.parse(report).package || focus;
   if (name === "view") {
     if (action === "star") a.favorite = focus;
     else {

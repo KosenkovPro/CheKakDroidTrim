@@ -75,6 +75,9 @@ pub fn roles(t: &mut impl Transport, s: &str, user: u32) -> BTreeMap<String, Str
     map
 }
 pub fn critical(p: &str) -> bool {
+    if crate::oem::component(p).is_some() {
+        return true;
+    }
     matches!(
         p,
         "android"

@@ -204,6 +204,104 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.engine && data.javaFiles) {
+    const action = (key, title) =>
+      btn("x:dex_sources:" + key, title, "outline", "", busy);
+    let html =
+      "<h3>" +
+      esc(data.package) +
+      " · " +
+      esc(data.engine) +
+      "</h3><p>" +
+      esc(data.mode) +
+      " · DEX " +
+      data.dexInputs.length +
+      " · Java " +
+      data.javaFiles +
+      "</p><small>" +
+      esc(data.folder) +
+      "</small>";
+    if (data.partial)
+      html +=
+        '<p class="warn">' +
+        T("Часть кода не восстановлена", "Incomplete decompilation") +
+        "</p><pre>" +
+        esc(data.diagnostics) +
+        "</pre>" +
+        (data.issueExamples || [])
+          .map((f) => action("read:" + Number(f.index), f.path))
+          .join("");
+    html +=
+      '<div class="row"><input id="zjava" aria-label="Java" placeholder="Java" value="' +
+      esc(data.query) +
+      '">' +
+      action("search", T("Найти по пути", "Find by path")) +
+      (data.issueFiles
+        ? action(
+            "issues",
+            T("С ошибками", "With errors") + " · " + data.issueFiles,
+          )
+        : "") +
+      btn("x:decompile_dex:simple", "Simple", "outline") +
+      btn("x:decompile_dex:fallback", "Fallback", "outline") +
+      "</div>";
+    if (data.source !== undefined)
+      html +=
+        "<h4>" +
+        esc(data.path) +
+        " · " +
+        data.offset +
+        " / " +
+        data.bytes +
+        "</h4><pre>" +
+        esc(data.source) +
+        "</pre>";
+    if (data.sources)
+      html +=
+        '<div class="reportList">' +
+        data.sources
+          .map(
+            (f) =>
+              '<div class="row">' +
+              action("read:" + Number(f.index), f.path) +
+              "</div>",
+          )
+          .join("") +
+        "</div>";
+    if (data.next != null) html += action("next", T("Далее", "Next"));
+    return html + detail;
+  }
+  if (data?.family && data.components) {
+    return (
+      "<h3>OEM · " +
+      esc(data.family) +
+      "</h3><pre>" +
+      esc(JSON.stringify(data.evidence, null, 2)) +
+      "</pre><p>" +
+      T(
+        "Совпадение префикса не доказывает системную роль.",
+        "A matching prefix does not prove a system role.",
+      ) +
+      "</p>" +
+      '<div class="reportList">' +
+      data.packages
+        .map(
+          (x) =>
+            '<div class="row">' +
+            btn(
+              "x:open:" + encodeURIComponent(x.package),
+              x.package,
+              "accent",
+            ) +
+            " " +
+            esc(x.role || stateName(x.state)) +
+            "</div>",
+        )
+        .join("") +
+      "</div>" +
+      detail
+    );
+  }
   if (Array.isArray(data?.analysis) && data.analysis.length) {
     const files = data.analysis.flatMap((part, index) =>
       part.dex.map((f) => ({ ...f, part: index })),

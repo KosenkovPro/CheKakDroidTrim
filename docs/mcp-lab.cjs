@@ -72,7 +72,7 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 43);
+  assert.equal(names.length, 47);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   assert.deepEqual(
@@ -177,6 +177,24 @@ async function main() {
     (await tool("graph", { package: pkg })).nodes.some((x) => x.id === pkg),
   );
   assert((await tool("package_links")).scanned > 0);
+  const oem = await tool("oem_profile");
+  assert.equal(oem.profiles.length, 2);
+  assert((await tool("jadx_setup")).installed);
+  const dec = await tool("decompile_dex", { package: pkg });
+  console.log("JADX", dec.javaFiles, "files, partial:", dec.partial);
+  assert(dec.javaFiles > 0);
+  const list = await tool("dex_sources", {
+    package: pkg,
+    run: dec.run,
+    query: ".java",
+  });
+  assert(list.sources.length);
+  const source = await tool("dex_sources", {
+    package: pkg,
+    run: dec.run,
+    index: list.sources[0].index,
+  });
+  assert(source.source.length);
   const dex = await tool("dex_scan", { package: pkg });
   assert(dex.analysis[0].dex[0].classes > 0);
   const verified = await tool("verify_apk", { package: pkg });

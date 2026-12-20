@@ -1,0 +1,14 @@
+{ name: 'CheKakDroidTrim', version: '1.3.0' }
+> sync
+> jadx_setup
+> dex_scan
+> decompile_dex
+mode fallback
+inputs 3 files 11223 partial false files with error markers 0
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+PASS multidex and source isolation
