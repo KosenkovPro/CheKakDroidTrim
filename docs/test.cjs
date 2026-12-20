@@ -1,4 +1,4 @@
-const { chromium } = require("playwright"),
+const { chromium } = require("playwright-core"),
   assert = require("node:assert");
 (async () => {
   let b = await chromium.launch({ channel: "msedge" });
@@ -153,7 +153,7 @@ const { chromium } = require("playwright"),
       opts().disable = true;
       save();
       changeDevice(other);
-      const isolated = !opts().disable && !opts().auto;
+      const isolated = opts().disable && !opts().auto;
       changeDevice(current);
       return {
         blocked,

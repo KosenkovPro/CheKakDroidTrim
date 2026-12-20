@@ -42,7 +42,7 @@ function call(method, params) {
   });
 }
 async function tool(name, args = {}) {
-  if (["apply", "reboot", "snapshot"].includes(name)) {
+  if (["apply", "reboot", "snapshot", "policy"].includes(name)) {
     guard();
     assert.equal(args.serial, serial);
   }
@@ -72,7 +72,7 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 16);
+  assert.equal(names.length, 36);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   assert.deepEqual(
@@ -129,6 +129,55 @@ async function main() {
   const path = await tool("snapshot", { action: "save", serial });
   const id = require("node:path").basename(path);
   assert((await tool("snapshot", { action: "list", serial })).includes(id));
+  await tool("policy", { mode: "read", serial });
+  assert.equal((await tool("preview", target)).applicable.length, 0);
+  assert.equal((await tool("policy", { mode: "safe", serial })).mode, "safe");
+  assert.equal(
+    (await tool("preview", { ...target, packages: ["com.android.systemui"] }))
+      .applicable.length,
+    0,
+  );
+  await tool("navigate", { page: "center" });
+  for (const name of [
+    "knowledge",
+    "activity",
+    "analyze_device",
+    "recommend",
+    "trash",
+    "storage",
+    "health_check",
+  ])
+    await tool(name);
+  for (const name of [
+    "assess_risk",
+    "dependencies",
+    "explain_package",
+    "permissions",
+    "metadata",
+    "backup_apk",
+  ]) {
+    let result = await tool(
+      name,
+      ["assess_risk", "backup_apk"].includes(name)
+        ? { packages: [pkg] }
+        : { package: pkg },
+    );
+    if (name === "backup_apk") {
+      console.log(result[0].error || result[0].files);
+      assert(result[0].files.length);
+    }
+    if (name === "metadata")
+      console.log("label", result.metadata.label, result.metadata.error);
+  }
+  await tool("wireless", { action: "discover" });
+  await tool("compare_devices", { other: "emulator-5588" });
+  await tool("view", { compact: true, sort: "name" });
+  await tool("presets", { action: "save", name: "lab", packages: [pkg] });
+  assert.deepEqual(
+    (await tool("presets", { action: "load", name: "lab" })).selected,
+    [pkg],
+  );
+  await tool("presets", { action: "delete", name: "lab" });
   let plan = await tool("preview", target);
   assert.equal(plan.applicable.length, 2);
   const cancelled = assert.rejects(tool("apply", target), /cancelled/);
@@ -141,6 +190,16 @@ async function main() {
     applied.result.map((x) => x.result.Ok),
     ["Disabled", "Disabled"],
   );
+  assert.equal((await tool("changes", { id })).changes.length, 1);
+  assert.equal(
+    (await tool("rollback", { action: "preview" })).applicable.length,
+    2,
+  );
+  assert.equal(
+    (await tool("rollback", { action: "apply", serial })).counts.verified,
+    2,
+  );
+  assert.equal((await tool("apply", target)).counts.verified, 2);
   let diff = await tool("snapshot", { action: "compare", serial, id });
   assert.deepEqual(
     diff.applicable.map((g) => g.user),
@@ -169,6 +228,7 @@ async function main() {
     names.filter((n) => !passed.has(n)),
     [],
   );
+  await tool("policy", { mode: "read", serial });
   console.log("PASS", passed.size, "MCP tools");
 }
 main()

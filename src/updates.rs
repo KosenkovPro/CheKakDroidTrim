@@ -81,6 +81,29 @@ pub async fn update(app: AppHandle, kind: String, install: String) -> R<Value> {
     let _lease = acquire_device(&dir)?;
     let p = dir.join(name);
     save(&p, &b)?;
+    let mut verify = std::process::Command::new("gh");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        verify.creation_flags(0x08000000);
+    }
+    if !verify
+        .args(["attestation", "verify"])
+        .arg(&p)
+        .args([
+            "--repo",
+            REPO,
+            "--signer-workflow",
+            "KosenkovPro/CheKakDroidTrim/.github/workflows/release.yml",
+        ])
+        .output()
+        .is_ok_and(|o| o.status.success())
+    {
+        return Err(
+            "GitHub attestation verification failed. Check gh auth status or use GitHub Releases."
+                .into(),
+        );
+    }
     #[cfg(windows)]
     std::process::Command::new(p).spawn().map_err(err)?;
     #[cfg(not(windows))]
@@ -107,6 +130,8 @@ fn release(v: &Value) -> R<Option<Release<'_>>> {
     }
     let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => "x64-setup.exe",
+        ("windows", "aarch64") => "arm64-setup.exe",
+        ("linux", "aarch64") if Path::new("/etc/debian_version").exists() => "arm64.deb",
         ("macos", "x86_64") => "x64.dmg",
         ("macos", "aarch64") => "aarch64.dmg",
         ("linux", "x86_64")

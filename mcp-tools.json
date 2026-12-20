@@ -43,7 +43,10 @@
           "type": "boolean"
         }
       },
-      "required": ["serial", "user"],
+      "required": [
+        "serial",
+        "user"
+      ],
       "additionalProperties": false
     }
   },
@@ -87,12 +90,16 @@
         "package": {
           "type": "string"
         },
-        "inspect": { "type": "boolean" },
+        "inspect": {
+          "type": "boolean"
+        },
         "note": {
           "type": "string"
         }
       },
-      "required": ["package"],
+      "required": [
+        "package"
+      ],
       "additionalProperties": false
     }
   },
@@ -120,7 +127,9 @@
           }
         }
       },
-      "required": ["mode"],
+      "required": [
+        "mode"
+      ],
       "additionalProperties": false
     }
   },
@@ -145,7 +154,11 @@
         },
         "to": {
           "type": "string",
-          "enum": ["Enabled", "Disabled", "Uninstalled"]
+          "enum": [
+            "Enabled",
+            "Disabled",
+            "Uninstalled"
+          ]
         },
         "all": {
           "type": "boolean"
@@ -157,7 +170,11 @@
           "type": "boolean"
         }
       },
-      "required": ["serial", "user", "to"],
+      "required": [
+        "serial",
+        "user",
+        "to"
+      ],
       "additionalProperties": false
     }
   },
@@ -182,7 +199,11 @@
         },
         "to": {
           "type": "string",
-          "enum": ["Enabled", "Disabled", "Uninstalled"]
+          "enum": [
+            "Enabled",
+            "Disabled",
+            "Uninstalled"
+          ]
         },
         "all": {
           "type": "boolean"
@@ -194,7 +215,11 @@
           "type": "boolean"
         }
       },
-      "required": ["serial", "user", "to"],
+      "required": [
+        "serial",
+        "user",
+        "to"
+      ],
       "additionalProperties": false
     }
   },
@@ -208,7 +233,9 @@
           "type": "string"
         }
       },
-      "required": ["serial"],
+      "required": [
+        "serial"
+      ],
       "additionalProperties": false
     }
   },
@@ -247,7 +274,10 @@
           "type": "boolean"
         }
       },
-      "required": ["key", "value"],
+      "required": [
+        "key",
+        "value"
+      ],
       "additionalProperties": false
     }
   },
@@ -268,11 +298,14 @@
             "github",
             "store",
             "telegram",
-            "mail"
+            "mail",
+            "center"
           ]
         }
       },
-      "required": ["page"],
+      "required": [
+        "page"
+      ],
       "additionalProperties": false
     }
   },
@@ -295,10 +328,16 @@
             "backups"
           ]
         },
-        "inline": { "type": "boolean" },
-        "text": { "type": "string" }
+        "inline": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
       },
-      "required": ["action"],
+      "required": [
+        "action"
+      ],
       "additionalProperties": false
     }
   },
@@ -313,11 +352,21 @@
         },
         "action": {
           "type": "string",
-          "enum": ["save", "list", "compare", "restore"]
+          "enum": [
+            "save",
+            "list",
+            "compare",
+            "restore"
+          ]
         },
-        "id": { "type": "string" }
+        "id": {
+          "type": "string"
+        }
       },
-      "required": ["serial", "action"],
+      "required": [
+        "serial",
+        "action"
+      ],
       "additionalProperties": false
     }
   },
@@ -344,10 +393,502 @@
       "properties": {
         "target": {
           "type": "string",
-          "enum": ["check", "install", "UAD", "NG"]
+          "enum": [
+            "check",
+            "install",
+            "UAD",
+            "NG"
+          ]
         }
       },
-      "required": ["target"],
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "policy",
+    "description": "Access mode. Local approval required for unlocking",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "read",
+            "safe",
+            "advanced",
+            "expert"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "analyze_device",
+    "description": "Inventory summary and protected roles",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "assess_risk",
+    "description": "Risk report for packages",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dependencies",
+    "description": "Known package relationships",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "explain_package",
+    "description": "Bilingual knowledge and catalog entries",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "recommend",
+    "description": "Conservative candidates for review only",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "compare_devices",
+    "description": "Compare same profile on another connected device",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "other": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "other"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "permissions",
+    "description": "Package metadata and permission evidence",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "storage",
+    "description": "Data volume, battery and boot state",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "backup_apk",
+    "description": "Copy APK and splits locally after approval",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "packages"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rollback",
+    "description": "List, preview or revert verified changes of a batch",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "preview",
+            "apply"
+          ]
+        },
+        "batch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "presets",
+    "description": "Manage named selections per device and profile",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "save",
+            "load",
+            "delete"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "health_check",
+    "description": "Refresh device and inspect health",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "wireless",
+    "description": "ADB pairing and connections, IP:port only",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "discover",
+            "connect",
+            "disconnect",
+            "pair"
+          ]
+        },
+        "addr": {
+          "type": "string"
+        },
+        "pin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "changes",
+    "description": "Compare current inventory or two saved snapshots",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "other": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "metadata",
+    "description": "Read APK names, sizes and PNG icons using SDK tools",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "view",
+    "description": "Customize app list",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "p",
+            "name",
+            "risk",
+            "s",
+            "cat"
+          ]
+        },
+        "secondary": {
+          "type": "string",
+          "enum": [
+            "p",
+            "name",
+            "risk",
+            "s",
+            "cat"
+          ]
+        },
+        "compact": {
+          "type": "boolean"
+        },
+        "favorite": {
+          "type": "string"
+        },
+        "favorites": {
+          "type": "boolean"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "hideCategory": {
+          "type": "boolean"
+        },
+        "hideRisk": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "trash",
+    "description": "Disabled and removed packages",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "activity",
+    "description": "Recent MCP operations without arguments",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "knowledge",
+    "description": "Search local knowledge base",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [],
       "additionalProperties": false
     }
   }

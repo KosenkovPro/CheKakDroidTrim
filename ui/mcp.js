@@ -3,6 +3,7 @@ let mcpActive = null,
   mcpEnabled = false;
 const overview = () => ({
   devices,
+  policy: access(),
   serial,
   adb,
   profile: user?.id,
@@ -61,6 +62,7 @@ async function mcpTool(name, a) {
     !d
   )
     throw "Sync first";
+  if (toolsExtra.has(name)) return task(() => extra(name, a));
   switch (name) {
     case "sync":
       if (a.serial !== undefined && a.serial !== serial) changeDevice(a.serial);
@@ -114,7 +116,9 @@ async function mcpTool(name, a) {
       tab = 0;
       render();
       const ids = a.mode.endsWith("Filtered")
-        ? filtered.map((x) => x.p)
+        ? filtered
+            .filter((x) => a.mode === "clearFiltered" || !x.unsafe)
+            .map((x) => x.p)
         : a.packages || [];
       if (ids.some((p) => !Object.hasOwn(user.rows, p)))
         throw "Package missing";
@@ -149,6 +153,10 @@ async function mcpTool(name, a) {
       return task(() => perform(goals, [], name === "preview"));
     }
     case "settings":
+      if (a.key === "expert")
+        return task(() =>
+          extra("policy", { mode: a.value ? "expert" : "safe" }),
+        );
       if (
         !["en", "light"].includes(a.key) &&
         !(await confirmPlan(
@@ -161,9 +169,14 @@ async function mcpTool(name, a) {
       save();
       break;
     case "navigate": {
-      let i = ["apps", "snapshots", "history", "settings", "about"].indexOf(
-        a.page,
-      );
+      let i = [
+        "apps",
+        "snapshots",
+        "history",
+        "settings",
+        "about",
+        "center",
+      ].indexOf(a.page);
       await action(i < 0 ? a.page : "tab" + i);
       break;
     }
@@ -210,6 +223,8 @@ async function connectMcp(first) {
       if (mcpActive === p.cancel) await mcpTool("cancel", {});
       return;
     }
+    activity.unshift({ time: new Date().toISOString(), name: p.name });
+    activity.splice(100);
     let readonly = ["status", "history", "cancel"].includes(p.name);
     let failed = false,
       output,

@@ -63,7 +63,9 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
-        let stage = if a.first() == Some(&"-s") {
+        let stage = if a.first() == Some(&"pair") {
+            "pair".into()
+        } else if a.first() == Some(&"-s") {
             a[2..].join(" ")
         } else {
             a.join(" ")
@@ -298,6 +300,10 @@ pub fn scan(t: &mut impl Transport, s: &str) -> R<Scan> {
         "ro.build.version.sdk",
         "ro.build.fingerprint",
         "ro.build.version.emui",
+        "ro.miui.ui.version.name",
+        "ro.build.version.oneui",
+        "ro.product.locale",
+        "ro.build.version.incremental",
     ] {
         match shell(t, s, &format!("getprop {key}")) {
             Ok(v) if !v.is_empty() => {

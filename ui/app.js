@@ -43,7 +43,7 @@ let serial = "",
   events = [],
   historyRows = [],
   waiting = false;
-const opts = () => (pref["device:" + serial] ??= {});
+const opts = () => (pref["device:" + serial] ??= { disable: true });
 const stateName = (s) =>
   ({
     Enabled: T("Активно", "Enabled"),
@@ -124,24 +124,43 @@ function row([p, s]) {
     p,
     s,
     a,
-    name: typeof a[0]?.name === "string" ? a[0].name : "",
+    name:
+      (pref.en ? null : media.get(mediaKey(p))?.ru) ||
+      media.get(mediaKey(p))?.label ||
+      localInfo(p)[pref.en ? 1 : 0] ||
+      (typeof a[0]?.name === "string" ? a[0].name : ""),
     cat: a[0]?.list || "Unlisted",
     risk: r.size > 1 ? "Conflict" : a[0]?.removal || "Unlisted",
-    unsafe: a.some(
-      (x) => x.removal === "Conflict" || x.removal?.toLowerCase() === "unsafe",
-    ),
+    unsafe:
+      r.size > 1 ||
+      a.some(
+        (x) =>
+          ["Conflict", "Expert"].includes(x.removal) ||
+          x.removal?.toLowerCase() === "unsafe",
+      ),
   };
 }
 function refresh() {
   rows = Object.entries(user?.rows || {})
     .map(row)
-    .sort((a, b) => a.p.toLowerCase().localeCompare(b.p.toLowerCase()));
+    .sort((a, b) => {
+      for (let k of [
+        opts().view?.sort || "p",
+        opts().view?.secondary || "p",
+        "p",
+      ]) {
+        let v = String(a[k]).localeCompare(String(b[k]));
+        if (v) return v;
+      }
+      return 0;
+    });
 }
 function reset() {
   query = category = risk = state = "";
   offset = 0;
 }
 function changeDevice(v) {
+  report = "";
   serial = v;
   d = user = null;
   selected.clear();
@@ -186,6 +205,8 @@ async function sync(wait = false) {
     }
   }
   d = next;
+  opts().expert = access() === "expert";
+  if (access() === "safe") opts().disable = true;
   user =
     d.users.find(
       (u) =>
@@ -254,7 +275,7 @@ function diagnosticReport() {
       !!e.warning,
     ]);
   return {
-    version: "0.1.1",
+    version: "1.0.0",
     adb: adb.startsWith("Android Debug Bridge") ? adb.split("\n")[0] : null,
     sdk: d?.sdk,
     profiles: d?.users.map((u) => ({
@@ -266,6 +287,13 @@ function diagnosticReport() {
   };
 }
 function render() {
+  let v = opts().view || {};
+  for (let key of ["compact", "hideRisk", "hideCategory"])
+    document.body.classList.toggle(key, !!v[key]);
+  document.body.style.setProperty(
+    "--status",
+    Math.max(84, Math.min(240, v.width || 128)) + "px",
+  );
   document.body.classList.toggle("light", !!pref.light);
   document.documentElement.lang = pref.en ? "en" : "ru";
   $("nav").innerHTML =
@@ -276,18 +304,19 @@ function render() {
       T("Журнал", "Log"),
       T("Настройки", "Settings"),
       T("О программе", "About"),
+      T("Центр", "Center"),
     ]
       .map((x, i) =>
         btn(
           "tab" + i,
           x,
           i === tab ? "on" : "",
-          ["grid", "book", "list", "tool", "code"][i],
+          ["grid", "book", "list", "tool", "code", "phone"][i],
         ),
       )
       .join("") +
     btn("store", "CheKakStore ↗", "accent push") +
-    btn("version", "v0.1.1", "muted") +
+    btn("version", "v1.0.0", "muted") +
     (latest
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -301,7 +330,7 @@ function render() {
       serial,
     ) +
     (d
-      ? `<strong>${esc(model())}</strong><small>Android ${esc(d.props["ro.build.version.release"])} · API ${d.sdk || "?"}</small>` +
+      ? `<strong>${esc(model())}</strong>${btn("tab5", modeNames()[modes.indexOf(access())], "accent")}<small>Android ${esc(d.props["ro.build.version.release"])} · API ${d.sdk || "?"}</small>` +
         select(
           "profile",
           d.users.map((u) => [
@@ -349,10 +378,13 @@ function render() {
 function can(r, to) {
   return (
     !stale &&
+    access() !== "read" &&
     !user.cached &&
     d?.sdk >= 19 &&
     !(to === "Disabled" && d.sdk < 23) &&
-    (!r.unsafe || opts().expert) &&
+    (!r.unsafe ||
+      (access() === "expert" && opts().expert) ||
+      to === "Enabled") &&
     scope().some(
       (u) =>
         u.id !== null &&
@@ -439,10 +471,14 @@ function filter() {
       (!state || r.s === state) &&
       (!category || r.cat === category) &&
       (!risk || r.risk === risk) &&
-      (r.p + " " + r.name).toLowerCase().includes(query.toLowerCase()),
+      (!opts().view?.favorites || opts().view.star?.includes(r.p)) &&
+      (r.p + " " + r.name + " " + (query ? JSON.stringify(r.a) : ""))
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   );
   $("#count").textContent = filtered.length + T(" из ", " of ") + rows.length;
-  $("#space").style.height = filtered.length * 50 + "px";
+  $("#space").style.height =
+    filtered.length * (opts().view?.compact ? 36 : 50) + "px";
   paint();
   footer();
 }
@@ -450,14 +486,15 @@ function paint() {
   let el = $("#scroll");
   if (!el) return;
   offset = el.scrollTop;
-  let first = Math.max(0, Math.floor(offset / 50) - 3),
-    end = first + Math.ceil(el.clientHeight / 50) + 7;
+  let height = opts().view?.compact ? 36 : 50;
+  let first = Math.max(0, Math.floor(offset / height) - 3),
+    end = first + Math.ceil(el.clientHeight / height) + 7;
   $("#space").innerHTML = filtered.length
     ? filtered
         .slice(first, end)
         .map(
           (r, i) =>
-            `<div tabindex="0" data-i="${first + i}" class="grid item ${focus === r.p ? "on" : ""}" style="top:${(first + i) * 50}px"><input aria-label="${esc(r.p)}" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
+            `<div tabindex="0" data-i="${first + i}" class="grid item ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input aria-label="${esc(r.p)}" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${media.get(mediaKey(r.p))?.icon ? '<img class="apk" src="' + esc(media.get(mediaKey(r.p)).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
         )
         .join("")
     : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
@@ -480,6 +517,25 @@ function details() {
       busy || user.id === null || stale,
     ) +
     `<h3>${esc(r.p)}</h3><p>${esc(r.risk)} · ${stateName(r.s)}</p>` +
+    "<p>" +
+    esc(assess(r).flags.join(" · ")) +
+    '</p><div class="row">' +
+    btn("x:view:star", "★", "outline") +
+    ["metadata", "permissions", "dependencies", "explain_package"]
+      .map((k, i) =>
+        btn(
+          "x:" + k,
+          [
+            T("Значок и имя", "Icon and name"),
+            T("Разрешения", "Permissions"),
+            T("Связи", "Links"),
+            T("Описание", "Explain"),
+          ][i],
+          "outline",
+        ),
+      )
+      .join("") +
+    "</div>" +
     (r.a
       .map(
         (x) =>
@@ -523,6 +579,7 @@ function logLine(v) {
 function page() {
   const card = (title, body) =>
     `<div class="card"><h3>${title}</h3>${body}</div>`;
+  if (tab === 5) return center(card);
   const links =
     btn("logs", T("Папка журналов", "Log folder"), "outline") +
     btn(
@@ -598,13 +655,12 @@ function page() {
                     opts().legacyClear,
                   )
                 : "") +
-              box(
-                "expert",
-                T(
-                  "Экспертный режим · разрешить Unsafe",
-                  "Expert mode · allow Unsafe",
-                ),
-                opts().expert,
+              btn(
+                "tab5",
+                T("Режим доступа", "Access mode") +
+                  " · " +
+                  modeNames()[modes.indexOf(access())],
+                "accent",
               ) +
               box(
                 "auto",
@@ -628,7 +684,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 0.1.1",
+    "CheKakDroidTrim · 1.0.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }
@@ -674,7 +730,9 @@ async function perform(goals, notes = [], preview = false) {
   let summary = goals.map((g, i) => {
     let r = row([g.package, g.from]),
       p = plans[i];
-    let reason = r.unsafe && !opts().expert ? "Unsafe" : p.Err;
+    let reason =
+      p.Err ||
+      (r.unsafe && !opts().expert && g.to !== "Enabled" ? "Unsafe" : null);
     if (!reason && p.Ok.length) ok.push(g);
     return (
       "#" +
@@ -683,6 +741,8 @@ async function perform(goals, notes = [], preview = false) {
       g.package +
       " · " +
       r.risk +
+      " " +
+      assess(r).flags.join(" · ") +
       " · " +
       stateName(g.from) +
       " → " +
@@ -828,6 +888,7 @@ async function update(manual = false, install = "") {
   }
 }
 async function action(k) {
+  if (k.startsWith("x:") && !busy) return centerAction(k);
   if (["yes", "no"].includes(k)) return $("dialog").close(k);
   if (k === "cancel") {
     stop = true;
@@ -962,7 +1023,22 @@ document.addEventListener("click", (e) => {
   }
   paint();
 });
+document.oncontextmenu = (e) => {
+  let el = e.target.closest(".item");
+  if (!el || busy) return;
+  e.preventDefault();
+  focus = filtered[el.dataset.i].p;
+  details();
+};
 document.onkeydown = (e) => {
+  if (!$("dialog").open && e.ctrlKey && e.key === "f" && $("#query")) {
+    e.preventDefault();
+    $("#query").focus();
+  }
+  if (!$("dialog").open && e.key === "F5") {
+    e.preventDefault();
+    if (!busy) task(sync);
+  }
   if (e.key === "Enter" && e.target.matches(".item")) e.target.click();
   if (e.key === "Escape" && $("aside") && !$("dialog").open) {
     focus = "";
@@ -979,7 +1055,7 @@ document.oninput = (e) => {
 };
 document.onchange = (e) => {
   let { id, value, checked } = e.target;
-  if (!id || ["query", "note"].includes(id)) return;
+  if (!id || id.startsWith("z") || ["query", "note"].includes(id)) return;
   if (id === "device") {
     changeDevice(value);
     return task(sync);
@@ -992,7 +1068,8 @@ document.onchange = (e) => {
     refresh();
     reset();
   } else if (id === "check") {
-    for (let r of filtered) checked ? selected.add(r.p) : selected.delete(r.p);
+    for (let r of filtered)
+      checked ? !r.unsafe && selected.add(r.p) : selected.delete(r.p);
   } else if (id === "state") state = value;
   else if (id === "category") category = value;
   else if (id === "risk") risk = value;

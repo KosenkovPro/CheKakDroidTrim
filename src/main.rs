@@ -14,6 +14,8 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 use trim_core::{actions::*, data::*, *};
+mod guard;
+mod lab;
 mod mcp;
 mod updates;
 static BUSY: Mutex<()> = Mutex::new(());
@@ -102,13 +104,37 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    Policy {
+        mode: String,
+    },
+    Probe {
+        user: u32,
+        package: String,
+        op: String,
+    },
+    Wireless {
+        op: String,
+        addr: String,
+        pin: String,
+    },
+    Storage,
     List,
     Scan,
-    Inspect { user: u32, package: String },
-    Profile { user: u32 },
+    Inspect {
+        user: u32,
+        package: String,
+    },
+    Profile {
+        user: u32,
+    },
     Backup,
-    Preview { goals: Vec<Goal> },
-    Apply { goals: Vec<Goal>, expert: bool },
+    Preview {
+        goals: Vec<Goal>,
+    },
+    Apply {
+        goals: Vec<Goal>,
+        expert: bool,
+    },
     Reboot,
 }
 #[tauri::command]
@@ -164,7 +190,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     let dir = root(&app)?;
     let s = &serial;
     // Independent MCP and desktop instances must not interleave writes.
-    let _lease = if matches!(job, Job::Apply { .. } | Job::Reboot) {
+    let _lease = if matches!(job, Job::Apply { .. } | Job::Reboot | Job::Policy { .. }) {
         Some(acquire_device(&dir)?)
     } else {
         None
@@ -186,6 +212,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     if t.path.is_empty() {
         return Err("ADB ?".into());
     }
+    if let Job::Wireless { op, addr, pin } = job {
+        return lab::wireless(&mut t, &op, &addr, &pin);
+    }
     if matches!(job, Job::List) {
         let version = t.run(&["version"])?;
         return Ok(json!({"path":t.path,"version":version,"devices":devices(&mut t)?}));
@@ -202,9 +231,40 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     if stopped() {
         return Err("cancelled".into());
     }
+    let policy = guard::mode(&dir, s);
+    let mut roles = std::collections::BTreeMap::new();
+    if matches!(job, Job::Scan | Job::Preview { .. } | Job::Apply { .. }) {
+        for uid in d
+            .users
+            .iter()
+            .filter(|u| u.issues.is_empty())
+            .filter_map(|u| u.id)
+        {
+            roles.insert(uid, guard::roles(&mut t, s, uid));
+        }
+    }
     match job {
+        Job::Wireless { .. } => unreachable!(),
+        Job::Policy { mode } => guard::change(&dir, s, &mode),
+        Job::Storage => Ok(
+            json!({"data":shell(&mut t,s,"df -k /data")?,"battery":shell(&mut t,s,"dumpsys battery").ok(),"boot":shell(&mut t,s,"getprop sys.boot_completed").ok()}),
+        ),
+        Job::Probe { user, package, op } => lab::inspect(&mut t, &d, user, &package, &dir, &op),
         Job::Profile { .. } | Job::List => unreachable!(),
-        Job::Scan => Ok(json!(d)),
+        Job::Scan => {
+            let mut v = json!(d);
+            v["policy"] = json!(policy);
+            v["roles"] = json!(roles);
+            v["critical"] = json!(
+                d.users
+                    .iter()
+                    .flat_map(|u| u.rows.keys())
+                    .filter(|p| guard::critical(p))
+                    .collect::<std::collections::BTreeSet<_>>()
+            );
+            Ok(v)
+        }
+        Job::Reboot if policy == "read" => Err("Read only".into()),
         Job::Inspect { user, package } => {
             let profile = d
                 .users
@@ -219,35 +279,51 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         Job::Backup => Ok(json!(backup(&dir, &d)?)),
         Job::Reboot => Ok(json!(reboot(&mut t, s, stopped)?)),
         Job::Preview { goals } => {
+            let cats = catalogs(&dir);
             let caps = Caps::read(&mut t, s);
             Ok(json!(
-                goals.iter().map(|g| plan(&d, g, &caps)).collect::<Vec<_>>()
+                goals
+                    .iter()
+                    .map(|g| roles
+                        .get(&g.user)
+                        .ok_or_else(|| String::from("Profile unavailable"))
+                        .and_then(|r| guard::check(&policy, g, &cats, r))
+                        .and_then(|_| plan(&d, g, &caps)))
+                    .collect::<Vec<_>>()
             ))
         }
         Job::Apply { goals, expert } => {
             let caps = Caps::read(&mut t, s);
             let cats = catalogs(&dir);
-            backup(&dir, &d)?;
+            if policy == "read" {
+                return Err("Read only".into());
+            }
+            let point = backup(&dir, &d)?;
+            let batch = now();
+            log(
+                &dir,
+                &json!({"time":batch,"serial":s,"entry":{"batch":batch,"point":Path::new(&point).file_name().and_then(|x|x.to_str())}}),
+            )?;
             let mut result = vec![];
             for g in goals {
                 if stopped() {
                     break;
                 }
-                let restricted = !expert
-                    && cats.iter().any(|c| {
-                        c["conflicts"]
-                            .as_array()
-                            .is_some_and(|ids| ids.iter().any(|id| id == &g.package))
-                            || c["data"][&g.package]["removal"]
-                                .as_str()
-                                .is_some_and(|x| x.eq_ignore_ascii_case("unsafe"))
-                    });
+                let effective = if policy == "expert" && !expert {
+                    "advanced"
+                } else {
+                    &policy
+                };
+                let restricted = roles
+                    .get(&g.user)
+                    .ok_or_else(|| String::from("Profile unavailable"))
+                    .and_then(|r| guard::check(effective, &g, &cats, r));
                 log(
                     &dir,
                     &json!({"time":now(),"id":id,"serial":s,"entry":{"start":g}}),
                 )?;
-                let res = if restricted {
-                    Err("Unsafe".into())
+                let res = if let Err(reason) = restricted {
+                    Err(reason)
                 } else {
                     match devices(&mut t) {
                         Ok(list) if list.contains(&(s.clone(), "device".into())) => {
@@ -257,7 +333,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                         Err(e) => Err(e),
                     }
                 };
-                let row = json!({"goal":g,"result":res});
+                let row = json!({"goal":g,"result":res,"batch":batch});
                 event(row.clone());
                 result.push(row);
                 if let Err(ref e) = res
@@ -339,6 +415,19 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
                 return Ok(json!(path()));
             }
             "logs" | "backups" => open::that(dir.join(op)).map_err(err)?,
+            "batches" => {
+                return Ok(json!(
+                    fs::read_to_string(dir.join("logs/history.jsonl"))
+                        .unwrap_or_default()
+                        .lines()
+                        .rev()
+                        .filter(|l| l.contains("\"batch\""))
+                        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                        .filter(|v| v["serial"] == value && v["entry"]["batch"].is_number())
+                        .take(10000)
+                        .collect::<Vec<_>>()
+                ));
+            }
             "history" => {
                 return Ok(json!(
                     fs::read_to_string(dir.join("logs/history.jsonl"))

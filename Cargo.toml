@@ -2,13 +2,15 @@
 members= ["core"]
 [package]
 name="CheKakDroidTrim"
-authors=["Kosenkov Ivan <support@chekak.store>"]
+authors= ["Kosenkov Ivan <support@chekak.store>"]
 description="Manage Android system packages over ADB without root"
 edition="2024"
-version="0.1.1"
+version="1.0.0"
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
 [dependencies]
+base64="0.22"
+zip= {version="4",default-features=false,features= ["deflate"] }
 trim-core= {path="core"}
 tauri= { version = "2", features = [] }
 serde_json="1"

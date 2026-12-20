@@ -1,0 +1,639 @@
+"use strict";
+const activity = [],
+  media = new Map();
+let report = "",
+  lastBatch = "",
+  lastSnapshot = "";
+const database = {
+  "com.android.egg": [
+    "Пасхальное яйцо Android",
+    "Android Easter Egg",
+    "Скрытая мини-игра",
+    "Hidden mini-game",
+  ],
+  "com.google.android.youtube": [
+    "YouTube",
+    "YouTube",
+    "Просмотр видео и открытие ссылок",
+    "Video playback and link handling",
+  ],
+  "com.android.chrome": [
+    "Chrome",
+    "Chrome",
+    "Браузер, возможный поставщик WebView",
+    "Browser and possible WebView provider",
+  ],
+  "com.google.android.gms": [
+    "Сервисы Google Play",
+    "Google Play services",
+    "Вход, геолокация, уведомления",
+    "Sign-in, location and push notifications",
+  ],
+  "com.android.vending": [
+    "Google Play",
+    "Google Play",
+    "Установка и обновление приложений",
+    "App installation and updates",
+  ],
+  "com.huawei.hwid": [
+    "HMS Core",
+    "HMS Core",
+    "Вход Huawei ID и сервисы Huawei",
+    "Huawei ID and Huawei services",
+  ],
+  "com.huawei.appmarket": [
+    "AppGallery",
+    "AppGallery",
+    "Обновления приложений Huawei",
+    "Huawei application updates",
+  ],
+  "com.huawei.android.launcher": [
+    "Рабочий стол Huawei",
+    "Huawei Home",
+    "Домашний экран и жесты",
+    "Home screen and gestures",
+  ],
+  "com.huawei.systemmanager": [
+    "Диспетчер телефона",
+    "Phone Manager",
+    "Управление питанием и запуском приложений EMUI",
+    "EMUI power and startup management",
+  ],
+  "com.huawei.hms": [
+    "Мобильные службы Huawei",
+    "Huawei Mobile Services",
+    "Интеграция приложений Huawei",
+    "Huawei app integration",
+  ],
+  "com.huawei.health": [
+    "Здоровье Huawei",
+    "Huawei Health",
+    "Сопряжение часов и синхронизация активности",
+    "Watch pairing and activity sync",
+  ],
+  "com.hihonor.appmarket": [
+    "Магазин Honor",
+    "Honor Store",
+    "Обновления приложений Honor",
+    "Honor app updates",
+  ],
+  "com.android.nfc": [
+    "NFC",
+    "NFC",
+    "Бесконтактная оплата и чтение меток",
+    "Contactless payments and tag reading",
+  ],
+  "com.android.systemui": [
+    "Интерфейс системы",
+    "System UI",
+    "Строка состояния и навигация",
+    "Status bar and navigation",
+  ],
+  "com.android.settings": [
+    "Настройки",
+    "Settings",
+    "Настройки системы и отладки",
+    "System and debugging settings",
+  ],
+  "com.android.phone": [
+    "Телефония",
+    "Telephony",
+    "Мобильная связь",
+    "Cellular service",
+  ],
+  "com.google.android.inputmethod.latin": [
+    "Клавиатура Gboard",
+    "Gboard",
+    "Ввод текста",
+    "Text input",
+  ],
+  "com.android.bluetooth": [
+    "Bluetooth",
+    "Bluetooth",
+    "Беспроводные аксессуары",
+    "Wireless accessories",
+  ],
+  "com.miui.securitycenter": [
+    "Безопасность MIUI",
+    "MIUI Security",
+    "Системные функции Xiaomi",
+    "Xiaomi system services",
+  ],
+  "com.sec.android.app.launcher": [
+    "Главный экран One UI",
+    "One UI Home",
+    "Домашний экран Samsung",
+    "Samsung home screen",
+  ],
+};
+const localInfo = (p) => (Object.hasOwn(database, p) ? database[p] : []);
+const mediaKey = (p) =>
+  JSON.stringify([serial, d?.props["ro.build.fingerprint"], user?.id, p]);
+const access = () => d?.policy || "read";
+function assess(r) {
+  const role =
+    d?.roles?.[user.id]?.[r.p] ||
+    (d?.critical?.includes(r.p) ? "system" : null);
+  const linked = [...new Set(r.a.flatMap((x) => x.neededBy || []))].filter(
+    (p) => user.rows[p] === "Enabled",
+  );
+  const impact = localInfo(r.p)[pref.en ? 3 : 2];
+  const vendor =
+    /^(com\.huawei\.|com\.hihonor\.)/.test(r.p) &&
+    /huawei|honor/i.test(JSON.stringify(d.props));
+  const flags = [
+    role,
+    linked.length ? "dependencies" : null,
+    vendor ? "Huawei/Honor" : null,
+    r.risk !== "Recommended" ? r.risk : null,
+    !r.a.length ? "unknown" : null,
+    impact,
+  ].filter(Boolean);
+  return {
+    package: r.p,
+    state: r.s,
+    rating: r.risk,
+    role,
+    linked,
+    impact,
+    flags,
+    review: flags.length === 0 && r.s === "Enabled",
+    sources: r.a.map((x) => [x.source, x.removal]),
+    confidence: role ? "system" : r.a.length ? "catalog" : "unknown",
+  };
+}
+function diff(a, b) {
+  let changes = [];
+  for (let p of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (a[p] !== b[p])
+      changes.push({ package: p, before: a[p] ?? null, after: b[p] ?? null });
+  }
+  return changes;
+}
+const saved = (id) => file("saved", JSON.stringify([serial, id]));
+function snapshotRows(s) {
+  const u = s.users.find((x) => x.id === user.id);
+  if (!u) throw "Profile missing";
+  return Object.fromEntries(u.packages.map((x) => [x.name, x.state]));
+}
+async function batches() {
+  const data = await file("batches", serial);
+  return data
+    .filter((x) => x.entry.point)
+    .map((x) => ({
+      batch: String(x.entry.batch),
+      snapshot: x.entry.point,
+      verified: data
+        .filter((y) => y.entry.batch === x.entry.batch && y.entry.result?.Ok)
+        .map((y) => y.entry.goal),
+    }))
+    .filter((b) => b.verified.length);
+}
+const modes = ["read", "safe", "advanced", "expert"];
+const modeNames = () => [
+  T("Только чтение", "Read only"),
+  T("Безопасный", "Safe"),
+  T("Расширенный", "Advanced"),
+  T("Эксперт", "Expert"),
+];
+const toolsExtra = new Set([
+  "policy",
+  "analyze_device",
+  "assess_risk",
+  "dependencies",
+  "explain_package",
+  "recommend",
+  "compare_devices",
+  "permissions",
+  "storage",
+  "backup_apk",
+  "rollback",
+  "presets",
+  "health_check",
+  "wireless",
+  "changes",
+  "metadata",
+  "view",
+  "trash",
+  "activity",
+  "knowledge",
+]);
+async function extra(name, a = {}) {
+  if (name === "activity") return activity.slice();
+  if (name === "knowledge")
+    return Object.entries(database).filter((x) =>
+      x
+        .join(" ")
+        .toLowerCase()
+        .includes((a.query || "").toLowerCase()),
+    );
+  if (name === "wireless") {
+    if (
+      a.action !== "discover" &&
+      !(await confirmPlan("ADB · " + a.action + " " + a.addr))
+    )
+      throw "cancelled";
+    const result = await run("Wireless", {
+      op: a.action,
+      addr: a.addr || "",
+      pin: a.pin || "",
+    });
+    if (["connect", "disconnect"].includes(a.action)) await sync();
+    return result;
+  }
+  if (!d || !user || stale) throw "Sync first";
+  const profile = user.id;
+  const ids = a.packages ?? [...selected];
+  const resolve = (p) => {
+    let r = rows.find((x) => x.p === p);
+    if (!r) throw "Unknown package";
+    return r;
+  };
+  const probe = (p, op) =>
+    run("Probe", { user: profile, package: resolve(p).p, op });
+  switch (name) {
+    case "policy":
+      if (
+        mcpActive !== null &&
+        a.mode &&
+        a.mode !== "read" &&
+        a.serial !== serial
+      )
+        throw "Explicit serial required";
+      if (a.mode && a.mode !== access()) {
+        if (
+          a.mode !== "read" &&
+          !(await confirmPlan(
+            serial +
+              " · " +
+              model() +
+              " → " +
+              a.mode +
+              "\n" +
+              T("Разрешить изменения на устройстве?", "Allow device changes?"),
+          ))
+        )
+          throw "cancelled";
+        d.policy = await run("Policy", { mode: a.mode });
+        opts().expert = a.mode === "expert";
+        opts().disable = true;
+        save();
+      }
+      return { serial, mode: access() };
+    case "analyze_device":
+      return {
+        ...overview(),
+        roles: d.roles,
+        critical: d.critical,
+        counts: rows.reduce(
+          (v, r) => ({ ...v, [r.risk]: (v[r.risk] || 0) + 1 }),
+          {},
+        ),
+        protected: rows.map(assess).filter((x) => x.role),
+      };
+    case "assess_risk":
+      return (ids.length ? ids.map(resolve) : rows).map(assess);
+    case "recommend":
+      return rows.map(assess).filter((x) => x.review);
+    case "trash":
+      return rows
+        .filter((r) => ["Disabled", "Uninstalled"].includes(r.s))
+        .map((r) => ({
+          package: r.p,
+          state: r.s,
+          recovery:
+            r.s === "Disabled" ? "enable" : "install-existing if available",
+        }));
+    case "dependencies":
+      return resolve(a.package).a.map(({ source, dependencies, neededBy }) => ({
+        source,
+        dependencies,
+        neededBy,
+      }));
+    case "explain_package":
+      return {
+        ...assess(resolve(a.package)),
+        knowledge: localInfo(a.package),
+        catalogs: resolve(a.package).a,
+        note: localStorage["note:" + a.package],
+      };
+    case "permissions":
+      return probe(a.package, name);
+    case "metadata": {
+      const v = await probe(a.package, name);
+      media.set(mediaKey(a.package), v.metadata);
+      refresh();
+      return v;
+    }
+    case "backup_apk": {
+      if (!ids.length) throw "Select packages";
+      ids.forEach(resolve);
+      if (
+        !(await confirmPlan(
+          serial + " · #" + profile + " · APK → PC\n" + ids.join("\n"),
+        ))
+      )
+        throw "cancelled";
+      let results = [];
+      for (let p of ids) {
+        try {
+          results.push(await probe(p, name));
+        } catch (e) {
+          if (stop) throw e;
+          results.push({ package: p, error: String(e) });
+        }
+      }
+      return results;
+    }
+    case "storage":
+      return run("Storage");
+    case "health_check":
+      await sync();
+      if (stale) throw "offline";
+      return {
+        health: await run("Storage"),
+        profiles: overview().profiles,
+        issues: d.issues,
+        roles: d.roles,
+      };
+    case "compare_devices": {
+      if (!devices.some((x) => x[0] === a.other && x[1] === "device"))
+        throw "Select connected device";
+      const other = await invoke("run", {
+          id: ++op,
+          serial: a.other,
+          job: { kind: "Scan" },
+        }),
+        u = other.users.find((x) => x.id === profile && !x.issues.length);
+      if (!u || user.issues.length) throw "Profile unavailable";
+      return diff(user.rows, u.rows);
+    }
+    case "changes": {
+      const id = a.id || (await file("snapshots", serial))[0];
+      if (!id) throw "No snapshot";
+      const old = await saved(id),
+        next = a.other ? await saved(a.other) : d;
+      return {
+        id,
+        firmwareChanged:
+          old.props?.["ro.build.fingerprint"] !==
+          next.props?.["ro.build.fingerprint"],
+        changes: diff(
+          snapshotRows(old),
+          a.other ? snapshotRows(next) : user.rows,
+        ),
+      };
+    }
+    case "rollback": {
+      if (mcpActive !== null && a.action === "apply" && a.serial !== serial)
+        throw "Explicit serial required";
+      const list = await batches();
+      if (a.action === "list") return list;
+      const b = a.batch ? list.find((x) => x.batch === a.batch) : list[0];
+      if (!b) throw "Batch missing";
+      await sync();
+      if (stale) throw "offline";
+      let goals = [],
+        notes = [];
+      for (let g of b.verified) {
+        let u = available().find((x) => x.id === g.user);
+        if (u?.rows[g.package] === g.to)
+          goals.push(goal(u, g.package, g.from, true));
+        else notes.push("Skipped #" + g.user + " " + g.package);
+      }
+      return perform(goals, notes, a.action !== "apply");
+    }
+    case "presets": {
+      let key = "presets:" + JSON.stringify([serial, profile]),
+        list = JSON.parse(localStorage[key] || "[]");
+      if (a.action === "list") return list;
+      if (!a.name?.trim()) throw "Name required";
+      let item = list.find((x) => x.name === a.name);
+      if (a.action === "load") {
+        if (!item) throw "Unknown preset";
+        let skipped = importTxt(item.packages.join("\n"));
+        return { selected: [...selected], skipped };
+      }
+      list = list.filter((x) => x.name !== a.name);
+      if (a.action === "save") {
+        if (!ids.length) throw "Empty selection";
+        ids.forEach(resolve);
+        list.push({ name: a.name, packages: ids });
+      }
+      localStorage[key] = JSON.stringify(list);
+      return list;
+    }
+    case "view": {
+      let v = (opts().view ??= {});
+      for (let k of [
+        "sort",
+        "secondary",
+        "compact",
+        "favorites",
+        "hideCategory",
+        "hideRisk",
+        "width",
+      ])
+        if (a[k] !== undefined) v[k] = a[k];
+      if (a.favorite) {
+        resolve(a.favorite);
+        let f = new Set(v.star || []);
+        if (f.has(a.favorite)) f.delete(a.favorite);
+        else f.add(a.favorite);
+        v.star = [...f];
+      }
+      save();
+      refresh();
+      return v;
+    }
+  }
+}
+function center(card) {
+  const b = (id, label, style = "outline") =>
+    btn("x:" + id, label, style, "", busy);
+  const input = (key, label, type = "text") =>
+    '<input type="' +
+    type +
+    '" id="z' +
+    key +
+    '" placeholder="' +
+    esc(label) +
+    '" aria-label="' +
+    esc(label) +
+    '">';
+  const row = (...args) => '<div class="row">' + args.join("") + "</div>";
+  const pane = (title, ...items) => card(title, row(...items));
+  let v = opts().view || {},
+    columns = ["p", "name", "s", "cat", "risk"].map((k, i) => [
+      k,
+      [
+        "ID",
+        T("Имя", "Name"),
+        T("Статус", "State"),
+        T("Группа", "Group"),
+        T("Риск", "Risk"),
+      ][i],
+    ]);
+  return (
+    (d
+      ? card(
+          esc(model()) + " · " + esc(serial),
+          row(
+            ...modes.map((k, i) =>
+              b(
+                "policy:" + k,
+                modeNames()[i],
+                access() === k ? "primary" : "outline",
+              ),
+            ),
+          ) +
+            "<p>" +
+            esc(d.props["ro.build.fingerprint"]) +
+            "</p>" +
+            row(
+              ...user.counts.map(
+                (n, i) =>
+                  '<strong class="metric">' +
+                  n +
+                  " <small>" +
+                  [
+                    T("всего", "total"),
+                    T("установлено", "installed"),
+                    T("активно", "active"),
+                    T("отключено", "disabled"),
+                  ][i] +
+                  "</small></strong>",
+              ),
+            ) +
+            row(
+              b("analyze_device", T("Диагностика", "Inventory")),
+              b("health_check", T("Проверить систему", "Health check")),
+              b("storage", T("Память и заряд", "Storage and battery")),
+              b("recommend", T("К изучению", "Review")),
+              b("assess_risk", T("Риски выделения", "Selection risks")),
+            ),
+        )
+      : "") +
+    (report
+      ? card(
+          T("Результат", "Result"),
+          '<pre id="result">' +
+            esc(report) +
+            "</pre>" +
+            b("close", T("Закрыть", "Close")),
+        )
+      : "") +
+    (d
+      ? pane(
+          T("Восстановление", "Recovery"),
+          b("trash", T("Корзина", "Trash")),
+          b("rollback:list", T("Список партий", "Batches")),
+          input("batch", T("ID или последняя", "ID or latest")),
+          b("rollback:preview", T("План", "Preview")),
+          b("rollback:apply", T("Отменить партию", "Undo batch"), "warn"),
+        ) +
+        pane(
+          T("Сравнение", "Compare"),
+          input("id", T("Снимок или последний", "Snapshot or latest")),
+          input("other", T("Второй или текущее", "Second or current")),
+          b("changes", T("Изменения", "Changes")),
+          select(
+            "zdevice",
+            devices.filter((x) => x[0] !== serial).map((x) => [x[0], x[0]]),
+            "",
+          ),
+          b("compare_devices", T("Сравнить устройства", "Compare devices")),
+        ) +
+        pane(
+          T("Сценарии выделения", "Selection presets"),
+          input("name", T("Название", "Name")),
+          ...["list", "save", "load", "delete"].map((k, i) =>
+            b(
+              "presets:" + k,
+              [
+                T("Список", "List"),
+                T("Сохранить", "Save"),
+                T("Загрузить", "Load"),
+                T("Удалить", "Delete"),
+              ][i],
+            ),
+          ),
+          b("backup_apk", T("Сохранить APK", "Back up APK")),
+        ) +
+        pane(
+          T("Таблица", "Table"),
+          select("zsort", columns, v.sort),
+          select("zsecondary", columns, v.secondary),
+          box("zcompact", T("Компактно", "Compact"), v.compact),
+          box("zfavorites", "★", v.favorites),
+          box("zhideCategory", T("Без групп", "Hide groups"), v.hideCategory),
+          box("zhideRisk", T("Без оценок", "Hide ratings"), v.hideRisk),
+          input("width", T("Статус, px", "Status, px"), "number"),
+          b("view", T("Применить", "Apply")),
+        )
+      : "") +
+    pane(
+      "ADB · Wi-Fi",
+      input("addr", "IP:port"),
+      input("pin", "PIN", "password"),
+      ...["discover", "pair", "connect", "disconnect"].map((k, i) =>
+        b(
+          "wireless:" + k,
+          [
+            T("Найти", "Discover"),
+            T("Сопряжение", "Pair"),
+            T("Подключить", "Connect"),
+            T("Отключить", "Disconnect"),
+          ][i],
+        ),
+      ),
+    ) +
+    pane(
+      "CheKak · MCP",
+      input("search", T("Поиск по базе", "Search knowledge")),
+      b("knowledge", T("База знаний", "Knowledge")),
+      b("activity", T("Журнал MCP", "MCP activity")),
+    )
+  );
+}
+async function centerAction(k) {
+  const [, name, action] = k.split(":"),
+    field = (x) => $("#z" + x)?.value || "";
+  if (name === "close") {
+    report = "";
+    return render();
+  }
+  const a = {
+    action,
+    mode: action,
+    package: focus,
+    addr: field("addr"),
+    pin: field("pin"),
+    batch: field("batch"),
+    id: field("id"),
+    other: field(name === "changes" ? "other" : "device"),
+    query: field("search"),
+    name: field("name"),
+  };
+  if (name === "view") {
+    if (action === "star") a.favorite = focus;
+    else {
+      for (let key of ["sort", "secondary"]) a[key] = field(key);
+      for (let key of ["compact", "favorites", "hideCategory", "hideRisk"])
+        a[key] = $("#z" + key).checked;
+      if (field("width")) a.width = +field("width");
+    }
+  }
+  await task(async () => {
+    const v = await extra(name, a);
+    if (name === "view" || name === "policy" || name === "metadata") return;
+    if (name === "presets" && action === "load") {
+      tab = 0;
+      return;
+    }
+    report =
+      JSON.stringify(v, (key, val) => (key === "icon" ? undefined : val), 2) ||
+      "";
+    tab = 5;
+  });
+}

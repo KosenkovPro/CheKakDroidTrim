@@ -1,0 +1,194 @@
+use super::*;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use std::io::Read;
+pub fn wireless(t: &mut impl Transport, op: &str, addr: &str, pin: &str) -> R<Value> {
+    if op == "discover" {
+        return t.run(&["mdns", "services"]).map(Value::String);
+    }
+    let ep = addr
+        .parse::<std::net::SocketAddr>()
+        .map_err(|_| "IP:port")?;
+    if ep.port() == 0 {
+        return Err("port".into());
+    }
+    match op {
+        "connect" | "disconnect" => t.run(&[op, addr]),
+        "pair" if pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()) => {
+            t.run(&["pair", addr, pin])
+        }
+        _ => Err("wireless action / PIN".into()),
+    }
+    .map(Value::String)
+}
+fn metadata(path: &Path) -> R<Value> {
+    let sdk = std::env::var_os("ANDROID_HOME")
+        .or_else(|| std::env::var_os("ANDROID_SDK_ROOT"))
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA")
+                .map(|x| PathBuf::from(x).join("Android/Sdk"))
+                .filter(|p| p.join("build-tools").is_dir())
+        })
+        .or_else(|| {
+            Path::new(&super::path())
+                .parent()?
+                .parent()
+                .map(PathBuf::from)
+        })
+        .ok_or("Android SDK")?;
+    let mut tools: Vec<_> = fs::read_dir(sdk.join("build-tools"))
+        .map_err(err)?
+        .flatten()
+        .map(|x| {
+            x.path()
+                .join(if cfg!(windows) { "aapt.exe" } else { "aapt" })
+        })
+        .filter(|x| x.is_file())
+        .collect();
+    tools.sort();
+    let mut cmd = std::process::Command::new(tools.last().ok_or("aapt")?);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let out = cmd
+        .args(["dump", "badging"])
+        .arg(path)
+        .output()
+        .map_err(err)?;
+    if !out.status.success() {
+        return Err("badging".into());
+    }
+    let b = String::from_utf8_lossy(&out.stdout);
+    let label = |key: &str| {
+        b.lines()
+            .find_map(|l| l.strip_prefix(key))
+            .map(|l| l.trim_matches('\''))
+    };
+    let mut z = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
+    let mut icon = None;
+    for name in b
+        .lines()
+        .filter(|l| l.starts_with("application-icon-"))
+        .filter_map(|l| l.split('\'').nth(1))
+        .filter(|n| n.ends_with(".png"))
+    {
+        if let Ok(f) = z.by_name(name)
+            && f.size() < 200000
+        {
+            let mut bytes = Vec::new();
+            f.take(200000).read_to_end(&mut bytes).map_err(err)?;
+            if bytes.starts_with(b"\x89PNG") {
+                icon = Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
+            }
+        }
+    }
+    Ok(
+        json!({"label":label("application-label:"),"ru":label("application-label-ru:"),"icon":icon,"package":label("package: "),"sdk":label("sdkVersion:")}),
+    )
+}
+pub fn inspect(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    p: &str,
+    dir: &Path,
+    op: &str,
+) -> R<Value> {
+    if !valid(p)
+        || !d
+            .users
+            .iter()
+            .any(|u| u.id == Some(user) && u.issues.is_empty() && u.rows.contains_key(p))
+    {
+        return Err("Unknown target".into());
+    }
+    let s = &d.serial;
+    let dump = shell(t, s, &format!("dumpsys package {p}"))?;
+    let mut profile = true;
+    let mut details = vec![];
+    for line in dump.lines().map(str::trim) {
+        if let Some(id) = line
+            .strip_prefix("User ")
+            .and_then(|v| v.split(':').next()?.parse::<u32>().ok())
+        {
+            profile = id == user
+        }
+        if profile
+            && [
+                "versionName=",
+                "versionCode=",
+                "installerPackageName=",
+                "targetSdk=",
+                "usesLibraries",
+                "android.permission.",
+                "grantedPermissions",
+                "flags=",
+                "usesLibraryFiles:",
+                "primaryCpuAbi=",
+            ]
+            .iter()
+            .any(|k| line.starts_with(k))
+        {
+            details.push(line)
+        }
+    }
+    let mut result = json!({"package":p,"profile":user,"details":details,"libraryHints":(["com.google.firebase.analytics","com.google.android.gms.ads","com.facebook.appevents","com.appsflyer","com.adjust.sdk","com.yandex.metrica"].into_iter().filter(|x|dump.contains(x)).collect::<Vec<_>>())});
+    if op == "permissions" {
+        return Ok(result);
+    }
+    let paths = shell(t, s, &format!("pm path --user {user} {p}"))?;
+    let paths: Vec<_> = paths
+        .lines()
+        .filter_map(|l| l.strip_prefix("package:"))
+        .collect();
+    if paths.is_empty()
+        || paths.iter().any(|x| {
+            !x.starts_with('/')
+                || !x.ends_with(".apk")
+                || x.contains("..")
+                || !x
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"/._-+=~".contains(&b))
+        })
+    {
+        return Err("APK path unavailable".into());
+    }
+    let root = dir
+        .join("apk")
+        .join(hash(s.as_bytes()))
+        .join(user.to_string())
+        .join(hash(p.as_bytes()));
+    fs::create_dir_all(&root).map_err(err)?;
+    let temp = tempfile::tempdir_in(&root).map_err(err)?;
+    let mut files = vec![];
+    for (i, remote) in paths.iter().enumerate() {
+        let path = temp.path().join(format!("{i}.apk"));
+        t.run(&["-s", s, "pull", remote, path.to_str().ok_or("path")?])?;
+        let mut f = fs::File::open(&path).map_err(err)?;
+        let mut h = Sha256::new();
+        let size = std::io::copy(&mut f, &mut h).map_err(err)?;
+        if size == 0 {
+            return Err("Empty APK".into());
+        }
+        files.push(
+            json!({"name":format!("{i}.apk"),"bytes":size,"sha256":format!("{:x}",h.finalize())}),
+        );
+        if i == 0 {
+            result["metadata"] = metadata(&path).unwrap_or_else(|e| json!({"error":e}))
+        }
+    }
+    result["files"] = json!(files);
+    result["fingerprint"] = json!(d.props.get("ro.build.fingerprint"));
+    if op == "backup_apk" {
+        let dest = root.join(now().to_string());
+        save(
+            &temp.path().join("manifest.json"),
+            result.to_string().as_bytes(),
+        )?;
+        fs::rename(temp.path(), &dest).map_err(err)?;
+        result["folder"] = json!(dest);
+    }
+    Ok(result)
+}

@@ -2,12 +2,12 @@ name: Desktop release
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v0.1.1')
     strategy:
       fail-fast: false
       matrix:
@@ -15,6 +15,12 @@ jobs:
           - os: ubuntu-22.04
             bundles: deb,appimage
             target: x86_64-unknown-linux-gnu
+          - os: ubuntu-22.04-arm
+            bundles: deb
+            target: aarch64-unknown-linux-gnu
+          - os: windows-11-arm
+            bundles: nsis
+            target: aarch64-pc-windows-msvc
           - os: macos-15
             bundles: app,dmg
             target: aarch64-apple-darwin
@@ -50,13 +56,18 @@ jobs:
           set -eu
           mkdir dist
           root="target/$TARGET/release/bundle"
-          base=dist/CheKakDroidTrim_0.1.1
+          base=dist/CheKakDroidTrim_1.0.0
           case "$TARGET" in
             x86_64-unknown-linux-gnu)
               cp "$root"/deb/*.deb "${base}_amd64.deb"
               cp "$root"/appimage/*.AppImage "${base}_amd64.AppImage"
               dpkg-deb --info "${base}_amd64.deb" ;;
-            x86_64-pc-windows-msvc) cp "$root"/nsis/*-setup.exe "${base}_x64-setup.exe" ;;
+            aarch64-unknown-linux-gnu) cp "$root"/deb/*.deb "${base}_arm64.deb" ;;
+            *-pc-windows-msvc)
+              arch=x64
+              if [[ "$TARGET" == aarch64-* ]]; then arch=arm64; fi
+              cp "$root"/nsis/*-setup.exe "${base}_${arch}-setup.exe"
+              cp "target/$TARGET/release/CheKakDroidTrim.exe" "${base}_${arch}-portable.exe" ;;
             x86_64-apple-darwin) cp "$root"/dmg/*.dmg "${base}_x64.dmg" ;;
             aarch64-apple-darwin) cp "$root"/dmg/*.dmg "${base}_aarch64.dmg" ;;
           esac
@@ -68,10 +79,13 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.0.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -80,13 +94,16 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - uses: actions/attest@v4
+        with:
+          subject-path: 'dist/CheKakDroidTrim_*'
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(jq -r .version tauri.conf.json)" = 0.1.1
+          test "$(jq -r .version tauri.conf.json)" = 1.0.0
           cd dist
-          test "$(ls -1 | wc -l)" = 5
+          test "$(ls -1 | wc -l)" = 9
           sha256sum CheKakDroidTrim_* > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release create v0.1.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 0.1.1" --notes-file ../docs/RELEASE.md --latest ./*
+          gh release create v1.0.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 1.0.0" --notes-file ../docs/RELEASE.md --latest ./*

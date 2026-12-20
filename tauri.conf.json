@@ -1,6 +1,6 @@
 {
   "productName": "CheKakDroidTrim",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "identifier": "store.chekak.droidtrim",
   "build": {
     "frontendDist": "ui"
@@ -17,7 +17,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {

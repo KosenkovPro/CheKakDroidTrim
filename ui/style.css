@@ -397,3 +397,54 @@ dialog::backdrop {
     gap: 2px;
   }
 }
+.metric {
+  flex: 1;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 14px;
+  color: var(--green);
+  font-size: 22px;
+}
+.metric small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+#result {
+  max-height: 45vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.apk {
+  height: 28px;
+  float: left;
+  margin-right: 8px;
+}
+body.compact .item {
+  height: 36px;
+  font-size: 12px;
+}
+body.compact .item br,
+body.compact .item small {
+  display: none;
+}
+.grid {
+  grid-template-columns: 26px minmax(0, 1fr) var(--status) var(
+      --group,
+      99px
+    ) var(--rating, 106px);
+}
+.hideCategory {
+  --group: 0px;
+}
+.hideRisk {
+  --rating: 0px;
+}
+.card input:not([type="checkbox"]) {
+  background: var(--card);
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  width: 170px;
+}

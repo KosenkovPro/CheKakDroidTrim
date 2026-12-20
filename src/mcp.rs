@@ -86,7 +86,22 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
 }
 #[tauri::command]
 pub fn mcp_ready(app: AppHandle) -> bool {
-    if !std::env::args().skip(1).any(|s| s == "--mcp") {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if args.first().is_some_and(|x| x == "--call") {
+        if !STARTED.swap(true, Ordering::SeqCst) {
+            let input = args
+                .get(2)
+                .map(|s| serde_json::from_str::<Value>(s).unwrap_or(Value::Null))
+                .unwrap_or(json!({}));
+            let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":args.get(1),"arguments":input}});
+            if let Some(reply) = request(req, |p| app.emit_to("main", "mcp-request", p).is_ok()) {
+                send(reply);
+                app.exit(2);
+            }
+        }
+        return true;
+    }
+    if !args.iter().any(|s| s == "--mcp") {
         return false;
     }
     if !STARTED.swap(true, Ordering::SeqCst) {
@@ -110,7 +125,12 @@ pub fn mcp_ready(app: AppHandle) -> bool {
     true
 }
 #[tauri::command]
-pub fn mcp_reply(id: Value, output: Value, failed: bool) {
+pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
+    if std::env::args().nth(1).as_deref() == Some("--call") {
+        send(output);
+        app.exit(if failed { 1 } else { 0 });
+        return;
+    }
     if STARTED.load(Ordering::SeqCst) {
         send(response(
             &id,
