@@ -218,6 +218,8 @@ const toolsExtra = new Set([
   "backup_apk",
   "install_apk",
   "package_links",
+  "dependency_tree",
+  "dependency_paths",
   "dex_scan",
   "graph",
   "firmware",
@@ -408,10 +410,25 @@ async function extra(name, a = {}) {
       }
       return { matched: true, packages: ids };
     }
+    case "dependency_tree":
+    case "dependency_paths": {
+      resolve(a.package);
+      if (user.issues.length || user.cached) throw "Incomplete profile";
+      const live = await run("Links", { user: profile });
+      return dependencyReport(a.package, name, user.rows, cats, live);
+    }
     case "package_links": {
       const v = await run("Links", { user: profile });
       if (a.package) {
         resolve(a.package);
+        v.externalLibraries = (v.externalLibraries || []).filter(
+          (x) => x.from === a.package,
+        );
+        v.sharedUsers = Object.fromEntries(
+          Object.entries(v.sharedUsers || {}).filter(([, ids]) =>
+            ids.includes(a.package),
+          ),
+        );
         v.items = v.items.filter(
           (x) => x.from === a.package || x.to === a.package,
         );

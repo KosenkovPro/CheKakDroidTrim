@@ -20,15 +20,21 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
         if let Some((name, provider)) = line.split_once(" ->")
             && let Some(pkg) = provider.trim().strip_prefix("(apk) ")
         {
-            providers.insert(name.split_whitespace().next().unwrap_or(""), pkg.trim());
+            let (id, version) = name
+                .trim()
+                .split_once(" version=")
+                .map_or((name.trim(), None), |(n, v)| (n, Some(v)));
+            providers.insert((id, version), pkg.trim());
         }
     }
     let mut declared = BTreeMap::new();
     let mut requests = vec![];
     let mut edges = BTreeSet::new();
+    let mut external = BTreeSet::new();
     let mut pkg = "";
     let mut section = "";
-    let mut scanned = 0;
+    let mut scanned = BTreeSet::new();
+    let mut shared: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for line in raw.lines() {
         if line.starts_with("Hidden system packages:") {
             break;
@@ -38,7 +44,7 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
             .and_then(|v| v.split_once(']'))
         {
             pkg = if rows.contains_key(id) {
-                scanned += 1;
+                scanned.insert(id);
                 id
             } else {
                 ""
@@ -51,6 +57,22 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
         }
         if !line.starts_with("      ") {
             section = line.trim();
+            if let Some(target) = section.strip_prefix("overlayTarget=")
+                && target != pkg
+                && rows.contains_key(target)
+            {
+                edges.insert((pkg, target, "overlay", "overlayTarget"));
+            }
+            if let Some(value) = section
+                .strip_prefix("sharedUser=SharedUserSetting{")
+                .and_then(|v| v.strip_suffix('}'))
+                .and_then(|v| v.split_whitespace().last())
+                && let Some((name, uid)) = value.rsplit_once('/')
+                && !name.is_empty()
+                && uid.parse::<u32>().is_ok()
+            {
+                shared.entry(value).or_default().insert(pkg);
+            }
             if let Some(v) = section
                 .strip_prefix("queriesPackages=[")
                 .and_then(|x| x.strip_suffix(']'))
@@ -75,8 +97,20 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
             }
             "requested permissions:" => requests.push((pkg, value)),
             "usesLibraries:" | "usesStaticLibraries:" | "usesOptionalLibraries:" => {
-                let provider = providers.get(value).copied().unwrap_or(value);
-                if pkg != provider && rows.contains_key(provider) {
+                let version = line.trim().split_once(" version:").map(|(_, v)| v.trim());
+                let Some(&provider) = providers.get(&(value, version)) else {
+                    continue;
+                };
+                if !rows.contains_key(provider) {
+                    external.insert((
+                        pkg,
+                        provider,
+                        line.trim(),
+                        section == "usesOptionalLibraries:",
+                    ));
+                    continue;
+                }
+                if pkg != provider {
                     edges.insert((
                         pkg,
                         provider,
@@ -85,14 +119,14 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
                         } else {
                             "library"
                         },
-                        value,
+                        line.trim(),
                     ));
                 }
             }
             _ => {}
         }
     }
-    if scanned == 0 {
+    if scanned.is_empty() {
         return Err("No readable Android packages".into());
     }
     for (from, permission) in requests {
@@ -104,7 +138,11 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
         }
     }
     let items:Vec<_>=edges.into_iter().map(|(from,to,kind,evidence)|json!({"from":from,"to":to,"kind":kind,"evidence":evidence})).collect();
-    Ok(json!({"scanned":scanned,"items":items}))
+    let external:Vec<_>=external.into_iter().map(|(from,to,evidence,optional)|json!({"from":from,"to":to,"evidence":evidence,"optional":optional})).collect();
+    shared.retain(|_, members| members.len() > 1);
+    Ok(
+        json!({"scanned":scanned.len(),"items":items,"sharedUsers":shared,"externalLibraries":external}),
+    )
 }
 #[test]
 fn filters_profiles_and_keeps_evidence() {
@@ -115,4 +153,31 @@ fn filters_profiles_and_keeps_evidence() {
     let v=parse("  Package [a] (1):\n    requested permissions:\n      test.permission\n    queriesPackages=[b, hidden]\n    usesLibraries:\n      shared\n  Package [b] (2):\n    declared permissions:\n      test.permission: prot=signature\nHidden system packages:\n  Package [a] (1):"," shared ->  (apk) b",&rows).unwrap();
     assert_eq!(v["scanned"], 2);
     assert_eq!(v["items"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn shared_users_are_profile_scoped_and_counted_once() {
+    let rows = ["a", "b"]
+        .into_iter()
+        .map(|s| (s.into(), Status::Enabled))
+        .collect();
+    let raw = ["a","b","a","hidden"].map(|p|format!("  Package [{p}] (1):\n    sharedUser=SharedUserSetting{{abc android.uid.system/1000}}\n")).concat();
+    let v = parse(&raw, "", &rows).unwrap();
+    assert_eq!(v["scanned"], 2);
+    assert_eq!(
+        v["sharedUsers"]["android.uid.system/1000"],
+        json!(["a", "b"])
+    );
+}
+
+#[test]
+fn overlay_and_exact_static_library_version() {
+    let rows = ["a", "b"]
+        .into_iter()
+        .map(|s| (s.into(), Status::Enabled))
+        .collect();
+    let v=parse("  Package [a] (1):\n    overlayTarget=b\n    usesStaticLibraries:\n      test.lib version:4\n      test.lib version:5\n      test.lib version:6\n    usesLibraries:\n      b", " test.lib version=4 ->  (apk) b\n test.lib version=5 ->  (apk) outside", &rows).unwrap();
+    assert_eq!(v["items"].as_array().unwrap().len(), 2);
+    assert_eq!(v["externalLibraries"].as_array().unwrap().len(), 1);
+    assert_eq!(v["externalLibraries"][0]["evidence"], "test.lib version:5");
 }

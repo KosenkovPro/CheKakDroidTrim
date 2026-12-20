@@ -204,6 +204,106 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (["dependency_tree", "dependency_paths"].includes(data?.mode)) {
+    const reverse = data.mode === "dependency_paths";
+    const item = (id) => btn("x:open:" + encodeURIComponent(id), id, "accent");
+    const path = (node) => {
+      const pair = [node.parent, node.id];
+      if (reverse) pair.reverse();
+      return (
+        '<div class="row"><small>' +
+        node.distance +
+        "</small>" +
+        pair.map(item).join(" → ") +
+        "</div>"
+      );
+    };
+    return (
+      "<h3>" +
+      esc(data.root) +
+      " · " +
+      (reverse
+        ? T("Кто зависит", "Dependents")
+        : T("От чего зависит", "Dependencies")) +
+      " · " +
+      (data.nodes.length - 1) +
+      "</h3>" +
+      '<p class="warn">' +
+      T(
+        "Стрелка ведёт к поставщику. Данные каталогов не проверены. Отсутствие связей не гарантирует безопасность удаления.",
+        "Arrows point to providers. Catalog claims are unverified. Missing links do not establish removal safety.",
+      ) +
+      "</p>" +
+      (data.libraryIssue
+        ? '<p class="warn">' + esc(data.libraryIssue) + "</p>"
+        : "") +
+      T("Проверено пакетов", "Packages inspected") +
+      " · " +
+      data.scanned +
+      " / " +
+      data.profilePackages +
+      (data.externalLibraries.length
+        ? "<h4>" +
+          T(
+            "Библиотеки вне списка профиля",
+            "Libraries outside profile inventory",
+          ) +
+          "</h4>" +
+          data.externalLibraries
+            .slice(0, 100)
+            .map(
+              (x) =>
+                "<p>" +
+                esc(x.from + " → " + x.to + " · " + x.evidence) +
+                "</p>",
+            )
+            .join("")
+        : "") +
+      '<div class="reportList">' +
+      data.nodes.slice(1, 251).map(path).join("") +
+      "</div>" +
+      (data.nodes.length > 251
+        ? T(
+            "Первые 250 связей. Все пути в JSON.",
+            "First 250 links. All paths in JSON.",
+          )
+        : "") +
+      "<h4>" +
+      T("Циклические группы", "Cyclic groups") +
+      " · " +
+      data.cycles.length +
+      "</h4>" +
+      data.cycles
+        .slice(0, 30)
+        .map((ids) => "<p>" + esc(ids.join(", ")) + "</p>")
+        .join("") +
+      "<h4>" +
+      T("Источники и дополнительные связи", "Evidence and associations") +
+      "</h4>" +
+      '<div class="reportList">' +
+      [...data.related, ...data.dependencies]
+        .slice(0, 250)
+        .map(
+          (x) =>
+            "<p>" +
+            esc(
+              x.from +
+                " → " +
+                x.to +
+                " · " +
+                x.source +
+                " · " +
+                x.kind +
+                " · " +
+                x.detail,
+            ) +
+            "</p>",
+        )
+        .join("") +
+      "</div>" +
+      detail
+    );
+  }
   if (data?.engine && data.javaFiles) {
     const action = (key, title) =>
       btn("x:dex_sources:" + key, title, "outline", "", busy);
@@ -554,6 +654,7 @@ function analysisPanel(data, raw) {
         ? btn("x:open:" + encodeURIComponent(p), p, "accent")
         : esc(p);
     const labels = {
+      overlay: T("Оверлей", "Overlay"),
       library: T("Библиотека", "Library"),
       optionalLibrary: T("Необязательная библиотека", "Optional library"),
       visibility: T("Видимость", "Visibility"),

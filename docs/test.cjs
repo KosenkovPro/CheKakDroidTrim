@@ -25,6 +25,18 @@ const { chromium } = require("playwright-core"),
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshot") return window.fixture;
+            if (cmd === "run" && a.job.kind === "Links")
+              return {
+                scanned: 5000,
+                items: [
+                  {
+                    from: "org.example.app0002",
+                    to: "org.example.app0003",
+                    kind: "library",
+                    evidence: "<demo>",
+                  },
+                ],
+              };
             if (cmd === "run" && a.job.kind === "Preview")
               return a.job.goals.map(() => ({
                 Ok: ["pm disable-user --user 10 org.example.app4999"],
@@ -111,6 +123,24 @@ const { chromium } = require("playwright-core"),
         !links.includes("<demo>"),
       ];
     });
+    for (const [name, id] of [
+      ["dependency_tree", "0002"],
+      ["dependency_paths", "0003"],
+    ]) {
+      const result = await page.evaluate(
+        async ([name, id]) => {
+          const v = await mcpTool(name, {
+            package: "org.example.app" + id,
+            user: 10,
+          });
+          return [v.nodes.length, analysisPanel(v, "")];
+        },
+        [name, id],
+      );
+      assert.equal(result[0], 2);
+      assert(result[1].includes("&#60;demo&#62;"));
+      assert(!result[1].includes("<demo>"));
+    }
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
       const summary = analysisPanel(o, "");

@@ -10,6 +10,17 @@ const adb = (...args) =>
 function guard() {
   assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
+  if (process.argv.includes("--links-only")) {
+    assert.equal(adb("getprop", "sys.boot_completed"), "1");
+    assert.deepEqual(
+      execFileSync("adb", ["devices"], { encoding: "utf8" })
+        .trim()
+        .split(/\r?\n/)
+        .slice(1),
+      [serial + "\tdevice"],
+    );
+    return;
+  }
   assert.match(adb("pm", "list", "users"), /UserInfo\{10:TrimLab:/);
 }
 guard();
@@ -72,9 +83,62 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 48);
+  assert.equal(names.length, 50);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--links-only")) {
+    const links = await tool("package_links", { serial, user: 0 });
+    const groups = Object.values(links.sharedUsers);
+    assert(groups.length);
+    const pair = links.items.find((x) => x.kind === "overlay");
+    assert(pair);
+    assert(
+      links.externalLibraries.some((x) =>
+        x.evidence.includes("trichromelibrary version:"),
+      ),
+    );
+    console.log(
+      "scanned",
+      links.scanned,
+      "UID groups",
+      groups.length,
+      "overlay",
+      pair,
+    );
+    const targets = [
+      ["dependency_tree", pair?.from, pair?.to],
+      ["dependency_paths", pair?.to, pair?.from],
+    ];
+    for (const [mode, root, expected] of targets) {
+      const result = await tool(mode, {
+        serial,
+        user: 0,
+        package: root || groups[0][0],
+      });
+      assert.equal(result.mode, mode);
+      if (expected)
+        assert(result.nodes.some((x) => x.id === expected && x.distance === 1));
+      else assert(result.related.some((x) => x.kind === "sharedUid"));
+      console.log(
+        mode,
+        result.root,
+        "nodes",
+        result.nodes.length,
+        "cycles",
+        result.cycles.length,
+      );
+    }
+    await assert.rejects(
+      tool("dependency_paths", { serial, user: 999, package: pkg }),
+      /Profile mismatch/,
+    );
+    await assert.rejects(
+      tool("dependency_tree", { serial, user: 0 }),
+      /Invalid arguments/,
+    );
+    console.log("PASS directed links");
+    return;
+  }
   assert.deepEqual(
     s.profiles.map((p) => p.id),
     [0, 10],
@@ -177,6 +241,12 @@ async function main() {
     (await tool("graph", { package: pkg })).nodes.some((x) => x.id === pkg),
   );
   assert((await tool("package_links")).scanned > 0);
+  for (const name of ["dependency_tree", "dependency_paths"]) {
+    const result = await tool(name, { serial, user: 0, package: pkg });
+    assert.equal(result.nodes[0].id, pkg);
+    assert.equal(result.mode, name);
+    assert(result.scanned > 0);
+  }
   const audit = await tool("oem_audit");
   assert.equal(audit.profiles.length, 2);
   assert(Array.isArray(audit.unreadable));

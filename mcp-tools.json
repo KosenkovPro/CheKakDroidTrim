@@ -1174,5 +1174,49 @@
       "required": [],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "dependency_tree",
+    "description": "Outgoing profile dependencies with shortest-path parents, cycles, evidence and non-traversed associations. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dependency_paths",
+    "description": "Incoming profile dependents with shortest-path parents, cycles, evidence and non-traversed associations. Read-only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

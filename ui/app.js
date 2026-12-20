@@ -579,6 +579,8 @@ function details() {
     btn("x:dex_sources", T("Исходники", "Sources"), "outline") +
     btn("x:dex_scan", T("DEX и место", "DEX and space"), "outline") +
     btn("x:package_links:one", T("Связи Android", "Android links"), "outline") +
+    btn("x:dependency_tree", T("От чего зависит", "Dependencies"), "outline") +
+    btn("x:dependency_paths", T("Кто зависит", "Dependents"), "outline") +
     btn("x:graph:one", T("Граф", "Graph"), "outline") +
     (r.s === "Uninstalled"
       ? btn("x:install_apk", T("Из архива", "From archive"), "warn")
