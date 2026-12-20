@@ -1,0 +1,479 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager};
+use trim_core::{actions::*, data::*, *};
+mod mcp;
+mod updates;
+static BUSY: Mutex<()> = Mutex::new(());
+static STOP: AtomicBool = AtomicBool::new(false);
+static ADB: Mutex<String> = Mutex::new(String::new());
+fn err(e: impl ToString) -> String {
+    e.to_string()
+}
+fn now() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
+fn hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+fn root(app: &AppHandle) -> R<PathBuf> {
+    let p = app.path().app_local_data_dir().map_err(err)?;
+    for d in ["logs", "backups"] {
+        fs::create_dir_all(p.join(d)).map_err(err)?
+    }
+    Ok(p)
+}
+fn log(p: &Path, v: &Value) -> R<()> {
+    writeln!(
+        fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(p.join("logs/history.jsonl"))
+            .map_err(err)?,
+        "{v}"
+    )
+    .map_err(err)
+}
+fn save(p: &Path, b: &[u8]) -> R<()> {
+    let mut f = tempfile::NamedTempFile::new_in(p.parent().ok_or("path")?).map_err(err)?;
+    f.write_all(b).map_err(err)?;
+    f.as_file().sync_all().map_err(err)?;
+    f.persist(p).map_err(err)?;
+    Ok(())
+}
+fn backup(dir: &Path, d: &Scan) -> R<String> {
+    let p = dir.join("backups").join(hash(d.serial.as_bytes()));
+    fs::create_dir_all(&p).map_err(err)?;
+    let v = snapshot(d, now());
+    validate(&v)?;
+    let mut f = tempfile::Builder::new()
+        .prefix(&format!("{}-", now()))
+        .suffix(".json")
+        .tempfile_in(p)
+        .map_err(err)?;
+    f.write_all(v.to_string().as_bytes()).map_err(err)?;
+    Ok(f.keep().map_err(err)?.1.display().to_string())
+}
+fn snapshots(dir: &Path, serial: &str) -> R<Vec<String>> {
+    let p = dir.join("backups").join(hash(serial.as_bytes()));
+    if !p.exists() {
+        return Ok(vec![]);
+    }
+    let mut ids = Vec::new();
+    for entry in fs::read_dir(p).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        if entry.file_type().map_err(err)?.is_file()
+            && let Some(id) = entry.file_name().to_str()
+            && id.ends_with(".json")
+        {
+            ids.push(id.to_owned())
+        }
+    }
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    Ok(ids)
+}
+fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
+    if !snapshots(dir, serial)?.iter().any(|x| x == id) {
+        return Err("Unknown snapshot".into());
+    }
+    let p = dir.join("backups").join(hash(serial.as_bytes())).join(id);
+    let v: Value = serde_json::from_slice(&fs::read(p).map_err(err)?).map_err(err)?;
+    validate(&v)?;
+    if v["device_id"] != serial {
+        return Err("Device mismatch".into());
+    }
+    Ok(v)
+}
+#[derive(Deserialize)]
+#[serde(tag = "kind")]
+enum Job {
+    List,
+    Scan,
+    Inspect { user: u32, package: String },
+    Profile { user: u32 },
+    Backup,
+    Preview { goals: Vec<Goal> },
+    Apply { goals: Vec<Goal>, expert: bool },
+    Reboot,
+}
+#[tauri::command]
+fn cancel() {
+    STOP.store(true, Ordering::Relaxed)
+}
+fn stopped() -> bool {
+    STOP.load(Ordering::Relaxed)
+}
+fn path() -> String {
+    let v = ADB.lock().unwrap().clone();
+    if !v.is_empty() {
+        return v;
+    }
+    let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
+    let mut paths: Vec<_> =
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    if let Some(sdk) = std::env::var_os("ANDROID_HOME") {
+        paths.push(PathBuf::from(sdk).join("platform-tools"));
+    }
+    if cfg!(target_os = "macos") {
+        paths.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+    paths
+        .into_iter()
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(exe))
+        .find(|p| p.is_file())
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
+}
+#[tauri::command]
+async fn run(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
+    tauri::async_runtime::spawn_blocking(move || dispatch_job(app, id, serial, job))
+        .await
+        .map_err(err)?
+}
+fn acquire_device(dir: &Path) -> R<fs::File> {
+    // LockFileEx needs a handle opened for reading or writing, not append only.
+    let f = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(dir.join("device.lock"))
+        .map_err(err)?;
+    f.try_lock().map_err(|e| format!("device lock: {e}"))?;
+    Ok(f)
+}
+fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
+    let _guard = BUSY.try_lock().map_err(|_| "busy")?;
+    STOP.store(false, Ordering::Relaxed);
+    let dir = root(&app)?;
+    let s = &serial;
+    // Independent MCP and desktop instances must not interleave writes.
+    let _lease = if matches!(job, Job::Apply { .. } | Job::Reboot) {
+        Some(acquire_device(&dir)?)
+    } else {
+        None
+    };
+    let event = |v: Value| {
+        let v = json!({"id":id,"serial":s,"time":now(),"entry":v});
+        let _ = app.emit("progress", &v);
+        let _ = log(&dir, &v);
+    };
+    let mut t = Adb {
+        path: path(),
+        cancelled: stopped,
+        report: |stage: &str, ms: u128, code: i32, lines: usize, status: &str, warning: &str| {
+            event(
+                json!({"stage":stage,"ms":ms,"code":code,"lines":lines,"status":status,"warning":warning.chars().take(1000).collect::<String>()}),
+            )
+        },
+    };
+    if t.path.is_empty() {
+        return Err("ADB ?".into());
+    }
+    if matches!(job, Job::List) {
+        let version = t.run(&["version"])?;
+        return Ok(json!({"path":t.path,"version":version,"devices":devices(&mut t)?}));
+    }
+    if let Job::Profile { user } = job {
+        let mut u = Profile {
+            id: Some(user),
+            ..Default::default()
+        };
+        inventory(&mut t, s, &mut u);
+        return Ok(json!(u));
+    }
+    let d = scan(&mut t, s)?;
+    if stopped() {
+        return Err("cancelled".into());
+    }
+    match job {
+        Job::Profile { .. } | Job::List => unreachable!(),
+        Job::Scan => Ok(json!(d)),
+        Job::Inspect { user, package } => {
+            let profile = d
+                .users
+                .iter()
+                .find(|u| u.id == Some(user) && u.rows.contains_key(&package))
+                .ok_or("Unknown target")?;
+            if profile.issues.iter().any(|e| e.ends_with("denied")) {
+                return Err("denied".into());
+            }
+            Ok(json!(package_flags(&mut t, s, user, &package)?))
+        }
+        Job::Backup => Ok(json!(backup(&dir, &d)?)),
+        Job::Reboot => Ok(json!(reboot(&mut t, s, stopped)?)),
+        Job::Preview { goals } => {
+            let caps = Caps::read(&mut t, s);
+            Ok(json!(
+                goals.iter().map(|g| plan(&d, g, &caps)).collect::<Vec<_>>()
+            ))
+        }
+        Job::Apply { goals, expert } => {
+            let caps = Caps::read(&mut t, s);
+            let cats = catalogs(&dir);
+            backup(&dir, &d)?;
+            let mut result = vec![];
+            for g in goals {
+                if stopped() {
+                    break;
+                }
+                let restricted = !expert
+                    && cats.iter().any(|c| {
+                        c["conflicts"]
+                            .as_array()
+                            .is_some_and(|ids| ids.iter().any(|id| id == &g.package))
+                            || c["data"][&g.package]["removal"]
+                                .as_str()
+                                .is_some_and(|x| x.eq_ignore_ascii_case("unsafe"))
+                    });
+                log(
+                    &dir,
+                    &json!({"time":now(),"id":id,"serial":s,"entry":{"start":g}}),
+                )?;
+                let res = if restricted {
+                    Err("Unsafe".into())
+                } else {
+                    match devices(&mut t) {
+                        Ok(list) if list.contains(&(s.clone(), "device".into())) => {
+                            execute(&mut t, &d, &g, &caps)
+                        }
+                        Ok(_) => Err("offline".into()),
+                        Err(e) => Err(e),
+                    }
+                };
+                let row = json!({"goal":g,"result":res});
+                event(row.clone());
+                result.push(row);
+                if let Err(ref e) = res
+                    && !matches!(e.as_str(), "denied" | "unsupported" | "failure" | "Unsafe")
+                {
+                    break;
+                }
+            }
+            Ok(json!(result))
+        }
+    }
+}
+fn read_cache(p: &Path, k: &str) -> Option<Value> {
+    for ext in ["json", "bak"] {
+        if let Ok(bytes) = fs::read(p.join(format!("{k}.{ext}")))
+            && let Ok(v) = serde_json::from_slice::<Value>(&bytes)
+            && v["format"] == k
+            && v["rejected"].is_array()
+            && v["data"].is_object()
+            && v["checksum"] == hash(v["data"].to_string().as_bytes())
+        {
+            return Some(v);
+        }
+    }
+    None
+}
+fn catalogs(p: &Path) -> Vec<Value> {
+    ["NG", "UAD"]
+        .iter()
+        .filter_map(|k| read_cache(p, k))
+        .collect()
+}
+fn cache(p: &Path, b: &[u8], source: &str) -> R<Value> {
+    let mut v = catalog(b)?;
+    v["hash"] = json!(hash(b));
+    v["time"] = json!(now());
+    v["source"] = json!(source);
+    v["checksum"] = json!(hash(v["data"].to_string().as_bytes()));
+    let k = v["format"].as_str().unwrap();
+    if let Some(prev) = read_cache(p, k) {
+        save(&p.join(format!("{k}.bak")), prev.to_string().as_bytes())?;
+    }
+    save(
+        &p.join(format!("{}.json", v["format"].as_str().unwrap())),
+        v.to_string().as_bytes(),
+    )?;
+    Ok(json!(catalogs(p)))
+}
+#[tauri::command]
+async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = root(&app)?;
+        let dialog = rfd::FileDialog::new();
+        let pick = |d: rfd::FileDialog| d.pick_file().ok_or("cancelled".to_string());
+        match op.as_str() {
+            "init" => {
+                let v = fs::read_to_string(dir.join("adb.txt")).unwrap_or_default();
+                *ADB.lock().unwrap() = v;
+                return Ok(json!({"path":path(),"cats":catalogs(&dir)}));
+            }
+            "adb" | "reset" => {
+                let _guard = BUSY.try_lock().map_err(|_| "busy")?;
+                let v = if op == "reset" {
+                    String::new()
+                } else {
+                    let p = pick(dialog)?;
+                    if !p
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case(if cfg!(windows) { "adb.exe" } else { "adb" })
+                    {
+                        return Err("ADB ?".into());
+                    }
+                    p.display().to_string()
+                };
+                save(&dir.join("adb.txt"), v.as_bytes())?;
+                *ADB.lock().unwrap() = v;
+                return Ok(json!(path()));
+            }
+            "logs" | "backups" => open::that(dir.join(op)).map_err(err)?,
+            "history" => {
+                return Ok(json!(
+                    fs::read_to_string(dir.join("logs/history.jsonl"))
+                        .unwrap_or_default()
+                        .lines()
+                        .rev()
+                        .take(500)
+                        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                        .collect::<Vec<_>>()
+                ));
+            }
+            "snapshots" => return Ok(json!(snapshots(&dir, &value)?)),
+            "saved" => {
+                let (serial, id): (String, String) = serde_json::from_str(&value).map_err(err)?;
+                return load_snapshot(&dir, &serial, &id);
+            }
+            "snapshot" => {
+                let p = pick(
+                    dialog
+                        .set_directory(dir.join("backups").join(hash(value.as_bytes())))
+                        .add_filter("JSON", &["json"]),
+                )?;
+                let bytes = fs::read(p).map_err(err)?;
+                let v =
+                    serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(&bytes))
+                        .map_err(err)?;
+                validate(&v)?;
+                return Ok(v);
+            }
+            "catalog" => {
+                let p = pick(dialog.add_filter("JSON", &["json"]))?;
+                return cache(&dir, &fs::read(&p).map_err(err)?, &p.display().to_string());
+            }
+            "txt" => {
+                let p = pick(dialog.add_filter("TXT", &["txt"]))?;
+                let content = fs::read_to_string(&p).map_err(err)?;
+                save(
+                    &dir.join(format!("{}.txt", hash(value.as_bytes()))),
+                    p.display().to_string().as_bytes(),
+                )?;
+                return Ok(json!(content));
+            }
+            "auto" => {
+                return Ok(json!(
+                    fs::read_to_string(
+                        fs::read_to_string(dir.join(format!("{}.txt", hash(value.as_bytes()))))
+                            .map_err(err)?
+                    )
+                    .map_err(err)?
+                ));
+            }
+            "export" | "report" => {
+                let p = dialog
+                    .set_file_name(if op == "export" {
+                        "uad_exported_selection.txt"
+                    } else {
+                        "diagnostics.txt"
+                    })
+                    .add_filter("TXT", &["txt"])
+                    .save_file()
+                    .ok_or("cancelled")?;
+                if p.extension().and_then(|x| x.to_str()) != Some("txt") {
+                    return Err(".txt".into());
+                }
+                save(&p, value.as_bytes())?
+            }
+            "store" => open::that("https://chekak.store/").map_err(err)?,
+            "github" => {
+                open::that("https://github.com/KosenkovPro/CheKakDroidTrim").map_err(err)?
+            }
+            "telegram" => open::that("https://t.me/chekakstore").map_err(err)?,
+            "mail" => open::that("mailto:support@chekak.store").map_err(err)?,
+            _ => return Err("operation".into()),
+        }
+        Ok(Value::Null)
+    })
+    .await
+    .map_err(err)?
+}
+fn main() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            files,
+            run,
+            cancel,
+            mcp::mcp_ready,
+            mcp::mcp_reply,
+            updates::update
+        ])
+        .run(tauri::generate_context!())
+        .unwrap()
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn write_lease() {
+        let tmp = tempfile::tempdir().unwrap();
+        let first = acquire_device(tmp.path()).unwrap();
+        assert!(acquire_device(tmp.path()).is_err());
+        drop(first);
+        assert!(acquire_device(tmp.path()).is_ok())
+    }
+    #[test]
+    fn corrupted_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path();
+        cache(p, br#"{"org.demo":{"list":"Pending"}}"#, "test").unwrap();
+        assert!(cache(p, b"{}", "test").is_err());
+        cache(p, br#"{"org.demo":{"list":"Oem"}}"#, "test").unwrap();
+        fs::write(p.join("NG.json"), b"broken").unwrap();
+        assert_eq!(catalogs(p)[0]["data"]["org.demo"]["list"], "Pending");
+    }
+    #[test]
+    fn backups_are_distinct() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = Scan {
+            serial: "127.0.0.1:5555".into(),
+            users: vec![Profile {
+                id: Some(10),
+                rows: [("org.demo".into(), Status::Enabled)].into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let a = backup(tmp.path(), &d).unwrap();
+        let b = backup(tmp.path(), &d).unwrap();
+        assert_ne!(a, b);
+        let ids = snapshots(tmp.path(), &d.serial).unwrap();
+        assert_eq!(ids.len(), 2);
+        assert!(load_snapshot(tmp.path(), &d.serial, &ids[0]).is_ok());
+        assert!(load_snapshot(tmp.path(), "other", &ids[0]).is_err());
+        assert!(load_snapshot(tmp.path(), &d.serial, "../other.json").is_err());
+        for path in [a, b] {
+            validate(&serde_json::from_slice(&fs::read(path).unwrap()).unwrap()).unwrap()
+        }
+    }
+}

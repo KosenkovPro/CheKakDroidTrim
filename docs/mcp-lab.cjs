@@ -1,0 +1,179 @@
+// Launch only against the disposable Api36 instance prepared as described in TESTING.md.
+const { spawn, execFileSync } = require("node:child_process");
+const assert = require("node:assert/strict");
+const serial = "emulator-5584",
+  pkg = "com.android.egg";
+const adb = (...args) =>
+  execFileSync("adb", ["-s", serial, "shell", ...args], {
+    encoding: "utf8",
+  }).trim();
+function guard() {
+  assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
+  assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
+  assert.match(adb("pm", "list", "users"), /UserInfo\{10:TrimLab:/);
+}
+guard();
+const app = spawn("target/lab.exe", ["--mcp"], {
+  stdio: ["pipe", "pipe", "inherit"],
+});
+const reader = require("node:readline").createInterface({ input: app.stdout });
+let seq = 0,
+  pending = new Map(),
+  passed = new Set();
+reader.on("line", (line) => {
+  const v = JSON.parse(line),
+    p = pending.get(v.id);
+  if (!p) return;
+  pending.delete(v.id);
+  if (v.error || v.result.isError)
+    p.reject(Error(v.error?.message || v.result.content[0].text));
+  else
+    p.resolve(
+      v.result.content ? JSON.parse(v.result.content[0].text) : v.result,
+    );
+});
+function call(method, params) {
+  return new Promise((resolve, reject) => {
+    let id = ++seq;
+    pending.set(id, { resolve, reject });
+    app.stdin.write(
+      JSON.stringify({ jsonrpc: "2.0", method, id, params }) + "\n",
+    );
+  });
+}
+async function tool(name, args = {}) {
+  if (["apply", "reboot", "snapshot"].includes(name)) {
+    guard();
+    assert.equal(args.serial, serial);
+  }
+  console.log(">", name, args.action || args.target || "");
+  let result = await call("tools/call", { name, arguments: args });
+  passed.add(name);
+  return result;
+}
+const watchdog = setTimeout(() => {
+  console.error("timeout");
+  app.stdin.end();
+  process.exitCode = 1;
+}, 1200000);
+app.on("exit", () => {
+  clearTimeout(watchdog);
+  if (pending.size) process.exitCode = 1;
+});
+async function main() {
+  const init = await call("initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "trim-lab", version: "1" },
+  });
+  console.log(init.serverInfo);
+  app.stdin.write(
+    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
+      "\n",
+  );
+  const names = (await call("tools/list", {})).tools.map((t) => t.name);
+  assert.equal(names.length, 16);
+  let s = await tool("sync", { serial });
+  assert.equal(s.serial, serial);
+  assert.deepEqual(
+    s.profiles.map((p) => p.id),
+    [0, 10],
+  );
+  assert.equal(
+    (await tool("profile", { serial, user: 0, retry: true })).profile,
+    0,
+  );
+  const target = {
+    serial,
+    user: 0,
+    packages: [pkg],
+    to: "Disabled",
+    all: true,
+  };
+  let q = await tool("packages", { query: pkg, state: "Enabled" });
+  assert.equal(q.items[0].p, pkg);
+  assert.equal((await tool("details", { package: pkg })).details.s, "Enabled");
+  assert.deepEqual(
+    (await tool("select", { mode: "replace", packages: [pkg] })).selected,
+    [pkg],
+  );
+  const txt = (await tool("files", { action: "export", inline: true })).text;
+  assert.equal(txt, pkg);
+  const imported = await tool("files", {
+    action: "txt",
+    inline: true,
+    text: "\ufeff" + txt + "\r\n\n" + txt + "\ninvalid id\nmissing.app",
+  });
+  assert.deepEqual(imported, {
+    selected: [pkg],
+    skipped: ["invalid id", "missing.app"],
+  });
+  const report = await tool("files", { action: "report", inline: true });
+  assert(!JSON.stringify(report).includes(serial));
+  assert.equal(report.profiles.length, 2);
+  const pref = (await tool("status")).settings;
+  assert.equal(
+    (await tool("settings", { key: "light", value: !pref.light })).settings
+      .light,
+    !pref.light,
+  );
+  await tool("settings", { key: "light", value: pref.light });
+  assert.equal((await tool("navigate", { page: "settings" })).tab, 3);
+  for (let target of ["UAD", "NG"]) {
+    let result = await tool("update", { target });
+    const catalog = result.catalogs.find((c) => c.format === target);
+    assert(catalog.size > 1000);
+    console.log("catalog", target, catalog.size, catalog.rejected.length);
+  }
+  await tool("navigate", { page: "apps" });
+  const path = await tool("snapshot", { action: "save", serial });
+  const id = require("node:path").basename(path);
+  assert((await tool("snapshot", { action: "list", serial })).includes(id));
+  let plan = await tool("preview", target);
+  assert.equal(plan.applicable.length, 2);
+  const cancelled = assert.rejects(tool("apply", target), /cancelled/);
+  await new Promise((r) => setTimeout(r, 500));
+  await tool("cancel");
+  await cancelled;
+  await tool("sync", { serial });
+  let applied = await tool("apply", target);
+  assert.deepEqual(
+    applied.result.map((x) => x.result.Ok),
+    ["Disabled", "Disabled"],
+  );
+  let diff = await tool("snapshot", { action: "compare", serial, id });
+  assert.deepEqual(
+    diff.applicable.map((g) => g.user),
+    [0, 10],
+  );
+  let restored = await tool("snapshot", { action: "restore", serial, id });
+  assert.deepEqual(
+    restored.result.map((x) => x.result.Ok),
+    ["Enabled", "Enabled"],
+  );
+  assert.equal(
+    (await tool("snapshot", { action: "compare", serial, id })).applicable
+      .length,
+    0,
+  );
+  assert(
+    (await tool("history", { limit: 500 })).some(
+      (x) => x.entry.goal?.package === pkg,
+    ),
+  );
+  const after = await tool("reboot", { serial });
+  assert.equal(after.serial, serial);
+  assert(!after.stale);
+  assert.equal(after.profiles.length, 2);
+  assert.deepEqual(
+    names.filter((n) => !passed.has(n)),
+    [],
+  );
+  console.log("PASS", passed.size, "MCP tools");
+}
+main()
+  .catch((e) => {
+    console.error(e.message, e.stack.split("\n").at(-1));
+    process.exitCode = 1;
+  })
+  .finally(() => app.stdin.end());

@@ -1,0 +1,218 @@
+const { chromium } = require("playwright"),
+  assert = require("node:assert");
+(async () => {
+  let b = await chromium.launch({ channel: "msedge" });
+  try {
+    let page = await b.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.addInitScript(() => {
+      const rows = {},
+        data = {};
+      for (let i = 0; i < 5000; i++) {
+        let p = "org.example.app" + String(i).padStart(4, "0");
+        rows[p] = i % 3 ? "Enabled" : "Disabled";
+        data[p] = {
+          list: i % 3 ? "Google" : "OEM",
+          removal: i % 3 ? "Recommended" : "Advanced",
+          description: "Synthetic test data · " + p,
+        };
+      }
+      window.__TAURI__ = {
+        event: { listen: async () => {} },
+        core: {
+          invoke: async (cmd, a) => {
+            if (cmd === "files" && a.op === "auto")
+              return "\ufefforg.example.app0002\norg.example.app0002\r\n";
+            if (cmd === "files" && a.op === "snapshot") return window.fixture;
+            if (cmd === "run" && a.job.kind === "Preview")
+              return a.job.goals.map(() => ({
+                Ok: ["pm disable-user --user 10 org.example.app4999"],
+              }));
+            if (cmd === "run" && a.job.kind === "Apply") {
+              window.applied = a.job.goals;
+              return a.job.goals.map((goal) => ({
+                goal,
+                result: { Ok: goal.to },
+              }));
+            }
+            if (cmd === "files")
+              return {
+                path: "adb",
+                cats: [{ data, format: "NG", rejected: [] }],
+              };
+            if (cmd === "run")
+              return a.job.kind === "List"
+                ? { version: "adb test", devices: [["TEST-A", "device"]] }
+                : {
+                    props: {
+                      "ro.product.model": "Android Test",
+                      "ro.build.version.release": "16",
+                    },
+                    sdk: 36,
+                    users: [
+                      {
+                        name: "Owner",
+                        id: 10,
+                        rows,
+                        issues: [],
+                        counts: [5000, 5000, 3333, 1667],
+                      },
+                      {
+                        name: "Test",
+                        id: 13,
+                        issues: ["pm list packages: denied"],
+                        rows: {},
+                        counts: [0, 0, 0, 0],
+                      },
+                    ],
+                  };
+          },
+        },
+      };
+    });
+    await page.goto(
+      require("url").pathToFileURL(process.cwd() + "/ui/index.html").href,
+    );
+    await page.waitForSelector(".item", { timeout: 4000 });
+    assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
+    await page.click("[data-do=uad]");
+    await page.click("#check");
+    assert.match(await page.innerText("footer"), /3333/);
+    await page.click("[data-do=reset]");
+    await page.click(".item b");
+    await page.screenshot({ path: "docs/dark.png" });
+    await page.click("[data-do=tab3]");
+    await page.click("#light");
+    await page.click("#en");
+    await page.click("[data-do=tab0]");
+    await page.setViewportSize({ width: 853, height: 480 });
+    await page.screenshot({ path: "docs/light.png" });
+    await page.fill("#query", "app4999");
+    assert.equal(await page.locator(".item").count(), 1);
+    assert.ok((await page.innerText("footer")).includes("3332"));
+    await page.evaluate(() => {
+      window.pending = mcpTool("apply", {
+        serial: "TEST-A",
+        user: 10,
+        packages: ["org.example.app4999"],
+        to: "Disabled",
+        clear: true,
+      });
+    });
+    await page.click("dialog [data-do=yes]");
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"), /Permanently erase/);
+    await page.click("dialog [data-do=no]");
+    await page.evaluate(() => window.pending);
+    assert.equal(await page.evaluate(() => window.applied), undefined);
+    await page.evaluate(() => {
+      window.pending = mcpTool("apply", {
+        serial: "TEST-A",
+        user: 10,
+        packages: ["org.example.app4999"],
+        to: "Disabled",
+      });
+    });
+    await page.click("dialog [data-do=yes]");
+    await page.evaluate(() => window.pending);
+    assert.equal(await page.evaluate(() => window.applied[0].clear), false);
+    const scenarios = await page.evaluate(async () => {
+      const current = serial;
+      const id = "org.example.app0002";
+      const old = user.rows[id];
+      const info = {
+        id: 10,
+        packages: [
+          { name: id, state: old },
+          { name: "missing.app", state: "Enabled" },
+        ],
+      };
+      window.fixture = {
+        device_id: current,
+        users: [info, { id: 999, packages: [] }],
+      };
+      const diff = await restore(true);
+      window.fixture.device_id = "wrong";
+      let blocked = false;
+      try {
+        await restore(true);
+      } catch {
+        blocked = true;
+      }
+      cats.push({
+        format: "UAD",
+        data: { [id]: { removal: "Unsafe", description: "x".repeat(9000) } },
+      });
+      refresh();
+      const r = rows.find((x) => x.p === id);
+      const skipped = importTxt(id);
+      let locked = !can(r, "Disabled");
+      const other = "TEST-B";
+      opts().auto = true;
+      opts().disable = true;
+      save();
+      changeDevice(other);
+      const isolated = !opts().disable && !opts().auto;
+      changeDevice(current);
+      return {
+        blocked,
+        locked,
+        isolated,
+        skipped,
+        conflict: r.risk,
+        unchanged: diff.applicable.length === 0,
+        notes: diff.notes,
+      };
+    });
+    assert(
+      scenarios.blocked &&
+        scenarios.locked &&
+        scenarios.isolated &&
+        scenarios.unchanged,
+    );
+    assert.equal(scenarios.conflict, "Conflict");
+    assert.equal(scenarios.skipped.length, 1);
+    assert(
+      scenarios.notes.some((x) => x.includes("missing.app")) &&
+        scenarios.notes.some((x) => x.includes("999")),
+    );
+    await page.reload();
+    await page.waitForSelector(".item");
+    assert(
+      await page.evaluate(
+        () =>
+          pref.en &&
+          pref.light &&
+          opts().disable &&
+          opts().auto &&
+          selected.size === 1 &&
+          selected.has("org.example.app0002"),
+      ),
+    );
+    await page.evaluate(() => {
+      changeDevice("");
+      devices = [];
+      adb = "";
+      render();
+    });
+    assert.match(await page.innerText("main"), /ADB missing/);
+    for (let [s, msg] of [
+      ["offline", "offline"],
+      ["unauthorized", "authorize"],
+      ["recovery", "recovery"],
+    ]) {
+      await page.evaluate((s) => {
+        adb = "adb";
+        devices = [["X", s]];
+        changeDevice("X");
+        render();
+      }, s);
+      assert((await page.innerText("main")).includes(msg));
+    }
+    assert.deepEqual(errors, []);
+    console.log("UI OK");
+  } finally {
+    await b.close();
+  }
+})();

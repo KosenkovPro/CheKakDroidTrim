@@ -1,0 +1,31 @@
+{ name: 'CheKakDroidTrim', version: '0.1.1' }
+> sync
+> profile
+> packages
+> details
+> select
+> files export
+> files txt
+> files report
+> status
+> settings
+> settings
+> navigate
+> update UAD
+catalog UAD 2390 4
+> update NG
+catalog NG 5396 3
+> navigate
+> snapshot save
+> snapshot list
+> preview
+> apply
+> cancel
+> sync
+> apply
+> snapshot compare
+> snapshot restore
+> snapshot compare
+> history
+> reboot
+PASS 16 MCP tools

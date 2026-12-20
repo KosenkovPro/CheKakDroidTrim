@@ -1,0 +1,1043 @@
+"use strict";
+const $ = (q) => document.querySelector(q),
+  invoke = window.__TAURI__.core.invoke;
+const file = (op, value = "") => invoke("files", { op, value });
+const pref = JSON.parse(localStorage.settings || "{}"),
+  save = () => (localStorage.settings = JSON.stringify(pref));
+const T = (ru, en) => (pref.en ? en : ru),
+  esc = (v) =>
+    String(v ?? "").replace(/[&<>"']/g, (x) => "&#" + x.charCodeAt(0) + ";");
+const icon = (k) =>
+  '<svg viewBox="0 0 24 24"><path d="' + paths[k] + '"/></svg>';
+paths.phone =
+  "M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2M10 19H14M8 11L11 14L16 8";
+const btn = (id, label, style = "", ico = "", disabled = false) =>
+  `<button data-do="${id}" class="${style}" ${disabled ? "disabled" : ""}>${ico ? icon(ico) : ""}${esc(label)}</button>`;
+const select = (id, items, val) =>
+  `<select aria-label="${id}" id="${id}">${items.map(([v, k]) => `<option value="${esc(v)}" ${String(val) === String(v) ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>`;
+const box = (id, label, on) =>
+  `<label><input type="checkbox" id="${id}" ${on ? "checked" : ""}>${esc(label)}</label>`;
+let serial = "",
+  devices = [],
+  adb = "",
+  d = null,
+  user = null,
+  busy = false,
+  stale = false,
+  op = 0,
+  phase = "",
+  tab = 0,
+  cats = [],
+  selected = new Set(),
+  focus = "",
+  rows = [],
+  filtered = [],
+  query = "",
+  category = "",
+  risk = "",
+  state = "",
+  timer,
+  latest = "",
+  stop = false,
+  offset = 0,
+  events = [],
+  historyRows = [],
+  waiting = false;
+const opts = () => (pref["device:" + serial] ??= {});
+const stateName = (s) =>
+  ({
+    Enabled: T("Активно", "Enabled"),
+    Disabled: T("Отключено", "Disabled"),
+    Uninstalled: T("Удалено", "Uninstalled"),
+    Unknown: T("Неизвестно", "Unknown"),
+  })[s] || s;
+function toast(s) {
+  if (!s || s === "cancelled") return;
+  let el = $("#toast");
+  el.textContent = String(s);
+  el.hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => (el.hidden = true), 7500);
+}
+function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
+  if (mcpActive !== null)
+    text =
+      "MCP · " +
+      T("Запрос от внешнего клиента", "External client request") +
+      "\n" +
+      text;
+  let m = $("dialog");
+  m.querySelector("section").innerHTML = "<pre>" + esc(text) + "</pre>";
+  $("#actions").innerHTML =
+    btn("no", T("Отмена", "Cancel"), "outline") + btn("yes", ok, "primary");
+  m.returnValue = "";
+  m.showModal();
+  m.querySelector("button").focus();
+  return new Promise(
+    (resolve, reject) =>
+      (m.onclose = () =>
+        mcpActive !== null && m.returnValue !== "yes"
+          ? reject("cancelled")
+          : resolve(m.returnValue === "yes")),
+  );
+}
+function run(kind, extra = {}) {
+  if (stop) throw "cancelled";
+  return invoke("run", { id: ++op, serial, job: { kind, ...extra } });
+}
+async function task(fn) {
+  if (busy) return;
+  busy = true;
+  stop = false;
+  phase = T("Чтение…", "Reading…");
+  render();
+  try {
+    return await fn();
+  } catch (e) {
+    if (d && e !== "cancelled") stale = true;
+    toast(e);
+    phase = String(e);
+    if (mcpActive !== null) throw e;
+  } finally {
+    busy = false;
+    waiting = false;
+    render();
+  }
+}
+const model = () => d?.props["ro.product.model"] || "?";
+const status = () => devices.find((x) => x[0] === serial)?.[1];
+const available = () =>
+  d?.users.filter((u) => u.id !== null && !u.issues.length) || [];
+const scope = () => (opts().all ? available() : [user].filter(Boolean));
+const info = (p) =>
+  cats.flatMap((c) =>
+    c.conflicts?.includes(p)
+      ? [{ removal: "Conflict", source: c.format }]
+      : Object.hasOwn(c.data, p)
+        ? [{ ...c.data[p], source: c.format }]
+        : [],
+  );
+function row([p, s]) {
+  let a = info(p),
+    r = new Set(a.map((x) => x.removal || "Unlisted"));
+  return {
+    p,
+    s,
+    a,
+    name: typeof a[0]?.name === "string" ? a[0].name : "",
+    cat: a[0]?.list || "Unlisted",
+    risk: r.size > 1 ? "Conflict" : a[0]?.removal || "Unlisted",
+    unsafe: a.some(
+      (x) => x.removal === "Conflict" || x.removal?.toLowerCase() === "unsafe",
+    ),
+  };
+}
+function refresh() {
+  rows = Object.entries(user?.rows || {})
+    .map(row)
+    .sort((a, b) => a.p.toLowerCase().localeCompare(b.p.toLowerCase()));
+}
+function reset() {
+  query = category = risk = state = "";
+  offset = 0;
+}
+function changeDevice(v) {
+  serial = v;
+  d = user = null;
+  selected.clear();
+  focus = "";
+  reset();
+  refresh();
+  stale = false;
+}
+async function sync(wait = false) {
+  let count = 0;
+  waiting = wait;
+  do {
+    const a = await run("List");
+    devices = a.devices;
+    adb = [a.version, a.path].filter(Boolean).join("\n");
+    if (!serial)
+      changeDevice(
+        devices.find((x) => x[1] === "device")?.[0] || devices[0]?.[0] || "",
+      );
+    if (!wait || status() === "device") break;
+    phase = ++count + " / 120 · " + T("Ожидание", "Waiting");
+    footer();
+    await new Promise((r) => setTimeout(r, 500));
+  } while (count < 120 && !stop);
+  if (status() !== "device") {
+    stale = !!d;
+    return;
+  }
+  const next = await run("Scan");
+  if (stop) return;
+  let prev = user;
+  for (const u of next.users) {
+    const saved = d?.users.find((x) => x.id === u.id);
+    if (
+      u.issues.length &&
+      saved &&
+      (!saved.issues.length || saved.cached) &&
+      Object.keys(saved.rows).length
+    ) {
+      u.rows = saved.rows;
+      u.cached = true;
+    }
+  }
+  d = next;
+  user =
+    d.users.find(
+      (u) =>
+        u.id === (prev?.id ?? opts().profile) && (prev || !u.issues.length),
+    ) ||
+    available().find((u) => u.id === d.current) ||
+    available()[0] ||
+    d.users[0];
+  if (prev && prev.id !== user.id) {
+    selected.clear();
+    focus = "";
+  }
+  stale = false;
+  refresh();
+  selected = new Set(rows.filter((r) => selected.has(r.p)).map((r) => r.p));
+  if (user.issues.length)
+    toast(
+      T(
+        "Чтение неполное. Подробности в журнале.",
+        "Partial inventory. See log.",
+      ),
+    );
+  if (opts().auto && !stale)
+    try {
+      importTxt(await file("auto", serial));
+    } catch (e) {
+      toast(e);
+    }
+}
+function importTxt(data) {
+  let a = new Set(
+      data
+        .split(/\r?\n/)
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+    missing = [];
+  selected.clear();
+  for (const x of a)
+    if (Object.hasOwn(user.rows, x) && !row([x, user.rows[x]]).unsafe)
+      selected.add(x);
+    else missing.push(x);
+  toast(
+    T("Выбрано ", "Selected ") +
+      selected.size +
+      T(" · пропущены (включая Unsafe) ", " · skipped (including Unsafe) ") +
+      missing.length +
+      "\n" +
+      missing.slice(0, 10).join("\n"),
+  );
+  return missing;
+}
+const exportedSelection = () => [...selected].join("\r\n");
+function diagnosticReport() {
+  const safe = events
+    .filter((v) => !v.serial || v.serial === serial)
+    .map(({ time, entry: e }) => [
+      time,
+      e.stage
+        ?.replace(/ --user (\d+) .+$/, " --user $1 [package]")
+        .replace(/dumpsys package .+$/, "dumpsys package [package]"),
+      e.ms,
+      e.code,
+      e.lines,
+      e.status?.startsWith("ADB:") ? "ADB" : e.status,
+      !!e.warning,
+    ]);
+  return {
+    version: "0.1.1",
+    adb: adb.startsWith("Android Debug Bridge") ? adb.split("\n")[0] : null,
+    sdk: d?.sdk,
+    profiles: d?.users.map((u) => ({
+      id: u.id,
+      counts: u.counts,
+      issues: u.issues,
+    })),
+    safe,
+  };
+}
+function render() {
+  document.body.classList.toggle("light", !!pref.light);
+  document.documentElement.lang = pref.en ? "en" : "ru";
+  $("nav").innerHTML =
+    `<div class="brand">${icon("phone")}CheKakDroidTrim</div>` +
+    [
+      T("Приложения", "Apps"),
+      T("Снимки", "Snapshots"),
+      T("Журнал", "Log"),
+      T("Настройки", "Settings"),
+      T("О программе", "About"),
+    ]
+      .map((x, i) =>
+        btn(
+          "tab" + i,
+          x,
+          i === tab ? "on" : "",
+          ["grid", "book", "list", "tool", "code"][i],
+        ),
+      )
+      .join("") +
+    btn("store", "CheKakStore ↗", "accent push") +
+    btn("version", "v0.1.1", "muted") +
+    (latest
+      ? btn("install", T("Обновить ", "Update ") + latest, "primary")
+      : "");
+  $("header").innerHTML =
+    select(
+      "device",
+      devices
+        .concat(serial && !status() ? [[serial, "offline"]] : [])
+        .map(([v, s]) => [v, v + " · " + s])
+        .concat(!serial ? [["", T("Нет устройства", "No device")]] : []),
+      serial,
+    ) +
+    (d
+      ? `<strong>${esc(model())}</strong><small>Android ${esc(d.props["ro.build.version.release"])} · API ${d.sdk || "?"}</small>` +
+        select(
+          "profile",
+          d.users.map((u) => [
+            u.id,
+            `#${u.id ?? "?"} ${u.name} ${u.work ? T("Рабочий", "Work") : ""} ${u.issues.length ? "⚠" : ""}`,
+          ]),
+          user.id,
+        ) +
+        box(
+          "all",
+          T("Все доступные", "All available") + " (" + available().length + ")",
+          opts().all,
+        )
+      : "") +
+    btn("sync", T("Синхронизация", "Sync"), "primary push", "sync", busy);
+  $("header")
+    .querySelectorAll("select,input")
+    .forEach((e) => (e.disabled = busy));
+  let m = $("main");
+  if (tab) m.innerHTML = '<div class="page">' + page() + "</div>";
+  else if (!d) {
+    let msg = !adb
+      ? T(
+          "ADB не найден. Выберите adb в настройках.",
+          "ADB missing. Choose adb in Settings.",
+        )
+      : status() === "unauthorized"
+        ? T(
+            "Разблокируйте телефон и подтвердите запрос отладки по USB.",
+            "Unlock the phone and authorize USB debugging.",
+          )
+        : status() === "offline"
+          ? T(
+              "Устройство offline. Переподключите кабель.",
+              "Device offline. Reconnect the cable.",
+            )
+          : T(
+              "Включите отладку по USB. Проверьте кабель передачи данных, драйвер и путь к ADB в настройках.",
+              "Enable USB debugging. Check the data cable, driver and ADB path in Settings.",
+            );
+    m.innerHTML = `<div class="empty">${icon("phone")}<h1>${busy ? T("Поиск устройства…", "Looking for devices…") : esc(status() || T("Подключите устройство", "Connect a device"))}</h1><p>${msg}</p><div class="row">${btn("wait", T("Ждать подключения", "Wait for connection"), "primary grow", "", busy) + btn("tab3", T("Настройки", "Settings"), "outline grow")}</div></div>`;
+  } else table();
+  footer();
+}
+function can(r, to) {
+  return (
+    !stale &&
+    !user.cached &&
+    d?.sdk >= 19 &&
+    !(to === "Disabled" && d.sdk < 23) &&
+    (!r.unsafe || opts().expert) &&
+    scope().some(
+      (u) =>
+        u.id !== null &&
+        !u.issues.length &&
+        u.rows[r.p] &&
+        u.rows[r.p] !== "Unknown" &&
+        u.rows[r.p] !== to,
+    )
+  );
+}
+function buttons(a, prefix) {
+  return [
+    [
+      opts().disable ? "Disabled" : "Uninstalled",
+      opts().disable ? T("Отключить", "Disable") : T("Удалить", "Remove"),
+    ],
+    ["Enabled", T("Вернуть", "Restore")],
+  ]
+    .map(([to, k]) => {
+      let n = a.filter((r) => can(r, to)).length;
+      return btn(prefix + to, k + " · " + n, "outline", "", busy || !n);
+    })
+    .join("");
+}
+function footer() {
+  let a = rows.filter((r) => selected.has(r.p)),
+    hidden = a.length - filtered.filter((r) => selected.has(r.p)).length;
+  $("footer").innerHTML = busy
+    ? `<span id="phase">${esc(phase)}</span>` +
+      btn("cancel", T("Остановить", "Stop"), "outline push")
+    : (stale || user?.cached
+        ? `<b class="warn">${T("Данные устарели", "Stale data")} · ${esc(status() || "offline")}</b>`
+        : "") +
+      (tab || !d
+        ? esc(adb.split("\n")[0] || phase)
+        : `<span>${T("Выбрано", "Selected")} ${a.length} · ${T("скрыто", "hidden")} ${hidden}</span>` +
+          btn("clear", "×", "muted", "", !a.length) +
+          btn("txt", T("Импорт TXT", "Import TXT"), "push") +
+          btn("export", T("Экспорт", "Export"), "", "", !a.length) +
+          buttons(a, "batch"));
+}
+function restrictions() {
+  const issues = d.users
+    .filter((u) => u.issues.length || u.id === null)
+    .map((u) => {
+      const reason =
+        u.id === null
+          ? T("область неизвестна, только чтение", "unknown scope, read only")
+          : u.issues.some((e) => e.endsWith("denied"))
+            ? T("Android запретил доступ ADB", "Android denied ADB access")
+            : T("неполное чтение", "partial read");
+      return "#" + (u.id ?? "?") + " · " + reason;
+    });
+  return issues.length
+    ? '<div class="row warn">⚠ ' +
+        esc(issues.join(" · ")) +
+        btn("tab2", T("Диагностика", "Diagnostics"), "accent") +
+        "</div>"
+    : "";
+}
+function table() {
+  const values = (k) =>
+    [...new Set(rows.map((r) => r[k]))]
+      .sort()
+      .map((v) => [v, k === "s" ? stateName(v) : v]);
+  $("main").innerHTML =
+    `<div class="work"><div class="list"><div class="tools"><input type="search" class="grow" id="query" placeholder="${T("Поиск по ID или имени", "Find ID or name")}" value="${esc(query)}">
+${select("state", [["", T("Состояние", "State")], ...values("s")], state)}
+${select("category", [["", T("Категория", "Category")], ...values("cat")], category)}
+${select("risk", [["", T("Оценка", "Rating")], ...values("risk"), ...(!rows.some((r) => r.risk === "Recommended") ? [["Recommended", "Recommended"]] : [])], risk)}
+${btn("uad", T("Как в UAD", "UAD filter"), "outline") + btn("reset", T("Сброс", "Reset"), "accent")}</div>
+<div class="row"><strong id="count"></strong><small>${T("С описанием", "Described")} ${rows.filter((r) => r.a.some((x) => x.description)).length} · ${T("Без каталога", "Unlisted")} ${rows.filter((r) => !r.a.length).length}</small><small class="push" title="${T("Все / установлены / активны / отключены", "Known / installed / enabled / disabled")}">${user.counts.join(" / ")}</small>${btn("retry", T("Перечитать профиль", "Retry profile"), "accent", "", busy || user.id === null)}</div>
+${restrictions()}${user.work ? T("⚠ Рабочий профиль", "⚠ Work profile") : ""}${user.issues.length ? '<p class="warn">' + esc(user.issues.join(" · ")) + "</p>" : ""}
+<div class="grid head"><input type="checkbox" id="check"><span>${T("Системное приложение", "System app")}</span><span>${T("Состояние", "State")}</span><span>${T("Категория", "Category")}</span><span>${T("Оценка", "Rating")}</span></div>
+<div id="scroll"><div id="space"></div></div></div><aside hidden></aside></div>`;
+  $("#scroll").onscroll = paint;
+  filter();
+  $("#scroll").scrollTop = offset;
+  details();
+}
+function filter() {
+  filtered = rows.filter(
+    (r) =>
+      (!state || r.s === state) &&
+      (!category || r.cat === category) &&
+      (!risk || r.risk === risk) &&
+      (r.p + " " + r.name).toLowerCase().includes(query.toLowerCase()),
+  );
+  $("#count").textContent = filtered.length + T(" из ", " of ") + rows.length;
+  $("#space").style.height = filtered.length * 50 + "px";
+  paint();
+  footer();
+}
+function paint() {
+  let el = $("#scroll");
+  if (!el) return;
+  offset = el.scrollTop;
+  let first = Math.max(0, Math.floor(offset / 50) - 3),
+    end = first + Math.ceil(el.clientHeight / 50) + 7;
+  $("#space").innerHTML = filtered.length
+    ? filtered
+        .slice(first, end)
+        .map(
+          (r, i) =>
+            `<div tabindex="0" data-i="${first + i}" class="grid item ${focus === r.p ? "on" : ""}" style="top:${(first + i) * 50}px"><input aria-label="${esc(r.p)}" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
+        )
+        .join("")
+    : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
+  let n = filtered.filter((r) => selected.has(r.p)).length;
+  $("#check").checked = !!n && n === filtered.length;
+  $("#check").indeterminate = !!n && n < filtered.length;
+}
+function details() {
+  let r = rows.find((x) => x.p === focus),
+    el = $("aside");
+  el.hidden = !r;
+  if (!r) return;
+  el.innerHTML =
+    btn("close", "×", "push") +
+    btn(
+      "inspect",
+      T("Сверить с Android", "Check Android flags"),
+      "accent",
+      "",
+      busy || user.id === null || stale,
+    ) +
+    `<h3>${esc(r.p)}</h3><p>${esc(r.risk)} · ${stateName(r.s)}</p>` +
+    (r.a
+      .map(
+        (x) =>
+          `<b>${x.source} · ${esc(x.removal)}</b><p>${esc(typeof x.description === "object" ? x.description?.[pref.en ? "en" : "ru"] || x.description?.en : x.description)}</p><p>${esc(
+            ["dependencies", "neededBy", "labels"]
+              .filter((k) => x[k]?.length)
+              .map((k) => k + " · " + x[k].join(", "))
+              .join("\n"),
+          )}</p>`,
+      )
+      .join("") || T("Нет описания", "No description")) +
+    `<p class="warn">${r.unsafe && !opts().expert ? T("Нужен экспертный режим", "Expert mode required") : T("Оценка не гарантирует безопасность. Может потребоваться замена.", "Ratings cannot guarantee safety. A replacement may be required.")}</p><div class="row">${buttons([r], "single")}</div><textarea id="note" placeholder="${T("Личная заметка", "Local note")}">${esc(localStorage["note:" + r.p])}</textarea>`;
+}
+function logLine(v) {
+  const e = v.entry;
+  const head = new Date(v.time).toLocaleString() + " · " + v.serial + " · ";
+  if (!e.stage) return "<pre>" + esc(head + JSON.stringify(e)) + "</pre>";
+  const reason =
+    {
+      denied: T("Android отказал в доступе", "Access denied by Android"),
+      timeout: T("Время ожидания истекло", "Timed out"),
+      unsupported: T("Команда не поддерживается", "Unsupported command"),
+      offline: T("Потеряно соединение", "Device disconnected"),
+    }[e.status] || e.status;
+  const stats = [
+    e.ms + " ms",
+    T("строк ", "lines ") + e.lines,
+    T("код ", "exit ") + e.code,
+    reason,
+  ].join(" · ");
+  return (
+    '<div class="entry"><small>' +
+    esc(head + stats) +
+    '</small><pre class="' +
+    (e.status === "ok" ? "" : "warn") +
+    '">' +
+    esc(e.stage + (e.warning ? "\n" + e.warning : "")) +
+    "</pre></div>"
+  );
+}
+function page() {
+  const card = (title, body) =>
+    `<div class="card"><h3>${title}</h3>${body}</div>`;
+  const links =
+    btn("logs", T("Папка журналов", "Log folder"), "outline") +
+    btn(
+      "report",
+      T("Отчёт без идентификаторов", "Anonymous report"),
+      "outline",
+    );
+  if (tab === 1)
+    return card(
+      T("Снимки состояния", "State snapshots"),
+      `<p>${T("Сохраняются состояния системных пакетов всех профилей. Для данных приложений нужна отдельная резервная копия. Сравнение по ID профиля и пакета.", "Saves system package states for all profiles. Back up app data separately. Compares profile and package IDs.")}</p><div class="row">${btn("backup", T("Создать снимок", "Save snapshot"), "primary", "", busy || !d || stale) + btn("snapshot", T("Сравнить и восстановить", "Compare and restore"), "outline", "", busy || !d || stale) + btn("backups", T("Папка снимков", "Snapshot folder"))}</div>`,
+    );
+  if (tab === 2)
+    return (
+      `<div class="row">${links + btn("tab2", T("Обновить", "Refresh"))}</div>` +
+      card(
+        T("Диагностика", "Diagnostics"),
+        `<pre>${esc(adb + "\n" + JSON.stringify(d?.props, null, 2) + "\n" + (d?.issues || []).join("\n") + "\n" + profiles())}</pre>`,
+      ) +
+      historyRows
+        .filter((v) => !v.serial || !serial || v.serial === serial)
+        .map(logLine)
+        .join("")
+    );
+  if (tab === 3)
+    return (
+      card(
+        T("Интерфейс", "Interface"),
+        box("light", T("Светлая тема", "Light theme"), pref.light) +
+          box("en", "English", pref.en) +
+          box(
+            "manual",
+            T("Отключить самообновление", "Disable self-update"),
+            pref.manual,
+          ),
+      ) +
+      card(
+        "Android Debug Bridge",
+        `<pre>${esc(adb)}</pre><div class="row">${btn("adb", T("Выбрать ADB", "Choose ADB"), "outline", "", busy) + btn("path", "PATH", "outline", "", busy) + btn("reboot", T("Перезагрузить устройство", "Reboot device"), "warn", "", busy || !d || stale)}</div>`,
+      ) +
+      (d
+        ? card(
+            esc(model() + " · " + serial),
+            `<pre>${esc(profiles())}</pre>` +
+              box(
+                "disable",
+                T("Отключать вместо удаления", "Disable instead of removing"),
+                opts().disable,
+              ) +
+              box(
+                "force",
+                T(
+                  "Останавливать после отключения",
+                  "Force stop after disabling",
+                ),
+                opts().force,
+              ) +
+              box(
+                "wipe",
+                T(
+                  "Предлагать очистку данных после отключения",
+                  "Offer data wipe after disable",
+                ),
+                opts().wipe,
+              ) +
+              (d.sdk && d.sdk < 23
+                ? box(
+                    "legacyClear",
+                    T(
+                      "Старые версии Android · предложить очистку при скрытии или блокировке, на API 19–20 также при разблокировке",
+                      "Legacy Android · offer wipe on hide or block and on unblock for API 19–20",
+                    ),
+                    opts().legacyClear,
+                  )
+                : "") +
+              box(
+                "expert",
+                T(
+                  "Экспертный режим · разрешить Unsafe",
+                  "Expert mode · allow Unsafe",
+                ),
+                opts().expert,
+              ) +
+              box(
+                "auto",
+                T(
+                  "Выделять из последнего TXT при синхронизации",
+                  "Select from last TXT at sync",
+                ),
+                opts().auto,
+              ),
+          )
+        : "") +
+      card(
+        T("Каталоги", "Catalogs"),
+        `<div class="row">${btn("catalog", T("Импорт JSON", "Import JSON"), "outline") + btn("UAD", "↓ UAD") + btn("NG", "↓ UAD NG")}</div>` +
+          cats
+            .map(
+              (c) =>
+                `<pre>${esc([c.format, Object.keys(c.data).length, new Date(c.time).toLocaleString(), c.source, c.hash, T("Объединено ", "Merged ") + (c.merged || 0), T("Отклонено ", "Rejected ") + c.rejected.length, ...c.rejected].join("\n"))}</pre>`,
+            )
+            .join(""),
+      )
+    );
+  return card(
+    "CheKakDroidTrim · 0.1.1",
+    `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
+  );
+}
+function profiles() {
+  return (
+    d?.users
+      .map(
+        (u) =>
+          "#" +
+          (u.id ?? "?") +
+          " " +
+          u.name +
+          " " +
+          (u.work ? T("Рабочий", "Work") : "") +
+          " · " +
+          u.counts.join("/") +
+          " " +
+          u.issues.join(", "),
+      )
+      .join("\n") || ""
+  );
+}
+function goal(u, p, to, restore = false) {
+  return {
+    user: u.id,
+    package: p,
+    from: u.rows[p],
+    to,
+    stop: !restore && to === "Disabled" && !!opts().force,
+    clear:
+      !restore &&
+      ((to === "Disabled" && !!opts().wipe) ||
+        (!!opts().legacyClear &&
+          d.sdk < 23 &&
+          (to === "Uninstalled" ||
+            (d.sdk < 21 && u.rows[p] === "Uninstalled" && to === "Enabled")))),
+  };
+}
+async function perform(goals, notes = [], preview = false) {
+  let plans = await run("Preview", { goals }),
+    ok = [];
+  if (stop) return;
+  let summary = goals.map((g, i) => {
+    let r = row([g.package, g.from]),
+      p = plans[i];
+    let reason = r.unsafe && !opts().expert ? "Unsafe" : p.Err;
+    if (!reason && p.Ok.length) ok.push(g);
+    return (
+      "#" +
+      g.user +
+      " · " +
+      g.package +
+      " · " +
+      r.risk +
+      " · " +
+      stateName(g.from) +
+      " → " +
+      stateName(g.to) +
+      "\n" +
+      (reason || p.Ok.join("\n"))
+    );
+  });
+  const groups = {};
+  for (let g of ok) {
+    let key =
+      "#" +
+      g.user +
+      " · " +
+      stateName(g.to) +
+      " · " +
+      row([g.package, g.from]).risk;
+    groups[key] = (groups[key] || 0) + 1;
+  }
+  notes.unshift(...Object.entries(groups).map(([k, n]) => k + " × " + n));
+  let title =
+    model() +
+    " · " +
+    serial +
+    "\n" +
+    T("К выполнению ", "To apply ") +
+    ok.length +
+    T(" · скрыто фильтрами ", " · filtered out ") +
+    ok.filter((g) => !filtered.some((r) => r.p === g.package)).length;
+  let warning = T(
+    "Возможны потеря данных и сбой загрузки Android. Системный APK может остаться. Возврат не восстанавливает данные.",
+    "Data loss and boot failure are possible. System APK may remain. Restoring apps does not restore data.",
+  );
+  if (preview) return { title, warning, notes, summary, applicable: ok };
+  if (!ok.length) {
+    if (mcpActive !== null) return { applied: 0, notes, summary };
+    await confirmPlan(
+      [title, ...notes, ...summary].join("\n"),
+      T("Закрыть", "Close"),
+    );
+    return { applied: 0, notes, summary };
+  }
+  if (!(await confirmPlan([title, warning, ...notes, ...summary].join("\n"))))
+    return;
+  if (
+    ok.some((x) => x.clear) &&
+    !(await confirmPlan(
+      T(
+        "Безвозвратно стереть данные приложений?",
+        "Permanently erase app data?",
+      ) +
+        "\n" +
+        ok
+          .filter((x) => x.clear)
+          .map((g) => "#" + g.user + " " + g.package)
+          .join("\n"),
+    ))
+  )
+    return;
+  stale = true;
+  let result = await run("Apply", { goals: ok, expert: !!opts().expert });
+  const verified = result.filter((x) => x.result.Ok).length;
+  const refused = result.filter((x) =>
+    ["denied", "failure", "Unsafe", "unsupported"].includes(x.result.Err),
+  ).length;
+  const unknown = result.length - verified - refused,
+    skipped = goals.length - result.length;
+  const counts = { verified, refused, unknown, skipped };
+  const message = [
+    T("Подтверждено ", "Verified ") + verified,
+    T("Отказов ", "Refused ") + refused,
+    T("Не проверено ", "Unverified ") + unknown,
+    T("Пропущено ", "Skipped ") + skipped,
+  ].join(" · ");
+  if (!stop)
+    try {
+      await sync();
+    } catch (e) {
+      notes.push(String(e));
+      stale = true;
+    }
+  toast(
+    [
+      message,
+      ...result
+        .filter((x) => x.result.Err)
+        .map(
+          (x) =>
+            "#" + x.goal.user + " " + x.goal.package + " · " + x.result.Err,
+        ),
+      ...notes.slice(-1),
+    ].join("\n"),
+  );
+  return { result, notes, summary, counts, cancelled: stop, stale };
+}
+async function restore(preview = false, id) {
+  let v = id
+    ? await file("saved", JSON.stringify([serial, id]))
+    : await file("snapshot", serial);
+  if (v.device_id !== serial) throw T("Другое устройство", "Different device");
+  await sync();
+  if (stale) throw T("Нужна синхронизация", "Sync required");
+  let goals = [],
+    notes = [];
+  if (v.props?.["ro.build.fingerprint"] !== d.props["ro.build.fingerprint"])
+    notes.push(
+      T("Сборка отличается или неизвестна", "Build differs or unknown"),
+    );
+  for (let src of v.users) {
+    let u = available().find((x) => x.id === src.id);
+    if (!u) {
+      notes.push("#" + src.id + " ?");
+      continue;
+    }
+    for (let p of src.packages) {
+      if (!Object.hasOwn(u.rows, p.name)) {
+        notes.push("#" + src.id + " ? " + p.name);
+        continue;
+      }
+      if (u.rows[p.name] !== p.state)
+        goals.push(goal(u, p.name, p.state, true));
+    }
+  }
+  return perform(goals, notes, preview);
+}
+async function update(manual = false, install = "") {
+  if (pref.manual) {
+    if (manual) {
+      if (mcpActive !== null) throw "Self-update disabled";
+      toast(T("Самообновление отключено", "Self-update disabled"));
+    }
+    return;
+  }
+  try {
+    latest = await invoke("update", { kind: "app", install });
+    if (manual && !latest) toast(T("Обновлений нет", "Up to date"));
+    if (latest && !busy) render();
+  } catch (e) {
+    if (manual) {
+      toast(e);
+      if (mcpActive !== null) throw e;
+    }
+  }
+}
+async function action(k) {
+  if (["yes", "no"].includes(k)) return $("dialog").close(k);
+  if (k === "cancel") {
+    stop = true;
+    return invoke("cancel");
+  }
+  if (k.startsWith("tab")) {
+    tab = +k.slice(3);
+    if (tab === 2) historyRows = await file("history");
+    return render();
+  }
+  if (k === "version") return update(true);
+  if (k === "install") {
+    if (busy)
+      return toast(
+        T("Дождитесь завершения операции", "Wait for the current operation"),
+      );
+    if (await confirmPlan(T("Установить ", "Install ") + latest + "?"))
+      await update(true, latest);
+    return;
+  }
+  if (k === "sync" || k === "wait") return task(() => sync(k === "wait"));
+  if (k === "inspect")
+    return task(async () => {
+      const packageId = focus;
+      const flags = await run("Inspect", { user: user.id, package: packageId });
+      toast(
+        packageId +
+          " · #" +
+          user.id +
+          "\n" +
+          Object.entries(flags)
+            .map(([k, v]) => k + " = " + v)
+            .join("\n"),
+      );
+      return flags;
+    });
+  if (k === "retry")
+    return task(async () => {
+      const result = await run("Profile", { user: user.id });
+      if (!result.issues.length) {
+        Object.assign(
+          d.users.find((u) => u.id === user.id),
+          {
+            rows: result.rows,
+            counts: result.counts,
+            issues: [],
+            cached: false,
+          },
+        );
+        user = d.users.find((u) => u.id === user.id);
+        selected = new Set(
+          [...selected].filter((p) => Object.hasOwn(user.rows, p)),
+        );
+        refresh();
+      } else {
+        Object.assign(
+          d.users.find((u) => u.id === user.id),
+          { issues: result.issues },
+        );
+        user.issues = result.issues;
+        user.cached = !!Object.keys(user.rows).length;
+        toast(result.issues.join("\n"));
+      }
+    });
+  if (k === "backup") return task(async () => toast(await run("Backup")));
+  if (k === "reboot")
+    return task(async () => {
+      if (
+        await confirmPlan(
+          T("Перезагрузить ", "Reboot ") + model() + " · " + serial + "?",
+        )
+      ) {
+        await run("Reboot");
+        await sync();
+      }
+    });
+  if (k === "snapshot") return task(restore);
+  if (k.startsWith("single") || k.startsWith("batch")) {
+    const single = k.startsWith("single"),
+      to = k.slice(single ? 6 : 5);
+    return task(() =>
+      perform(
+        rows
+          .filter((r) => (single ? r.p === focus : selected.has(r.p)))
+          .flatMap((r) =>
+            scope()
+              .filter((u) => u.rows[r.p] && u.rows[r.p] !== to)
+              .map((u) => goal(u, r.p, to)),
+          ),
+      ),
+    );
+  }
+  if (k === "report")
+    return file("report", JSON.stringify(diagnosticReport(), null, 2));
+  if (k === "txt") importTxt(await file("txt", serial));
+  else if (k === "export") return file("export", exportedSelection());
+  else if (k === "clear") selected.clear();
+  else if (k === "close") focus = "";
+  else if (k === "reset" || k === "uad") {
+    reset();
+    if (k === "uad") {
+      risk = "Recommended";
+      state = "Enabled";
+    }
+  } else if (["adb", "path"].includes(k)) {
+    adb = await file(k === "adb" ? "adb" : "reset");
+    changeDevice("");
+    return task(sync);
+  } else if (["catalog", "NG", "UAD"].includes(k)) {
+    cats =
+      k === "catalog"
+        ? await file(k)
+        : await invoke("update", { kind: k, install: "" });
+    refresh();
+    toast(T("Каталог обновлён", "Catalog updated"));
+  } else return file(k);
+  render();
+}
+document.addEventListener("click", (e) => {
+  let k = e.target.closest("button")?.dataset.do;
+  if (k) return action(k).catch(toast);
+  let el = e.target.closest(".item");
+  if (!el) return;
+  let p = filtered[el.dataset.i].p;
+  if (e.target.type === "checkbox") {
+    if (selected.has(p)) selected.delete(p);
+    else selected.add(p);
+    footer();
+  } else {
+    focus = p;
+    details();
+  }
+  paint();
+});
+document.onkeydown = (e) => {
+  if (e.key === "Enter" && e.target.matches(".item")) e.target.click();
+  if (e.key === "Escape" && $("aside") && !$("dialog").open) {
+    focus = "";
+    details();
+  }
+};
+document.oninput = (e) => {
+  if (e.target.id === "query") {
+    query = e.target.value;
+    $("#scroll").scrollTop = 0;
+    filter();
+  }
+  if (e.target.id === "note") localStorage["note:" + focus] = e.target.value;
+};
+document.onchange = (e) => {
+  let { id, value, checked } = e.target;
+  if (!id || ["query", "note"].includes(id)) return;
+  if (id === "device") {
+    changeDevice(value);
+    return task(sync);
+  }
+  if (id === "profile") {
+    user = d.users.find((u) => String(u.id) === value);
+    opts().profile = user.id;
+    selected.clear();
+    focus = "";
+    refresh();
+    reset();
+  } else if (id === "check") {
+    for (let r of filtered) checked ? selected.add(r.p) : selected.delete(r.p);
+  } else if (id === "state") state = value;
+  else if (id === "category") category = value;
+  else if (id === "risk") risk = value;
+  else if (["en", "manual", "light"].includes(id)) pref[id] = checked;
+  else opts()[id] = checked;
+  save();
+  render();
+};
+window.onresize = paint;
+async function start() {
+  render();
+  let init = await file("init");
+  adb = init.path;
+  cats = init.cats;
+  await window.__TAURI__.event.listen("progress", ({ payload: v }) => {
+    if (v.id !== op || v.serial !== serial) return;
+    if (v.entry.goal && v.entry.result.Ok) {
+      const g = v.entry.goal,
+        u = d.users.find((x) => x.id === g.user);
+      if (u) u.rows[g.package] = v.entry.result.Ok;
+      if (user === u) {
+        let r = rows.find((x) => x.p === g.package);
+        if (r) r.s = v.entry.result.Ok;
+        paint();
+      }
+    }
+    events.push(v);
+    if (events.length > 1500) events.shift();
+    let e = v.entry;
+    phase = e.stage
+      ? e.stage + " · " + e.ms + " ms · " + e.lines + " · " + e.status
+      : e.goal.package + " · " + JSON.stringify(e.result);
+    if ($("#phase")) $("#phase").textContent = phase;
+  });
+  update();
+  setInterval(() => update(), 21600000);
+  const first = task(sync);
+  await connectMcp(first);
+  await first;
+  let tick = Date.now();
+  setInterval(() => {
+    let now = Date.now();
+    if (now - tick > 60000 && !busy && mcpActive === null && !$("dialog").open)
+      task(sync);
+    tick = now;
+  }, 10000);
+}
+start().catch(toast);

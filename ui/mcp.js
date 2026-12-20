@@ -1,0 +1,235 @@
+"use strict";
+let mcpActive = null,
+  mcpEnabled = false;
+const overview = () => ({
+  devices,
+  serial,
+  adb,
+  profile: user?.id,
+  properties: d?.props,
+  issues: d?.issues,
+  profiles: d?.users.map(({ rows, ...meta }) => meta),
+  stale,
+  busy,
+  phase,
+  tab,
+  settings: {
+    en: !!pref.en,
+    light: !!pref.light,
+    manual: !!pref.manual,
+    ...opts(),
+  },
+  selected: [...selected],
+  focus,
+  query,
+  state,
+  category,
+  risk,
+  latest,
+  catalogs: cats.map(({ data, ...meta }) => ({
+    ...meta,
+    size: Object.keys(data).length,
+  })),
+});
+async function mcpTool(name, a) {
+  if (name === "status") return overview();
+  if (name === "cancel") {
+    if ($("dialog").open) $("dialog").close("no");
+    if (busy) await action("cancel");
+    return { stopRequested: stop };
+  }
+  if (name === "history")
+    return (await file("history"))
+      .filter((x) => !x.serial || x.serial === serial)
+      .slice(0, Math.min(a.limit ?? 50, 500));
+  if (busy || $("dialog").open) throw "busy";
+  if (a.serial !== undefined && name !== "sync" && a.serial !== serial)
+    throw "Device mismatch";
+  if (a.user !== undefined && name !== "profile" && a.user !== user?.id)
+    throw "Profile mismatch";
+  if (
+    [
+      "profile",
+      "packages",
+      "details",
+      "select",
+      "preview",
+      "apply",
+      "snapshot",
+      "reboot",
+    ].includes(name) &&
+    !d
+  )
+    throw "Sync first";
+  switch (name) {
+    case "sync":
+      if (a.serial !== undefined && a.serial !== serial) changeDevice(a.serial);
+      await task(() => sync(!!a.wait));
+      break;
+    case "profile": {
+      const u = d.users.find((x) => x.id === a.user);
+      if (!u) throw "Unknown profile";
+      if (user !== u) {
+        user = u;
+        opts().profile = u.id;
+        save();
+        selected.clear();
+        focus = "";
+        reset();
+        refresh();
+      }
+      if (a.retry) await action("retry");
+      break;
+    }
+    case "packages":
+      tab = 0;
+      query = a.query ?? query;
+      category = a.category ?? category;
+      risk = a.risk ?? risk;
+      state = a.state ?? state;
+      offset = 0;
+      render();
+      return {
+        total: filtered.length,
+        items: filtered
+          .slice(a.offset || 0, (a.offset || 0) + Math.min(a.limit ?? 100, 500))
+          .map(({ a, ...r }) => r),
+      };
+    case "details":
+      if (a.package && !rows.some((x) => x.p === a.package))
+        throw "Package missing";
+      tab = 0;
+      focus = a.package;
+      if (focus && a.note !== undefined) localStorage["note:" + focus] = a.note;
+      render();
+      return {
+        details: rows.find((x) => x.p === focus),
+        note: localStorage["note:" + focus],
+        flags:
+          a.inspect && focus && user.id !== null && !stale
+            ? await action("inspect")
+            : undefined,
+      };
+    case "select": {
+      tab = 0;
+      render();
+      const ids = a.mode.endsWith("Filtered")
+        ? filtered.map((x) => x.p)
+        : a.packages || [];
+      if (ids.some((p) => !Object.hasOwn(user.rows, p)))
+        throw "Package missing";
+      if (["clear", "replace"].includes(a.mode)) selected.clear();
+      if (a.mode !== "clear")
+        for (let p of ids) {
+          if (["remove", "clearFiltered"].includes(a.mode)) selected.delete(p);
+          else selected.add(p);
+        }
+      break;
+    }
+    case "preview":
+    case "apply": {
+      if (
+        stale ||
+        user.issues.length ||
+        (a.clear && a.to !== "Disabled" && d.sdk >= 23)
+      )
+        throw "Invalid target or stale data";
+      let ids = [...new Set(a.packages ?? selected)];
+      if (!ids.length || ids.some((p) => !Object.hasOwn(user.rows, p)))
+        throw "Invalid selection";
+      let goals = ids.flatMap((p) =>
+        (a.all ? available() : [user])
+          .filter((u) => Object.hasOwn(u.rows, p) && u.rows[p] !== a.to)
+          .map((u) => ({
+            ...goal(u, p, a.to, true),
+            stop: !!a.stop,
+            clear: !!a.clear,
+          })),
+      );
+      return task(() => perform(goals, [], name === "preview"));
+    }
+    case "settings":
+      if (
+        !["en", "light"].includes(a.key) &&
+        !(await confirmPlan(
+          "MCP · " + serial + " · " + a.key + " = " + a.value,
+        ))
+      )
+        throw "cancelled";
+      if (["en", "light", "manual"].includes(a.key)) pref[a.key] = a.value;
+      else opts()[a.key] = a.value;
+      save();
+      break;
+    case "navigate": {
+      let i = ["apps", "snapshots", "history", "settings", "about"].indexOf(
+        a.page,
+      );
+      await action(i < 0 ? a.page : "tab" + i);
+      break;
+    }
+    case "snapshot":
+      if (a.action === "list") return file("snapshots", serial);
+      if (stale) throw "Stale data";
+      if (a.action === "save") return task(() => run("Backup"));
+      return task(() => restore(a.action === "compare", a.id));
+    case "reboot":
+      if (stale) throw "Stale data";
+      await action("reboot");
+      break;
+    case "files":
+      if (["txt", "export"].includes(a.action) && !user) throw "Sync first";
+      if (a.inline) {
+        if (a.action === "txt" && typeof a.text === "string") {
+          let skipped = importTxt(a.text);
+          render();
+          return { selected: [...selected], skipped };
+        }
+        if (a.action === "export") return { text: exportedSelection() };
+        if (a.action === "report") return diagnosticReport();
+        throw "Invalid inline action";
+      }
+      if (a.action === "path" && !(await confirmPlan("MCP · ADB → PATH")))
+        throw "cancelled";
+      await action(a.action);
+      break;
+    case "update":
+      if (a.target === "install" && !latest) throw "Check for updates first";
+      await action(
+        { check: "version", install: "install" }[a.target] || a.target,
+      );
+      break;
+    default:
+      throw "Unknown tool";
+  }
+  render();
+  return overview();
+}
+async function connectMcp(first) {
+  await window.__TAURI__.event.listen("mcp-request", async ({ payload: p }) => {
+    if (p.cancel !== undefined) {
+      if (mcpActive === p.cancel) await mcpTool("cancel", {});
+      return;
+    }
+    let readonly = ["status", "history", "cancel"].includes(p.name);
+    let failed = false,
+      output,
+      owned = false;
+    try {
+      if (!readonly) {
+        if (mcpActive !== null) throw "busy";
+        mcpActive = p.id;
+        owned = true;
+      }
+      if (p.name !== "cancel") await first;
+      output = await mcpTool(p.name, p.args);
+    } catch (e) {
+      failed = true;
+      output = String(e);
+    } finally {
+      if (owned) mcpActive = null;
+    }
+    await invoke("mcp_reply", { id: p.id, output: output ?? null, failed });
+  });
+  mcpEnabled = await invoke("mcp_ready");
+  if (mcpEnabled) document.title = "CheKakDroidTrim · MCP";
+}

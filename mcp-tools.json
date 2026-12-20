@@ -1,0 +1,354 @@
+[
+  {
+    "name": "status",
+    "description": "Current device list, profiles, counts, diagnostics, settings, scope, selection and progress",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sync",
+    "description": "Discover devices and sync. Optionally select serial and wait for device.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "wait": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "profile",
+    "description": "Switch profile and optionally reread its packages",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "retry": {
+          "type": "boolean"
+        }
+      },
+      "required": ["serial", "user"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "packages",
+    "description": "Filter packages in the UI and return a page. Defaults to current filters. Use empty strings to clear filters.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "risk": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "details",
+    "description": "Open details or close with empty package. Optional local note. inspect=true also queries Android package flags for the current profile.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "package": {
+          "type": "string"
+        },
+        "inspect": { "type": "boolean" },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": ["package"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "select",
+    "description": "Update selection. Filtered operations include offscreen rows.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "add",
+            "remove",
+            "replace",
+            "allFiltered",
+            "clearFiltered",
+            "clear"
+          ]
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["mode"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "preview",
+    "description": "Read-only plan for specified packages or selection. Explicit profile, all defaults false.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "to": {
+          "type": "string",
+          "enum": ["Enabled", "Disabled", "Uninstalled"]
+        },
+        "all": {
+          "type": "boolean"
+        },
+        "stop": {
+          "type": "boolean"
+        },
+        "clear": {
+          "type": "boolean"
+        }
+      },
+      "required": ["serial", "user", "to"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "apply",
+    "description": "Apply package changes after desktop confirmation. Same arguments as preview. clear requires separate consent.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "to": {
+          "type": "string",
+          "enum": ["Enabled", "Disabled", "Uninstalled"]
+        },
+        "all": {
+          "type": "boolean"
+        },
+        "stop": {
+          "type": "boolean"
+        },
+        "clear": {
+          "type": "boolean"
+        }
+      },
+      "required": ["serial", "user", "to"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reboot",
+    "description": "Reboot with desktop confirmation and wait for Android",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        }
+      },
+      "required": ["serial"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "cancel",
+    "description": "Cancel the running operation or dismiss a pending confirmation",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "settings",
+    "description": "Change one setting. Sensitive changes require desktop confirmation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "enum": [
+            "en",
+            "light",
+            "manual",
+            "all",
+            "disable",
+            "force",
+            "wipe",
+            "expert",
+            "auto",
+            "legacyClear"
+          ]
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": ["key", "value"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "navigate",
+    "description": "Show a section or open a fixed external link",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "enum": [
+            "apps",
+            "snapshots",
+            "history",
+            "settings",
+            "about",
+            "github",
+            "store",
+            "telegram",
+            "mail"
+          ]
+        }
+      },
+      "required": ["page"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "files",
+    "description": "Desktop dialogs and folders. inline=true for txt (supply text), export or report transfers contents directly without filesystem access.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "adb",
+            "path",
+            "txt",
+            "export",
+            "catalog",
+            "report",
+            "logs",
+            "backups"
+          ]
+        },
+        "inline": { "type": "boolean" },
+        "text": { "type": "string" }
+      },
+      "required": ["action"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "snapshot",
+    "description": "Save, list, compare or restore by id from list or native dialog. Restore requires desktop confirmation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["save", "list", "compare", "restore"]
+        },
+        "id": { "type": "string" }
+      },
+      "required": ["serial", "action"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "history",
+    "description": "Recent local progress and history for selected device",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update",
+    "description": "Check application, install with approval, or refresh a catalog",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": ["check", "install", "UAD", "NG"]
+        }
+      },
+      "required": ["target"],
+      "additionalProperties": false
+    }
+  }
+]

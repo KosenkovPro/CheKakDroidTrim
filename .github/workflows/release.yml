@@ -1,0 +1,92 @@
+name: Desktop release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v0.1.1')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            bundles: deb,appimage
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15
+            bundles: app,dmg
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            bundles: app,dmg
+            target: x86_64-apple-darwin
+          - os: windows-2022
+            bundles: nsis
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      NO_STRIP: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 libgtk-3-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: cargo test --workspace --locked --release --target ${{ matrix.target }}
+      - run: npx --yes @tauri-apps/cli@2 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - shell: bash
+        run: |
+          set -eu
+          mkdir dist
+          root="target/$TARGET/release/bundle"
+          base=dist/CheKakDroidTrim_0.1.1
+          case "$TARGET" in
+            x86_64-unknown-linux-gnu)
+              cp "$root"/deb/*.deb "${base}_amd64.deb"
+              cp "$root"/appimage/*.AppImage "${base}_amd64.AppImage"
+              dpkg-deb --info "${base}_amd64.deb" ;;
+            x86_64-pc-windows-msvc) cp "$root"/nsis/*-setup.exe "${base}_x64-setup.exe" ;;
+            x86_64-apple-darwin) cp "$root"/dmg/*.dmg "${base}_x64.dmg" ;;
+            aarch64-apple-darwin) cp "$root"/dmg/*.dmg "${base}_aarch64.dmg" ;;
+          esac
+          for asset in dist/*; do test -s "$asset"; done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(jq -r .version tauri.conf.json)" = 0.1.1
+          cd dist
+          test "$(ls -1 | wc -l)" = 5
+          sha256sum CheKakDroidTrim_* > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release create v0.1.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 0.1.1" --notes-file ../docs/RELEASE.md --latest ./*

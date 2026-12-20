@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "chekak_droidtrim": {
+      "command": "C:\\Apps\\CheKakDroidTrim\\CheKakDroidTrim.exe",
+      "args": [
+        "--mcp"
+      ]
+    }
+  }
+}

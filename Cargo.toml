@@ -1,0 +1,26 @@
+[workspace]
+members= ["core"]
+[package]
+name="CheKakDroidTrim"
+authors=["Kosenkov Ivan <support@chekak.store>"]
+description="Manage Android system packages over ADB without root"
+edition="2024"
+version="0.1.1"
+[build-dependencies]
+tauri-build= { version = "2", features = [] }
+[dependencies]
+trim-core= {path="core"}
+tauri= { version = "2", features = [] }
+serde_json="1"
+serde= {version="1",features= ["derive"] }
+open="5"
+rfd="0.15"
+tempfile="3"
+sha2="0.10"
+semver="1"
+reqwest= {version="0.12",default-features=false,features= ["rustls-tls", "json"] }
+[profile.dev]
+debug=0
+[profile.release]
+opt-level=2
+strip=true
