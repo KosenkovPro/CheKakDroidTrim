@@ -835,6 +835,18 @@
         },
         "hideRisk": {
           "type": "boolean"
+        },
+        "nameWidth": {
+          "type": "integer"
+        },
+        "groupWidth": {
+          "type": "integer"
+        },
+        "riskWidth": {
+          "type": "integer"
+        },
+        "checkWidth": {
+          "type": "integer"
         }
       },
       "required": [],
@@ -914,6 +926,109 @@
       "required": [
         "package"
       ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "install_apk",
+    "description": "Restore last APK archive to removed package with consent",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "user",
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dex_scan",
+    "description": "Analyze DEX class namespaces and storage in every APK",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "firmware",
+    "description": "Local reports matched against exact firmware",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scenario",
+    "description": "Show matched package set or select with select=true",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "select": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph",
+    "description": "Catalog dependency graph, optionally connected to package",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [],
       "additionalProperties": false
     }
   }

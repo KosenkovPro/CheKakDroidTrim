@@ -126,7 +126,13 @@ const database = {
 };
 const localInfo = (p) => (Object.hasOwn(database, p) ? database[p] : []);
 const mediaKey = (p) =>
-  JSON.stringify([serial, d?.props["ro.build.fingerprint"], user?.id, p]);
+  JSON.stringify([
+    serial,
+    d?.props["ro.build.fingerprint"],
+    user?.id,
+    p,
+    d?.meta?.versions?.[user?.id]?.[p],
+  ]);
 const access = () => d?.policy || "read";
 function assess(r) {
   const role =
@@ -205,6 +211,11 @@ const toolsExtra = new Set([
   "permissions",
   "storage",
   "backup_apk",
+  "install_apk",
+  "dex_scan",
+  "graph",
+  "firmware",
+  "scenario",
   "verify_apk",
   "rollback",
   "presets",
@@ -335,12 +346,66 @@ async function extra(name, a = {}) {
         catalogs: resolve(a.package).a,
         note: localStorage["note:" + a.package],
       };
+    case "firmware":
+      return firmwareReports();
+    case "scenario": {
+      const ids = scenario();
+      if (!ids.length) return { matched: false };
+      if (a.select) {
+        importTxt(ids.join("\n"));
+        return { matched: true, selected: [...selected] };
+      }
+      return { matched: true, packages: ids };
+    }
+    case "graph":
+      return graph(a.package);
+    case "install_apk": {
+      if (
+        a.serial !== serial ||
+        a.user !== profile ||
+        !["advanced", "expert"].includes(access()) ||
+        resolve(a.package).s !== "Uninstalled"
+      )
+        throw "Only removed packages, explicit target and advanced access required";
+      const r = await probe(a.package, "verify_apk");
+      if (
+        !r.packageMatches ||
+        !r.sdkSupported ||
+        !r.abiSupported ||
+        !r.sameBuild
+      )
+        throw "Incompatible archive";
+      if (
+        !(await confirmPlan(
+          serial +
+            " #" +
+            profile +
+            " · " +
+            a.package +
+            " · " +
+            r.versionCode +
+            "\n" +
+            r.signers.join("\n") +
+            "\n" +
+            T(
+              "Установить APK из архива? Код приложения общий для всех профилей. Данные не восстановятся.",
+              "Install archived APK? Code is shared across profiles. Data will not be restored.",
+            ),
+        ))
+      )
+        throw "cancelled";
+      stale = true;
+      const result = await probe(a.package, name);
+      await sync();
+      return result;
+    }
+    case "dex_scan":
     case "verify_apk":
     case "permissions":
       return probe(a.package, name);
     case "metadata": {
       const v = await probe(a.package, name);
-      media.set(mediaKey(a.package), v.metadata);
+      cacheMedia(a.package, v.metadata);
       refresh();
       return v;
     }
@@ -460,6 +525,10 @@ async function extra(name, a = {}) {
         "hideCategory",
         "hideRisk",
         "width",
+        "nameWidth",
+        "groupWidth",
+        "riskWidth",
+        "checkWidth",
       ])
         if (a[k] !== undefined) v[k] = a[k];
       if (a.favorite) {
@@ -630,6 +699,10 @@ function center(card) {
           box("zfavorites", "★", v.favorites),
           box("zhideCategory", T("Без групп", "Hide groups"), v.hideCategory),
           box("zhideRisk", T("Без оценок", "Hide ratings"), v.hideRisk),
+          input("nameWidth", T("Имя, px", "Name, px"), "number"),
+          input("groupWidth", T("Группа, px", "Group, px"), "number"),
+          input("riskWidth", T("Риск, px", "Risk, px"), "number"),
+          input("checkWidth", T("Выбор, px", "Select, px"), "number"),
           input("width", T("Статус, px", "Status, px"), "number"),
           b("view", T("Применить", "Apply")),
         )
@@ -662,6 +735,10 @@ function center(card) {
     pane(
       "CheKak · MCP",
       input("search", T("Поиск по базе", "Search knowledge")),
+      b("firmware", T("Отчёты прошивки", "Firmware reports")),
+      b("scenario", T("Подобрать сценарий", "Match scenario")),
+      b("scenario:load", T("Выделить по сценарию", "Select scenario")),
+      b("graph", T("Граф каталога", "Catalog graph")),
       b("knowledge", T("База знаний", "Knowledge")),
       b("activity", T("Журнал MCP", "MCP activity")),
     )
@@ -684,7 +761,10 @@ async function centerAction(k) {
   const a = {
     action,
     mode: action,
-    package: focus,
+    serial,
+    user: user?.id,
+    select: action === "load",
+    package: name === "graph" && action !== "one" ? "" : focus,
     addr: field("addr") || field("known"),
     pin: field("pin"),
     batch: field("batch"),
@@ -699,7 +779,14 @@ async function centerAction(k) {
       for (let key of ["sort", "secondary"]) a[key] = field(key);
       for (let key of ["compact", "favorites", "hideCategory", "hideRisk"])
         a[key] = $("#z" + key).checked;
-      if (field("width")) a.width = +field("width");
+      for (let k of [
+        "width",
+        "nameWidth",
+        "groupWidth",
+        "riskWidth",
+        "checkWidth",
+      ])
+        if (field(k)) a[k] = +field(k);
     }
   }
   await task(async () => {

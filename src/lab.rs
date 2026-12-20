@@ -20,7 +20,7 @@ pub fn wireless(t: &mut impl Transport, op: &str, addr: &str, pin: &str) -> R<Va
     }
     .map(Value::String)
 }
-fn metadata(path: &Path) -> R<Value> {
+pub fn aapt() -> R<PathBuf> {
     let sdk = std::env::var_os("ANDROID_HOME")
         .or_else(|| std::env::var_os("ANDROID_SDK_ROOT"))
         .map(PathBuf::from)
@@ -46,7 +46,10 @@ fn metadata(path: &Path) -> R<Value> {
         .filter(|x| x.is_file())
         .collect();
     tools.sort();
-    let mut cmd = std::process::Command::new(tools.last().ok_or("aapt")?);
+    tools.pop().ok_or("aapt".into())
+}
+fn metadata(path: &Path) -> R<Value> {
+    let mut cmd = std::process::Command::new(aapt()?);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -84,8 +87,17 @@ fn metadata(path: &Path) -> R<Value> {
             }
         }
     }
+    let layers = if icon.is_none() {
+        b.lines()
+            .filter(|l| l.starts_with("application-icon-"))
+            .filter_map(|l| l.split('\'').nth(1))
+            .find(|n| n.ends_with(".xml"))
+            .and_then(|n| adaptive(path, n).ok())
+    } else {
+        None
+    };
     Ok(
-        json!({"label":label("application-label:"),"ru":label("application-label-ru:"),"icon":icon,"package":label("package: "),"sdk":label("sdkVersion:")}),
+        json!({"layers":layers,"label":label("application-label:"),"ru":label("application-label-ru:"),"icon":icon,"package":label("package: "),"sdk":label("sdkVersion:")}),
     )
 }
 pub fn inspect(
@@ -163,6 +175,8 @@ pub fn inspect(
     fs::create_dir_all(&root).map_err(err)?;
     let temp = tempfile::tempdir_in(&root).map_err(err)?;
     let mut files = vec![];
+    let mut analysis = vec![];
+    let mut reclaimable = 0u64;
     for (i, remote) in paths.iter().enumerate() {
         let path = temp.path().join(format!("{i}.apk"));
         t.run(&["-s", s, "pull", remote, path.to_str().ok_or("path")?])?;
@@ -175,11 +189,19 @@ pub fn inspect(
         files.push(
             json!({"name":format!("{i}.apk"),"bytes":size,"sha256":format!("{:x}",h.finalize())}),
         );
+        if op == "dex_scan" {
+            analysis.push(archive::analyze(&path, true)?);
+        }
+        if remote.starts_with("/data/") {
+            reclaimable += size
+        }
         if i == 0 {
             result["metadata"] = metadata(&path).unwrap_or_else(|e| json!({"error":e}))
         }
     }
     result["files"] = json!(files);
+    result["analysis"] = json!(analysis);
+    result["space"] = json!({"apkDataPartitionBytes":reclaimable,"guaranteedBytes":0,"profileOnly":true,"dataAndCacheBytes":null});
     result["fingerprint"] = json!(d.props.get("ro.build.fingerprint"));
     if op == "backup_apk" {
         let dest = root.join(now().to_string());
@@ -248,4 +270,39 @@ pub fn verify_archive(dir: &Path, d: &Scan, user: u32, p: &str) -> R<Value> {
     Ok(
         json!({"package":p,"verifiedFiles":files.len(),"sameBuild":build,"packageMatches":identity,"minSdk":sdk,"sdkSupported":sdk.zip(d.sdk).map(|(min,s)|s>=min),"folder":folder}),
     )
+}
+fn adaptive(path: &Path, name: &str) -> R<Vec<String>> {
+    let exe = aapt()?;
+    let tree = |n: &str| archive::tool(&exe, &["dump", "xmltree"], path, &[n]);
+    let doc = tree(name)?;
+    if doc.contains("E: vector ") {
+        return Ok(vec![doc]);
+    }
+    let resources = archive::tool(&exe, &["dump", "--values", "resources"], path, &[])?;
+    let mut layers = vec![];
+    for id in doc
+        .lines()
+        .filter(|x| x.contains("android:drawable"))
+        .filter_map(|l| l.split_once("=@").map(|x| x.1.trim()))
+        .take(2)
+    {
+        let mut iter = resources.lines();
+        if iter.any(|l| l.trim().starts_with(&format!("resource {id} ")))
+            && let Some(s) = iter.next()
+        {
+            if let Some(n) = s
+                .split('"')
+                .nth(1)
+                .filter(|n| n.starts_with("res/") && n.ends_with(".xml"))
+            {
+                let v = tree(n)?;
+                if v.len() < 500000 && v.contains("E: vector ") {
+                    layers.push(v)
+                }
+            } else if s.contains("color") {
+                layers.push(s.trim().to_string())
+            }
+        }
+    }
+    Ok(layers)
 }

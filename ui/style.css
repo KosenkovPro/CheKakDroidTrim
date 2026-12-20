@@ -431,8 +431,7 @@ body.compact .item small {
 }
 .grid {
   grid-template-columns:
-    26px minmax(0, 1fr) var(--status) var(--group, 99px)
-    var(--rating, 106px);
+    var(--checkWidth) var(--nameWidth) var(--status) var(--group,var(--groupWidth)) var(--rating,var(--riskWidth));
 }
 .hideCategory {
   --group: 0px;

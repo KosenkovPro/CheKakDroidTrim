@@ -62,7 +62,7 @@ jobs:
           set -eu
           mkdir dist
           root="target/$TARGET/release/bundle"
-          base=dist/CheKakDroidTrim_1.0.0
+          base=dist/CheKakDroidTrim_1.1.0
           case "$TARGET" in
             x86_64-unknown-linux-gnu)
               cp "$root"/deb/*.deb "${base}_amd64.deb"
@@ -78,6 +78,39 @@ jobs:
             aarch64-apple-darwin) cp "$root"/dmg/*.dmg "${base}_aarch64.dmg" ;;
           esac
           for asset in dist/*; do test -s "$asset"; done
+      - name: Test Windows installer in disposable runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'TrimInstall'
+          $installer = Get-ChildItem dist/*-setup.exe
+          $proc = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$dest" -PassThru -WindowStyle Hidden
+          if (!$proc.WaitForExit(120000) -or $proc.ExitCode -ne 0) { throw 'NSIS installation failed' }
+          $exe = Join-Path $dest 'CheKakDroidTrim.exe'
+          if (!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash (Get-ChildItem dist/*-portable.exe).FullName).Hash) { throw 'Unexpected installed executable' }
+      - name: Test macOS disk image and application copy
+        if: runner.os == 'macOS'
+        run: |
+          set -eu
+          mount="$RUNNER_TEMP/TrimImage"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          ditto "$mount/CheKakDroidTrim.app" "$RUNNER_TEMP/CheKakDroidTrim.app"
+          plutil -lint "$RUNNER_TEMP/CheKakDroidTrim.app/Contents/Info.plist"
+          test -x "$RUNNER_TEMP/CheKakDroidTrim.app/Contents/MacOS/CheKakDroidTrim"
+      - name: Test Debian installation and AppImage extraction
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          sudo apt-get install -y ./dist/*.deb
+          name=$(dpkg-deb -f dist/*.deb Package)
+          test "$(dpkg-query -W -f='${Version}' "$name")" = 1.1.0
+          test -x "$(dpkg -L "$name" | grep '^/usr/bin/.' | head -1)"
+          if [[ "$TARGET" == x86_64-* ]]; then
+            chmod +x dist/*.AppImage
+            dist/*.AppImage --appimage-extract >/dev/null
+            test -x squashfs-root/AppRun
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.target }}
@@ -85,7 +118,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.0.0')
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.1.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -107,9 +140,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(jq -r .version tauri.conf.json)" = 1.0.0
+          test "$(jq -r .version tauri.conf.json)" = 1.1.0
           cd dist
           test "$(ls -1 | wc -l)" = 9
           sha256sum CheKakDroidTrim_* > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release create v1.0.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 1.0.0" --notes-file ../docs/RELEASE.md --latest ./*
+          gh release create v1.1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 1.1.0" --notes-file ../docs/RELEASE.md --latest ./*

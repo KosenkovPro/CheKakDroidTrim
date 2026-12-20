@@ -38,9 +38,33 @@ pub fn roles(t: &mut impl Transport, s: &str, user: u32) -> BTreeMap<String, Str
             "sms",
             format!("cmd role get-role-holders --user {user} android.app.role.SMS"),
         ),
+        (
+            "assistant",
+            format!("settings --user {user} get secure assistant"),
+        ),
+        (
+            "accessibility",
+            format!("settings --user {user} get secure enabled_accessibility_services"),
+        ),
+        (
+            "browser",
+            format!("cmd role get-role-holders --user {user} android.app.role.BROWSER"),
+        ),
+        (
+            "emergency",
+            format!("cmd role get-role-holders --user {user} android.app.role.EMERGENCY"),
+        ),
+        (
+            "wallet",
+            format!("cmd role get-role-holders --user {user} android.app.role.WALLET"),
+        ),
+        (
+            "call screening",
+            format!("cmd role get-role-holders --user {user} android.app.role.CALL_SCREENING"),
+        ),
     ] {
         if let Ok(v) = shell(t, s, &cmd) {
-            for l in v.lines() {
+            for l in v.lines().flat_map(|x| x.split(':')) {
                 let p = l.split('/').next().unwrap_or("").trim();
                 if valid(p) && p.contains('.') {
                     map.insert(p.into(), role.into());
@@ -70,6 +94,15 @@ pub fn critical(p: &str) -> bool {
             | "com.google.android.apps.nexuslauncher"
             | "com.sec.android.app.launcher"
             | "com.miui.home"
+            | "com.oppo.launcher"
+            | "com.coloros.launcher"
+            | "com.bbk.launcher2"
+            | "com.hihonor.android.launcher"
+            | "com.oneplus.launcher"
+            | "com.transsion.XOSLauncher"
+            | "com.asus.launcher"
+            | "com.motorola.launcher3"
+            | "com.sonyericsson.home"
             | "com.android.inputmethod.latin"
             | "com.android.bluetooth"
             | "com.android.networkstack"

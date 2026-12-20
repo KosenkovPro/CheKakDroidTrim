@@ -72,7 +72,7 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 37);
+  assert.equal(names.length, 42);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   assert.deepEqual(
@@ -166,11 +166,25 @@ async function main() {
       console.log(result[0].error || result[0].files);
       assert(result[0].files.length);
     }
-    if (name === "metadata") assert(result.metadata.label);
+    if (name === "metadata") {
+      assert(result.metadata.label);
+      assert(result.metadata.icon?.startsWith("data:image/png"));
+    }
   }
+  assert((await tool("firmware")).length);
+  assert((await tool("scenario")).packages.includes(pkg));
+  assert(
+    (await tool("graph", { package: pkg })).nodes.some((x) => x.id === pkg),
+  );
+  const dex = await tool("dex_scan", { package: pkg });
+  assert(dex.analysis[0].dex[0].classes > 0);
   const verified = await tool("verify_apk", { package: pkg });
   assert(
-    verified.packageMatches && verified.sdkSupported && verified.sameBuild,
+    verified.signers.length &&
+      verified.abiSupported &&
+      verified.packageMatches &&
+      verified.sdkSupported &&
+      verified.sameBuild,
   );
   await tool("wireless", { action: "discover" });
   assert(Array.isArray(await tool("wireless", { action: "list" })));
@@ -227,6 +241,16 @@ async function main() {
       (x) => x.entry.goal?.package === pkg,
     ),
   );
+  guard();
+  await tool("policy", { mode: "advanced", serial });
+  assert.equal(
+    (await tool("apply", { ...target, all: false, to: "Uninstalled" })).counts
+      .verified,
+    1,
+  );
+  const install = await tool("install_apk", { serial, user: 0, package: pkg });
+  assert(install.installed.includes("Success"));
+  assert(adb("pm", "list", "packages", "-e", "--user", "0", pkg).includes(pkg));
   const after = await tool("reboot", { serial });
   assert.equal(after.serial, serial);
   assert(!after.stale);

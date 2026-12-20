@@ -14,6 +14,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 use trim_core::{actions::*, data::*, *};
+mod archive;
 mod guard;
 mod lab;
 mod mcp;
@@ -230,7 +231,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     let dir = root(&app)?;
     let s = &serial;
     // Independent MCP and desktop instances must not interleave writes.
-    let _lease = if matches!(job, Job::Apply { .. } | Job::Reboot | Job::Policy { .. }) {
+    let _lease = if matches!(job, Job::Apply { .. } | Job::Reboot | Job::Policy { .. })
+        || matches!(&job,Job::Probe{op,..} if op=="install_apk")
+    {
         Some(acquire_device(&dir)?)
     } else {
         None
@@ -289,8 +292,8 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         Job::Storage => Ok(
             json!({"data":shell(&mut t,s,"df -k /data")?,"battery":shell(&mut t,s,"dumpsys battery").ok(),"boot":shell(&mut t,s,"getprop sys.boot_completed").ok()}),
         ),
-        Job::Probe { user, package, op } if op == "verify_apk" => {
-            lab::verify_archive(&dir, &d, user, &package)
+        Job::Probe { user, package, op } if op == "verify_apk" || op == "install_apk" => {
+            archive::verify(&mut t, &dir, &d, user, &package, op == "install_apk")
         }
         Job::Probe { user, package, op } => lab::inspect(&mut t, &d, user, &package, &dir, &op),
         Job::Profile { .. } | Job::List => unreachable!(),

@@ -126,8 +126,8 @@ function row([p, s]) {
     s,
     a,
     name:
-      (pref.en ? null : media.get(mediaKey(p))?.ru) ||
-      media.get(mediaKey(p))?.label ||
+      (pref.en ? null : cachedMedia(p)?.ru) ||
+      cachedMedia(p)?.label ||
       localInfo(p)[pref.en ? 1 : 0] ||
       (typeof a[0]?.name === "string" ? a[0].name : ""),
     cat: a[0]?.list || "Unlisted",
@@ -307,7 +307,7 @@ function diagnosticReport() {
       !!e.warning,
     ]);
   return {
-    version: "1.0.0",
+    version: "1.1.0",
     adb: adb.startsWith("Android Debug Bridge") ? adb.split("\n")[0] : null,
     sdk: d?.sdk,
     profiles: d?.users.map((u) => ({
@@ -322,6 +322,18 @@ function render() {
   let v = opts().view || {};
   for (let key of ["compact", "hideRisk", "hideCategory"])
     document.body.classList.toggle(key, !!v[key]);
+  for (let [key, def] of Object.entries({
+    nameWidth: 0,
+    groupWidth: 99,
+    riskWidth: 106,
+    checkWidth: 26,
+  }))
+    document.body.style.setProperty(
+      "--" + key,
+      key === "nameWidth" && !v[key]
+        ? "minmax(0,1fr)"
+        : Math.min(1200, Math.max(24, v[key] || def)) + "px",
+    );
   document.body.style.setProperty(
     "--status",
     Math.max(84, Math.min(240, v.width || 128)) + "px",
@@ -348,7 +360,7 @@ function render() {
       )
       .join("") +
     btn("store", "CheKakStore ↗", "accent push") +
-    btn("version", "v1.0.0", "muted") +
+    btn("version", "v1.1.0", "muted") +
     (latest
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -527,7 +539,7 @@ function paint() {
         .slice(first, end)
         .map(
           (r, i) =>
-            `<div tabindex="0" data-i="${first + i}" class="grid item ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input aria-label="${esc(r.p)}" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${media.get(mediaKey(r.p))?.icon ? '<img class="apk" src="' + esc(media.get(mediaKey(r.p)).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
+            `<div tabindex="0" data-i="${first + i}" class="grid item ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input aria-label="${esc(r.p)}" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${cachedMedia(r.p)?.icon ? '<img class="apk" src="' + esc(cachedMedia(r.p).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
         )
         .join("")
     : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
@@ -558,6 +570,11 @@ function details() {
     "<p>" +
     esc(assess(r).flags.join(" · ")) +
     '</p><div class="row">' +
+    btn("x:dex_scan", T("DEX и место", "DEX and space"), "outline") +
+    btn("x:graph:one", T("Граф", "Graph"), "outline") +
+    (r.s === "Uninstalled"
+      ? btn("x:install_apk", T("Из архива", "From archive"), "warn")
+      : "") +
     btn("x:view:star", "★", "outline") +
     ["metadata", "permissions", "dependencies", "explain_package"]
       .map((k, i) =>
@@ -730,7 +747,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 1.0.0",
+    "CheKakDroidTrim · 1.1.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }

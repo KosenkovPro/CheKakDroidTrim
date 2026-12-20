@@ -63,7 +63,12 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
-        let stage = if a.first() == Some(&"pair") {
+        let stage = if a
+            .get(2)
+            .is_some_and(|x| matches!(*x, "install" | "install-multiple" | "pull"))
+        {
+            a[2].into()
+        } else if a.first() == Some(&"pair") {
             "pair".into()
         } else if a.first() == Some(&"-s") {
             a[2..].join(" ")
@@ -91,7 +96,20 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
                     code = exit.code().unwrap_or(-1);
                     break;
                 }
-                if start.elapsed() > Duration::from_secs(15) || (self.cancelled)() {
+                if start.elapsed()
+                    > Duration::from_secs(
+                        if a.first() == Some(&"pair")
+                            || a.get(2).is_some_and(|x| {
+                                matches!(*x, "install" | "install-multiple" | "pull")
+                            })
+                        {
+                            120
+                        } else {
+                            15
+                        },
+                    )
+                    || (self.cancelled)()
+                {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(if (self.cancelled)() {
