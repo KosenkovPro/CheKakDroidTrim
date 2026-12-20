@@ -179,6 +179,12 @@ async function main() {
   assert((await tool("package_links")).scanned > 0);
   const audit = await tool("oem_audit");
   assert.equal(audit.profiles.length, 2);
+  assert(Array.isArray(audit.unreadable));
+  assert(
+    audit.profiles.every(
+      (p) => Array.isArray(p.unavailableRoles) && !p.roleProbeSkipped,
+    ),
+  );
   assert(audit.profiles.every((p) => p.complete && p.protected.length));
   console.log(
     "OEM",
@@ -194,6 +200,24 @@ async function main() {
   console.log("JADX", dec.javaFiles, "files, partial:", dec.partial);
   assert(dec.javaFiles > 0);
   console.log(JSON.stringify(dec.quality));
+  const pendingFiles = await tool("dex_sources", {
+    package: pkg,
+    run: dec.run,
+    remaining: true,
+  });
+  assert.equal(
+    pendingFiles.sources.length,
+    Math.min(50, dec.quality.remainingFiles),
+  );
+  if (pendingFiles.sources.length) {
+    const raw = await tool("dex_sources", {
+      package: pkg,
+      run: dec.run,
+      index: pendingFiles.sources[0].index,
+      variant: "fallback",
+    });
+    assert(raw.source.length && raw.variant === "fallback");
+  }
   const list = await tool("dex_sources", {
     package: pkg,
     run: dec.run,

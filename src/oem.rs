@@ -102,11 +102,24 @@ const FAMILIES: &[Family] = &[
         ["ro.build.display.flyme_id"],
         ["com.meizu.", "com.flyme."]
     ),
+    family!("LG", ["lg", "lge", "lg electronics"], [], ["com.lge."]),
+    family!("HTC", ["htc"], [], ["com.htc."]),
+    family!(
+        "ZTE",
+        ["zte", "nubia", "redmagic"],
+        [],
+        ["com.zte.", "cn.nubia."]
+    ),
+    family!("Sharp", ["sharp"], [], ["jp.co.sharp.", "com.sharp."]),
     family!("Google", ["google"], [], ["com.google."]),
 ];
 pub fn component(p: &str) -> Option<&'static str> {
     match p {
-        "com.sec.android.app.launcher"
+        "com.lge.launcher3"
+        | "com.htc.launcher"
+        | "com.zte.mifavor.launcher"
+        | "jp.co.sharp.android.home"
+        | "com.sec.android.app.launcher"
         | "com.miui.home"
         | "com.huawei.android.launcher"
         | "com.hihonor.android.launcher"
@@ -232,6 +245,7 @@ pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
     let mut signals = Vec::new();
     let mut missing = Vec::new();
     let mut families = std::collections::BTreeSet::new();
+    let mut unreadable = vec![];
     for key in [
         "ro.product.brand",
         "ro.product.manufacturer",
@@ -246,7 +260,13 @@ pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
             .props
             .get(key)
             .cloned()
-            .or_else(|| shell(t, &d.serial, &format!("getprop {key}")).ok())
+            .or_else(|| match shell(t, &d.serial, &format!("getprop {key}")) {
+                Ok(v) => Some(v),
+                Err(_) => {
+                    unreadable.push(key);
+                    None
+                }
+            })
             .filter(|v| !v.is_empty() && v != "?")
         else {
             missing.push(key);
@@ -263,8 +283,8 @@ pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
     let mut profiles = vec![];
     for u in &d.users {
         let complete = u.issues.is_empty() && u.id.is_some();
-        let roles = if let Some(id) = u.id.filter(|_| complete) {
-            guard::roles(t, &d.serial, id)
+        let (roles, unavailable) = if let Some(id) = u.id.filter(|_| complete) {
+            guard::role_report(t, &d.serial, id)
         } else {
             Default::default()
         };
@@ -280,9 +300,9 @@ pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
                 protected.push(json!({"package":pkg,"state":state,"reason":role.map(String::as_str).or_else(||component(pkg)).unwrap_or("system"),"differentState":divergent}));
             }
         }
-        profiles.push(json!({"user":u.id,"complete":complete,"work":u.work,"issues":u.issues,"protected":protected,"roles":roles}));
+        profiles.push(json!({"user":u.id,"complete":complete,"work":u.work,"issues":u.issues,"protected":protected,"roles":roles,"unavailableRoles":unavailable,"roleProbeSkipped":!complete}));
     }
-    json!({"family":detected["family"],"signals":signals,"missing":missing,"families":families,"conflict":families.len()>1,"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
+    json!({"family":detected["family"],"signals":signals,"missing":missing,"unreadable":unreadable,"families":families,"conflict":families.len()>1,"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
 }
 
 #[cfg(test)]

@@ -252,9 +252,49 @@ function analysisPanel(data, raw) {
           "</p>" +
           action("variant:original", T("Оригинал", "Original")) +
           data.comparison.alternatives
-            .map((f) => action("variant:" + f.mode, f.mode + " · " + f.markers))
+            .map((f) =>
+              action(
+                "variant:" + f.mode,
+                f.mode === "fallback"
+                  ? T("Инструкции DEX", "DEX instructions")
+                  : f.mode + " · " + f.markers,
+              ),
+            )
             .join("");
     }
+    if (data.quality?.remainingFiles)
+      html += action(
+        "remaining",
+        T("Остались ошибки", "Unresolved") +
+          " · " +
+          data.quality.remainingFiles,
+      );
+    if (data.diagnosticLines?.length)
+      html +=
+        "<details><summary>" +
+        T("Перейти к ошибке", "Go to diagnostic") +
+        " · " +
+        data.diagnosticLines.length +
+        " / " +
+        data.diagnosticCount +
+        "</summary>" +
+        data.diagnosticLines
+          .map((d) =>
+            action(
+              "jump:" + Number(d.offset),
+              "L" + d.line + " · " + d.message,
+            ),
+          )
+          .join("") +
+        "</details>";
+    if (data.variant === "fallback")
+      html +=
+        '<p class="warn">' +
+        T(
+          "Инструкции DEX. В оценку качества Java не входят.",
+          "DEX instructions. Excluded from Java quality metrics.",
+        ) +
+        "</p>";
     if (data.partial)
       html +=
         '<p class="warn">' +
@@ -316,6 +356,20 @@ function analysisPanel(data, raw) {
           T("Разные семейства в разделах прошивки", "Mixed firmware families") +
           "</p>"
         : "") +
+      (data.missing?.length
+        ? "<p>" +
+          T("Нет сведений", "Missing") +
+          " · " +
+          esc(data.missing.join(", ")) +
+          "</p>"
+        : "") +
+      (data.unreadable?.length
+        ? '<p class="warn">' +
+          T("Ошибка чтения", "Read error") +
+          " · " +
+          esc(data.unreadable.join(", ")) +
+          "</p>"
+        : "") +
       data.signals
         .map(
           (s) =>
@@ -340,6 +394,21 @@ function analysisPanel(data, raw) {
               ? p.protected.length
               : T("Неполные данные", "Incomplete")) +
             "</h4>" +
+            (p.work
+              ? "<small>" + T("Рабочий профиль", "Work profile") + "</small>"
+              : "") +
+            (p.roleProbeSkipped
+              ? '<p class="warn">' +
+                T("Проверка ролей пропущена", "Role check skipped") +
+                "</p>"
+              : "") +
+            (p.unavailableRoles?.length
+              ? '<p class="warn">' +
+                T("Роли недоступны", "Unavailable roles") +
+                " · " +
+                esc(p.unavailableRoles.join(", ")) +
+                "</p>"
+              : "") +
             '<div class="reportList">' +
             p.protected
               .map(

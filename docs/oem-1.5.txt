@@ -1,0 +1,6 @@
+API 26 actual emulator: family "Google" signals 4 profiles 1
+API 26 simulated: 20 families x 6 scenarios PASS
+API 36 actual emulator: family "Google" signals 8 profiles 2
+API 36 simulated: 20 families x 6 scenarios PASS
+API 37 actual emulator: family "Google" signals 8 profiles 1
+API 37 simulated: 20 families x 6 scenarios PASS

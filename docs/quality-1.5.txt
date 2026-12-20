@@ -1,0 +1,21 @@
+{ name: 'CheKakDroidTrim', version: '1.5.0' }
+> sync
+> jadx_setup
+> dex_scan
+> decompile_dex
+mode quality
+inputs 3 files 11000 partial true files with error markers 55
+{"improvedFiles":54,"markersBefore":142,"markersBest":11,"passes":[{"exitCode":3,"mode":"auto"},{"exitCode":3,"improved":6,"matched":55,"mode":"structured"},{"exitCode":3,"improved":49,"matched":51,"mode":"simple"},{"exitCode":3,"improved":1,"matched":4,"mode":"inference"},{"exitCode":0,"improved":0,"matched":4,"mode":"fallback"}],"remainingFiles":4,"stubsBefore":75,"stubsBest":4}
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+PASS raw instructions and diagnostic offsets
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+> dex_sources
+PASS multidex and source isolation

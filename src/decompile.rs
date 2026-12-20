@@ -111,7 +111,9 @@ fn invoke_jadx(
             "--log-level",
             "error",
             "-m",
-            if mode == "structured" {
+            if mode == "inference" {
+                "simple"
+            } else if mode == "structured" {
                 "restructure"
             } else {
                 mode
@@ -125,6 +127,16 @@ fn invoke_jadx(
             "--no-inline-methods",
             "--no-inline-kotlin-lambda",
             "--no-restore-switch-over-string",
+        ]);
+    }
+    if mode == "inference" {
+        command.args([
+            "--type-update-limit",
+            "100",
+            "--no-debug-info",
+            "--no-inline-methods",
+            "--no-inline-kotlin-lambda",
+            "--no-replace-consts",
         ]);
     }
     let mut child = command
@@ -155,7 +167,10 @@ fn invoke_jadx(
     Ok(status)
 }
 
-fn markers(path: &Path) -> R<(usize, usize)> {
+fn markers(path: &Path) -> R<(usize, usize, Vec<Value>)> {
+    let mut points = Vec::new();
+    let mut line_number = 0;
+    let mut offset = 0;
     use std::io::BufRead;
     let mut errors = 0;
     let mut stubs = 0;
@@ -163,11 +178,22 @@ fn markers(path: &Path) -> R<(usize, usize)> {
     let mut buf = Vec::new();
     while reader.read_until(b'\n', &mut buf).map_err(err)? != 0 {
         let line = String::from_utf8_lossy(&buf);
-        errors += line.matches("JADX ERROR:").count();
-        stubs += line.matches("Method not decompiled:").count();
+        line_number += 1;
+        for (marker, count, kind) in [
+            ("JADX ERROR:", &mut errors, "error"),
+            ("Method not decompiled:", &mut stubs, "stub"),
+        ] {
+            for (at, _) in line.match_indices(marker) {
+                *count += 1;
+                if points.len() < 64 {
+                    points.push(json!({"line":line_number,"offset":offset+at,"kind":kind,"message":line[at+marker.len()..].trim().chars().take(180).collect::<String>()}));
+                }
+            }
+        }
+        offset += buf.len();
         buf.clear();
     }
-    Ok((errors, stubs))
+    Ok((errors, stubs, points))
 }
 pub fn run(
     dir: &Path,
@@ -244,7 +270,7 @@ pub fn run(
         if stopped() {
             return Err("cancelled".into());
         }
-        let (errors, stubs) = markers(&out.join(name))?;
+        let (errors, stubs, _) = markers(&out.join(name))?;
         let count = errors + stubs;
         if count > 0 {
             issues.push(json!({"index":index,"path":name,"markers":count,"stubs":stubs,"bestMarkers":count,"bestStubs":stubs,"best":primary,"alternatives":[]}));
@@ -252,7 +278,7 @@ pub fn run(
     }
     let mut passes = vec![json!({"mode":primary,"exitCode":status.code()})];
     if mode == "quality" {
-        for pass in ["structured", "simple"] {
+        for pass in ["structured", "simple", "inference", "fallback"] {
             if !issues.iter().any(|entry| entry["bestMarkers"] != 0) {
                 break;
             }
@@ -261,6 +287,7 @@ pub fn run(
             let log = tmp.path().join(format!("{pass}.log"));
             let exit = invoke_jadx(input, &jar, &args, &target, &log, pass)?;
             let mut matched = 0;
+            let mut improved = 0;
             for entry in &mut issues {
                 if stopped() {
                     return Err("cancelled".into());
@@ -280,7 +307,7 @@ pub fn run(
                 {
                     return Err("Variant path".into());
                 }
-                let (errors, stubs) = markers(&src)?;
+                let (errors, stubs, _) = markers(&src)?;
                 let count = errors + stubs;
                 let dst = tmp.path().join(pass).join(name);
                 fs::create_dir_all(dst.parent().ok_or("folder")?).map_err(err)?;
@@ -290,15 +317,19 @@ pub fn run(
                     .as_array_mut()
                     .ok_or("variants")?
                     .push(json!({"mode":pass,"markers":count,"stubs":stubs}));
-                if count < entry["bestMarkers"].as_u64().unwrap() as usize
+                if pass != "fallback"
+                    && count < entry["bestMarkers"].as_u64().unwrap() as usize
                     && stubs <= entry["bestStubs"].as_u64().unwrap() as usize
                 {
+                    improved += 1;
                     entry["best"] = json!(pass);
                     entry["bestMarkers"] = json!(count);
                     entry["bestStubs"] = json!(stubs);
                 }
             }
-            passes.push(json!({"mode":pass,"exitCode":exit.code(),"matched":matched}));
+            passes.push(
+                json!({"mode":pass,"exitCode":exit.code(),"matched":matched,"improved":improved}),
+            );
         }
     }
     let total = |key: &str| issues.iter().filter_map(|v| v[key].as_u64()).sum::<u64>();
@@ -329,6 +360,7 @@ pub struct Browse {
     run: Option<String>,
     query: Option<String>,
     issues: Option<bool>,
+    remaining: Option<bool>,
     variant: Option<String>,
     index: Option<usize>,
     offset: Option<u64>,
@@ -369,7 +401,7 @@ pub fn browse(dir: &Path, s: &str, b: Browse) -> R<Value> {
         }
         let sub = match variant {
             "original" => "java",
-            "structured" | "simple"
+            "structured" | "simple" | "inference" | "fallback"
                 if v["comparison"]["alternatives"]
                     .as_array()
                     .is_some_and(|a| a.iter().any(|x| x["mode"] == variant)) =>
@@ -383,6 +415,11 @@ pub fn browse(dir: &Path, s: &str, b: Browse) -> R<Value> {
         let path = root.join(name).canonicalize().map_err(err)?;
         if !path.starts_with(&root) || path.extension().is_none_or(|v| v != "java") {
             return Err("Source path".into());
+        }
+        if v["comparison"].is_object() || v["issueFiles"].as_u64().unwrap_or_default() > 0 {
+            let (errors, stubs, points) = markers(&path)?;
+            v["diagnosticLines"] = json!(points);
+            v["diagnosticCount"] = json!(errors + stubs);
         }
         let mut f = fs::File::open(path).map_err(err)?;
         let size = f.metadata().map_err(err)?.len();
@@ -410,13 +447,16 @@ pub fn browse(dir: &Path, s: &str, b: Browse) -> R<Value> {
         v["next"] = json!((end < size).then_some(end));
     } else {
         let q = b.query.unwrap_or_default().to_lowercase();
-        let filter = if b.issues.unwrap_or_default() {
+        let remaining = b.remaining.unwrap_or_default();
+        v["remaining"] = json!(remaining);
+        let filter = if remaining || b.issues.unwrap_or_default() {
             let entries: Vec<Value> =
                 serde_json::from_slice(&fs::read(folder.join("issues.json")).map_err(err)?)
                     .map_err(err)?;
             Some(
                 entries
                     .iter()
+                    .filter(|x| !remaining || x["bestMarkers"].as_u64().unwrap_or(1) > 0)
                     .filter_map(|x| x["index"].as_u64())
                     .collect::<std::collections::BTreeSet<_>>(),
             )
@@ -454,6 +494,7 @@ mod tests {
             offset: Some(offset),
             query: None,
             issues: None,
+            remaining: None,
             variant: None,
         }
     }
@@ -518,6 +559,17 @@ mod tests {
         assert_eq!(read("original").unwrap()["source"], "java");
         assert!(read("structured").is_err());
         assert!(read("../").is_err());
+    }
+    #[test]
+    fn diagnostic_offsets_are_utf8_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Demo.java");
+        let text = "/* строка */\r\n  JADX ERROR: Types fix failed\n  Method not decompiled: test";
+        fs::write(&file, text).unwrap();
+        let (errors, stubs, points) = markers(&file).unwrap();
+        assert_eq!((errors, stubs), (1, 1));
+        assert_eq!(points[0]["line"], 2);
+        assert_eq!(points[1]["offset"], text.find("Method").unwrap());
     }
     #[test]
     fn reject_unverified_engine() {

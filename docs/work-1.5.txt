@@ -1,0 +1,5 @@
+{ name: 'CheKakDroidTrim', version: '1.5.0' }
+> sync
+> oem_audit
+Managed profile 10 complete true protected 16 skipped false
+PASS managed profile audit

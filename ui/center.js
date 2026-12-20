@@ -325,6 +325,7 @@ async function extra(name, a = {}) {
           run: a.run,
           variant: a.variant,
           issues: a.issues,
+          remaining: a.remaining,
           index: a.index,
           offset: a.offset,
           query: a.query,
@@ -859,13 +860,25 @@ async function centerAction(k) {
     const previous = JSON.parse(report);
     a.package = previous.package;
     a.run = previous.run;
+    a.remaining =
+      action === "remaining" || (action === "next" && previous.remaining);
+    if (action === "jump") {
+      a.index = previous.index;
+      a.variant = previous.variant;
+      a.offset = Number(k.split(":")[3]);
+    }
     if (action === "variant") {
       a.variant = k.split(":")[3];
       a.index = previous.index;
     }
     if (action === "next") a.variant = previous.variant;
     a.issues = action === "issues" || (action === "next" && previous.issues);
-    a.query = action === "search" ? field("java") : previous.query;
+    a.query =
+      action === "search"
+        ? field("java")
+        : action === "next"
+          ? previous.query
+          : "";
     if (action === "next") {
       a.index = previous.index;
       a.offset = previous.next;

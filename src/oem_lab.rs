@@ -18,21 +18,53 @@ struct Replay<'a> {
     tape: &'a Tape,
     brand: &'a str,
     package: &'a str,
-    mixed: bool,
+    scenario: &'a str,
 }
 impl Transport for Replay<'_> {
     fn run(&mut self, a: &[&str]) -> R<String> {
+        if self.scenario == "restricted" {
+            if a.ends_with(&["pm", "list", "users"]) {
+                return Ok(format!(
+                    "{}\n UserInfo{{999:Work:20}}",
+                    self.tape.0[&key(a)].clone()?
+                ));
+            }
+            if a.contains(&"999") {
+                return Err("denied".into());
+            }
+        }
+        if self.scenario == "roles-denied" && matches!(a.get(3), Some(&"settings" | &"cmd")) {
+            return Err("denied".into());
+        }
+        if self.scenario == "active-vpn" && a.last() == Some(&"always_on_vpn_app") {
+            return Ok("org.example.vpn".into());
+        }
         if a.get(3) == Some(&"getprop") {
+            if self.scenario == "vendor-only"
+                && matches!(
+                    a[4],
+                    "ro.product.brand"
+                        | "ro.product.manufacturer"
+                        | "ro.build.fingerprint"
+                        | "ro.product.system.brand"
+                        | "ro.product.odm.brand"
+                        | "ro.vendor.build.fingerprint"
+                )
+            {
+                return Err("denied".into());
+            }
             let value = match a[4] {
                 "ro.product.brand"
                 | "ro.product.manufacturer"
                 | "ro.product.system.brand"
                 | "ro.product.odm.brand" => self.brand,
-                "ro.product.vendor.brand" | "ro.product.vendor.manufacturer" if self.mixed => {
+                "ro.product.vendor.brand" | "ro.product.vendor.manufacturer"
+                    if self.scenario == "mixed" =>
+                {
                     "unknown"
                 }
                 "ro.product.vendor.brand" | "ro.product.vendor.manufacturer" => self.brand,
-                "ro.vendor.build.fingerprint" if self.mixed => {
+                "ro.vendor.build.fingerprint" if self.scenario == "mixed" => {
                     if self.brand == "google" {
                         "samsung/test"
                     } else {
@@ -63,7 +95,10 @@ impl Transport for Replay<'_> {
                 || (enabled && a.contains(&"-e"))
                 || (!enabled && a.contains(&"-d"))
             {
-                value.push_str(&format!("\npackage:{}", self.package))
+                value.push_str(&format!("\npackage:{}", self.package));
+                if self.scenario == "active-vpn" {
+                    value.push_str("\npackage:org.example.vpn")
+                }
             }
         }
         Ok(value)
@@ -112,6 +147,10 @@ fn matrix() {
         real.users.len()
     );
     let cases = [
+        ("lge", "LG", "com.lge.launcher3"),
+        ("htc", "HTC", "com.htc.launcher"),
+        ("nubia", "ZTE", "com.zte.mifavor.launcher"),
+        ("sharp", "Sharp", "jp.co.sharp.android.home"),
         ("samsung", "Samsung", "com.sec.android.app.launcher"),
         ("redmi", "Xiaomi", "com.miui.securitycenter"),
         ("honor", "Honor", "com.hihonor.systemmanager"),
@@ -130,18 +169,53 @@ fn matrix() {
         ("google", "Google", "com.google.android.apps.nexuslauncher"),
     ];
     for (brand, family, package) in cases {
-        for mixed in [false, true] {
+        for scenario in [
+            "normal",
+            "mixed",
+            "vendor-only",
+            "roles-denied",
+            "restricted",
+            "active-vpn",
+        ] {
             let mut replay = Replay {
                 tape: &tape,
                 brand,
                 package,
-                mixed,
+                scenario,
             };
             let d = scan(&mut replay, &serial).unwrap();
             let result = oem::audit(&mut replay, &d);
             assert_eq!(result["family"], family);
-            assert_eq!(result["conflict"], mixed);
+            assert_eq!(result["conflict"], scenario == "mixed");
+            if scenario == "restricted" {
+                assert!(
+                    result["profiles"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|p| p["user"] == 999 && p["roleProbeSkipped"] == true)
+                );
+            }
+            if scenario == "vendor-only" {
+                assert!(!result["unreadable"].as_array().unwrap().is_empty());
+            }
             for profile in result["profiles"].as_array().unwrap() {
+                if profile["user"] == 999 {
+                    continue;
+                }
+                if scenario == "roles-denied" {
+                    assert_eq!(profile["unavailableRoles"].as_array().unwrap().len(), 14)
+                }
+                if scenario == "active-vpn" {
+                    assert_eq!(profile["roles"]["org.example.vpn"], "always-on VPN");
+                    assert!(
+                        profile["protected"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|p| p["package"] == "org.example.vpn")
+                    );
+                }
                 let entry = profile["protected"]
                     .as_array()
                     .unwrap()
@@ -169,7 +243,7 @@ fn matrix() {
         }
     }
     println!(
-        "API {expected} simulated: {} families x 2 partition layouts PASS",
+        "API {expected} simulated: {} families x 6 scenarios PASS",
         cases.len()
     );
 }

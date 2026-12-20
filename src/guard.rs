@@ -18,8 +18,32 @@ pub fn change(dir: &Path, s: &str, m: &str) -> R<Value> {
     Ok(json!(m))
 }
 pub fn roles(t: &mut impl Transport, s: &str, user: u32) -> BTreeMap<String, String> {
+    role_report(t, s, user).0
+}
+pub fn role_report(
+    t: &mut impl Transport,
+    s: &str,
+    user: u32,
+) -> (BTreeMap<String, String>, Vec<String>) {
     let mut map = BTreeMap::new();
+    let mut unavailable = vec![];
     for (role, cmd) in [
+        (
+            "always-on VPN",
+            format!("settings --user {user} get secure always_on_vpn_app"),
+        ),
+        (
+            "notification listener",
+            format!("settings --user {user} get secure enabled_notification_listeners"),
+        ),
+        (
+            "voice interaction",
+            format!("settings --user {user} get secure voice_interaction_service"),
+        ),
+        (
+            "autofill",
+            format!("settings --user {user} get secure autofill_service"),
+        ),
         (
             "keyboard",
             format!("settings --user {user} get secure default_input_method"),
@@ -63,16 +87,41 @@ pub fn roles(t: &mut impl Transport, s: &str, user: u32) -> BTreeMap<String, Str
             format!("cmd role get-role-holders --user {user} android.app.role.CALL_SCREENING"),
         ),
     ] {
-        if let Ok(v) = shell(t, s, &cmd) {
+        let Ok(v) = shell(t, s, &cmd) else {
+            unavailable.push(role.to_string());
+            continue;
+        };
+        if v.lines().any(|line| {
+            [
+                "unknown command",
+                "unknown option",
+                "can't find service",
+                "permission denial",
+                "securityexception",
+                "error:",
+            ]
+            .iter()
+            .any(|e| line.trim().to_ascii_lowercase().starts_with(e))
+        }) {
+            unavailable.push(role.to_string());
+            continue;
+        }
+        {
             for l in v.lines().flat_map(|x| x.split(':')) {
                 let p = l.split('/').next().unwrap_or("").trim();
                 if valid(p) && p.contains('.') {
-                    map.insert(p.into(), role.into());
+                    let roles = map.entry(p.to_owned()).or_insert_with(String::new);
+                    if !roles.split(", ").any(|r| r == role) {
+                        if !roles.is_empty() {
+                            roles.push_str(", ")
+                        }
+                        roles.push_str(role);
+                    }
                 }
             }
         }
     }
-    map
+    (map, unavailable)
 }
 pub fn critical(p: &str) -> bool {
     if crate::oem::component(p).is_some() {
@@ -150,6 +199,38 @@ pub fn check(mode: &str, g: &Goal, cats: &[Value], roles: &BTreeMap<String, Stri
         return Err("Unsafe".into());
     }
     Ok(())
+}
+#[test]
+fn unavailable_roles_are_not_empty_roles() {
+    struct Roles;
+    impl Transport for Roles {
+        fn run(&mut self, args: &[&str]) -> R<String> {
+            Ok(match args.last().copied().unwrap() {
+                "enabled_notification_listeners" => {
+                    "example.app/.A:example.app/.B:example.other/.C"
+                }
+                "autofill_service" => "example.app/.Fill",
+                "always_on_vpn_app" => return Err("denied".into()),
+                "voice_interaction_service" => "null",
+                _ => "Unknown command: get-role-holders",
+            }
+            .into())
+        }
+    }
+    let (roles, missing) = role_report(&mut Roles, "test", 0);
+    assert_eq!(roles["example.app"], "notification listener, autofill");
+    assert_eq!(roles["example.other"], "notification listener");
+    assert!(missing.iter().any(|r| r == "always-on VPN"));
+    assert!(!missing.iter().any(|r| r == "voice interaction"));
+    let g = Goal {
+        user: 0,
+        package: "example.app".into(),
+        from: Status::Enabled,
+        to: Status::Disabled,
+        stop: false,
+        clear: false,
+    };
+    assert!(check("expert", &g, &[], &roles).is_err());
 }
 #[test]
 fn protections() {

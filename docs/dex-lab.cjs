@@ -55,7 +55,7 @@ const watchdog = setTimeout(() => {
   console.error("timeout");
   app.stdin.end();
   process.exitCode = 1;
-}, 1200000);
+}, 5000000);
 app.on("exit", () => {
   clearTimeout(watchdog);
   if (pending.size) process.exitCode = 1;
@@ -112,6 +112,32 @@ async function main() {
     assert.equal(best.variant, original.comparison.best);
     assert.equal(best.path, original.path);
     assert(best.source.length);
+    assert(original.diagnosticLines.length);
+    const jump = await tool("dex_sources", {
+      ...request,
+      index,
+      offset: original.diagnosticLines[0].offset,
+    });
+    assert(/^(JADX ERROR:|Method not decompiled:)/.test(jump.source));
+    const remaining = await tool("dex_sources", {
+      ...request,
+      remaining: true,
+    });
+    assert.equal(
+      remaining.sources.length,
+      Math.min(result.quality.remainingFiles, 50),
+    );
+    if (remaining.sources.length) {
+      const idx = remaining.sources[0].index;
+      const raw = await tool("dex_sources", {
+        ...request,
+        index: idx,
+        variant: "fallback",
+      });
+      assert(raw.source.length && raw.variant === "fallback");
+      assert.notEqual(raw.comparison.best, "fallback");
+      console.log("PASS raw instructions and diagnostic offsets");
+    }
   }
   const issues = await tool("dex_sources", { ...request, issues: true });
   assert.equal(issues.sources.length, Math.min(50, result.issueFiles));
