@@ -204,6 +204,66 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "system_health") {
+    const labels = {
+      adb: "ADB",
+      boot: T("Загрузка", "Boot"),
+      profiles: T("Профили", "Profiles"),
+      packageManager: "Package Manager",
+      activityManager: "Activity Manager",
+      inputManager: T("Служба ввода", "Input service"),
+      telephony: T("Телефония", "Telephony"),
+      systemUi: "SystemUI",
+      launcher: T("Домашний экран", "Launcher"),
+      settings: T("Настройки", "Settings"),
+      permissionController: T(
+        "Управление разрешениями",
+        "Permission controller",
+      ),
+      keyboard: T("Клавиатура", "Keyboard"),
+      crashLoop: T("Повторные сбои и зависания", "Repeated crashes and ANRs"),
+    };
+    const status = {
+      ok: T("В норме", "OK"),
+      failed: T("Обнаружена проблема", "Problem detected"),
+      unknown: T("Требуется проверка", "Needs review"),
+      notApplicable: T("Не применимо", "Not applicable"),
+    };
+    const mark = (k) =>
+      '<strong class="' +
+      (["failed", "unknown"].includes(k) ? "warn" : "") +
+      '">' +
+      esc(status[k] || k) +
+      "</strong>";
+    return (
+      "<h3>" +
+      T("Системные службы", "System services") +
+      " · #" +
+      esc(data.profile) +
+      " · " +
+      mark(data.verdict) +
+      "</h3>" +
+      "<p>" +
+      T(
+        "Проверяется доступность компонентов. Сбои и зависания оцениваются по последним 500 записям событий за 120 секунд. Пустая выборка не гарантирует стабильность.",
+        "Checks component availability. Crash and ANR indicators sample the last 500 event entries within 120 seconds. An empty sample does not guarantee stability.",
+      ) +
+      "</p>" +
+      data.checks
+        .map(
+          (x) =>
+            '<div class="row">' +
+            esc(labels[x.key] || x.key) +
+            " · " +
+            mark(x.state) +
+            "<small>" +
+            esc(x.detail) +
+            "</small></div>",
+        )
+        .join("") +
+      detail
+    );
+  }
   if (
     ["predict_impact", "simulate_removal", "validate_plan"].includes(data?.mode)
   ) {

@@ -233,6 +233,7 @@ const toolsExtra = new Set([
   "rollback",
   "presets",
   "health_check",
+  "system_health",
   "wireless",
   "changes",
   "metadata",
@@ -279,6 +280,10 @@ async function extra(name, a = {}) {
       save();
     }
     return result;
+  }
+  if (name === "system_health") {
+    if (!serial || !Number.isInteger(user?.id)) throw "Sync first";
+    return run("SystemHealth", { user: user.id });
   }
   if (!d || !user || stale) throw "Sync first";
   const profile = user.id;
@@ -767,6 +772,7 @@ function center(card) {
               b("oem_profile", "OEM · " + (d.oem?.family || "—")),
               b("analyze_device", T("Диагностика", "Inventory")),
               b("health_check", T("Проверить систему", "Health check")),
+              b("system_health", T("Системные службы", "System services")),
               b("storage", T("Память и заряд", "Storage and battery")),
               b("recommend", T("К изучению", "Review")),
               b("assess_risk", T("Риски выделения", "Selection risks")),

@@ -1342,5 +1342,22 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "system_health",
+    "description": "Read live ADB, profiles, boot, Android services, UI, launcher, settings, keyboard, permissions, telephony and recent crash/ANR indicators. No changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
   }
 ]

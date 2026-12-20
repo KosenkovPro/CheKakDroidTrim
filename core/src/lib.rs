@@ -185,7 +185,7 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
                     }
                 }
             }) {
-                if !a.contains(&"dumpsys") {
+                if !a.contains(&"dumpsys") && !a.contains(&"logcat") {
                     warn.push_str(&s);
                 }
                 return Err(e.into());
@@ -210,7 +210,7 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
             code,
             lines,
             result.as_ref().err().map(String::as_str).unwrap_or("ok"),
-            &warn,
+            if a.contains(&"logcat") { "" } else { &warn },
         );
         result
     }
@@ -415,6 +415,7 @@ pub fn scan(t: &mut impl Transport, s: &str) -> R<Scan> {
 
 pub mod actions;
 pub mod data;
+pub mod health;
 pub mod manifest;
 #[cfg(test)]
 mod tests;

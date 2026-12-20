@@ -153,6 +153,9 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[serde(tag = "kind")]
 enum Job {
     OemAudit,
+    SystemHealth {
+        user: u32,
+    },
     Sources {
         browse: decompile::Browse,
     },
@@ -304,6 +307,17 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         inventory(&mut t, s, &mut u);
         return Ok(json!(u));
     }
+    if let Job::SystemHealth { user } = job {
+        let report = match scan(&mut t, s) {
+            Ok(d) => health::inspect(&mut t, &d, user),
+            Err(e) if e == "offline" => health::Report::disconnected(user),
+            Err(e) => return Err(e),
+        };
+        if stopped() {
+            return Err("cancelled".into());
+        }
+        return Ok(json!(report));
+    }
     let d = scan(&mut t, s)?;
     if stopped() {
         return Err("cancelled".into());
@@ -321,7 +335,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         }
     }
     match job {
-        Job::Sources { .. } | Job::Wireless { .. } => unreachable!(),
+        Job::Sources { .. } | Job::Wireless { .. } | Job::SystemHealth { .. } => unreachable!(),
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
         Job::Links { user } => links::read(&mut t, &d, user),
         Job::Policy { mode } => guard::change(&dir, s, &mode),

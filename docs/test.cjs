@@ -22,6 +22,15 @@ const { chromium } = require("playwright-core"),
         event: { listen: async () => {} },
         core: {
           invoke: async (cmd, a) => {
+            if (cmd === "run" && a.job.kind === "SystemHealth")
+              return {
+                mode: "system_health",
+                profile: a.job.user,
+                verdict: "unknown",
+                checks: [
+                  { key: "keyboard", state: "unknown", detail: "<private>" },
+                ],
+              };
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshot") return window.fixture;
@@ -230,6 +239,17 @@ const { chromium } = require("playwright-core"),
       assert(!result[2].includes("<bad>"));
       assert(result[2].includes("Уведомления"));
     }
+    const health = await page.evaluate(async () =>
+      analysisPanel(await mcpTool("system_health", { user: 10 }), ""),
+    );
+    assert(
+      health.includes("Клавиатура") &&
+        health.includes("Требуется проверка") &&
+        health.includes("#10"),
+    );
+    assert(
+      !health.includes("<private>") && health.includes("&#60;private&#62;"),
+    );
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
       const summary = analysisPanel(o, "");

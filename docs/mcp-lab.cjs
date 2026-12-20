@@ -1,16 +1,35 @@
 // Launch only against the disposable Api36 instance prepared as described in TESTING.md.
 const { spawn, execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
-const serial = "emulator-5584",
+const healthOnly = process.argv.includes("--health-only");
+const serial = healthOnly
+    ? process.env.TRIM_HEALTH_SERIAL || "emulator-5584"
+    : "emulator-5584",
   pkg = "com.android.egg";
 const adb = (...args) =>
   execFileSync("adb", ["-s", serial, "shell", ...args], {
     encoding: "utf8",
   }).trim();
 function guard() {
-  assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
+  if (healthOnly) {
+    const avds = new Map([
+      ["emulator-5584", "Api36"],
+      ["emulator-5586", "Medium_Phone"],
+      ["emulator-5590", "Pixel_7"],
+    ]);
+    assert(avds.has(serial));
+    assert.equal(
+      execFileSync("adb", ["-s", serial, "emu", "avd", "name"], {
+        encoding: "utf8",
+      })
+        .split(/\r?\n/)[0]
+        .trim(),
+      avds.get(serial),
+    );
+  } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    healthOnly ||
     process.argv.includes("--impact-only") ||
     process.argv.includes("--links-only") ||
     process.argv.includes("--manifest-only")
@@ -87,9 +106,87 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 55);
+  assert.equal(names.length, 56);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (healthOnly || !process.argv.some((x) => x.endsWith("-only"))) {
+    const args = { serial, user: 0 };
+    const health = await tool("system_health", args);
+    assert.equal(health.mode, "system_health");
+    assert.equal(health.profile, 0);
+    const checks = Object.fromEntries(
+      health.checks.map((x) => [x.key, x.state]),
+    );
+    console.log(
+      "API",
+      adb("getprop", "ro.build.version.sdk"),
+      health.verdict,
+      checks,
+    );
+    assert.equal(Object.keys(checks).length, 13);
+    for (const key of [
+      "adb",
+      "boot",
+      "systemUi",
+      "profiles",
+      "packageManager",
+      "activityManager",
+      "inputManager",
+      "settings",
+      "launcher",
+      "keyboard",
+    ])
+      assert.equal(checks[key], "ok", key);
+    assert.equal(
+      checks.telephony,
+      adb("pm", "list", "features").includes(
+        "feature:android.hardware.telephony",
+      )
+        ? "ok"
+        : "notApplicable",
+    );
+    await assert.rejects(
+      tool("system_health", { serial, user: 900 }),
+      /Profile mismatch/,
+    );
+    if (healthOnly) {
+      const cli = JSON.parse(
+        execFileSync(
+          "target/lab.exe",
+          ["--call", "system_health", JSON.stringify(args)],
+          { encoding: "utf8", timeout: 120000 },
+        ),
+      );
+      assert.deepEqual(cli, health);
+      console.log("PASS system_health MCP and CLI");
+      if (process.argv.includes("--disconnect-health")) {
+        guard();
+        assert.equal(serial, "emulator-5590");
+        execFileSync("adb", ["-s", serial, "emu", "kill"]);
+        for (let i = 0; i < 60; i++) {
+          if (
+            !execFileSync("adb", ["devices"], { encoding: "utf8" }).includes(
+              serial,
+            )
+          )
+            break;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        assert(
+          !execFileSync("adb", ["devices"], { encoding: "utf8" }).includes(
+            serial,
+          ),
+        );
+        const offline = await tool("system_health", args);
+        assert.equal(offline.verdict, "failed");
+        assert.deepEqual(offline.checks, [
+          { key: "adb", state: "failed", detail: "offline" },
+        ]);
+        console.log("PASS no cached results on disconnect");
+      }
+      return;
+    }
+  }
   if (
     !process.argv.includes("--links-only") &&
     !process.argv.includes("--manifest-only")
