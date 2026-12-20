@@ -82,12 +82,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dest = Join-Path $env:RUNNER_TEMP 'TrimInstall'
+          $dest = Join-Path $env:LOCALAPPDATA 'CheKakDroidTrim'
           $installer = Get-ChildItem dist/*-setup.exe
-          $proc = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$dest" -PassThru -WindowStyle Hidden
+          $proc = Start-Process -FilePath $installer.FullName -ArgumentList "/S /NS" -PassThru -WindowStyle Hidden
           if (!$proc.WaitForExit(120000) -or $proc.ExitCode -ne 0) { throw 'NSIS installation failed' }
           $exe = Join-Path $dest 'CheKakDroidTrim.exe'
-          if (!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash (Get-ChildItem dist/*-portable.exe).FullName).Hash) { throw 'Unexpected installed executable' }
+          if (!(Test-Path $exe)) { throw "Missing $exe" }
+          $installed = Get-FileHash $exe
+          $portable = Get-FileHash (Get-ChildItem dist/*-portable.exe).FullName
+          if ($installed.Hash -ne $portable.Hash) { throw "Installed hash $($installed.Hash) differs from portable $($portable.Hash)" }
       - name: Test macOS disk image and application copy
         if: runner.os == 'macOS'
         run: |

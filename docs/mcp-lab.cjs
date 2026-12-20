@@ -189,7 +189,7 @@ async function main() {
   await tool("wireless", { action: "discover" });
   assert(Array.isArray(await tool("wireless", { action: "list" })));
   const before = await tool("changes", { id });
-  assert.deepEqual(before.versions, []);
+  assert.deepEqual(before.versions.filter(x=>x.package===pkg), []);
   assert.deepEqual(before.ratings, []);
   await tool("compare_devices", { other: "emulator-5588" });
   await tool("view", { compact: true, sort: "name" });

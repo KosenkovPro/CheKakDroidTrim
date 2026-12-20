@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheKakDroidTrim · Android через ADB</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1090px;padding:24px;color:#e5edf6;background:#0d141e;font:17px/1.6 system-ui,sans-serif}
+header,nav{display:flex;align-items:center;gap:22px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #2b3d52;padding-bottom:18px}a{color:#86d3ff;text-decoration:none}a:hover{text-decoration:underline}
+section{padding:42px 0;border-bottom:1px solid #2b3d52}h1{font-size:clamp(35px,6vw,67px);line-height:1.04;letter-spacing:-.05em;max-width:850px;margin:18px 0}h2{font-size:28px;line-height:1.2}p{color:#c1cedc;max-width:800px}small{color:#8ce4ca;font-weight:600}img{width:100%;margin-top:32px;border:1px solid #394658;border-radius:16px}.cta{background:#96dbff;color:#0d141e;border-radius:10px;padding:10px 20px;font-weight:650}code{overflow-wrap:anywhere}input{width:100%;padding:14px;color:inherit;background:#182537;border:1px solid #526882;border-radius:8px;font:inherit}article{padding:16px 0}footer{padding:30px 0}
+</style></head>
+<body><header><strong>CheKakDroidTrim</strong><nav><a href="#catalog">Каталог</a><a href="https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/MCP.md">MCP и CLI</a><a href="https://github.com/KosenkovPro/CheKakDroidTrim">GitHub</a></nav></header>
+<section><small>Windows · Linux · macOS</small>
+<h1>Системные приложения Android под вашим контролем</h1>
+<p>Изучайте пакеты через ADB без root. Сравнивайте профили и версии, проверяйте зависимости и сохраняйте APK. Новые устройства открываются только для чтения.</p>
+<nav><a class="cta" href="https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest">Скачать релиз</a><a href="https://github.com/KosenkovPro/CheKakDroidTrim#readme">Первый запуск →</a></nav>
+<img src="dark.png" alt="Интерфейс с тестовыми данными"></section>
+<section id="catalog"><small>CheKak · Открытые отчёты</small><h2>Проверки на конкретных прошивках</h2>
+<p>Результаты действуют только для указанной сборки и проверенной операции. Снимки не возвращают данные. Даже отключение приложения может нарушить загрузку Android.</p>
+<input id="filter" type="search" aria-label="Поиск по отчётам" placeholder="Модель, пакет или прошивка">
+<div id="items"></div>
+<nav><a href="https://github.com/KosenkovPro/CheKakDroidTrim/issues/new?template=package.yml">Предложить отчёт</a><a href="reports.json">Скачать JSON</a></nav></section>
+<footer>Косенков Иван · <a href="https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/EN.md">English manual</a></footer>
+<script>
+fetch("reports.json").then(r=>r.json()).then(list=>{
+const input=document.querySelector("#filter"),items=document.querySelector("#items");
+function show(){items.replaceChildren();for(const v of list.filter(x=>JSON.stringify(x).toLowerCase().includes(input.value.toLowerCase()))){
+const a=document.createElement("article");
+for(const [tag,value] of [["strong",v.package],["div",v.environment+" · "+v.model],["code",v.build],["p",v.action+" → "+v.outcome]]){let el=document.createElement(tag);el.textContent=value;a.append(el)}items.append(a)}
+if(!items.children.length)items.textContent="Совпадений нет"}
+input.oninput=show;show()})
+</script></body></html>
