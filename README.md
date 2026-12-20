@@ -6,7 +6,7 @@
 
 ![Список приложений на тестовых данных](docs/dark.png)
 
-[Сайт и каталог прошивок](https://kosenkovpro.github.io/CheKakDroidTrim/) · [Тесты](docs/TESTING.md)
+[WinGet, Scoop, Homebrew](docs/PACKAGES.md) · [Сайт и каталог прошивок](https://kosenkovpro.github.io/CheKakDroidTrim/) · [Тесты](docs/TESTING.md)
 
 ### Новое в 1.1
 
