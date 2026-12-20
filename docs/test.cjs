@@ -114,11 +114,32 @@ const { chromium } = require("playwright-core"),
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
       const summary = analysisPanel(o, "");
+      const audit = analysisPanel(
+        {
+          scope: "OEM audit",
+          family: "Samsung",
+          signals: [{ key: "vendor", value: "<test>", family: "Google" }],
+          profiles: [{ user: 10, complete: false, protected: [] }],
+          conflict: true,
+        },
+        "",
+      );
       const java = analysisPanel(
         {
           engine: "JADX",
           package: "demo",
-          mode: "auto",
+          mode: "quality",
+          quality: {
+            markersBefore: 5,
+            markersBest: 1,
+            stubsBefore: 2,
+            stubsBest: 0,
+            improvedFiles: 1,
+          },
+          comparison: {
+            best: "structured",
+            alternatives: [{ mode: "structured", markers: 1 }],
+          },
           javaFiles: 1,
           dexInputs: [{}],
           source: "<script>bad</script>",
@@ -129,6 +150,12 @@ const { chromium } = require("playwright-core"),
         "",
       );
       return [
+        audit.includes("Разные семейства"),
+        !audit.includes("<test>"),
+        audit.includes("Неполные данные"),
+        java.includes("5 → 1"),
+        java.includes("x:dex_sources:variant:structured"),
+        java.includes("x:decompile_dex:quality"),
         summary.includes("Samsung"),
         summary.includes("70000"),
         !java.includes("<script>"),

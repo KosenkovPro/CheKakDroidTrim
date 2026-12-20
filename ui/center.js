@@ -205,6 +205,7 @@ const toolsExtra = new Set([
   "decompile_dex",
   "dex_sources",
   "oem_profile",
+  "oem_audit",
   "policy",
   "analyze_device",
   "assess_risk",
@@ -288,6 +289,8 @@ async function extra(name, a = {}) {
   const probe = (p, op) =>
     run("Probe", { user: profile, package: resolve(p).p, op });
   switch (name) {
+    case "oem_audit":
+      return run("OemAudit");
     case "oem_profile": {
       const o = d.oem;
       return {
@@ -320,6 +323,7 @@ async function extra(name, a = {}) {
           package: resolve(a.package).p,
           user: profile,
           run: a.run,
+          variant: a.variant,
           issues: a.issues,
           index: a.index,
           offset: a.offset,
@@ -711,6 +715,7 @@ function center(card) {
               ),
             ) +
             row(
+              b("oem_audit", T("Аудит OEM", "OEM audit")),
               b("oem_profile", "OEM · " + (d.oem?.family || "—")),
               b("analyze_device", T("Диагностика", "Inventory")),
               b("health_check", T("Проверить систему", "Health check")),
@@ -854,6 +859,11 @@ async function centerAction(k) {
     const previous = JSON.parse(report);
     a.package = previous.package;
     a.run = previous.run;
+    if (action === "variant") {
+      a.variant = k.split(":")[3];
+      a.index = previous.index;
+    }
+    if (action === "next") a.variant = previous.variant;
     a.issues = action === "issues" || (action === "next" && previous.issues);
     a.query = action === "search" ? field("java") : previous.query;
     if (action === "next") {
@@ -862,7 +872,7 @@ async function centerAction(k) {
     }
     if (action === "read") a.index = Number(k.split(":")[3]);
   }
-  if (name === "decompile_dex" && action && report)
+  if (name === "decompile_dex" && action && report && tab === 5)
     a.package = JSON.parse(report).package || focus;
   if (name === "view") {
     if (action === "star") a.favorite = focus;

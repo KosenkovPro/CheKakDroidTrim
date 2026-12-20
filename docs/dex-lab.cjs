@@ -76,7 +76,7 @@ async function main() {
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   const target = { serial, user: 0, package: pkg };
-  assert.equal(names.length, 47);
+  assert.equal(names.length, 48);
   assert((await tool("jadx_setup")).installed);
   const input = await tool("dex_scan", target);
   const n = input.analysis.flatMap((v) => v.dex).length;
@@ -98,6 +98,21 @@ async function main() {
     result.issueFiles,
   );
   const request = { ...target, run: result.run };
+  console.log(JSON.stringify(result.quality));
+  if (mode === "quality") {
+    assert(result.quality.improvedFiles > 0);
+    assert(result.quality.markersBest < result.quality.markersBefore);
+    const index = result.issueExamples.find((x) => x.best !== "auto").index;
+    const original = await tool("dex_sources", { ...request, index });
+    const best = await tool("dex_sources", {
+      ...request,
+      index,
+      variant: "best",
+    });
+    assert.equal(best.variant, original.comparison.best);
+    assert.equal(best.path, original.path);
+    assert(best.source.length);
+  }
   const issues = await tool("dex_sources", { ...request, issues: true });
   assert.equal(issues.sources.length, Math.min(50, result.issueFiles));
   const page = await tool("dex_sources", request);

@@ -307,7 +307,7 @@ function diagnosticReport() {
       !!e.warning,
     ]);
   return {
-    version: "1.3.0",
+    version: "1.4.0",
     adb: adb.startsWith("Android Debug Bridge") ? adb.split("\n")[0] : null,
     sdk: d?.sdk,
     profiles: d?.users.map((u) => ({
@@ -360,7 +360,7 @@ function render() {
       )
       .join("") +
     btn("store", "CheKakStore ↗", "accent push") +
-    btn("version", "v1.3.0", "muted") +
+    btn("version", "v1.4.0", "muted") +
     (latest
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -571,6 +571,11 @@ function details() {
     esc(assess(r).flags.join(" · ")) +
     '</p><div class="row">' +
     btn("x:decompile_dex", T("DEX → Java", "DEX → Java"), "accent") +
+    btn(
+      "x:decompile_dex:quality",
+      T("DEX · Качество", "DEX · Quality"),
+      "outline",
+    ) +
     btn("x:dex_sources", T("Исходники", "Sources"), "outline") +
     btn("x:dex_scan", T("DEX и место", "DEX and space"), "outline") +
     btn("x:package_links:one", T("Связи Android", "Android links"), "outline") +
@@ -750,7 +755,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 1.3.0",
+    "CheKakDroidTrim · 1.4.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }

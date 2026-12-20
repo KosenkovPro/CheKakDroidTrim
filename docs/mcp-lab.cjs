@@ -72,7 +72,7 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 47);
+  assert.equal(names.length, 48);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   assert.deepEqual(
@@ -177,12 +177,23 @@ async function main() {
     (await tool("graph", { package: pkg })).nodes.some((x) => x.id === pkg),
   );
   assert((await tool("package_links")).scanned > 0);
+  const audit = await tool("oem_audit");
+  assert.equal(audit.profiles.length, 2);
+  assert(audit.profiles.every((p) => p.complete && p.protected.length));
+  console.log(
+    "OEM",
+    audit.family,
+    audit.signals.length,
+    "signals",
+    audit.profiles.map((p) => p.protected.length),
+  );
   const oem = await tool("oem_profile");
   assert.equal(oem.profiles.length, 2);
   assert((await tool("jadx_setup")).installed);
-  const dec = await tool("decompile_dex", { package: pkg });
+  const dec = await tool("decompile_dex", { package: pkg, mode: "quality" });
   console.log("JADX", dec.javaFiles, "files, partial:", dec.partial);
   assert(dec.javaFiles > 0);
+  console.log(JSON.stringify(dec.quality));
   const list = await tool("dex_sources", {
     package: pkg,
     run: dec.run,

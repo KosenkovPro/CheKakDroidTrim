@@ -1064,7 +1064,7 @@
   },
   {
     "name": "decompile_dex",
-    "description": "Decompile all classes*.dex in base and split APKs to local Java files. Check partial and diagnostics.",
+    "description": "Decompile all classes*.dex in base and split APKs to local Java files. Check partial and diagnostics. Use quality for adaptive retries and comparison.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1082,7 +1082,8 @@
           "enum": [
             "auto",
             "simple",
-            "fallback"
+            "fallback",
+            "quality"
           ]
         }
       },
@@ -1121,6 +1122,15 @@
         },
         "issues": {
           "type": "boolean"
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "original",
+            "best",
+            "structured",
+            "simple"
+          ]
         }
       },
       "required": [
@@ -1140,6 +1150,20 @@
         },
         "user": {
           "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oem_audit",
+    "description": "Refresh OEM signals across system, vendor and ODM partitions, detect conflicts and compare protected components across Android profiles (read only)",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
         }
       },
       "required": [],

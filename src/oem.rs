@@ -175,6 +175,11 @@ pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
         "ro.product.brand",
         "ro.product.manufacturer",
         "ro.build.fingerprint",
+        "ro.product.vendor.brand",
+        "ro.product.vendor.manufacturer",
+        "ro.product.system.brand",
+        "ro.product.odm.brand",
+        "ro.vendor.build.fingerprint",
     ] {
         if let Some(raw) = d.props.get(key) {
             let value = raw
@@ -183,7 +188,7 @@ pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
                 .unwrap_or("")
                 .trim()
                 .to_ascii_lowercase();
-            if let Some(f) = FAMILIES.iter().find(|f| f.brands.contains(&value.as_str())) {
+            if let Some(f) = identify(&value) {
                 matched = Some(f);
                 evidence[key] = json!(value);
                 break;
@@ -218,6 +223,68 @@ pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
     }
     json!({"family":matched.map_or("Unknown",|f|f.name),"evidence":evidence,"prefixes":matched.map(|f|f.prefixes).unwrap_or_default(),"components":components})
 }
+fn identify(value: &str) -> Option<&'static Family> {
+    let id = value.split('/').next()?.trim().to_ascii_lowercase();
+    FAMILIES.iter().find(|f| f.brands.contains(&id.as_str()))
+}
+pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
+    let mut snapshot = d.clone();
+    let mut signals = Vec::new();
+    let mut missing = Vec::new();
+    let mut families = std::collections::BTreeSet::new();
+    for key in [
+        "ro.product.brand",
+        "ro.product.manufacturer",
+        "ro.build.fingerprint",
+        "ro.product.vendor.brand",
+        "ro.product.vendor.manufacturer",
+        "ro.product.system.brand",
+        "ro.product.odm.brand",
+        "ro.vendor.build.fingerprint",
+    ] {
+        let Some(value) = snapshot
+            .props
+            .get(key)
+            .cloned()
+            .or_else(|| shell(t, &d.serial, &format!("getprop {key}")).ok())
+            .filter(|v| !v.is_empty() && v != "?")
+        else {
+            missing.push(key);
+            continue;
+        };
+        let family = identify(&value).map(|f| f.name);
+        if let Some(name) = family {
+            families.insert(name);
+        }
+        signals.push(json!({"key":key,"value":value.split('/').next(),"family":family}));
+        snapshot.props.insert(key.into(), value);
+    }
+    let detected = detect(t, &snapshot);
+    let mut profiles = vec![];
+    for u in &d.users {
+        let complete = u.issues.is_empty() && u.id.is_some();
+        let roles = if let Some(id) = u.id.filter(|_| complete) {
+            guard::roles(t, &d.serial, id)
+        } else {
+            Default::default()
+        };
+        let mut protected = vec![];
+        for (pkg, state) in &u.rows {
+            let role = roles.get(pkg);
+            if role.is_some() || guard::critical(pkg) {
+                let divergent = d
+                    .users
+                    .iter()
+                    .filter(|v| v.id != u.id && v.issues.is_empty())
+                    .any(|v| v.rows.get(pkg).is_some_and(|s| s != state));
+                protected.push(json!({"package":pkg,"state":state,"reason":role.map(String::as_str).or_else(||component(pkg)).unwrap_or("system"),"differentState":divergent}));
+            }
+        }
+        profiles.push(json!({"user":u.id,"complete":complete,"work":u.work,"issues":u.issues,"protected":protected,"roles":roles}));
+    }
+    json!({"family":detected["family"],"signals":signals,"missing":missing,"families":families,"conflict":families.len()>1,"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +294,28 @@ mod tests {
             assert_eq!(a[3], "getprop");
             Ok("test".into())
         }
+    }
+    #[test]
+    fn audit_handles_missing_roles_and_denied_profiles() {
+        struct Denied;
+        impl Transport for Denied {
+            fn run(&mut self, a: &[&str]) -> R<String> {
+                assert!(!a.contains(&"999"));
+                Err("denied".into())
+            }
+        }
+        let mut d = Scan::default();
+        d.props
+            .insert("ro.product.vendor.brand".into(), "POCO".into());
+        d.users.push(Profile {
+            id: Some(999),
+            issues: vec!["denied".into()],
+            ..Default::default()
+        });
+        let v = audit(&mut Denied, &d);
+        assert_eq!(v["family"], "Xiaomi");
+        assert_eq!(v["profiles"][0]["complete"], false);
+        assert_eq!(v["missing"].as_array().unwrap().len(), 7);
     }
     #[test]
     fn families_and_aliases() {

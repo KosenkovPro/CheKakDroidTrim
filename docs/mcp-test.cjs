@@ -36,7 +36,7 @@ const tool = (name, args = {}) => call("tools/call", { name, arguments: args });
   });
   console.log(init.serverInfo);
   await call("notifications/initialized", {}, true);
-  assert.equal((await call("tools/list", {})).tools.length, 47);
+  assert.equal((await call("tools/list", {})).tools.length, 48);
   let s = await tool("status");
   console.log(
     "Profiles",

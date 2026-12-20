@@ -71,6 +71,104 @@ fn collect(root: &Path, dir: &Path, depth: usize, paths: &mut Vec<String>) -> R<
     }
     Ok(())
 }
+fn invoke_jadx(
+    input: &Path,
+    jar: &Path,
+    args: &[PathBuf],
+    out: &Path,
+    log: &Path,
+    mode: &str,
+) -> R<std::process::ExitStatus> {
+    let mut command = Command::new("java");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+
+    let writer = fs::File::create(log).map_err(err)?;
+    command
+        .current_dir(input)
+        .env("JADX_CONFIG_DIR", input.join("config"))
+        .env("JADX_CACHE_DIR", input.join("cache"))
+        .args([
+            "-Xmx2048m",
+            "-Xss8m",
+            "-XX:ActiveProcessorCount=4",
+            "-Dfile.encoding=UTF-8",
+            "-Djava.awt.headless=true",
+            "-cp",
+        ])
+        .arg(jar)
+        .arg("jadx.cli.JadxCLI")
+        .args([
+            "--config",
+            "none",
+            "-j",
+            "3",
+            "-r",
+            "--show-bad-code",
+            "--log-level",
+            "error",
+            "-m",
+            if mode == "structured" {
+                "restructure"
+            } else {
+                mode
+            },
+            "-ds",
+        ])
+        .arg(out);
+    if mode == "structured" {
+        command.args([
+            "--no-finally",
+            "--no-inline-methods",
+            "--no-inline-kotlin-lambda",
+            "--no-restore-switch-over-string",
+        ]);
+    }
+    let mut child = command
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(writer.try_clone().map_err(err)?)
+        .stdout(writer)
+        .spawn()
+        .map_err(|e| format!("Java 17+ required: {e}"))?;
+    drop(command);
+    let start = Instant::now();
+    let status = loop {
+        if let Some(code) = child.try_wait().map_err(err)? {
+            break code;
+        }
+        if stopped() || start.elapsed() > Duration::from_secs(900) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(if stopped() {
+                "cancelled"
+            } else {
+                "JADX time limit"
+            }
+            .into());
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    };
+    Ok(status)
+}
+
+fn markers(path: &Path) -> R<(usize, usize)> {
+    use std::io::BufRead;
+    let mut errors = 0;
+    let mut stubs = 0;
+    let mut reader = std::io::BufReader::new(fs::File::open(path).map_err(err)?);
+    let mut buf = Vec::new();
+    while reader.read_until(b'\n', &mut buf).map_err(err)? != 0 {
+        let line = String::from_utf8_lossy(&buf);
+        errors += line.matches("JADX ERROR:").count();
+        stubs += line.matches("Method not decompiled:").count();
+        buf.clear();
+    }
+    Ok((errors, stubs))
+}
 pub fn run(
     dir: &Path,
     input: &Path,
@@ -81,7 +179,7 @@ pub fn run(
     mode: &str,
 ) -> R<Value> {
     let jar = checked(dir)?;
-    if !matches!(mode, "auto" | "fallback" | "simple") {
+    if !matches!(mode, "auto" | "fallback" | "simple" | "quality") {
         return Err("JADX mode".into());
     }
     let base = scope(dir, &d.serial, user, p);
@@ -122,66 +220,9 @@ pub fn run(
     if args.is_empty() {
         return Err("No classes*.dex".into());
     }
-    let mut command = Command::new("java");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
     let log = tmp.path().join("jadx.log");
-    let writer = fs::File::create(&log).map_err(err)?;
-    let mut child = command
-        .current_dir(input)
-        .env("JADX_CONFIG_DIR", input.join("config"))
-        .env("JADX_CACHE_DIR", input.join("cache"))
-        .args([
-            "-Xmx2048m",
-            "-Xss8m",
-            "-XX:ActiveProcessorCount=4",
-            "-Dfile.encoding=UTF-8",
-            "-Djava.awt.headless=true",
-            "-cp",
-        ])
-        .arg(jar)
-        .arg("jadx.cli.JadxCLI")
-        .args([
-            "--config",
-            "none",
-            "-j",
-            "3",
-            "-r",
-            "--show-bad-code",
-            "--log-level",
-            "error",
-            "-m",
-            mode,
-            "-ds",
-        ])
-        .arg(&out)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(writer.try_clone().map_err(err)?)
-        .stdout(writer)
-        .spawn()
-        .map_err(|e| format!("Java 17+ required: {e}"))?;
-    drop(command);
-    let start = Instant::now();
-    let status = loop {
-        if let Some(code) = child.try_wait().map_err(err)? {
-            break code;
-        }
-        if stopped() || start.elapsed() > Duration::from_secs(900) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(if stopped() {
-                "cancelled"
-            } else {
-                "JADX time limit"
-            }
-            .into());
-        }
-        std::thread::sleep(Duration::from_millis(150));
-    };
+    let primary = if mode == "quality" { "auto" } else { mode };
+    let status = invoke_jadx(input, &jar, &args, &out, &log, primary)?;
     let mut diagnostics = Vec::new();
     fs::File::open(&log)
         .map_err(err)?
@@ -203,26 +244,72 @@ pub fn run(
         if stopped() {
             return Err("cancelled".into());
         }
-        let mut bytes = Vec::new();
-        fs::File::open(out.join(name))
-            .map_err(err)?
-            .take(16 << 20)
-            .read_to_end(&mut bytes)
-            .map_err(err)?;
-        let text = String::from_utf8_lossy(&bytes);
-        let count =
-            text.matches("JADX ERROR:").count() + text.matches("Method not decompiled:").count();
+        let (errors, stubs) = markers(&out.join(name))?;
+        let count = errors + stubs;
         if count > 0 {
-            issues.push(json!({"index":index,"path":name,"markers":count}));
+            issues.push(json!({"index":index,"path":name,"markers":count,"stubs":stubs,"bestMarkers":count,"bestStubs":stubs,"best":primary,"alternatives":[]}));
         }
     }
+    let mut passes = vec![json!({"mode":primary,"exitCode":status.code()})];
+    if mode == "quality" {
+        for pass in ["structured", "simple"] {
+            if !issues.iter().any(|entry| entry["bestMarkers"] != 0) {
+                break;
+            }
+            let retry = tempfile::tempdir_in(input).map_err(err)?;
+            let target = retry.path().join("sources");
+            let log = tmp.path().join(format!("{pass}.log"));
+            let exit = invoke_jadx(input, &jar, &args, &target, &log, pass)?;
+            let mut matched = 0;
+            for entry in &mut issues {
+                if stopped() {
+                    return Err("cancelled".into());
+                }
+                if entry["bestMarkers"] == 0 {
+                    continue;
+                }
+                let name = entry["path"].as_str().ok_or("source")?;
+                let src = target.join(name);
+                if !src.is_file() || src.metadata().map_err(err)?.len() == 0 {
+                    continue;
+                }
+                if !src
+                    .canonicalize()
+                    .map_err(err)?
+                    .starts_with(target.canonicalize().map_err(err)?)
+                {
+                    return Err("Variant path".into());
+                }
+                let (errors, stubs) = markers(&src)?;
+                let count = errors + stubs;
+                let dst = tmp.path().join(pass).join(name);
+                fs::create_dir_all(dst.parent().ok_or("folder")?).map_err(err)?;
+                fs::copy(src, dst).map_err(err)?;
+                matched += 1;
+                entry["alternatives"]
+                    .as_array_mut()
+                    .ok_or("variants")?
+                    .push(json!({"mode":pass,"markers":count,"stubs":stubs}));
+                if count < entry["bestMarkers"].as_u64().unwrap() as usize
+                    && stubs <= entry["bestStubs"].as_u64().unwrap() as usize
+                {
+                    entry["best"] = json!(pass);
+                    entry["bestMarkers"] = json!(count);
+                    entry["bestStubs"] = json!(stubs);
+                }
+            }
+            passes.push(json!({"mode":pass,"exitCode":exit.code(),"matched":matched}));
+        }
+    }
+    let total = |key: &str| issues.iter().filter_map(|v| v[key].as_u64()).sum::<u64>();
+    let quality = json!({"passes":passes,"markersBefore":total("markers"),"markersBest":total("bestMarkers"),"stubsBefore":total("stubs"),"stubsBest":total("bestStubs"),"improvedFiles":issues.iter().filter(|v|v["best"]!=primary).count(),"remainingFiles":issues.iter().filter(|v|v["bestMarkers"]!=0).count()});
     let id = hash(tmp.path().as_os_str().as_encoded_bytes());
     save(
         &tmp.path().join("issues.json"),
         &serde_json::to_vec(&issues).map_err(err)?,
     )?;
     let dest = base.join(&id);
-    let summary = json!({"engine":"JADX 1.5.7","mode":mode,"package":p,"profile":user,"run":id,"folder":dest.join("java"),"files":report["files"],"dexInputs":parts,"javaFiles":paths.len(),"partial":!status.success() || !issues.is_empty(),"issueFiles":issues.len(),"issueExamples":&issues[..issues.len().min(20)],"exitCode":status.code(),"diagnostics":diagnostics,"fingerprint":report["fingerprint"]});
+    let summary = json!({"quality":quality,"engine":"JADX 1.5.7","mode":mode,"package":p,"profile":user,"run":id,"folder":dest.join("java"),"files":report["files"],"dexInputs":parts,"javaFiles":paths.len(),"partial":!status.success() || !issues.is_empty(),"issueFiles":issues.len(),"issueExamples":&issues[..issues.len().min(20)],"exitCode":status.code(),"diagnostics":diagnostics,"fingerprint":report["fingerprint"]});
     save(
         &tmp.path().join("index.json"),
         &serde_json::to_vec(&paths).map_err(err)?,
@@ -242,6 +329,7 @@ pub struct Browse {
     run: Option<String>,
     query: Option<String>,
     issues: Option<bool>,
+    variant: Option<String>,
     index: Option<usize>,
     offset: Option<u64>,
 }
@@ -263,7 +351,35 @@ pub fn browse(dir: &Path, s: &str, b: Browse) -> R<Value> {
     v["offset"] = json!(offset);
     if let Some(i) = b.index {
         let name = paths.get(i).ok_or("Source index")?;
-        let root = folder.join("java").canonicalize().map_err(err)?;
+        let mut variant = b.variant.as_deref().unwrap_or("original");
+        if v["mode"] == "quality" {
+            let entries: Vec<Value> =
+                serde_json::from_slice(&fs::read(folder.join("issues.json")).map_err(err)?)
+                    .map_err(err)?;
+            if let Some(entry) = entries.iter().find(|e| e["index"] == i) {
+                v["comparison"] = entry.clone();
+            }
+        }
+        let best = v["comparison"]["best"]
+            .as_str()
+            .unwrap_or("auto")
+            .to_owned();
+        if variant == "best" {
+            variant = if best == "auto" { "original" } else { &best };
+        }
+        let sub = match variant {
+            "original" => "java",
+            "structured" | "simple"
+                if v["comparison"]["alternatives"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|x| x["mode"] == variant)) =>
+            {
+                variant
+            }
+            _ => return Err("Variant unavailable".into()),
+        };
+        v["variant"] = json!(variant);
+        let root = folder.join(sub).canonicalize().map_err(err)?;
         let path = root.join(name).canonicalize().map_err(err)?;
         if !path.starts_with(&root) || path.extension().is_none_or(|v| v != "java") {
             return Err("Source path".into());
@@ -338,6 +454,7 @@ mod tests {
             offset: Some(offset),
             query: None,
             issues: None,
+            variant: None,
         }
     }
     #[test]
@@ -373,6 +490,34 @@ mod tests {
         assert!(read(browse_request(0, None, Some(51), 0)).is_err());
         assert!(read(browse_request(0, Some("../demo".into()), None, 0)).is_err());
         assert!(read(browse_request(10, None, None, 0)).is_err());
+    }
+    #[test]
+    fn variant_selection_is_scoped_to_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = scope(dir.path(), "emulator-1", 0, "demo");
+        let id = hash(b"demo");
+        let folder = base.join(&id);
+        for sub in ["java", "simple"] {
+            fs::create_dir_all(folder.join(sub)).unwrap();
+            fs::write(folder.join(sub).join("Demo.java"), sub).unwrap();
+        }
+        fs::write(base.join("latest"), id).unwrap();
+        fs::write(folder.join("summary.json"), r#"{"mode":"quality"}"#).unwrap();
+        fs::write(folder.join("index.json"), r#"["Demo.java"]"#).unwrap();
+        fs::write(
+            folder.join("issues.json"),
+            r#"[{"index":0,"best":"simple","alternatives":[{"mode":"simple"}]}]"#,
+        )
+        .unwrap();
+        let read = |variant: &str| {
+            let mut b = browse_request(0, None, Some(0), 0);
+            b.variant = Some(variant.into());
+            browse(dir.path(), "emulator-1", b)
+        };
+        assert_eq!(read("best").unwrap()["source"], "simple");
+        assert_eq!(read("original").unwrap()["source"], "java");
+        assert!(read("structured").is_err());
+        assert!(read("../").is_err());
     }
     #[test]
     fn reject_unverified_engine() {

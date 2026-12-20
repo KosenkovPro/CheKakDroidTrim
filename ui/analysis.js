@@ -221,6 +221,40 @@ function analysisPanel(data, raw) {
       "</p><small>" +
       esc(data.folder) +
       "</small>";
+    if (data.quality) {
+      const q = data.quality;
+      html +=
+        "<p>" +
+        T("Отметки ошибок", "Error markers") +
+        " " +
+        q.markersBefore +
+        " → " +
+        q.markersBest +
+        " · " +
+        T("Заглушки", "Stubs") +
+        " " +
+        q.stubsBefore +
+        " → " +
+        q.stubsBest +
+        " · " +
+        T("Файлов с улучшениями", "Improved files") +
+        " " +
+        q.improvedFiles +
+        "</p>";
+      if (data.comparison)
+        html +=
+          "<p>" +
+          esc(data.variant) +
+          " · " +
+          T("Меньше ошибок", "Fewer markers") +
+          " · " +
+          esc(data.comparison.best) +
+          "</p>" +
+          action("variant:original", T("Оригинал", "Original")) +
+          data.comparison.alternatives
+            .map((f) => action("variant:" + f.mode, f.mode + " · " + f.markers))
+            .join("");
+    }
     if (data.partial)
       html +=
         '<p class="warn">' +
@@ -242,6 +276,7 @@ function analysisPanel(data, raw) {
             T("С ошибками", "With errors") + " · " + data.issueFiles,
           )
         : "") +
+      btn("x:decompile_dex:quality", T("Качество", "Quality"), "outline") +
       btn("x:decompile_dex:simple", "Simple", "outline") +
       btn("x:decompile_dex:fallback", "Fallback", "outline") +
       "</div>";
@@ -270,6 +305,62 @@ function analysisPanel(data, raw) {
         "</div>";
     if (data.next != null) html += action("next", T("Далее", "Next"));
     return html + detail;
+  }
+  if (data?.scope === "OEM audit") {
+    return (
+      "<h3>OEM · " +
+      esc(data.family) +
+      "</h3>" +
+      (data.conflict
+        ? '<p class="warn">' +
+          T("Разные семейства в разделах прошивки", "Mixed firmware families") +
+          "</p>"
+        : "") +
+      data.signals
+        .map(
+          (s) =>
+            "<p>" +
+            esc(s.key) +
+            " · " +
+            esc(s.value) +
+            " · " +
+            esc(s.family || "—") +
+            "</p>",
+        )
+        .join("") +
+      data.profiles
+        .map(
+          (p) =>
+            "<h4>" +
+            T("Профиль", "Profile") +
+            " " +
+            esc(p.user) +
+            " · " +
+            (p.complete
+              ? p.protected.length
+              : T("Неполные данные", "Incomplete")) +
+            "</h4>" +
+            '<div class="reportList">' +
+            p.protected
+              .map(
+                (x) =>
+                  "<p>" +
+                  esc(x.package) +
+                  " · " +
+                  esc(x.reason) +
+                  " · " +
+                  esc(stateName(x.state)) +
+                  (x.differentState
+                    ? " · " + T("Разные состояния", "Different states")
+                    : "") +
+                  "</p>",
+              )
+              .join("") +
+            "</div>",
+        )
+        .join("") +
+      detail
+    );
   }
   if (data?.family && data.components) {
     return (

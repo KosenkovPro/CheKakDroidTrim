@@ -22,6 +22,8 @@ mod lab;
 mod links;
 mod mcp;
 mod oem;
+#[cfg(test)]
+mod oem_lab;
 mod updates;
 static BUSY: Mutex<()> = Mutex::new(());
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -149,6 +151,7 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    OemAudit,
     Sources {
         browse: decompile::Browse,
     },
@@ -314,6 +317,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     }
     match job {
         Job::Sources { .. } | Job::Wireless { .. } => unreachable!(),
+        Job::OemAudit => Ok(oem::audit(&mut t, &d)),
         Job::Links { user } => links::read(&mut t, &d, user),
         Job::Policy { mode } => guard::change(&dir, s, &mode),
         Job::Storage => Ok(
