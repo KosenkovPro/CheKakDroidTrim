@@ -32,7 +32,7 @@ function dependencyReport(root, mode, states, catalogs, live) {
       x.from,
       x.to,
       x.kind,
-      "PackageManager",
+      x.split ? "AndroidManifest.xml · " + x.split : "PackageManager",
       x.evidence,
       ["library", "overlay"].includes(x.kind) ? "declared" : "association",
     );

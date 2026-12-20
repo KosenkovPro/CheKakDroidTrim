@@ -204,6 +204,124 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (
+    ["predict_impact", "simulate_removal", "validate_plan"].includes(data?.mode)
+  ) {
+    const features = {
+      boot: T("Загрузка", "Boot"),
+      notifications: T("Уведомления", "Notifications"),
+      authentication: T("Вход в аккаунт", "Sign-in"),
+      updates: T("Обновления", "Updates"),
+      camera: T("Камера", "Camera"),
+      recovery: T("Восстановление", "Recovery"),
+    };
+    const labels = {
+      blocked: T("План заблокирован", "Plan blocked"),
+      incomplete: T("Данные неполны", "Incomplete evidence"),
+      review: T("Нужна проверка", "Review required"),
+      protected: T("Защищённый пакет", "Protected package"),
+      noChange: T("Без изменений", "No change"),
+      alreadyRemoved: T("Уже удалено", "Already removed"),
+      activeDependents: T("Есть активные потребители", "Active dependents"),
+      manifestUnavailable: T("Манифест недоступен", "Manifest unavailable"),
+      catalogConflict: T("Риск по каталогу", "Catalog warning"),
+      cycle: T("Цикл", "Cycle"),
+      sharedUid: T("Общий UID", "Shared UID"),
+      featureSignals: T("Есть признаки влияния", "Potential impact"),
+    };
+    return (
+      "<h3>" +
+      labels[data.verdict] +
+      " · #" +
+      esc(data.profile) +
+      "</h3>" +
+      '<p class="warn">' +
+      T(
+        "Только прогноз. Изменения не применялись. Неизвестный риск не означает безопасность. Проверены манифесты только выбранных пакетов.",
+        "Forecast only. No changes applied. Unknown risk does not imply safety. Only selected manifests inspected.",
+      ) +
+      "</p>" +
+      (data.issues.length
+        ? "<p>" +
+          T("Пробелы в данных", "Missing evidence") +
+          " · " +
+          esc(data.issues.join(", ")) +
+          "</p>"
+        : "") +
+      data.targets
+        .map(
+          (t) =>
+            "<h4>" +
+            esc(t.package) +
+            " · " +
+            esc(t.from) +
+            " → " +
+            esc(t.to) +
+            "</h4>" +
+            "<p>" +
+            esc(
+              [...t.blocks, ...t.reasons]
+                .map((x) => (Object.hasOwn(labels, x) ? labels[x] : x))
+                .concat([t.role, t.manifestIssue])
+                .filter(Boolean)
+                .join(" · "),
+            ) +
+            "</p>" +
+            Object.entries(features)
+              .map(([k, label]) => {
+                const possible = t.features[k] === "possible";
+                return (
+                  "<details><summary>" +
+                  label +
+                  " · " +
+                  (possible
+                    ? T("возможно влияние", "possible impact")
+                    : T("неизвестно", "unknown")) +
+                  "</summary>" +
+                  t.evidence
+                    .filter((x) => x.feature === k)
+                    .map(
+                      (x) =>
+                        "<p>" +
+                        esc(
+                          [x.source, x.split, x.kind, x.component, x.value]
+                            .filter(Boolean)
+                            .join(" · "),
+                        ) +
+                        "</p>",
+                    )
+                    .join("") +
+                  "</details>"
+                );
+              })
+              .join("") +
+            "<details><summary>" +
+            T("Зависимые пакеты", "Dependents") +
+            " · " +
+            t.dependents.length +
+            "</summary>" +
+            t.dependents
+              .map(
+                (x) =>
+                  "<p>" +
+                  esc(
+                    x.id +
+                      " · " +
+                      x.state +
+                      " → " +
+                      x.after +
+                      " · " +
+                      x.distance,
+                  ) +
+                  "</p>",
+              )
+              .join("") +
+            "</details>",
+        )
+        .join("") +
+      detail
+    );
+  }
   if (["apk_manifest", "apk_components"].includes(data?.mode)) {
     const attrs = (obj) =>
       Object.entries(obj)

@@ -1262,5 +1262,85 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "predict_impact",
+    "description": "Forecast per-feature impact of removing one package. Read only. Inspects selected APKs. Unknown does not imply safe.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulate_removal",
+    "description": "Model joint profile removal and remaining dependents. Read only. Inspects selected APKs. Unknown does not imply safe.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "packages"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "validate_plan",
+    "description": "Check profile disable or removal plan against current policy and dependencies. Read only. Inspects selected APKs. Unknown does not imply safe.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "to": {
+          "type": "string",
+          "enum": [
+            "Disabled",
+            "Uninstalled"
+          ]
+        }
+      },
+      "required": [
+        "packages",
+        "to"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

@@ -60,6 +60,23 @@ const { chromium } = require("playwright-core"),
                 parts: [{ file: { name: "0.apk" }, split: "", ...part }],
               };
             }
+            if (cmd === "run" && a.job.kind === "Forecast") {
+              return {
+                scanned: 5000,
+                states: rows,
+                profile: 10,
+                policy: "read",
+                items: [],
+                roles: {},
+                targets: a.job.goals.map((g) => ({
+                  ...g,
+                  check: { Err: "<policy>" },
+                  critical: true,
+                  parts: [],
+                  issue: "<bad>",
+                })),
+              };
+            }
             if (cmd === "run" && a.job.kind === "Links")
               return {
                 scanned: 5000,
@@ -188,6 +205,30 @@ const { chromium } = require("playwright-core"),
       assert(html.includes("&#60;demo&#62;"));
       assert(!html.includes("<demo>"));
       assert(html.includes("0.apk"));
+    }
+    for (const name of [
+      "predict_impact",
+      "simulate_removal",
+      "validate_plan",
+    ]) {
+      const result = await page.evaluate(async (name) => {
+        const pkg = "org.example.app0002";
+        const v = await mcpTool(name, {
+          package: pkg,
+          packages: [pkg],
+          user: 10,
+          to: "Disabled",
+        });
+        return [v.verdict, v.targets[0].to, analysisPanel(v, "")];
+      }, name);
+      assert.equal(result[0], "blocked");
+      assert.equal(
+        result[1],
+        name === "validate_plan" ? "Disabled" : "Uninstalled",
+      );
+      assert(result[2].includes("&#60;policy&#62;"));
+      assert(!result[2].includes("<bad>"));
+      assert(result[2].includes("Уведомления"));
     }
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");

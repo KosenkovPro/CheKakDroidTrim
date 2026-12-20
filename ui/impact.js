@@ -1,0 +1,253 @@
+"use strict";
+
+// Static signals are evidence of possible impact, never proof of runtime failure.
+const impactSignals = {
+  boot: [
+    "android.intent.action.BOOT_COMPLETED",
+    "android.intent.action.LOCKED_BOOT_COMPLETED",
+    "android.intent.category.HOME",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+  ],
+  notifications: [
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
+    "android.service.notification.NotificationListenerService",
+    "com.google.firebase.MESSAGING_EVENT",
+    "com.google.android.c2dm.intent.RECEIVE",
+  ],
+  authentication: [
+    "android.accounts.AccountAuthenticator",
+    "android.permission.AUTHENTICATE_ACCOUNTS",
+    "android.permission.MANAGE_ACCOUNTS",
+    "android.service.credentials.CredentialProviderService",
+    "android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE",
+  ],
+  updates: [
+    "android.intent.action.PACKAGE_REPLACED",
+    "android.intent.action.MY_PACKAGE_REPLACED",
+    "android.permission.INSTALL_PACKAGES",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
+    "android.intent.action.INSTALL_PACKAGE",
+  ],
+  camera: [
+    "android.permission.CAMERA",
+    "android.media.action.IMAGE_CAPTURE",
+    "android.media.action.VIDEO_CAPTURE",
+    "android.media.action.STILL_IMAGE_CAMERA",
+    "android.hardware.camera",
+    "android.hardware.camera.any",
+  ],
+  recovery: [
+    "android.permission.BACKUP",
+    "android.permission.RECOVERY",
+    "android.backup.TRANSPORT_HOST",
+    "android.permission.MANAGE_ROLLBACKS",
+    "android.permission.INSTALL_EXISTING_PACKAGES",
+  ],
+};
+const systemSignals = new Map([
+  ["android", Object.keys(impactSignals)],
+  ["com.android.systemui", ["boot", "notifications"]],
+  ["com.google.android.gms", ["notifications", "authentication"]],
+  ["com.android.vending", ["updates"]],
+  ["com.android.packageinstaller", ["updates", "recovery"]],
+  ["com.google.android.packageinstaller", ["updates", "recovery"]],
+  ["com.android.settings", ["recovery"]],
+  ["com.android.shell", ["recovery"]],
+]);
+
+function manifestEvidence(live) {
+  const links = [],
+    declarations = new Map(),
+    requested = [];
+  const register = (kind, key, id) => {
+    if (!key) return;
+    const k = kind + "|" + key;
+    if (!declarations.has(k)) declarations.set(k, new Set());
+    declarations.get(k).add(id);
+  };
+  for (const [authority, id] of Object.entries(live.providers || {}))
+    register("authority", authority, id);
+  const signals = new Map();
+  for (const t of live.targets) {
+    const id = t.package;
+    const evidence = [];
+    signals.set(id, evidence);
+    for (const feature of systemSignals.get(id) || [])
+      evidence.push({ feature, source: "package", value: id });
+    const role = Object.hasOwn(live.roles, id) ? live.roles[id] : "";
+    for (const name of role.split(", ")) {
+      const feature = new Map([
+        ["home", "boot"],
+        ["keyboard", "authentication"],
+        ["notification listener", "notifications"],
+        ["autofill", "authentication"],
+      ]).get(name);
+      if (feature) evidence.push({ feature, source: "role", value: name });
+    }
+    for (const part of t.parts || []) {
+      const split = part.split || "base";
+      function observe(value, kind, component) {
+        if (!value) return;
+        for (const [feature, keys] of Object.entries(impactSignals))
+          if (keys.includes(value))
+            evidence.push({
+              feature,
+              source: "manifest",
+              split,
+              kind,
+              value,
+              component,
+            });
+      }
+      function direct(to, kind, value) {
+        if (to !== id && Object.hasOwn(live.states, to))
+          links.push({ from: id, to, kind, evidence: value, split });
+      }
+      function request(kind, key) {
+        if (key) requested.push({ from: id, split, kind, key });
+      }
+      for (const c of part.components) {
+        for (const authority of c.authorities)
+          register("authority", authority, id);
+        for (const attr of [
+          "android:permission",
+          "android:readPermission",
+          "android:writePermission",
+        ]) {
+          observe(c.attrs[attr], attr, c.name);
+          request("permission", c.attrs[attr]);
+        }
+        for (const filter of c.filters)
+          for (const e of filter.children || [])
+            if (["action", "category"].includes(e.tag))
+              observe(e.attrs["android:name"], e.tag, c.name);
+      }
+      for (const e of part.declarations) {
+        const name = e.attrs["android:name"];
+        if (
+          [
+            "uses-permission",
+            "uses-permission-sdk-23",
+            "uses-permission-sdk-m",
+          ].includes(e.tag)
+        ) {
+          request("permission", name);
+          observe(name, e.tag);
+        }
+        if (e.tag === "uses-feature") observe(name, e.tag);
+        if (e.tag === "permission") register("permission", name, id);
+        if (e.tag === "overlay")
+          direct(
+            e.attrs["android:targetPackage"],
+            "overlay",
+            "android:targetPackage",
+          );
+        if (e.tag === "queries")
+          for (const q of e.children || []) {
+            if (q.tag === "package")
+              direct(q.attrs["android:name"], "visibility", "queries/package");
+            if (q.tag === "provider")
+              for (const key of (q.attrs["android:authorities"] || "").split(
+                ";",
+              ))
+                request("authority", key);
+          }
+      }
+    }
+  }
+  for (const x of requested) {
+    const owners = declarations.get(x.kind + "|" + x.key);
+    for (const to of owners || [])
+      if (to !== x.from)
+        links.push({
+          from: x.from,
+          to,
+          kind:
+            x.kind === "authority" ? "providerQuery" : "requestedPermission",
+          evidence: x.key,
+          split: x.split,
+          ambiguous: owners.size > 1,
+        });
+  }
+  return { links, signals };
+}
+
+function forecast(mode, live, catalogs, trace = dependencyReport) {
+  const { links, signals } = manifestEvidence(live);
+  const graph = { ...live, items: [...live.items, ...links] };
+  const after = new Map(live.targets.map((t) => [t.package, t.to]));
+  const issues = [...(live.missingRoles || []).map((r) => "role: " + r)];
+  if (live.libraryIssue) issues.push(live.libraryIssue);
+  if (live.providerIssue) issues.push(live.providerIssue);
+  if (live.scanned !== Object.keys(live.states).length)
+    issues.push("partial inventory");
+  const targets = live.targets.map((t) => {
+    const id = t.package;
+    const role = Object.hasOwn(live.roles, id) ? live.roles[id] : null;
+    const paths = trace(id, "dependency_paths", live.states, catalogs, graph);
+    const dependents = paths.nodes
+      .slice(1)
+      .map((n) => ({ ...n, after: after.get(n.id) ?? n.state }));
+    const reasons = [];
+    const blocks = [];
+    if (t.check.Err) blocks.push(t.check.Err);
+    if (t.from === t.to) blocks.push("noChange");
+    if (t.critical || role) blocks.push("protected");
+    if (t.from === "Uninstalled") blocks.push("alreadyRemoved");
+    if (t.conflict) reasons.push("catalogConflict");
+    if (t.issue) reasons.push("manifestUnavailable");
+    if (dependents.some((n) => n.after === "Enabled"))
+      reasons.push("activeDependents");
+    if (paths.cycles.length) reasons.push("cycle");
+    if (paths.related.some((x) => x.kind === "sharedUid"))
+      reasons.push("sharedUid");
+    const evidence = signals.get(id);
+    const features = Object.fromEntries(
+      Object.keys(impactSignals).map((k) => [
+        k,
+        evidence.some((x) => x.feature === k) ? "possible" : "unknown",
+      ]),
+    );
+    if (evidence.length) reasons.push("featureSignals");
+    return {
+      package: id,
+      from: t.from,
+      to: t.to,
+      role,
+      blocks,
+      reasons,
+      features,
+      evidence,
+      dependents,
+      cycles: paths.cycles,
+      dependencies: paths.dependencies,
+      related: paths.related,
+      manifestIssue: t.issue || null,
+      parts: (t.parts || []).map((x) => ({
+        split: x.split,
+        sha256: x.file.sha256,
+      })),
+    };
+  });
+  const verdict = targets.some((t) => t.blocks.length)
+    ? "blocked"
+    : issues.length || targets.some((t) => t.manifestIssue)
+      ? "incomplete"
+      : "review";
+  return {
+    mode,
+    profile: live.profile,
+    policy: live.policy,
+    scanned: live.scanned,
+    issues,
+    targets,
+    verdict,
+    readOnly: true,
+    manifestLinks: links,
+    scope:
+      "Hypothetical changes for one profile. Only selected APK manifests inspected. Unknown does not imply safe. No data restoration guarantee.",
+  };
+}
+if (typeof module !== "undefined")
+  module.exports = { forecast, manifestEvidence };

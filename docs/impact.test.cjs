@@ -1,0 +1,110 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const trace = require("../ui/dependencies.js");
+const { forecast } = require("../ui/impact.js");
+const elem = (tag, name) => ({ tag, attrs: { "android:name": name } });
+function fixture() {
+  return {
+    states: { a: "Enabled", b: "Enabled", c: "Enabled" },
+    scanned: 3,
+    items: [{ from: "c", to: "b", kind: "library", evidence: "lib" }],
+    providers: { demo: "c" },
+    roles: {},
+    targets: ["a", "b"].map((id) => ({
+      package: id,
+      from: "Enabled",
+      to: "Uninstalled",
+      check: { Ok: ["preview"] },
+      parts: [
+        {
+          file: { sha256: "fixture" },
+          split: "extra",
+          declarations: [],
+          components: [],
+        },
+      ],
+    })),
+  };
+}
+const run = (v) => forecast("simulate_removal", v, [], trace);
+test("split manifest signals, permissions and provider visibility are separate from obligations", () => {
+  const v = fixture();
+  v.targets[0].parts[0].declarations = [
+    elem("uses-permission", "demo.READ"),
+    elem("uses-permission", "android.permission.CAMERA"),
+    {
+      tag: "queries",
+      attrs: {},
+      children: [
+        { tag: "provider", attrs: { "android:authorities": "demo;unknown" } },
+      ],
+    },
+  ];
+  v.targets[1].parts[0].declarations = [elem("permission", "demo.READ")];
+  const report = run(v);
+  assert.equal(report.targets[0].features.camera, "possible");
+  assert.equal(report.targets[0].features.recovery, "unknown");
+  assert.equal(report.targets[0].evidence[0].split, "extra");
+  assert.deepEqual(
+    report.manifestLinks.map((x) => [x.kind, x.to]),
+    [
+      ["requestedPermission", "b"],
+      ["providerQuery", "c"],
+    ],
+  );
+  assert.deepEqual(
+    report.targets[1].dependents.map((x) => x.id),
+    ["c"],
+  );
+  assert(report.targets[1].reasons.includes("activeDependents"));
+});
+test("joint plan preserves graph and changes only hypothetical states", () => {
+  const v = fixture();
+  v.items = [{ from: "a", to: "b", kind: "library", evidence: "demo" }];
+  const copy = structuredClone(v);
+  const report = run(v);
+  assert.equal(report.targets[1].dependents[0].after, "Uninstalled");
+  assert(!report.targets[1].reasons.includes("activeDependents"));
+  assert.deepEqual(v, copy);
+  assert.equal(report.verdict, "review");
+});
+test("incomplete evidence and policy blocks remain visible together", () => {
+  const v = fixture();
+  v.missingRoles = ["home"];
+  v.targets[0].issue = "invalid manifest";
+  delete v.targets[0].parts;
+  assert.equal(run(v).verdict, "incomplete");
+  v.roles.a = "autofill";
+  v.targets[1].check = { Err: "Read only" };
+  const r = run(v);
+  assert.equal(r.verdict, "blocked");
+  assert.equal(r.targets[0].features.authentication, "possible");
+  assert.deepEqual(r.targets[1].blocks, ["Read only"]);
+  assert(r.targets[0].blocks.includes("protected"));
+  assert.equal(r.issues.length, 1);
+});
+test("boot, message, account, update, camera and recovery signals", () => {
+  const v = fixture();
+  v.targets[0].parts[0].components = [
+    {
+      name: "Example",
+      attrs: {},
+      authorities: [],
+      filters: [
+        {
+          children: [
+            "android.intent.action.BOOT_COMPLETED",
+            "com.google.firebase.MESSAGING_EVENT",
+            "android.accounts.AccountAuthenticator",
+            "android.intent.action.PACKAGE_REPLACED",
+            "android.media.action.IMAGE_CAPTURE",
+            "android.backup.TRANSPORT_HOST",
+          ].map((x) => elem("action", x)),
+        },
+      ],
+    },
+  ];
+  const r = run(v);
+  assert.equal(Object.keys(r.targets[0].features).length, 6);
+  assert(Object.values(r.targets[0].features).every((s) => s === "possible"));
+});

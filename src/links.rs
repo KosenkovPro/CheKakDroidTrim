@@ -181,3 +181,52 @@ fn overlay_and_exact_static_library_version() {
     assert_eq!(v["externalLibraries"].as_array().unwrap().len(), 1);
     assert_eq!(v["externalLibraries"][0]["evidence"], "test.lib version:5");
 }
+
+pub fn authorities(raw: &str, rows: &Rows) -> R<BTreeMap<String, String>> {
+    let mut result = BTreeMap::new();
+    let mut key = None;
+    let mut started = false;
+    for line in raw.lines() {
+        if line.trim() == "ContentProvider Authorities:" {
+            started = true;
+            continue;
+        }
+        if !started {
+            continue;
+        }
+        if !line.starts_with(' ') && !line.trim().is_empty() {
+            break;
+        }
+        if let Some(id) = line
+            .trim()
+            .strip_prefix('[')
+            .and_then(|v| v.strip_suffix("]:"))
+        {
+            key = Some(id);
+        } else if let Some(rest) = line.trim().strip_prefix("Provider{")
+            && let Some(id) = key.take()
+            && let Some((package, _)) = rest
+                .split_whitespace()
+                .nth(1)
+                .and_then(|s| s.split_once('/'))
+            && rows.contains_key(package)
+            && let Some(old) = result.insert(id.to_owned(), package.to_owned())
+            && old != package
+        {
+            return Err("Conflicting provider authorities".into());
+        }
+    }
+    if result.is_empty() {
+        return Err("Provider authorities unavailable".into());
+    }
+    Ok(result)
+}
+#[test]
+fn profile_provider_owners() {
+    let rows = [("demo".into(), Status::Enabled)].into_iter().collect();
+    let raw = "ContentProvider Authorities:\n  [hello]:\n    Provider{123 demo/.Service}\n  [hidden]:\n    Provider{abc other/.Service}";
+    let out = authorities(raw, &rows).unwrap();
+    assert_eq!(out.len(), 1);
+    assert_eq!(out["hello"], "demo");
+    assert!(authorities("Permission denied", &rows).is_err());
+}

@@ -184,6 +184,10 @@ enum Job {
         user: u32,
     },
     Backup,
+    Forecast {
+        user: u32,
+        goals: Vec<Goal>,
+    },
     Preview {
         goals: Vec<Goal>,
     },
@@ -374,6 +378,82 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         }
         Job::Backup => Ok(json!(backup(&dir, &d, inventory_meta(&mut t, &d, &dir))?)),
         Job::Reboot => Ok(json!(reboot(&mut t, s, stopped)?)),
+        Job::Forecast { user, goals } => {
+            let profile = d
+                .users
+                .iter()
+                .find(|u| u.id == Some(user) && u.issues.is_empty())
+                .ok_or("Incomplete profile")?;
+            let mut seen = std::collections::BTreeSet::new();
+            if goals.is_empty()
+                || goals.iter().any(|g| {
+                    g.user != user
+                        || !valid(&g.package)
+                        || !seen.insert(&g.package)
+                        || profile.rows.get(&g.package) != Some(&g.from)
+                        || g.from == Status::Unknown
+                        || g.to == Status::Unknown
+                        || g.stop
+                        || g.clear
+                })
+            {
+                return Err("Invalid or stale forecast targets".into());
+            }
+            let mut live = links::read(&mut t, &d, user)?;
+            let (roles, missing) = guard::role_report(&mut t, s, user);
+            let cats = catalogs(&dir);
+            let caps = Caps::read(&mut t, s);
+            let mut targets = vec![];
+            let mut bytes = 0;
+            for g in &goals {
+                if stopped() {
+                    return Err("cancelled".into());
+                }
+                let check =
+                    guard::check(&policy, g, &cats, &roles).and_then(|_| plan(&d, g, &caps));
+                let mut target = json!({"package":g.package,"from":g.from,"to":g.to,"critical":guard::critical(&g.package),"conflict":guard::conflict(&cats,&g.package),"check":check});
+                match lab::inspect(&mut t, &d, user, &g.package, &dir, "apk_components") {
+                    Ok(mut report) => {
+                        bytes += serde_json::to_vec(&report).map_err(err)?.len();
+                        if bytes > 32 * 1024 * 1024 {
+                            return Err(
+                                "Manifest batch exceeds 32 MiB. Select fewer packages.".into()
+                            );
+                        }
+                        target["parts"] = report["parts"].take()
+                    }
+                    Err(e) => target["issue"] = json!(e),
+                }
+                targets.push(target);
+            }
+            if stopped() {
+                return Err("cancelled".into());
+            }
+            let mut latest = Profile {
+                id: Some(user),
+                ..Default::default()
+            };
+            inventory(&mut t, s, &mut latest);
+            if !latest.issues.is_empty() || latest.rows != profile.rows {
+                return Err("Profile changed or stale during forecast".into());
+            }
+            match shell(&mut t, s, "dumpsys package providers")
+                .and_then(|raw| links::authorities(&raw, &profile.rows))
+            {
+                Ok(providers) => live["providers"] = json!(providers),
+                Err(issue) => live["providerIssue"] = json!(issue),
+            }
+            if stopped() {
+                return Err("cancelled".into());
+            }
+            live["states"] = json!(profile.rows);
+            live["roles"] = json!(roles);
+            live["missingRoles"] = json!(missing);
+            live["targets"] = json!(targets);
+            live["policy"] = json!(policy);
+            live["profile"] = json!(user);
+            Ok(live)
+        }
         Job::Preview { goals } => {
             let cats = catalogs(&dir);
             let caps = Caps::read(&mut t, s);

@@ -218,6 +218,9 @@ const toolsExtra = new Set([
   "backup_apk",
   "install_apk",
   "package_links",
+  "predict_impact",
+  "simulate_removal",
+  "validate_plan",
   "dependency_tree",
   "dependency_paths",
   "apk_manifest",
@@ -411,6 +414,29 @@ async function extra(name, a = {}) {
         return { matched: true, selected: [...selected] };
       }
       return { matched: true, packages: ids };
+    }
+    case "predict_impact":
+    case "simulate_removal":
+    case "validate_plan": {
+      if (user.issues.length || user.cached) throw "Incomplete profile";
+      const packages = name === "predict_impact" ? [a.package] : ids;
+      if (!packages.length || new Set(packages).size !== packages.length)
+        throw "Select distinct packages";
+      const to =
+        name === "validate_plan"
+          ? a.to || (a.action === "remove" ? "Uninstalled" : "Disabled")
+          : "Uninstalled";
+      const goals = packages.map((id) => ({
+        user: profile,
+        package: resolve(id).p,
+        from: user.rows[id],
+        to,
+        clear: false,
+        stop: false,
+      }));
+      const live = await run("Forecast", { user: profile, goals });
+      if (stop) throw "cancelled";
+      return forecast(name, live, cats);
     }
     case "dependency_tree":
     case "dependency_paths": {
@@ -744,6 +770,18 @@ function center(card) {
               b("storage", T("Память и заряд", "Storage and battery")),
               b("recommend", T("К изучению", "Review")),
               b("assess_risk", T("Риски выделения", "Selection risks")),
+              b(
+                "simulate_removal",
+                T("Симуляция удаления", "Simulate removal"),
+              ),
+              b(
+                "validate_plan:disable",
+                T("Проверить отключение", "Check disable plan"),
+              ),
+              b(
+                "validate_plan:remove",
+                T("Проверить удаление", "Check removal plan"),
+              ),
             ),
         )
       : "") +

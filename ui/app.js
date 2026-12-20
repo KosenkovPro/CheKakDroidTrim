@@ -581,6 +581,11 @@ function details() {
     btn("x:apk_components", T("Компоненты", "Components"), "outline") +
     btn("x:dex_scan", T("DEX и место", "DEX and space"), "outline") +
     btn("x:package_links:one", T("Связи Android", "Android links"), "outline") +
+    btn(
+      "x:predict_impact",
+      T("Последствия удаления", "Removal impact"),
+      "outline",
+    ) +
     btn("x:dependency_tree", T("От чего зависит", "Dependencies"), "outline") +
     btn("x:dependency_paths", T("Кто зависит", "Dependents"), "outline") +
     btn("x:graph:one", T("Граф", "Graph"), "outline") +

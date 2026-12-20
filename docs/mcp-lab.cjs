@@ -11,6 +11,7 @@ function guard() {
   assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--impact-only") ||
     process.argv.includes("--links-only") ||
     process.argv.includes("--manifest-only")
   ) {
@@ -86,9 +87,66 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 52);
+  assert.equal(names.length, 55);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (
+    !process.argv.includes("--links-only") &&
+    !process.argv.includes("--manifest-only")
+  ) {
+    const inventory = () =>
+      ["-d", "-e", "-u"].map((x) =>
+        adb("pm", "list", "packages", "-s", x, "--user", "0")
+          .split("\n")
+          .sort(),
+      );
+    const before = inventory();
+    const base = { serial, user: 0 };
+    for (const [name, args] of [
+      ["predict_impact", { package: "com.android.systemui" }],
+      ["simulate_removal", { packages: [pkg, "com.android.settings"] }],
+      [
+        "validate_plan",
+        { packages: [pkg, "com.android.settings"], to: "Disabled" },
+      ],
+    ]) {
+      const v = await tool(name, { ...base, ...args });
+      assert.equal(v.mode, name);
+      assert.equal(v.readOnly, true);
+      assert.equal(v.verdict, "blocked");
+      assert(v.targets.some((t) => t.blocks.includes("protected")));
+      assert(
+        v.targets.every(
+          (t) => t.parts.length && t.to === (args.to || "Uninstalled"),
+        ),
+      );
+      assert.equal(v.targets.length, args.packages?.length || 1);
+      if (name === "predict_impact")
+        assert.equal(v.targets[0].features.notifications, "possible");
+      console.log(
+        name,
+        v.targets.length,
+        v.verdict,
+        v.manifestLinks.length,
+        "links",
+        v.issues.length,
+        "issues",
+      );
+    }
+    await assert.rejects(
+      tool("simulate_removal", { ...base, packages: [pkg, pkg] }),
+      /distinct/,
+    );
+    await assert.rejects(
+      tool("validate_plan", { ...base, packages: [pkg], to: "Enabled" }),
+      /Invalid arguments/,
+    );
+    assert.deepEqual(inventory(), before);
+    if (process.argv.includes("--impact-only")) {
+      console.log("PASS unchanged inventory");
+      return;
+    }
+  }
   const splitTest = process.argv.includes("--manifest-only");
   if (!process.argv.includes("--links-only")) {
     const name = splitTest ? "com.android.vending" : pkg;
