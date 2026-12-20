@@ -1218,5 +1218,49 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "apk_manifest",
+    "description": "Read binary AndroidManifest.xml elements and typed attributes in base and all split APKs",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "apk_components",
+    "description": "List Android components, intent filters, provider authorities, permissions and queries by APK",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

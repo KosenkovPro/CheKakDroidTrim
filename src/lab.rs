@@ -117,7 +117,12 @@ pub fn inspect(
         return Err("Unknown target".into());
     }
     let s = &d.serial;
-    let dump = shell(t, s, &format!("dumpsys package {p}"))?;
+    let manifests = matches!(op, "apk_manifest" | "apk_components");
+    let dump = if manifests {
+        String::new()
+    } else {
+        shell(t, s, &format!("dumpsys package {p}"))?
+    };
     let mut profile = true;
     let mut details = vec![];
     for line in dump.lines().map(str::trim) {
@@ -179,9 +184,15 @@ pub fn inspect(
         if remote.starts_with("/data/") {
             reclaimable += size
         }
-        if i == 0 {
+        if i == 0 && !manifests {
             result["metadata"] = metadata(&path).unwrap_or_else(|e| json!({"error":e}))
         }
+    }
+    if manifests {
+        if apk_paths(t, s, user, p)? != paths {
+            return Err("APK set changed during inspection".into());
+        }
+        return apk_manifest::inspect(temp.path(), files, p, user, op);
     }
     result["files"] = json!(files);
     result["analysis"] = json!(analysis);

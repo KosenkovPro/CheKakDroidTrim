@@ -10,7 +10,10 @@ const adb = (...args) =>
 function guard() {
   assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
-  if (process.argv.includes("--links-only")) {
+  if (
+    process.argv.includes("--links-only") ||
+    process.argv.includes("--manifest-only")
+  ) {
     assert.equal(adb("getprop", "sys.boot_completed"), "1");
     assert.deepEqual(
       execFileSync("adb", ["devices"], { encoding: "utf8" })
@@ -83,9 +86,51 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 50);
+  assert.equal(names.length, 52);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  const splitTest = process.argv.includes("--manifest-only");
+  if (!process.argv.includes("--links-only")) {
+    const name = splitTest ? "com.android.vending" : pkg;
+    const paths = adb("pm", "path", "--user", "0", name)
+      .split("\n")
+      .filter((x) => x.startsWith("package:"));
+    if (splitTest) assert(paths.length > 1);
+    const target = { serial, user: 0, package: name };
+    const m = await tool("apk_manifest", target);
+    const c = await tool("apk_components", target);
+    assert.equal(m.parts.length, paths.length);
+    assert.equal(m.parts[0].split, "");
+    assert.equal(new Set(m.parts.map((x) => x.split)).size, paths.length);
+    assert.deepEqual(
+      m.parts.map((x) => x.file.sha256),
+      c.parts.map((x) => x.file.sha256),
+    );
+    for (const part of m.parts) assert.equal(part.manifest.attrs.package, name);
+    const components = c.parts.flatMap((x) => x.components);
+    assert(components.some((x) => x.kind === "activity"));
+    const providers = components.filter((x) => x.authorities.length);
+    const filters = components.flatMap((x) => x.filters);
+    if (splitTest) {
+      assert(providers.length && filters.length);
+      assert(
+        c.parts.some((x) =>
+          x.declarations.some((e) => e.tag === "uses-permission"),
+        ),
+      );
+      console.log(
+        "PASS APKs",
+        paths.length,
+        "components",
+        components.length,
+        "providers",
+        providers.length,
+        "filters",
+        filters.length,
+      );
+      return;
+    }
+  }
   if (process.argv.includes("--links-only")) {
     const links = await tool("package_links", { serial, user: 0 });
     const groups = Object.values(links.sharedUsers);

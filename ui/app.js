@@ -577,6 +577,8 @@ function details() {
       "outline",
     ) +
     btn("x:dex_sources", T("Исходники", "Sources"), "outline") +
+    btn("x:apk_manifest", T("Манифест", "Manifest"), "outline") +
+    btn("x:apk_components", T("Компоненты", "Components"), "outline") +
     btn("x:dex_scan", T("DEX и место", "DEX and space"), "outline") +
     btn("x:package_links:one", T("Связи Android", "Android links"), "outline") +
     btn("x:dependency_tree", T("От чего зависит", "Dependencies"), "outline") +

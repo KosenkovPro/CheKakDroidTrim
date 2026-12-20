@@ -204,6 +204,75 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (["apk_manifest", "apk_components"].includes(data?.mode)) {
+    const attrs = (obj) =>
+      Object.entries(obj)
+        .map(([k, v]) => esc(k) + " = " + esc(v))
+        .join("<br>");
+    const element = (e) =>
+      "<details><summary>" +
+      esc(e.tag) +
+      " · " +
+      esc(e.attrs["android:name"] || e.attrs["android:authorities"] || "") +
+      "</summary><div>" +
+      attrs(e.attrs) +
+      (e.children || []).map(element).join("") +
+      "</div></details>";
+    const component = (x) =>
+      "<details><summary>" +
+      esc(x.kind) +
+      " · " +
+      esc(x.name) +
+      "</summary>" +
+      attrs(x.attrs) +
+      x.filters.map(element).join("") +
+      "</details>";
+    return (
+      "<h3>" +
+      esc(data.package) +
+      " · " +
+      data.parts.length +
+      " APK</h3>" +
+      "<p>" +
+      T(
+        "Объявления в манифестах. Фактическое состояние компонентов и выданные разрешения могут отличаться.",
+        "Manifest declarations. Active component states and granted permissions may differ.",
+      ) +
+      "</p>" +
+      data.parts
+        .map(
+          (part) =>
+            "<h4>" +
+            esc(part.split || "base") +
+            " · " +
+            esc(part.file.name) +
+            "</h4>" +
+            (part.manifest
+              ? attrs(part.manifest.attrs) +
+                '<div class="reportList">' +
+                (part.manifest.children || []).map(element).join("") +
+                "</div>"
+              : "<p>" +
+                T("Компоненты", "Components") +
+                " · " +
+                part.components.length +
+                "</p>" +
+                '<div class="reportList">' +
+                part.components.map(component).join("") +
+                "</div>" +
+                "<p>" +
+                T("Другие объявления", "Other declarations") +
+                " · " +
+                part.declarations.length +
+                "</p>" +
+                '<div class="reportList">' +
+                part.declarations.map(element).join("") +
+                "</div>"),
+        )
+        .join("") +
+      detail
+    );
+  }
   if (["dependency_tree", "dependency_paths"].includes(data?.mode)) {
     const reverse = data.mode === "dependency_paths";
     const item = (id) => btn("x:open:" + encodeURIComponent(id), id, "accent");

@@ -25,6 +25,41 @@ const { chromium } = require("playwright-core"),
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshot") return window.fixture;
+            if (
+              cmd === "run" &&
+              a.job.kind === "Probe" &&
+              a.job.op.startsWith("apk_")
+            ) {
+              const entry = {
+                tag: "activity",
+                attrs: { "android:name": "<demo>" },
+              };
+              const part =
+                a.job.op === "apk_manifest"
+                  ? {
+                      manifest: {
+                        tag: "manifest",
+                        attrs: {},
+                        children: [entry],
+                      },
+                    }
+                  : {
+                      components: [
+                        {
+                          name: "<demo>",
+                          kind: "activity",
+                          attrs: entry.attrs,
+                          filters: [],
+                        },
+                      ],
+                      declarations: [],
+                    };
+              return {
+                mode: a.job.op,
+                package: a.job.package,
+                parts: [{ file: { name: "0.apk" }, split: "", ...part }],
+              };
+            }
             if (cmd === "run" && a.job.kind === "Links")
               return {
                 scanned: 5000,
@@ -140,6 +175,19 @@ const { chromium } = require("playwright-core"),
       assert.equal(result[0], 2);
       assert(result[1].includes("&#60;demo&#62;"));
       assert(!result[1].includes("<demo>"));
+    }
+    for (const name of ["apk_manifest", "apk_components"]) {
+      const html = await page.evaluate(
+        async (name) =>
+          analysisPanel(
+            await mcpTool(name, { package: "org.example.app0002", user: 10 }),
+            "",
+          ),
+        name,
+      );
+      assert(html.includes("&#60;demo&#62;"));
+      assert(!html.includes("<demo>"));
+      assert(html.includes("0.apk"));
     }
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");

@@ -415,5 +415,6 @@ pub fn scan(t: &mut impl Transport, s: &str) -> R<Scan> {
 
 pub mod actions;
 pub mod data;
+pub mod manifest;
 #[cfg(test)]
 mod tests;

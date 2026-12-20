@@ -220,6 +220,8 @@ const toolsExtra = new Set([
   "package_links",
   "dependency_tree",
   "dependency_paths",
+  "apk_manifest",
+  "apk_components",
   "dex_scan",
   "graph",
   "firmware",
@@ -490,6 +492,8 @@ async function extra(name, a = {}) {
       await sync();
       return result;
     }
+    case "apk_manifest":
+    case "apk_components":
     case "dex_scan":
     case "verify_apk":
     case "permissions":
