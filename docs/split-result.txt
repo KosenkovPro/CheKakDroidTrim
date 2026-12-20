@@ -1,0 +1,15 @@
+{ name: 'CheKakDroidTrim', version: '1.2.0' }
+> sync
+> package_links
+> dex_scan
+DEX files 8 method IDs 380780 Android links 6
+> backup_apk
+> verify_apk
+verified files 7 version 85302740
+> policy
+> preview
+> apply
+> install_apk
+> backup_apk
+PASS split APK 7 identical SHA-256
+> policy

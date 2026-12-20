@@ -1014,7 +1014,27 @@
   },
   {
     "name": "graph",
-    "description": "Catalog dependency graph, optionally connected to package",
+    "description": "Catalog and Android shared library graph with separate related evidence",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "package_links",
+    "description": "Android library providers, package visibility and permission relationships for profile or package",
     "inputSchema": {
       "type": "object",
       "properties": {

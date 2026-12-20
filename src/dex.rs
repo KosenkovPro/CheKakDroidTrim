@@ -1,0 +1,167 @@
+//! Static DEX table inspection. No bytecode is loaded or executed.
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+fn u32_at(buf: &[u8], i: usize) -> R<usize> {
+    let raw = buf.get(i..i + 4).ok_or("DEX offset")?;
+    Ok(u32::from_le_bytes(raw.try_into().unwrap()) as usize)
+}
+fn short(buf: &[u8], i: usize) -> R<usize> {
+    let raw = buf.get(i..i + 2).ok_or("DEX short")?;
+    Ok(u16::from_le_bytes(raw.try_into().unwrap()) as usize)
+}
+fn table(buf: &[u8], header: usize, width: usize) -> R<(usize, usize)> {
+    let n = u32_at(buf, header)?;
+    let pos = u32_at(buf, header + 4)?;
+    if n > 4_000_000 || pos + n * width > buf.len() || (n > 0 && pos < 112) {
+        return Err("DEX table bounds".into());
+    }
+    Ok((n, pos))
+}
+fn string(buf: &[u8], strings: (usize, usize), id: usize) -> R<String> {
+    if id >= strings.0 {
+        return Err("DEX string id".into());
+    }
+    let mut pos = u32_at(buf, strings.1 + 4 * id)?;
+    for _ in 0..5 {
+        let b = *buf.get(pos).ok_or("DEX string offset")?;
+        pos += 1;
+        if b < 128 {
+            let slice = &buf[pos..buf.len().min(pos + 4097)];
+            let end = slice
+                .iter()
+                .position(|v| *v == 0)
+                .ok_or("DEX descriptor length")?;
+            return Ok(String::from_utf8_lossy(&slice[..end]).into_owned());
+        }
+    }
+    Err("DEX string prefix".into())
+}
+fn namespace(ty: &str) -> Option<&str> {
+    ty.trim_start_matches('[')
+        .strip_prefix('L')?
+        .rsplit_once('/')
+        .map(|x| x.0)
+}
+fn rank(map: BTreeMap<String, usize>) -> Vec<(String, usize)> {
+    let mut v = map.into_iter().collect::<Vec<_>>();
+    v.sort_by_key(|x| std::cmp::Reverse(x.1));
+    v.truncate(100);
+    v
+}
+pub fn inspect(buf: &[u8], names: &mut BTreeSet<String>) -> R<Value> {
+    if !buf.starts_with(b"dex\n")
+        || buf.get(7) != Some(&0)
+        || u32_at(buf, 32)? != buf.len()
+        || u32_at(buf, 40)? != 0x12345678
+    {
+        return Err("Unsupported DEX header".into());
+    }
+    let strings = table(buf, 56, 4)?;
+    let (nt, types) = table(buf, 64, 4)?;
+    let (np, _) = table(buf, 72, 12)?;
+    let (nf, fields) = table(buf, 80, 8)?;
+    let (nm, methods) = table(buf, 88, 8)?;
+    let (nc, classes) = table(buf, 96, 32)?;
+    if nt > 65536 || nc > nt || nf > 65536 || nm > 65536 {
+        return Err("DEX index limit".into());
+    }
+    let mut descriptors = Vec::with_capacity(nt);
+    for i in 0..nt {
+        descriptors.push(string(buf, strings, u32_at(buf, types + 4 * i)?)?)
+    }
+    let get = |idx: usize| {
+        descriptors
+            .get(idx)
+            .map(String::as_str)
+            .ok_or_else(|| String::from("DEX type index"))
+    };
+    let mut local = BTreeSet::new();
+    let mut defined = BTreeMap::new();
+    let mut links = BTreeMap::new();
+    // Many class records may reuse a single interface list. Bound total work too.
+    let mut interface_budget = 1_000_000usize;
+    for i in 0..nc {
+        let at = classes + 32 * i;
+        let idx = u32_at(buf, at)?;
+        let ty = get(idx)?;
+        if !local.insert(idx) {
+            return Err("Duplicate DEX class".into());
+        }
+        let parent = u32_at(buf, at + 8)?;
+        let interfaces = u32_at(buf, at + 12)?;
+        let mut parents = vec![];
+        if parent != u32::MAX as usize {
+            parents.push(get(parent)?)
+        }
+        if interfaces != 0 {
+            let len = u32_at(buf, interfaces)?;
+            interface_budget = interface_budget
+                .checked_sub(len)
+                .ok_or("DEX interface limit")?;
+            if len > nt || interfaces + 4 + 2 * len > buf.len() {
+                return Err("DEX interface table".into());
+            }
+            for j in 0..len {
+                parents.push(get(short(buf, interfaces + 4 + 2 * j)?)?)
+            }
+        }
+        if let Some(ns) = namespace(ty) {
+            let ns = ns.replace('/', ".");
+            names.insert(ns.clone());
+            *defined.entry(ns.clone()).or_default() += 1;
+            for target in parents.into_iter().filter_map(namespace) {
+                let target = target.replace('/', ".");
+                if target != ns {
+                    *links.entry(format!("{ns} → {target}")).or_default() += 1
+                }
+            }
+        }
+    }
+    let mut external = BTreeMap::new();
+    for (i, t) in descriptors.iter().enumerate() {
+        if !local.contains(&i)
+            && let Some(ns) = namespace(t)
+        {
+            *external.entry(ns.replace('/', ".")).or_default() += 1
+        }
+    }
+    let mut refs = BTreeMap::new();
+    for (n, start) in [(nm, methods), (nf, fields)] {
+        for i in 0..n {
+            let at = start + i * 8;
+            let owner = short(buf, at)?;
+            if u32_at(buf, at + 4)? >= strings.0
+                || short(buf, at + 2)? >= if start == methods { np } else { nt }
+            {
+                return Err("DEX member index".into());
+            }
+            if let Some(ns) = namespace(get(owner)?)
+                && !local.contains(&owner)
+            {
+                *refs.entry(ns.replace('/', ".")).or_default() += 1
+            }
+        }
+    }
+    Ok(
+        json!({"version":String::from_utf8_lossy(&buf[4..7]),"classes":nc,"typeIds":nt,"stringIds":strings.0,"methodIds":nm,"fieldIds":nf,"prototypes":np,"definedNamespaces":rank(defined),"externalTypeNamespaces":rank(external),"externalMemberOwners":rank(refs),"inheritanceAndInterfaces":rank(links)}),
+    )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounds() {
+        let mut buf = vec![0; 112];
+        buf[..8].copy_from_slice(b"dex\n035\0");
+        buf[32] = 112;
+        buf[40..44].copy_from_slice(&0x12345678u32.to_le_bytes());
+        assert_eq!(inspect(&buf, &mut BTreeSet::new()).unwrap()["classes"], 0);
+        for offset in [56, 64, 72, 80, 88, 96] {
+            buf[offset] = 1;
+            assert!(inspect(&buf, &mut BTreeSet::new()).is_err());
+            buf[offset] = 0
+        }
+        assert!(string(&[0x80; 10], (1, 0), 0).is_err());
+    }
+}

@@ -51,48 +51,6 @@ fn signatures(path: &Path) -> R<BTreeSet<String>> {
     }
     Ok(certs)
 }
-fn word(buf: &[u8], i: usize) -> R<usize> {
-    let bytes = buf.get(i..i + 4).ok_or("DEX offset")?;
-    Ok(u32::from_le_bytes(bytes.try_into().unwrap()) as usize)
-}
-fn dex(buf: &[u8], names: &mut BTreeSet<String>) -> R<usize> {
-    if !buf.starts_with(b"dex\n") {
-        return Err("DEX header".into());
-    }
-    let (strings, types, count, classes) = (
-        word(buf, 60)?,
-        word(buf, 68)?,
-        word(buf, 96)?,
-        word(buf, 100)?,
-    );
-    if classes + count * 32 > buf.len() {
-        return Err("DEX class table".into());
-    }
-    for i in 0..count {
-        let class = word(buf, classes + i * 32)?;
-        let string = word(buf, types + class * 4)?;
-        let mut pos = word(buf, strings + string * 4)?;
-        for _ in 0..5 {
-            let b = *buf.get(pos).ok_or("DEX string")?;
-            pos += 1;
-            if b < 128 {
-                break;
-            }
-        }
-        let raw = buf.get(pos..).ok_or("DEX string")?;
-        let raw = raw.split(|b| *b == 0).next().ok_or("DEX descriptor")?;
-        if raw.len() > 4096 {
-            return Err("DEX descriptor".into());
-        }
-        let n = String::from_utf8_lossy(raw)
-            .trim_start_matches('L')
-            .replace('/', ".");
-        if let Some((package, _)) = n.rsplit_once('.') {
-            names.insert(package.into());
-        }
-    }
-    Ok(count)
-}
 pub fn analyze(path: &Path, deep: bool) -> R<Value> {
     let mut zip = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
     let mut names = BTreeSet::<String>::new();
@@ -115,8 +73,9 @@ pub fn analyze(path: &Path, deep: bool) -> R<Value> {
             if bytes.len() > 128 * 1024 * 1024 {
                 return Err("DEX exceeds 128 MiB".into());
             }
-            let count = dex(&bytes, &mut names)?;
-            dexes.push(json!({"name":name,"classes":count}));
+            let mut entry = crate::dex::inspect(&bytes, &mut names)?;
+            entry["name"] = json!(name);
+            dexes.push(entry);
         }
     }
     let hints: Vec<_> = [
@@ -195,6 +154,7 @@ pub fn verify(
         }
         paths.push(target);
     }
+    report["splitNames"] = json!(splits.iter().filter(|x| !x.is_empty()).collect::<Vec<_>>());
     let supported = shell(t, &d.serial, "getprop ro.product.cpu.abilist")?;
     let compatible = abis.is_empty() || supported.split(',').any(|a| abis.contains(a));
     report["abis"] = json!(abis);
@@ -271,6 +231,26 @@ pub fn verify(
         }) {
             return Err("Install not verified".into());
         }
+        let actual = lab::apk_paths(t, &d.serial, user, p)?;
+        if actual.len() != paths.len() {
+            return Err("Installed split count mismatch".into());
+        }
+        let mut hashes = vec![];
+        let pulled = tmp.path().join("installed.apk");
+        for remote in actual {
+            t.run(&[
+                "-s",
+                &d.serial,
+                "pull",
+                &remote,
+                pulled.to_str().ok_or("path")?,
+            ])?;
+            let mut sha = Sha256::new();
+            std::io::copy(&mut fs::File::open(&pulled).map_err(err)?, &mut sha).map_err(err)?;
+            hashes.push(format!("{:x}", sha.finalize()));
+        }
+        verify_installed(&manifest, &mut hashes)?;
+        report["verifiedInstalledFiles"] = json!(hashes.len());
         report["installed"] = json!(result);
         log(
             dir,
@@ -282,6 +262,37 @@ pub fn verify(
 #[test]
 fn rejects_broken_dex() {
     for data in [b"".as_slice(), b"dex\n035\0", &[255; 112]] {
-        assert!(dex(data, &mut BTreeSet::new()).is_err())
+        assert!(crate::dex::inspect(data, &mut BTreeSet::new()).is_err())
     }
+}
+
+fn verify_installed(manifest: &Value, hashes: &mut [String]) -> R<()> {
+    let mut expected = manifest["files"]
+        .as_array()
+        .ok_or("files")?
+        .iter()
+        .map(|x| x["sha256"].as_str().unwrap_or_default().to_owned())
+        .collect::<Vec<_>>();
+    expected.sort();
+    hashes.sort();
+    if expected != hashes {
+        return Err("Installed APK digest mismatch, sync required".into());
+    }
+
+    Ok(())
+}
+#[test]
+fn installed_parts_must_match_exactly() {
+    let manifest = json!({"files":[{"sha256":"a"},{"sha256":"b"}]});
+    let check = |parts: &[&str]| {
+        verify_installed(
+            &manifest,
+            &mut parts.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        )
+    };
+    assert!(check(&["b", "a"]).is_ok());
+    assert!(check(&["a"]).is_err());
+    assert!(check(&["a", "a"]).is_err());
+    assert!(check(&["a", "c"]).is_err());
+    assert!(check(&["a", "b", "c"]).is_err());
 }

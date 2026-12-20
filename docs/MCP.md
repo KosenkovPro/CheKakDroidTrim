@@ -99,3 +99,15 @@ navigate поддерживает center. settings с ключом archive за�
 verify_apk дополнительно возвращает signers, versionCode, archiveDigest, abis и abiSupported. Для install_apk проверяется совпадение подписей с системным оригиналом. Код приложения общий для профилей. Для обычного возврата сначала используйте preview и apply с Enabled. Архив не восстанавливает пользовательские данные.
 
 view принимает nameWidth, checkWidth, groupWidth, riskWidth и width (состояние) в пикселях. Ноль сбрасывает ширину. metadata сохраняет имена и поддерживаемые значки в локальном кеше. Последний элемент result в apply может содержать observedDataFreeDeltaBytes. Значение относится ко всему разделу /data за время операции, включая фоновые процессы.
+
+## Версия 1.2.0
+
+В интерфейсе, MCP и CLI доступны 43 инструмента.
+
+| Инструмент | Дополнения |
+|---|---|
+| package_links | Необязательные serial, user и package. Возвращает scanned и items для системных пакетов профиля. Указание package оставляет входящие и исходящие связи. У каждой записи есть from, to, kind и evidence |
+| graph | Объединяет каталоги с library и optionalLibrary. В related также доступны visibility и requestedPermission. Они не доказывают обязательную зависимость. androidIssue сообщает о неполноте данных Android |
+| dex_scan | Для каждого DEX доступны stringIds, typeIds, fieldIds, methodIds, prototypes и сводки definedNamespaces, externalTypeNamespaces, externalMemberOwners, inheritanceAndInterfaces. Внешняя ссылка может вести в другой DEX того же приложения. Число идентификаторов методов включает ссылки и не равно числу реализаций |
+| verify_apk | splitNames перечисляет части архива |
+| install_apk | verifiedInstalledFiles показывает число повторно считанных APK с подтверждёнными SHA-256. При ошибке сверки установка могла уже состояться. Повторите sync и проверьте состояние |

@@ -127,6 +127,7 @@ const database = {
 const localInfo = (p) => (Object.hasOwn(database, p) ? database[p] : []);
 const mediaKey = (p) =>
   JSON.stringify([
+    2,
     serial,
     d?.props["ro.build.fingerprint"],
     user?.id,
@@ -212,6 +213,7 @@ const toolsExtra = new Set([
   "storage",
   "backup_apk",
   "install_apk",
+  "package_links",
   "dex_scan",
   "graph",
   "firmware",
@@ -357,8 +359,26 @@ async function extra(name, a = {}) {
       }
       return { matched: true, packages: ids };
     }
-    case "graph":
-      return graph(a.package);
+    case "package_links": {
+      const v = await run("Links", { user: profile });
+      if (a.package) {
+        resolve(a.package);
+        v.items = v.items.filter(
+          (x) => x.from === a.package || x.to === a.package,
+        );
+      }
+      return v;
+    }
+    case "graph": {
+      let live;
+      try {
+        live = await run("Links", { user: profile });
+      } catch (e) {
+        if (stop) throw e;
+        live = { items: [], libraryIssue: String(e) };
+      }
+      return graph(a.package, live);
+    }
     case "install_apk": {
       if (
         a.serial !== serial ||
@@ -558,6 +578,8 @@ function resultView() {
     (x) => x?.package && user && Object.hasOwn(user.rows, x.package),
   );
   const raw = '<pre id="result">' + esc(report) + "</pre>";
+  const analysis = analysisPanel(data, raw);
+  if (analysis) return analysis;
   if (!list.length) return raw;
   return (
     '<div class="reportList">' +
@@ -743,7 +765,8 @@ function center(card) {
       b("firmware", T("Отчёты прошивки", "Firmware reports")),
       b("scenario", T("Подобрать сценарий", "Match scenario")),
       b("scenario:load", T("Выделить по сценарию", "Select scenario")),
-      b("graph", T("Граф каталога", "Catalog graph")),
+      b("package_links", T("Связи Android", "Android links")),
+      b("graph", T("Граф зависимостей", "Dependency graph")),
       b("knowledge", T("База знаний", "Knowledge")),
       b("activity", T("Журнал MCP", "MCP activity")),
     )
@@ -769,7 +792,10 @@ async function centerAction(k) {
     serial,
     user: user?.id,
     select: action === "load",
-    package: name === "graph" && action !== "one" ? "" : focus,
+    package:
+      ["graph", "package_links"].includes(name) && action !== "one"
+        ? ""
+        : focus,
     addr: field("addr") || field("known"),
     pin: field("pin"),
     batch: field("batch"),

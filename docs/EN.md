@@ -22,4 +22,4 @@ Windows publisher signing and Apple notarization are unavailable. Verify SHA256S
 
 ## Version 1.1
 
-42 MCP tools. Run dex_scan, graph, firmware and scenario to inspect package classes, catalog links and reports. To restore a removed system package from its latest local archive, install Java and Android SDK Build Tools and use install_apk in Advanced or Expert mode. Review the target and certificate. Package code is shared across profiles.
+43 MCP tools. Run dex_scan for per-DEX tables, inheritance and namespace references. Use graph for catalog and Android library dependencies. package_links distinguishes libraries, visibility and permission requests. The latter two do not establish mandatory dependencies. install_apk now checks the SHA-256 of every installed APK including splits. To restore a removed system package from its latest local archive, install Java and Android SDK Build Tools and use install_apk in Advanced or Expert mode. Review the target and certificate. Package code is shared across profiles.

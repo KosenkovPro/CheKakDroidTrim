@@ -15,8 +15,10 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use trim_core::{actions::*, data::*, *};
 mod archive;
+mod dex;
 mod guard;
 mod lab;
+mod links;
 mod mcp;
 mod updates;
 static BUSY: Mutex<()> = Mutex::new(());
@@ -145,6 +147,9 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    Links {
+        user: u32,
+    },
     Policy {
         mode: String,
     },
@@ -301,6 +306,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     }
     match job {
         Job::Wireless { .. } => unreachable!(),
+        Job::Links { user } => links::read(&mut t, &d, user),
         Job::Policy { mode } => guard::change(&dir, s, &mode),
         Job::Storage => Ok(
             json!({"data":shell(&mut t,s,"df -k /data")?,"battery":shell(&mut t,s,"dumpsys battery").ok(),"boot":shell(&mut t,s,"getprop sys.boot_completed").ok()}),

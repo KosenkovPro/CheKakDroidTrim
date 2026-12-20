@@ -19,14 +19,89 @@ function renderVector(layers) {
     const size = (k) => num(field(layer, k)?.split(")").pop());
     const w = size("viewportWidth"),
       h = size("viewportHeight");
-    if (!w || !h) continue;
+    if (!w || !h) {
+      const background = color(layer);
+      if (background) {
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, 120, 120);
+        rendered++;
+      }
+      continue;
+    }
     ctx.save();
     ctx.translate(-30, -30);
     ctx.scale(180 / w, 180 / h);
-    for (let chunk of layer.split("E: path ").slice(1)) {
+    const groups = [];
+    const chunks = layer.split(/(?=^[ ]*E: (?:group|clip-path|path) )/m);
+    for (const chunk of chunks) {
+      const tag = chunk.match(/^( *)E: (group|clip-path|path) /);
+      if (!tag) continue;
+      while (groups.length && groups.at(-1) >= tag[1].length) {
+        ctx.restore();
+        groups.pop();
+      }
+      const value = (k, fallback = 0) => {
+        const raw = field(chunk, k);
+        if (!raw) return fallback;
+        const v = num(raw.split(")").pop());
+        return Number.isFinite(v) ? v : fallback;
+      };
+      if (tag[2] === "group") {
+        groups.push(tag[1].length);
+        ctx.save();
+        const x = value("pivotX"),
+          y = value("pivotY");
+        ctx.translate(x + value("translateX"), y + value("translateY"));
+        ctx.rotate((value("rotation") * Math.PI) / 180);
+        ctx.scale(value("scaleX", 1), value("scaleY", 1));
+        ctx.translate(-x, -y);
+        continue;
+      }
       let data = field(chunk, "pathData")?.split('"')[1],
         fill = color(field(chunk, "fillColor")),
         stroke = color(field(chunk, "strokeColor"));
+      if (tag[2] === "clip-path") {
+        if (data)
+          try {
+            ctx.clip(new Path2D(data));
+          } catch {}
+        continue;
+      }
+      if (
+        chunk.includes("E: gradient ") &&
+        chunk.includes('"android:fillColor"')
+      ) {
+        try {
+          const type = Number(field(chunk, "type")?.split(")").pop() || 0);
+          const x = value("centerX"),
+            y = value("centerY");
+          const g =
+            type === 1
+              ? ctx.createRadialGradient(x, y, 0, x, y, value("gradientRadius"))
+              : type === 2
+                ? ctx.createConicGradient(0, x, y)
+                : ctx.createLinearGradient(
+                    value("startX"),
+                    value("startY"),
+                    value("endX"),
+                    value("endY"),
+                  );
+          const stops = chunk.split("E: item ").slice(1);
+          if (stops.length) {
+            for (const item of stops)
+              g.addColorStop(
+                num(field(item, "offset")?.split(")").pop()),
+                color(field(item, "color")),
+              );
+          } else {
+            g.addColorStop(0, color(field(chunk, "startColor")));
+            const mid = color(field(chunk, "centerColor"));
+            if (mid) g.addColorStop(0.5, mid);
+            g.addColorStop(1, color(field(chunk, "endColor")));
+          }
+          fill = g;
+        } catch {}
+      }
       if (!data || (!fill && !stroke)) continue;
       try {
         const path = new Path2D(data);
@@ -46,6 +121,7 @@ function renderVector(layers) {
         rendered++;
       } catch {}
     }
+    for (const _ of groups) ctx.restore();
     ctx.restore();
   }
   return rendered ? canvas.toDataURL() : null;
@@ -74,7 +150,7 @@ function cacheMedia(p, v) {
     localStorage.setItem("media:" + key, JSON.stringify(v));
   } catch {}
 }
-function graph(p) {
+function graph(p, live = { items: [] }) {
   const edges = new Map(),
     adj = new Map();
   function add(from, to, source) {
@@ -95,12 +171,18 @@ function graph(p) {
       for (let v of x.dependencies || []) add(id, v, c.format);
       for (let v of x.neededBy || []) add(v, id, c.format);
     }
+  for (const x of live.items)
+    if (x.kind === "library" || x.kind === "optionalLibrary")
+      add(x.from, x.to, "Android · " + x.kind + " · " + x.evidence);
   let seen = new Set(p ? [p] : Object.keys(user.rows));
   for (let id of seen) for (let v of adj.get(id) || []) seen.add(v);
   return {
     nodes: [...seen].map((id) => ({ id, state: user.rows[id] ?? null })),
     edges: [...edges.values()].filter((x) => seen.has(x.from)),
-    scope: "catalog",
+    scope: "catalog + Android libraries",
+    androidIssue: live.libraryIssue,
+    scanned: live.scanned,
+    related: live.items.filter((x) => !p || x.from === p || x.to === p),
   };
 }
 function firmwareReports() {
@@ -119,4 +201,149 @@ function scenario() {
         !assess(row([x.package, "Enabled"])).role,
     )
     .map((x) => x.package);
+}
+function analysisPanel(data, raw) {
+  const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (Array.isArray(data?.analysis) && data.analysis.length) {
+    const files = data.analysis.flatMap((part, index) =>
+      part.dex.map((f) => ({ ...f, part: index })),
+    );
+    const total = (k) => files.reduce((n, f) => n + f[k], 0).toLocaleString();
+    const hints = [...new Set(data.analysis.flatMap((part) => part.sdkHints))];
+    return (
+      "<h3>" +
+      esc(data.package) +
+      '</h3><div class="row">' +
+      [
+        [data.analysis.length, "APK"],
+        [files.length, "DEX"],
+        [total("classes"), T("классы", "classes")],
+        [total("methodIds"), T("ID методов", "method IDs")],
+        [total("fieldIds"), T("ID полей", "field IDs")],
+      ]
+        .map(
+          ([v, k]) =>
+            '<strong class="metric">' + v + "<small>" + k + "</small></strong>",
+        )
+        .join("") +
+      "</div>" +
+      "<p>" +
+      T("Признаки SDK", "SDK hints") +
+      " · " +
+      esc(hints.join(", ") || "—") +
+      "</p><small>" +
+      T(
+        "Статические ссылки не подтверждают вызовы или передачу данных.",
+        "Static references do not establish execution or data transfer.",
+      ) +
+      "</small>" +
+      files
+        .map(
+          (f) =>
+            "<details><summary>APK " +
+            f.part +
+            " · " +
+            esc(f.name) +
+            " · " +
+            f.classes +
+            "</summary>" +
+            [
+              [
+                "definedNamespaces",
+                T("Классы по пространствам имён", "Class namespaces"),
+              ],
+              [
+                "externalMemberOwners",
+                T(
+                  "Владельцы внешних методов и полей",
+                  "External member owners",
+                ),
+              ],
+              [
+                "inheritanceAndInterfaces",
+                T("Наследование и интерфейсы", "Inheritance and interfaces"),
+              ],
+            ]
+              .map(
+                ([key, title]) =>
+                  "<h4>" +
+                  title +
+                  "</h4>" +
+                  f[key]
+                    .slice(0, 10)
+                    .map(([k, n]) => "<div>" + esc(k) + " · " + n + "</div>")
+                    .join(""),
+              )
+              .join("") +
+            "</details>",
+        )
+        .join("") +
+      detail
+    );
+  }
+  if (
+    Array.isArray(data?.edges) ||
+    (Array.isArray(data?.items) && data.scanned !== undefined)
+  ) {
+    const links = data.items || [
+      ...data.edges,
+      ...data.related.filter(
+        (x) => !["library", "optionalLibrary"].includes(x.kind),
+      ),
+    ];
+    const item = (p) =>
+      user && Object.hasOwn(user.rows, p)
+        ? btn("x:open:" + encodeURIComponent(p), p, "accent")
+        : esc(p);
+    const labels = {
+      library: T("Библиотека", "Library"),
+      optionalLibrary: T("Необязательная библиотека", "Optional library"),
+      visibility: T("Видимость", "Visibility"),
+      requestedPermission: T("Запрос разрешения", "Permission request"),
+    };
+    return (
+      "<p>" +
+      T("Связей", "Links") +
+      " · " +
+      links.length +
+      " · " +
+      T("Проверено пакетов", "Packages inspected") +
+      " · " +
+      esc(data.scanned ?? "—") +
+      "</p><small>" +
+      T(
+        "Видимость пакета и запрос разрешения не означают обязательную зависимость.",
+        "Visibility and permission requests do not imply hard dependencies.",
+      ) +
+      "</small>" +
+      ((data.libraryIssue ?? data.androidIssue)
+        ? '<p class="warn">' +
+          esc(data.libraryIssue ?? data.androidIssue) +
+          "</p>"
+        : "") +
+      '<div class="reportList">' +
+      links
+        .slice(0, 250)
+        .map(
+          (x) =>
+            '<div class="row">' +
+            item(x.from) +
+            " → " +
+            item(x.to) +
+            "<small>" +
+            esc(x.sources?.join(", ") || labels[x.kind] + " · " + x.evidence) +
+            "</small></div>",
+        )
+        .join("") +
+      "</div>" +
+      (links.length > 250
+        ? T(
+            "Первые 250 связей. Полный список в JSON.",
+            "First 250 links. See JSON for all links.",
+          )
+        : "") +
+      detail
+    );
+  }
+  return null;
 }

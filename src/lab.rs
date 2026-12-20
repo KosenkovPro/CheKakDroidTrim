@@ -150,23 +150,7 @@ pub fn inspect(
     if op == "permissions" {
         return Ok(result);
     }
-    let paths = shell(t, s, &format!("pm path --user {user} {p}"))?;
-    let paths: Vec<_> = paths
-        .lines()
-        .filter_map(|l| l.strip_prefix("package:"))
-        .collect();
-    if paths.is_empty()
-        || paths.iter().any(|x| {
-            !x.starts_with('/')
-                || !x.ends_with(".apk")
-                || x.contains("..")
-                || !x
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"/._-+=~".contains(&b))
-        })
-    {
-        return Err("APK path unavailable".into());
-    }
+    let paths = apk_paths(t, s, user, p)?;
     let root = dir
         .join("apk")
         .join(hash(s.as_bytes()))
@@ -305,4 +289,25 @@ fn adaptive(path: &Path, name: &str) -> R<Vec<String>> {
         }
     }
     Ok(layers)
+}
+
+pub fn apk_paths(t: &mut impl Transport, s: &str, user: u32, p: &str) -> R<Vec<String>> {
+    let paths = shell(t, s, &format!("pm path --user {user} {p}"))?;
+    let paths: Vec<_> = paths
+        .lines()
+        .filter_map(|l| l.strip_prefix("package:"))
+        .collect();
+    if paths.is_empty()
+        || paths.iter().any(|x| {
+            !x.starts_with('/')
+                || !x.ends_with(".apk")
+                || x.contains("..")
+                || !x
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"/._-+=~".contains(&b))
+        })
+    {
+        return Err("APK path unavailable".into());
+    }
+    Ok(paths.into_iter().map(String::from).collect())
 }

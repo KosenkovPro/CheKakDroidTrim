@@ -24,6 +24,36 @@ pub struct Adb<F, C> {
     pub report: F,
     pub cancelled: C,
 }
+fn package_dump_failure(s: &str) -> Option<&'static str> {
+    // ART includes historical diagnostics in successful package dumps.
+    let diagnostic = s
+        .lines()
+        .filter(|l| {
+            !l.starts_with(char::is_whitespace)
+                || l.trim_start().starts_with("Permission Denial")
+                || l.contains("SecurityException")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    failure(&diagnostic)
+}
+#[test]
+fn historical_art_warning() {
+    assert_eq!(
+        package_dump_failure(
+            "Package [test]\n [location is Failed to create OatFileAssistant: old cache]"
+        ),
+        None
+    );
+    assert_eq!(
+        package_dump_failure("Permission Denial: dumpsys"),
+        Some("denied")
+    );
+    assert_eq!(
+        package_dump_failure("Failed to dump service"),
+        Some("failed")
+    );
+}
 fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
         let mut b = vec![];
@@ -148,7 +178,11 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
                 if a.first() == Some(&"devices") || a.last() == Some(&"help") {
                     None
                 } else {
-                    failure(&s)
+                    if a.get(3..5) == Some(&["dumpsys", "package"][..]) {
+                        package_dump_failure(&s)
+                    } else {
+                        failure(&s)
+                    }
                 }
             }) {
                 if !a.contains(&"dumpsys") {

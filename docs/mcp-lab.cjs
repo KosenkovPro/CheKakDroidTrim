@@ -72,7 +72,7 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 42);
+  assert.equal(names.length, 43);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   assert.deepEqual(
@@ -176,6 +176,7 @@ async function main() {
   assert(
     (await tool("graph", { package: pkg })).nodes.some((x) => x.id === pkg),
   );
+  assert((await tool("package_links")).scanned > 0);
   const dex = await tool("dex_scan", { package: pkg });
   assert(dex.analysis[0].dex[0].classes > 0);
   const verified = await tool("verify_apk", { package: pkg });

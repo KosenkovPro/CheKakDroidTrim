@@ -76,6 +76,68 @@ const { chromium } = require("playwright-core"),
     );
     await page.waitForSelector(".item", { timeout: 4000 });
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
+    const analysis = await page.evaluate(() => {
+      const sample = {
+        name: "classes.dex",
+        methodIds: 20,
+        fieldIds: 4,
+        classes: 5,
+        definedNamespaces: [],
+        externalMemberOwners: [],
+        inheritanceAndInterfaces: [],
+      };
+      const dex = analysisPanel(
+        { package: "demo", analysis: [{ dex: [sample], sdkHints: [] }] },
+        "",
+      );
+      const links = analysisPanel(
+        {
+          scanned: 1,
+          items: [
+            { from: "a", to: "b", kind: "visibility", evidence: "<demo>" },
+          ],
+        },
+        "",
+      );
+      return [
+        dex.includes("classes.dex"),
+        links.includes("Видимость"),
+        !links.includes("<demo>"),
+      ];
+    });
+    const pixels = await page.evaluate(async () => {
+      const icon = renderVector([
+        `E: vector (line=1)
+  A: android:viewportWidth(1)=(type 0x4)0x42c80000
+  A: android:viewportHeight(2)=(type 0x4)0x42c80000
+  E: group (line=2)
+    A: android:translateX(3)=(type 0x4)0x42480000
+    E: group (line=3)
+      A: android:scaleX(4)=(type 0x4)0x40000000
+      E: path (line=4)
+        A: android:pathData(5)="M0 20H15V80H0Z"
+        E: aapt:attr (line=5)
+          A: name="android:fillColor"
+          E: gradient (line=6)
+            A: android:startColor(6)=(type 0x1c)0xffff0000
+            A: android:endColor(7)=(type 0x1c)0xff0000ff
+            A: android:endX(8)=(type 0x4)0x41700000
+  E: path (line=7)
+    A: android:pathData(5)="M25 25H45V75H25Z"
+    A: android:fillColor(6)=(type 0x1c)0xff00ff00`,
+      ]);
+      const img = new Image();
+      img.src = icon;
+      await img.decode();
+      const c = document.createElement("canvas").getContext("2d");
+      c.drawImage(img, 0, 0);
+      return [30, 65, 108].map((x) =>
+        Array.from(c.getImageData(x, 60, 1, 1).data),
+      );
+    });
+    assert.deepEqual(pixels[0], [0, 255, 0, 255]);
+    assert(pixels[1][0] > 200 && pixels[2][2] > 200);
+    assert.deepEqual(analysis, [true, true, true]);
     await page.click("[data-do=tab5]");
     await page.click('[data-do="x:analyze_device"]');
     await page.waitForSelector("#result");
