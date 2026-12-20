@@ -1,0 +1,77 @@
+{ name: 'CheKakDroidTrim', version: '1.1.0' }
+> sync
+> profile
+> packages
+> details
+> select
+> files export
+> files txt
+> files report
+> status
+> settings
+> settings
+> navigate
+> update UAD
+catalog UAD 2390 4
+> update NG
+catalog NG 5396 3
+> navigate
+> snapshot save
+> snapshot list
+> policy
+> preview
+> policy
+> preview
+> navigate
+> knowledge
+> activity
+> analyze_device
+> recommend
+> trash
+> storage
+> health_check
+> assess_risk
+> dependencies
+> explain_package
+> permissions
+> metadata
+> backup_apk
+[
+  {
+    bytes: 2193859,
+    name: '0.apk',
+    sha256: '35ee65605e43f15420d01565ede4b648c06e9d48e36affee04b0fb1178e74a60'
+  }
+]
+> firmware
+> scenario
+> graph
+> dex_scan
+> verify_apk
+> wireless discover
+> wireless list
+> changes
+> compare_devices
+> view
+> presets save
+> presets load
+> presets delete
+> preview
+> apply
+> cancel
+> sync
+> apply
+> changes
+> rollback preview
+> rollback apply
+> apply
+> snapshot compare
+> snapshot restore
+> snapshot compare
+> history
+> policy
+> apply
+> install_apk
+> reboot
+> policy
+PASS 42 MCP tools

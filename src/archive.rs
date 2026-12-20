@@ -147,7 +147,7 @@ pub fn verify(
     d: &Scan,
     user: u32,
     p: &str,
-    install: bool,
+    approved: Option<&str>,
 ) -> R<Value> {
     let mut report = lab::verify_archive(dir, d, user, p)?;
     let root = PathBuf::from(report["folder"].as_str().ok_or("folder")?);
@@ -202,7 +202,12 @@ pub fn verify(
     report["abiSupported"] = json!(compatible);
     report["signers"] = json!(certs);
     report["versionCode"] = json!(version);
-    if install {
+    let digest = hash(manifest["files"].to_string().as_bytes());
+    report["archiveDigest"] = json!(digest);
+    if let Some(expected) = approved {
+        if digest != expected {
+            return Err("Archive changed since confirmation".into());
+        }
         if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert")
             || !compatible
             || report["sameBuild"] != true

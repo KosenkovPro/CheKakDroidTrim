@@ -395,7 +395,12 @@ async function extra(name, a = {}) {
       )
         throw "cancelled";
       stale = true;
-      const result = await probe(a.package, name);
+      const result = await run("Probe", {
+        user: profile,
+        package: a.package,
+        op: name,
+        approved: r.archiveDigest,
+      });
       await sync();
       return result;
     }

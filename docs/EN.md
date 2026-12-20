@@ -1,4 +1,4 @@
-# CheKakDroidTrim 1.0
+# CheKakDroidTrim 1.1
 
 A desktop manager for Android system packages using ADB without root. Get a [release](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) for Windows x64 or ARM64, Linux x64 or ARM64, or macOS Intel or Apple Silicon. On Windows the portable executable still uses the local application data directory. Windows requires WebView2.
 
@@ -19,3 +19,7 @@ Run with `--mcp` for JSON-RPC over stdio. Call status and sync before previewing
 ## Distribution
 
 Windows publisher signing and Apple notarization are unavailable. Verify SHA256SUMS.txt. The built-in installer expects GitHub CLI to verify the release workflow attestation. You can install releases manually. AppImage updates are manual. Test coverage is documented in [testing notes](TESTING.md).
+
+## Version 1.1
+
+42 MCP tools. Run dex_scan, graph, firmware and scenario to inspect package classes, catalog links and reports. To restore a removed system package from its latest local archive, install Java and Android SDK Build Tools and use install_apk in Advanced or Expert mode. Review the target and certificate. Package code is shared across profiles.

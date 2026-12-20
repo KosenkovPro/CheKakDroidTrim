@@ -882,6 +882,16 @@ async function perform(goals, notes = [], preview = false) {
   }
   stale = true;
   let result = await run("Apply", { goals: ok, expert: !!opts().expert });
+  const observed = result.at(-1)?.observedDataFreeDeltaBytes;
+  if (Number.isFinite(observed))
+    notes.push(
+      T(
+        "Изменение свободного места на /data, включая фоновые процессы: ",
+        "Free space change on /data including background activity: ",
+      ) +
+        (observed / 1048576).toFixed(2) +
+        " MiB",
+    );
   const verified = result.filter((x) => x.result.Ok).length;
   const refused = result.filter((x) =>
     ["denied", "failure", "Unsafe", "unsupported"].includes(x.result.Err),

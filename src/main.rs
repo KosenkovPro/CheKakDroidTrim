@@ -152,6 +152,7 @@ enum Job {
         user: u32,
         package: String,
         op: String,
+        approved: Option<String>,
     },
     Wireless {
         op: String,
@@ -225,6 +226,18 @@ fn acquire_device(dir: &Path) -> R<fs::File> {
     f.try_lock().map_err(|e| format!("device lock: {e}"))?;
     Ok(f)
 }
+fn free_bytes(t: &mut impl Transport, s: &str) -> Option<i64> {
+    let df = shell(t, s, "df -k /data").ok()?;
+    let line = df.lines().last()?;
+    if !line.ends_with("/data") {
+        return None;
+    }
+    line.split_whitespace()
+        .nth(3)?
+        .parse::<i64>()
+        .ok()?
+        .checked_mul(1024)
+}
 fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     let _guard = BUSY.try_lock().map_err(|_| "busy")?;
     STOP.store(false, Ordering::Relaxed);
@@ -292,10 +305,26 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         Job::Storage => Ok(
             json!({"data":shell(&mut t,s,"df -k /data")?,"battery":shell(&mut t,s,"dumpsys battery").ok(),"boot":shell(&mut t,s,"getprop sys.boot_completed").ok()}),
         ),
-        Job::Probe { user, package, op } if op == "verify_apk" || op == "install_apk" => {
-            archive::verify(&mut t, &dir, &d, user, &package, op == "install_apk")
-        }
-        Job::Probe { user, package, op } => lab::inspect(&mut t, &d, user, &package, &dir, &op),
+        Job::Probe {
+            user,
+            package,
+            op,
+            approved,
+        } if op == "verify_apk" || op == "install_apk" => archive::verify(
+            &mut t,
+            &dir,
+            &d,
+            user,
+            &package,
+            if op == "install_apk" {
+                Some(approved.as_deref().ok_or("Archive confirmation missing")?)
+            } else {
+                None
+            },
+        ),
+        Job::Probe {
+            user, package, op, ..
+        } => lab::inspect(&mut t, &d, user, &package, &dir, &op),
         Job::Profile { .. } | Job::List => unreachable!(),
         Job::Scan => {
             let mut v = json!(d);
@@ -351,6 +380,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 &dir,
                 &json!({"time":batch,"serial":s,"entry":{"batch":batch,"point":Path::new(&point).file_name().and_then(|x|x.to_str())}}),
             )?;
+            let before = free_bytes(&mut t, s);
             let mut result = vec![];
             for g in goals {
                 if stopped() {
@@ -388,6 +418,11 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 {
                     break;
                 }
+            }
+            if let (Some(a), Some(b), Some(row)) =
+                (before, free_bytes(&mut t, s), result.last_mut())
+            {
+                row["observedDataFreeDeltaBytes"] = json!(b - a);
             }
             Ok(json!(result))
         }

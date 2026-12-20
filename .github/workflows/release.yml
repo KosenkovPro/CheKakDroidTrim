@@ -88,9 +88,8 @@ jobs:
           if (!$proc.WaitForExit(120000) -or $proc.ExitCode -ne 0) { throw 'NSIS installation failed' }
           $exe = Join-Path $dest 'CheKakDroidTrim.exe'
           if (!(Test-Path $exe)) { throw "Missing $exe" }
-          $installed = Get-FileHash $exe
-          $portable = Get-FileHash (Get-ChildItem dist/*-portable.exe).FullName
-          if ($installed.Hash -ne $portable.Hash) { throw "Installed hash $($installed.Hash) differs from portable $($portable.Hash)" }
+          # Tauri identifies the installer type in the embedded three-byte bundle marker.
+          node docs/check-nsis.cjs $exe (Get-ChildItem dist/*-portable.exe).FullName
       - name: Test macOS disk image and application copy
         if: runner.os == 'macOS'
         run: |
