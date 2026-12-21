@@ -319,6 +319,10 @@ const { chromium } = require("playwright-core"),
           profile: 10,
           snapshot: "<id>",
           applied: true,
+          kit: {
+            folder: "<bad>",
+            manifest: { serial: "TEST", profile: 10, packages: ["<pkg>"] },
+          },
           steps: [
             { package: "<pkg>", to: "Disabled", health: { verdict: "ok" } },
           ],
@@ -341,6 +345,10 @@ const { chromium } = require("playwright-core"),
     ]);
     assert(safePanels[0].includes("Изменения проверены"));
     assert(safePanels[1].includes("Операция не завершена"));
+    assert(
+      safePanels[0].includes("restore.ps1") &&
+        safePanels[0].includes("restore.sh"),
+    );
     assert(safePanels.every((x) => !/<(pkg|id|bad|failed)>/.test(x)));
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
@@ -418,9 +426,15 @@ const { chromium } = require("playwright-core"),
         () => true,
       ).catch((e) => e);
       const previousDevice = d;
-      let offlineCatalog;
+      let offlineCatalog, offlineKit;
       try {
         d = null;
+        const offlineHtml = center((title, body) => body);
+        offlineKit =
+          offlineHtml.includes("x:recovery_kit") &&
+          offlineHtml.includes("zkitSerial") &&
+          offlineHtml.includes("zkitProfile") &&
+          offlineHtml.includes("zkitPackages");
         offlineCatalog = center((title, body) => body).includes(
           "x:oem_catalog",
         );
@@ -583,6 +597,7 @@ const { chromium } = require("playwright-core"),
         ![index, compare].some((v) => /<bad>|<script>/.test(v)),
         audit.includes("Разные семейства"),
         !audit.includes("<test>"),
+        offlineKit,
         offlineCatalog,
         versions.includes("x:verify_apk:123") &&
           !versions.includes("x:verify_apk:122") &&

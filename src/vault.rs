@@ -95,6 +95,10 @@ fn check_copy(path: &Path, item: &Value, mut output: impl Write) -> R<()> {
 pub fn store(root: &Path, stage: &Path, result: &mut Value) -> R<()> {
     fs::create_dir_all(root.join("objects")).map_err(err)?;
     let obj = objects(root)?;
+    // tempfile passes the path directly to MoveFileExW. Keep the extended
+    // path prefix even if only the final digest name crosses MAX_PATH.
+    #[cfg(windows)]
+    let obj = fs::canonicalize(obj).map_err(err)?;
     let mut reused = 0u64;
     let files = result["files"]
         .as_array()
@@ -258,6 +262,17 @@ mod tests {
         json!({"files":files,"package":P,"profile":0})
     }
 
+    #[test]
+    fn long_object_paths_are_supported() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("a".repeat(95)).join("b".repeat(95));
+        fs::create_dir_all(&root).unwrap();
+        let mut v = fixture(dir.path(), b"split");
+        store(&root, dir.path(), &mut v).unwrap();
+        let g = read(&root, v["archiveId"].as_str().unwrap(), 0, P).unwrap();
+        assert!(g.parts[0].as_os_str().len() > 260);
+        check_copy(&g.parts[0], &v["files"][0], std::io::sink()).unwrap();
+    }
     #[test]
     fn shares_only_identical_parts_and_checks_content_before_reuse() {
         let dir = tempfile::tempdir().unwrap();

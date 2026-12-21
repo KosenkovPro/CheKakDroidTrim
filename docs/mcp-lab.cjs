@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--kit-only") ||
     process.argv.includes("--restore-only") ||
     process.argv.includes("--archive-only") ||
     process.argv.includes("--oem-only") ||
@@ -174,6 +175,57 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--kit-only")) {
+    const snapshot = require("node:path").basename(
+      await tool("snapshot", { action: "save", serial }),
+    );
+    const args = { serial, user: 0, packages: [pkg], snapshot };
+    const generated = await tool("recovery_kit", args);
+    assert.equal(generated.mode, "recovery_kit");
+    assert.equal(generated.manifest.snapshot, snapshot);
+    assert.deepEqual(generated.manifest.packages, [pkg]);
+    for (const [name, digest] of Object.entries(generated.sha256)) {
+      const buffer = require("node:fs").readFileSync(
+        require("node:path").join(generated.folder, name),
+      );
+      assert.equal(
+        require("node:crypto")
+          .createHash("sha256")
+          .update(buffer)
+          .digest("hex"),
+        digest,
+      );
+    }
+    for (const bad of [
+      { packages: [] },
+      { packages: [pkg, pkg] },
+      { packages: ["missing.pkg"] },
+      { snapshot: "../wrong" },
+      { user: 1111 },
+    ]) {
+      await assert.rejects(tool("recovery_kit", { ...args, ...bad }));
+    }
+    console.log("PASS kit", names.length, generated.manifest.snapshot);
+    if (process.argv.includes("--auto-kit")) {
+      await tool("policy", { mode: "safe", serial });
+      try {
+        const target = { serial, user: 0, packages: [pkg] };
+        const safe = await tool("safe_apply", { ...target, to: "Disabled" });
+        assert(safe.applied);
+        assert.equal(safe.kit.manifest.snapshot, safe.snapshot);
+        assert.deepEqual(safe.kit.manifest.packages, [pkg]);
+        const recovery = await tool("emergency_restore", {
+          ...target,
+          snapshot: safe.snapshot,
+        });
+        assert(recovery.recovery.verified);
+        console.log("PASS auto kit and emergency_restore");
+      } finally {
+        await tool("policy", { mode: "read", serial });
+      }
+    }
+    return;
+  }
   if (process.argv.includes("--restore-only")) {
     const other = "com.android.dreams.basic";
     const state = (id, flag) =>
@@ -1351,6 +1403,18 @@ async function main() {
     to: "Disabled",
   });
   assert(guarded.applied);
+  assert.equal(guarded.kit.manifest.snapshot, guarded.snapshot);
+  assert.deepEqual(
+    (
+      await tool("recovery_kit", {
+        serial,
+        user: 0,
+        packages: [pkg],
+        snapshot: guarded.snapshot,
+      })
+    ).sha256,
+    guarded.kit.sha256,
+  );
   assert(
     (
       await tool("emergency_restore", {

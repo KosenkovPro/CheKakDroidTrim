@@ -251,6 +251,7 @@ const toolsExtra = new Set([
   "health_check",
   "system_health",
   "safe_apply",
+  "recovery_kit",
   "emergency_restore",
   "wireless",
   "changes",
@@ -262,6 +263,29 @@ const toolsExtra = new Set([
   "knowledge",
 ]);
 async function extra(name, a = {}) {
+  if (name === "recovery_kit") {
+    if (
+      !a.serial ||
+      !a.snapshot ||
+      !Number.isInteger(a.user) ||
+      !a.packages?.length
+    )
+      throw T(
+        "Нужны устройство, профиль, ID снимка и пакеты",
+        "Device, profile, snapshot ID and packages required",
+      );
+    if (stop) throw "cancelled";
+    return invoke("run", {
+      id: ++op,
+      serial: a.serial,
+      job: {
+        kind: "RecoveryKit",
+        user: a.user,
+        snapshot: a.snapshot,
+        packages: a.packages,
+      },
+    });
+  }
   if (name === "oem_catalog") return run("OemCatalog");
   if (name === "dex_engines_setup")
     return invoke("update", { kind: "dex_engines", install: "" });
@@ -510,8 +534,8 @@ async function extra(name, a = {}) {
             "Return selected packages to enabled? App data cannot be restored.",
           )
         : T(
-            "Сохранить снимок и APK, затем отключить выбранные пакеты? При сбое приложение попытается вернуть их. Удаление требует второго подтверждения.",
-            "Save a snapshot and APKs, then disable these packages? On failure the app will attempt rollback. Removal needs a second confirmation.",
+            "Сохранить снимок, аварийный комплект и APK, затем отключить выбранные пакеты? При сбое приложение попытается вернуть их. Удаление требует второго подтверждения.",
+            "Save a snapshot, recovery kit and APKs, then disable these packages? On failure the app will attempt rollback. Removal needs a second confirmation.",
           );
       if (
         !(await confirmPlan(
@@ -1002,6 +1026,19 @@ function center(card) {
           T("Справка", "Reference"),
           b("oem_catalog", T("Каталог OEM", "OEM catalog")),
         )) +
+    (!d
+      ? pane(
+          T("Аварийный комплект из снимка", "Offline recovery kit"),
+          input("kitSerial", T("Серийный номер", "Serial")),
+          input("kitProfile", T("ID профиля", "Profile ID"), "number"),
+          input("safePoint", T("ID снимка", "Snapshot ID")),
+          input(
+            "kitPackages",
+            T("Пакеты через пробел", "Space-separated packages"),
+          ),
+          b("recovery_kit", T("Создать комплект", "Create kit")),
+        )
+      : "") +
     (report
       ? card(
           T("Результат", "Result"),
@@ -1012,9 +1049,10 @@ function center(card) {
       ? pane(
           T("Восстановление", "Recovery"),
           b("trash", T("Корзина", "Trash")),
-          input(
-            "safePoint",
-            T("ID снимка безопасной операции", "Safe snapshot ID"),
+          input("safePoint", T("ID снимка", "Snapshot ID")),
+          b(
+            "recovery_kit",
+            T("Создать аварийный комплект", "Create recovery kit"),
           ),
           b(
             "emergency_restore",
@@ -1178,6 +1216,16 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "recovery_kit") {
+    if (d) a.packages = [...selected];
+    else {
+      a.serial = field("kitSerial").trim();
+      a.user = /^\d+$/.test(field("kitProfile"))
+        ? Number(field("kitProfile"))
+        : null;
+      a.packages = field("kitPackages").trim().split(/\s+/).filter(Boolean);
+    }
+  }
   if (["verify_apk", "install_apk"].includes(name) && action) {
     const previous = JSON.parse(report);
     if (

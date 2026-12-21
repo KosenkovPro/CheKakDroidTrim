@@ -142,3 +142,17 @@ CheKakDroidTrim --call restore_selected '{"serial":"emulator-5584","user":0,"pac
 Review goals, unchanged, sameBuild and summary. If any target is blocked, the entire selection is blocked. To apply, use the same arguments with action=apply and pass the preview digest as expectedDigest to reject changes since preview. Local confirmation remains mandatory. Batch restores require a verified operation per package and the exact resulting state. Only the last 10,000 device batch entries are considered.
 
 The app saves a fresh snapshot before execution and stops on the first failure. Earlier changes may persist. Check result and counts, then sync again. Restoring system package states may remove packages for the profile. It does not recover app data or replace APK versions.
+
+## Standalone recovery kit
+
+safe_apply saves the kit under recovery in local app data before the first disable operation and reports kit.folder. For an existing snapshot, select packages, enter its filename in Center → Recovery and choose **Create recovery kit**. Without a connected device, provide the original serial, profile number, snapshot ID and space-separated package names in Center.
+
+Use the same recovery_kit tool in MCP or CLI. Replace the example snapshot ID with your filename.
+
+```powershell
+CheKakDroidTrim --call recovery_kit '{"serial":"emulator-5584","user":0,"snapshot":"before.json","packages":["com.android.egg"]}'
+```
+
+The response contains folder, manifest and sha256. Save the hashes separately and keep the directory intact. The kit contains plaintext identifiers. A complete saved profile is required. Only packages enabled in that snapshot qualify. A safe_apply snapshot additionally restricts recovery to its original target list.
+
+The scripts need an authorized adb on PATH and a working Package Manager. Run without arguments to preview. To apply, use -Apply in PowerShell or --apply in shell and confirm the exact device and profile. Check identity before reusing a network address or emulator port. The scripts verify each result and stop on failure. They cannot recover deleted data or a missing system APK. See the [standalone instructions](../src/recovery/README.md).

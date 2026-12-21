@@ -747,6 +747,26 @@ function analysisPanel(data, raw) {
       detail
     );
   }
+  const kitPanel = (kit) =>
+    kit
+      ? "<h4>" +
+        T("Аварийный комплект", "Recovery kit") +
+        "</h4><p><code>" +
+        esc(kit.folder) +
+        "</code></p><p>" +
+        esc(kit.manifest.serial) +
+        " · #" +
+        esc(kit.manifest.profile) +
+        " · " +
+        esc(kit.manifest.packages.join(", ")) +
+        "</p><p>" +
+        T(
+          "Просмотр из папки комплекта с ADB в PATH",
+          "Preview from this folder with adb on PATH",
+        ) +
+        "</p><code>./restore.ps1</code> · <code>sh restore.sh</code>"
+      : "";
+  if (data?.mode === "recovery_kit") return kitPanel(data) + detail;
   if (["safe_apply", "emergency_restore"].includes(data?.mode)) {
     const recovery = data.recovery;
     const title = data.applied
@@ -764,6 +784,7 @@ function analysisPanel(data, raw) {
       " · <code>" +
       esc(data.snapshot) +
       "</code></p>" +
+      kitPanel(data.kit) +
       (data.error ? '<p class="warn">' + esc(data.error) + "</p>" : "") +
       (data.steps || [])
         .map(

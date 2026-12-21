@@ -1839,6 +1839,37 @@
     }
   },
   {
+    "name": "recovery_kit",
+    "description": "Create standalone PowerShell and POSIX shell recovery scripts locally from a saved snapshot. Only previously enabled packages. No ADB writes. Each script previews by default and requires local confirmation to apply.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "snapshot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "user",
+        "packages",
+        "snapshot"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "emergency_restore",
     "description": "Return selected packages enabled before a safe_apply snapshot to enabled state via PackageManager. Requires local confirmation. Cannot restore deleted data.",
     "inputSchema": {

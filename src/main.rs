@@ -28,6 +28,7 @@ mod oem;
 #[cfg(test)]
 mod oem_lab;
 mod profile_links;
+mod recovery;
 mod safe;
 mod selection;
 mod updates;
@@ -66,6 +67,10 @@ fn log(p: &Path, v: &Value) -> R<()> {
     .map_err(err)
 }
 fn save(p: &Path, b: &[u8]) -> R<()> {
+    #[cfg(windows)]
+    let p = fs::canonicalize(p.parent().ok_or("path")?)
+        .map_err(err)?
+        .join(p.file_name().ok_or("filename")?);
     let mut f = tempfile::NamedTempFile::new_in(p.parent().ok_or("path")?).map_err(err)?;
     f.write_all(b).map_err(err)?;
     f.as_file().sync_all().map_err(err)?;
@@ -161,6 +166,11 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 enum Job {
     OemAudit,
     OemCatalog,
+    RecoveryKit {
+        user: u32,
+        packages: Vec<String>,
+        snapshot: String,
+    },
     Guarded {
         request: safe::Request,
     },
@@ -287,6 +297,14 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
     let s = &serial;
+    if let Job::RecoveryKit {
+        user,
+        packages,
+        snapshot,
+    } = job
+    {
+        return recovery::create(&dir, s, user, &snapshot, &packages);
+    }
     if matches!(job, Job::OemCatalog) {
         return Ok(oem::catalog());
     }
@@ -377,7 +395,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 safe::ask(&app, id, s, user, &ids, point)
             })
         }
-        Job::OemCatalog => unreachable!(),
+        Job::RecoveryKit { .. } | Job::OemCatalog => unreachable!(),
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
         Job::ProfileLinks { user, packages } => {
             profile_links::read(&mut t, &d, &dir, user, packages, |i, n, p| {

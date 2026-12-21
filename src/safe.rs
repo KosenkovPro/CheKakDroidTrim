@@ -292,6 +292,7 @@ pub fn run(
         }
         archives.push(json!({"package":id,"archiveId":checked["archiveId"],"digest":checked["archiveDigest"],"files":checked["verifiedFiles"]}));
     }
+    let kit = recovery::create(dir, &d.serial, user, point, ids)?;
     let mut touched = vec![];
     let mut steps = vec![];
     let result = (|| -> R<()> {
@@ -343,7 +344,7 @@ pub fn run(
         }
         Ok(())
     })();
-    let mut report = json!({"mode":"safe_apply","snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
+    let mut report = json!({"mode":"safe_apply","kit":kit,"snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
     if report["applied"] == false && !touched.is_empty() {
         // Cancellation must not cancel the compensating commands.
         let mut rollback = Adb {

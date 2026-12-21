@@ -1,0 +1,62 @@
+# CheKakDroidTrim emergency kit. No device writes without -Apply and confirmation.
+[CmdletBinding()]
+param([switch]$Apply)
+$ErrorActionPreference = 'Stop'
+$serial = '@SERIAL@'
+$profileId = '@USER@'
+$build = '@BUILD@'
+$packages = '@PACKAGES@'.Split(' ')
+$adbPath = (Get-Command adb -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+function Invoke-KitAdb {
+    $reply = $null | & $adbPath -s $serial @args
+    if ($LASTEXITCODE -ne 0) { throw "ADB failed: $args" }
+    return $reply
+}
+function Assert-KitTarget {
+    if ((Invoke-KitAdb get-state) -cne 'device') { throw 'Device unavailable' }
+    if ((Invoke-KitAdb shell getprop ro.build.fingerprint) -cne $build) { throw 'Build mismatch' }
+    $users = (Invoke-KitAdb shell pm list users) -join "`n"
+    if (-not $users.Contains("UserInfo{${profileId}:")) { throw 'Profile unavailable' }
+}
+function Test-KitPackage {
+    $rows = @(Invoke-KitAdb shell pm list packages -s @args --user $profileId $pkg)
+    foreach ($row in $rows) {
+        if ($row -and $row -cnotmatch '^package:[a-zA-Z0-9._-]+$') { throw 'Cannot read package state' }
+    }
+    return [int]($rows -ccontains "package:$pkg")
+}
+function Get-KitState {
+    $flags = "$(Test-KitPackage -u)$(Test-KitPackage)$(Test-KitPackage -e)$(Test-KitPackage -d)"
+    switch ($flags) {
+        '1110' { return 'Enabled' }
+        '1101' { return 'Disabled' }
+        '1000' { return 'Uninstalled' }
+        default { throw "Unclear system package state: $pkg" }
+    }
+}
+Assert-KitTarget
+Write-Output "Target $serial #$profileId" "Build $build"
+foreach ($pkg in $packages) {
+    $current = Get-KitState
+    Write-Output "$pkg $current -> Enabled"
+}
+if (-not $Apply) {
+    Write-Output 'Preview only. To restore run .\restore.ps1 -Apply'
+    return
+}
+$answer = Read-Host "Type RESTORE $serial #$profileId to enable the listed packages"
+if ($answer -cne "RESTORE $serial #$profileId") { throw 'Cancelled' }
+foreach ($pkg in $packages) {
+    Assert-KitTarget
+    $current = Get-KitState
+    if ($current -eq 'Uninstalled') {
+        Invoke-KitAdb shell pm install-existing --user $profileId $pkg
+        $current = Get-KitState
+    }
+    if ($current -eq 'Disabled') {
+        Assert-KitTarget
+        Invoke-KitAdb shell pm enable --user $profileId $pkg
+    }
+    if ((Get-KitState) -ne 'Enabled') { throw "Restore not verified: $pkg" }
+    Write-Output "Verified Enabled $pkg"
+}
