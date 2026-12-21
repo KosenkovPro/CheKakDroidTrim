@@ -112,10 +112,42 @@ const FAMILIES: &[Family] = &[
     ),
     family!("Sharp", ["sharp"], [], ["jp.co.sharp.", "com.sharp."]),
     family!("Google", ["google"], [], ["com.google."]),
+    family!(
+        "HMD",
+        ["hmd", "nokia", "hmd global"],
+        [],
+        ["com.hmd.", "com.nokia.", "com.evenwell."]
+    ),
+    family!(
+        "TCL",
+        ["tcl", "tct (alcatel)", "alcatel", "tct"],
+        [],
+        ["com.tcl.", "com.tct.", "com.alcatel."]
+    ),
+    family!("Fairphone", ["fairphone"], [], ["com.fairphone."]),
+    family!("BlackBerry", ["blackberry"], [], ["com.blackberry."]),
+    family!("Panasonic", ["panasonic"], [], ["com.panasonic."]),
+    family!("Kyocera", ["kyocera"], [], ["jp.kyocera.", "com.kyocera."]),
+    family!(
+        "Fujitsu",
+        ["fujitsu"],
+        [],
+        ["com.fujitsu.", "jp.co.fujitsu."]
+    ),
+    family!("Blackview", ["blackview"], [], ["com.blackview."]),
+    family!("Razer", ["razer"], [], ["com.razer."]),
+    family!("Gigaset", ["gigaset"], [], ["com.gigaset."]),
+    family!("Wiko", ["wiko"], [], ["com.wiko."]),
+    family!("Hisense", ["hisense"], [], ["com.hisense."]),
+    family!("Honeywell", ["honeywell"], [], ["com.honeywell."]),
+    family!("Zebra", ["zebra"], [], ["com.zebra.", "com.symbol."]),
+    family!("Datalogic", ["datalogic"], [], ["com.datalogic."]),
+    family!("Crosscall", ["crosscall"], [], ["com.crosscall."]),
 ];
 pub fn component(p: &str) -> Option<&'static str> {
     match p {
-        "com.lge.launcher3"
+        "com.tcl.android.launcher"
+        | "com.lge.launcher3"
         | "com.htc.launcher"
         | "com.zte.mifavor.launcher"
         | "jp.co.sharp.android.home"
@@ -177,36 +209,58 @@ pub fn component(p: &str) -> Option<&'static str> {
         | "com.oplus.ota"
         | "com.wssyncmldm"
         | "com.motorola.ccc.ota"
+        | "com.tcl.fota.system"
         | "com.vivo.updater" => Some("profile / update service"),
         _ => None,
     }
 }
+pub(super) const IDENTITY: [&str; 8] = [
+    "ro.product.brand",
+    "ro.product.manufacturer",
+    "ro.build.fingerprint",
+    "ro.product.vendor.brand",
+    "ro.product.vendor.manufacturer",
+    "ro.product.system.brand",
+    "ro.product.odm.brand",
+    "ro.vendor.build.fingerprint",
+];
+pub fn catalog() -> Value {
+    let profiles=FAMILIES.iter().map(|f|json!({"family":f.name,"brands":f.brands,"properties":f.keys,"prefixes":f.prefixes})).collect::<Vec<_>>();
+    json!({"mode":"oem_catalog","families":profiles,"count":profiles.len(),"identityKeys":IDENTITY})
+}
+
 pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
     let mut evidence = json!({});
     let mut matched = None;
-    for key in [
-        "ro.product.brand",
-        "ro.product.manufacturer",
-        "ro.build.fingerprint",
-        "ro.product.vendor.brand",
-        "ro.product.vendor.manufacturer",
-        "ro.product.system.brand",
-        "ro.product.odm.brand",
-        "ro.vendor.build.fingerprint",
-    ] {
-        if let Some(raw) = d.props.get(key) {
-            let value = raw
-                .split('/')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_ascii_lowercase();
-            if let Some(f) = identify(&value) {
-                matched = Some(f);
-                evidence[key] = json!(value);
-                break;
-            }
+    let mut signals = vec![];
+    let mut missing = vec![];
+    let mut unreadable = vec![];
+    let mut families = std::collections::BTreeSet::new();
+    for key in IDENTITY {
+        let Some(value) = d
+            .props
+            .get(key)
+            .cloned()
+            .or_else(|| match shell(t, &d.serial, &format!("getprop {key}")) {
+                Ok(v) => Some(v),
+                Err(_) => {
+                    unreadable.push(key);
+                    None
+                }
+            })
+            .filter(|v| !matches!(v.trim(), "" | "?"))
+        else {
+            missing.push(key);
+            continue;
+        };
+        let brand = value.split('/').next().unwrap_or("").trim();
+        let family = identify(brand);
+        if let Some(f) = family {
+            matched.get_or_insert(f);
+            families.insert(f.name);
+            evidence[key] = json!(brand.to_ascii_lowercase());
         }
+        signals.push(json!({"key":key,"value":brand,"family":family.map(|f|f.name)}));
     }
     if matched.is_none() {
         matched = FAMILIES.iter().find(|f| {
@@ -234,52 +288,22 @@ pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
             components[p] = json!(reason)
         }
     }
-    json!({"family":matched.map_or("Unknown",|f|f.name),"evidence":evidence,"prefixes":matched.map(|f|f.prefixes).unwrap_or_default(),"components":components})
+    let matches = signals.iter().filter(|v| v["family"].is_string()).count();
+    let basis = match (families.len(), matches, matched.is_some()) {
+        (0, _, false) => "unknown",
+        (0, _, true) => "firmwareProperty",
+        (1, 1, _) => "single",
+        (1, _, _) => "consistent",
+        _ => "conflict",
+    };
+    json!({"family":matched.map_or("Unknown",|f|f.name),"evidence":evidence,"prefixes":matched.map(|f|f.prefixes).unwrap_or_default(),"components":components,"signals":signals,"families":families,"conflict":families.len()>1,"basis":basis,"missing":missing,"unreadable":unreadable})
 }
 fn identify(value: &str) -> Option<&'static Family> {
     let id = value.split('/').next()?.trim().to_ascii_lowercase();
     FAMILIES.iter().find(|f| f.brands.contains(&id.as_str()))
 }
 pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
-    let mut snapshot = d.clone();
-    let mut signals = Vec::new();
-    let mut missing = Vec::new();
-    let mut families = std::collections::BTreeSet::new();
-    let mut unreadable = vec![];
-    for key in [
-        "ro.product.brand",
-        "ro.product.manufacturer",
-        "ro.build.fingerprint",
-        "ro.product.vendor.brand",
-        "ro.product.vendor.manufacturer",
-        "ro.product.system.brand",
-        "ro.product.odm.brand",
-        "ro.vendor.build.fingerprint",
-    ] {
-        let Some(value) = snapshot
-            .props
-            .get(key)
-            .cloned()
-            .or_else(|| match shell(t, &d.serial, &format!("getprop {key}")) {
-                Ok(v) => Some(v),
-                Err(_) => {
-                    unreadable.push(key);
-                    None
-                }
-            })
-            .filter(|v| !v.is_empty() && v != "?")
-        else {
-            missing.push(key);
-            continue;
-        };
-        let family = identify(&value).map(|f| f.name);
-        if let Some(name) = family {
-            families.insert(name);
-        }
-        signals.push(json!({"key":key,"value":value.split('/').next(),"family":family}));
-        snapshot.props.insert(key.into(), value);
-    }
-    let detected = detect(t, &snapshot);
+    let detected = detect(t, d);
     let mut profiles = vec![];
     for u in &d.users {
         let complete = u.issues.is_empty() && u.id.is_some();
@@ -302,7 +326,7 @@ pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
         }
         profiles.push(json!({"user":u.id,"complete":complete,"work":u.work,"issues":u.issues,"protected":protected,"roles":roles,"unavailableRoles":unavailable,"roleProbeSkipped":!complete}));
     }
-    json!({"family":detected["family"],"signals":signals,"missing":missing,"unreadable":unreadable,"families":families,"conflict":families.len()>1,"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
+    json!({"family":detected["family"],"signals":detected["signals"],"missing":detected["missing"],"unreadable":detected["unreadable"],"families":detected["families"],"conflict":detected["conflict"],"basis":detected["basis"],"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
 }
 
 #[cfg(test)]
@@ -336,6 +360,33 @@ mod tests {
         assert_eq!(v["family"], "Xiaomi");
         assert_eq!(v["profiles"][0]["complete"], false);
         assert_eq!(v["missing"].as_array().unwrap().len(), 7);
+    }
+    #[test]
+    fn catalog_has_unique_aliases_and_distinguishes_property_fallback() {
+        let mut aliases = std::collections::BTreeSet::new();
+        assert!(FAMILIES.len() >= 35);
+        for family in FAMILIES {
+            for brand in family.brands {
+                assert!(aliases.insert(brand));
+            }
+        }
+        let mut d = Scan::default();
+        d.props
+            .insert("ro.miui.ui.version.name".into(), "14".into());
+        assert_eq!(detect(&mut Stub, &d)["basis"], "firmwareProperty");
+        d.props
+            .insert("ro.product.manufacturer".into(), "Nokia".into());
+        d.props
+            .insert("ro.product.vendor.brand".into(), "HMD".into());
+        let v = detect(&mut Stub, &d);
+        assert_eq!(v["family"], "HMD");
+        assert_eq!(v["basis"], "consistent");
+        d.props.insert("ro.product.odm.brand".into(), "TCL".into());
+        let v = detect(&mut Stub, &d);
+        assert_eq!(v["basis"], "conflict");
+        assert_eq!(v["families"], json!(["HMD", "TCL"]));
+        assert!(component("com.tcl.android.launcher").is_some());
+        assert!(component("com.tcl.android.launcher.hotapp").is_none());
     }
     #[test]
     fn families_and_aliases() {

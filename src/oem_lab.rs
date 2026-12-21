@@ -14,11 +14,28 @@ impl<T: Transport> Transport for Capture<'_, T> {
         result
     }
 }
+#[derive(Clone, Copy, Debug)]
+enum Identity {
+    All,
+    Single(&'static str),
+    Pair(&'static str, &'static str, bool),
+}
+impl Identity {
+    fn observed(self, key: &str) -> R<bool> {
+        match self {
+            Self::All => Ok(false),
+            Self::Single(a) | Self::Pair(a, _, _) if key == a => Ok(false),
+            Self::Pair(_, b, conflict) if key == b => Ok(conflict),
+            _ => Err("denied".into()),
+        }
+    }
+}
 struct Replay<'a> {
     tape: &'a Tape,
     brand: &'a str,
     package: &'a str,
     scenario: &'a str,
+    identity: Identity,
 }
 impl Transport for Replay<'_> {
     fn run(&mut self, a: &[&str]) -> R<String> {
@@ -39,49 +56,34 @@ impl Transport for Replay<'_> {
         if self.scenario == "active-vpn" && a.last() == Some(&"always_on_vpn_app") {
             return Ok("org.example.vpn".into());
         }
+        if a.last() == Some(&"android.intent.category.HOME")
+            && self.package.ends_with(".example.home")
+        {
+            return Ok(format!("{}/.Home", self.package));
+        }
         if a.get(3) == Some(&"getprop") {
-            if self.scenario == "vendor-only"
-                && matches!(
-                    a[4],
-                    "ro.product.brand"
-                        | "ro.product.manufacturer"
-                        | "ro.build.fingerprint"
-                        | "ro.product.system.brand"
-                        | "ro.product.odm.brand"
-                        | "ro.vendor.build.fingerprint"
-                )
-            {
-                return Err("denied".into());
-            }
-            let value = match a[4] {
-                "ro.product.brand"
-                | "ro.product.manufacturer"
-                | "ro.product.system.brand"
-                | "ro.product.odm.brand" => self.brand,
-                "ro.product.vendor.brand" | "ro.product.vendor.manufacturer"
-                    if self.scenario == "mixed" =>
-                {
-                    "unknown"
-                }
-                "ro.product.vendor.brand" | "ro.product.vendor.manufacturer" => self.brand,
-                "ro.vendor.build.fingerprint" if self.scenario == "mixed" => {
+            if oem::IDENTITY.contains(&a[4]) {
+                let brand = if self.identity.observed(a[4])? {
                     if self.brand == "google" {
-                        "samsung/test"
+                        "samsung"
                     } else {
-                        "google/test"
+                        "google"
                     }
-                }
-                "ro.vendor.build.fingerprint" | "ro.build.fingerprint" => {
-                    return Ok(format!("{}/test/emulator:1", self.brand));
-                }
-                "ro.build.version.sdk"
-                | "ro.build.version.release"
-                | "ro.product.locale"
-                | "ro.product.model"
-                | "ro.build.version.incremental" => return self.tape.0[&key(a)].clone(),
-                _ => return Err("denied".into()),
-            };
-            return Ok(value.into());
+                } else {
+                    self.brand
+                };
+                return Ok(if a[4].ends_with("fingerprint") {
+                    format!("{brand}/test/emulator:1")
+                } else {
+                    brand.to_ascii_uppercase()
+                });
+            }
+            return self
+                .tape
+                .0
+                .get(&key(a))
+                .cloned()
+                .unwrap_or_else(|| Err("denied".into()));
         }
         let mut value = self
             .tape
@@ -167,83 +169,161 @@ fn matrix() {
         ("cmf", "Nothing", "com.nothing.launcher"),
         ("meizu", "Meizu", "com.meizu.safe"),
         ("google", "Google", "com.google.android.apps.nexuslauncher"),
+        ("hmd", "HMD", "com.hmd.example.home"),
+        ("tcl", "TCL", "com.tcl.android.launcher"),
+        ("fairphone", "Fairphone", "com.fairphone.example.home"),
+        ("blackberry", "BlackBerry", "com.blackberry.example.home"),
+        ("panasonic", "Panasonic", "com.panasonic.example.home"),
+        ("kyocera", "Kyocera", "jp.kyocera.example.home"),
+        ("fujitsu", "Fujitsu", "com.fujitsu.example.home"),
+        ("blackview", "Blackview", "com.blackview.example.home"),
+        ("razer", "Razer", "com.razer.example.home"),
+        ("gigaset", "Gigaset", "com.gigaset.example.home"),
+        ("wiko", "Wiko", "com.wiko.example.home"),
+        ("hisense", "Hisense", "com.hisense.example.home"),
+        ("honeywell", "Honeywell", "com.honeywell.example.home"),
+        ("zebra", "Zebra", "com.zebra.example.home"),
+        ("datalogic", "Datalogic", "com.datalogic.example.home"),
+        ("crosscall", "Crosscall", "com.crosscall.example.home"),
     ];
-    for (brand, family, package) in cases {
-        for scenario in [
-            "normal",
-            "mixed",
-            "vendor-only",
-            "roles-denied",
-            "restricted",
-            "active-vpn",
-        ] {
-            let mut replay = Replay {
-                tape: &tape,
-                brand,
-                package,
-                scenario,
-            };
-            let d = scan(&mut replay, &serial).unwrap();
-            let result = oem::audit(&mut replay, &d);
-            assert_eq!(result["family"], family);
-            assert_eq!(result["conflict"], scenario == "mixed");
-            if scenario == "restricted" {
-                assert!(
-                    result["profiles"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|p| p["user"] == 999 && p["roleProbeSkipped"] == true)
-                );
-            }
-            if scenario == "vendor-only" {
-                assert!(!result["unreadable"].as_array().unwrap().is_empty());
-            }
-            for profile in result["profiles"].as_array().unwrap() {
-                if profile["user"] == 999 {
-                    continue;
-                }
-                if scenario == "roles-denied" {
-                    assert_eq!(profile["unavailableRoles"].as_array().unwrap().len(), 14)
-                }
-                if scenario == "active-vpn" {
-                    assert_eq!(profile["roles"]["org.example.vpn"], "always-on VPN");
-                    assert!(
-                        profile["protected"]
-                            .as_array()
-                            .unwrap()
-                            .iter()
-                            .any(|p| p["package"] == "org.example.vpn")
-                    );
-                }
-                let entry = profile["protected"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|r| r["package"] == package)
-                    .unwrap();
-                assert_eq!(entry["differentState"], real.users.len() > 1);
-            }
-            for to in [Status::Disabled, Status::Uninstalled] {
-                let mut g = Goal {
-                    user: 0,
-                    package: package.into(),
-                    from: Status::Enabled,
-                    to,
-                    stop: false,
-                    clear: false,
-                };
-                for mode in ["safe", "advanced", "expert"] {
-                    assert!(guard::check(mode, &g, &[], &BTreeMap::new()).is_err());
-                }
-                g.from = to;
-                g.to = Status::Enabled;
-                assert!(guard::check("safe", &g, &[], &BTreeMap::new()).is_ok());
+    assert_eq!(
+        cases.len(),
+        oem::catalog()["count"].as_u64().unwrap() as usize
+    );
+    assert_eq!(
+        cases
+            .iter()
+            .map(|c| c.1)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        cases.len()
+    );
+    let mut identities = vec![Identity::All];
+    for (i, &first) in oem::IDENTITY.iter().enumerate() {
+        identities.push(Identity::Single(first));
+        for &second in &oem::IDENTITY[i + 1..] {
+            for conflicting in [false, true] {
+                identities.push(Identity::Pair(first, second, conflicting));
             }
         }
     }
+    assert_eq!(identities.len(), 65);
+    let mut passed = 0;
+    for (brand, family, package) in cases {
+        for &identity in &identities {
+            for scenario in ["normal", "roles-denied", "restricted", "active-vpn"] {
+                let mut replay = Replay {
+                    tape: &tape,
+                    brand,
+                    package,
+                    scenario,
+                    identity,
+                };
+                let d = scan(&mut replay, &serial).unwrap();
+                let result = oem::audit(&mut replay, &d);
+                assert_eq!(result["family"], family);
+                let (basis, keys) = match identity {
+                    Identity::All => ("consistent", oem::IDENTITY.to_vec()),
+                    Identity::Single(key) => ("single", vec![key]),
+                    Identity::Pair(a, b, true) => ("conflict", vec![a, b]),
+                    Identity::Pair(a, b, false) => ("consistent", vec![a, b]),
+                };
+                assert_eq!(result["conflict"], basis == "conflict");
+                assert_eq!(result["basis"], basis);
+                assert_eq!(
+                    result["families"].as_array().unwrap().len(),
+                    if basis == "conflict" { 2 } else { 1 }
+                );
+                assert_eq!(
+                    result["unreadable"].as_array().unwrap().len(),
+                    8 - keys.len()
+                );
+                assert_eq!(
+                    result["signals"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|s| s["key"].as_str().unwrap())
+                        .collect::<Vec<_>>(),
+                    keys
+                );
+                let static_id = !package.ends_with(".example.home");
+                assert_eq!(guard::critical(package), static_id);
+                let mut active = BTreeMap::new();
+                if scenario == "restricted" {
+                    assert!(
+                        result["profiles"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|p| p["user"] == 999 && p["roleProbeSkipped"] == true)
+                    );
+                }
+                for profile in result["profiles"].as_array().unwrap() {
+                    if profile["user"] == 999 {
+                        continue;
+                    }
+                    if scenario == "roles-denied" {
+                        assert_eq!(profile["unavailableRoles"].as_array().unwrap().len(), 14)
+                    }
+                    if scenario == "active-vpn" {
+                        assert_eq!(profile["roles"]["org.example.vpn"], "always-on VPN");
+                        assert!(
+                            profile["protected"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .any(|p| p["package"] == "org.example.vpn")
+                        );
+                    }
+                    let entry = profile["protected"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|r| r["package"] == package);
+                    if scenario == "roles-denied" && !static_id {
+                        assert!(entry.is_none());
+                    } else {
+                        let entry = entry.unwrap();
+                        assert_eq!(entry["differentState"], real.users.len() > 1);
+                        if !static_id {
+                            let roles = profile["roles"][package].as_str().unwrap();
+                            assert!(roles.split(", ").any(|role| role == "home"));
+                            assert_eq!(entry["reason"], roles);
+                            active.insert(package.to_owned(), roles.to_owned());
+                        }
+                    }
+                }
+                for to in [Status::Disabled, Status::Uninstalled] {
+                    let mut g = Goal {
+                        user: 0,
+                        package: package.into(),
+                        from: Status::Enabled,
+                        to,
+                        stop: false,
+                        clear: false,
+                    };
+                    for mode in ["safe", "advanced", "expert"] {
+                        if static_id || !active.is_empty() {
+                            assert_eq!(
+                                guard::check(mode, &g, &[], &active).unwrap_err(),
+                                "Critical system role"
+                            );
+                        } else {
+                            assert!(guard::check("read", &g, &[], &active).is_err());
+                        }
+                    }
+                    g.from = to;
+                    g.to = Status::Enabled;
+                    assert!(guard::check("safe", &g, &[], &BTreeMap::new()).is_ok());
+                }
+                passed += 1;
+            }
+        }
+    }
+    assert_eq!(passed, cases.len() * identities.len() * 4);
     println!(
-        "API {expected} simulated: {} families x 6 scenarios PASS",
+        "API {expected} simulated: {} families x 65 identity patterns x 4 role/profile scenarios = {passed} PASS",
         cases.len()
     );
 }

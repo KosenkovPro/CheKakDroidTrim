@@ -157,6 +157,7 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[serde(tag = "kind")]
 enum Job {
     OemAudit,
+    OemCatalog,
     Guarded {
         request: safe::Request,
     },
@@ -278,6 +279,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
     let s = &serial;
+    if matches!(job, Job::OemCatalog) {
+        return Ok(oem::catalog());
+    }
     if let Job::SourceLibrary { request } = job {
         return decompile::library::run(&dir, s, request);
     }
@@ -365,6 +369,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 safe::ask(&app, id, s, user, &ids, point)
             })
         }
+        Job::OemCatalog => unreachable!(),
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
         Job::ProfileLinks { user, packages } => {
             profile_links::read(&mut t, &d, &dir, user, packages, |i, n, p| {

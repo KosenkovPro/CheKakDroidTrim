@@ -323,9 +323,35 @@ const { chromium } = require("playwright-core"),
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
       const summary = analysisPanel(o, "");
+      const previousDevice = d;
+      let offlineCatalog;
+      try {
+        d = null;
+        offlineCatalog = center((title, body) => body).includes(
+          "x:oem_catalog",
+        );
+      } finally {
+        d = previousDevice;
+      }
+      const rules = analysisPanel(
+        {
+          mode: "oem_catalog",
+          count: 36,
+          families: [
+            {
+              family: "HMD",
+              brands: ["Nokia"],
+              properties: ["<unsafe>"],
+              prefixes: ["com.hmd."],
+            },
+          ],
+        },
+        "",
+      );
       const audit = analysisPanel(
         {
           scope: "OEM audit",
+          basis: "conflict",
           family: "Samsung",
           signals: [{ key: "vendor", value: "<test>", family: "Google" }],
           profiles: [
@@ -463,6 +489,11 @@ const { chromium } = require("playwright-core"),
         ![index, compare].some((v) => /<bad>|<script>/.test(v)),
         audit.includes("Разные семейства"),
         !audit.includes("<test>"),
+        offlineCatalog,
+        audit.includes("Противоречивые признаки"),
+        rules.includes("Nokia") &&
+          rules.includes("com.hmd.") &&
+          !rules.includes("<unsafe>"),
         audit.includes("Неполные данные"),
         audit.includes("Проверка ролей пропущена"),
         audit.includes("ro.product.odm.brand"),

@@ -1285,11 +1285,50 @@ function analysisPanel(data, raw) {
     if (data.next != null) html += action("next", T("Далее", "Next"));
     return html + detail;
   }
+  if (data?.mode === "oem_catalog") {
+    return (
+      "<h3>OEM · " +
+      data.count +
+      "</h3><p>" +
+      T(
+        "Правила распознавания. Совпадение префикса не подтверждает системную роль или совместимость прошивки.",
+        "Recognition rules. Prefix matches cannot establish system roles or firmware compatibility.",
+      ) +
+      "</p><div class='reportList'>" +
+      data.families
+        .map(
+          (f) =>
+            "<details><summary>" +
+            esc(f.family) +
+            " · " +
+            esc(f.brands.join(", ")) +
+            "</summary><p>" +
+            esc(f.properties.join(", ")) +
+            "</p><code>" +
+            esc(f.prefixes.join(", ")) +
+            "</code></details>",
+        )
+        .join("") +
+      "</div>" +
+      detail
+    );
+  }
+  const basis =
+    {
+      single: T("Один признак", "Single signal"),
+      consistent: T("Согласованные признаки", "Consistent signals"),
+      conflict: T("Противоречивые признаки", "Conflicting signals"),
+      firmwareProperty: T("Свойство прошивки", "Firmware property"),
+      unknown: T("Не определено", "Unknown"),
+    }[data?.basis] || "";
   if (data?.scope === "OEM audit") {
     return (
       "<h3>OEM · " +
       esc(data.family) +
       "</h3>" +
+      "<p>" +
+      esc(basis) +
+      "</p>" +
       (data.conflict
         ? '<p class="warn">' +
           T("Разные семейства в разделах прошивки", "Mixed firmware families") +
@@ -1374,7 +1413,11 @@ function analysisPanel(data, raw) {
     return (
       "<h3>OEM · " +
       esc(data.family) +
-      "</h3><pre>" +
+      "</h3><p>" +
+      esc(basis) +
+      " · " +
+      esc((data.families || []).join(", ")) +
+      "</p><pre>" +
       esc(JSON.stringify(data.evidence, null, 2)) +
       "</pre><p>" +
       T(

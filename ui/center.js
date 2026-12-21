@@ -214,6 +214,7 @@ const toolsExtra = new Set([
   "decompile_dex",
   ...methodTools,
   "dex_sources",
+  "oem_catalog",
   "oem_profile",
   "oem_audit",
   "policy",
@@ -258,6 +259,7 @@ const toolsExtra = new Set([
   "knowledge",
 ]);
 async function extra(name, a = {}) {
+  if (name === "oem_catalog") return run("OemCatalog");
   if (name === "dex_engines_setup")
     return invoke("update", { kind: "dex_engines", install: "" });
   if (name === "jadx_setup")
@@ -905,6 +907,7 @@ function center(card) {
               ),
             ) +
             row(
+              b("oem_catalog", T("Каталог OEM", "OEM catalog")),
               b("oem_audit", T("Аудит OEM", "OEM audit")),
               b("oem_profile", "OEM · " + (d.oem?.family || "—")),
               b("analyze_device", T("Диагностика", "Inventory")),
@@ -936,7 +939,10 @@ function center(card) {
               ),
             ),
         )
-      : "") +
+      : pane(
+          T("Справка", "Reference"),
+          b("oem_catalog", T("Каталог OEM", "OEM catalog")),
+        )) +
     (report
       ? card(
           T("Результат", "Result"),

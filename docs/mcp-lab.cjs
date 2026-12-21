@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--oem-only") ||
     process.argv.includes("--engines-only") ||
     process.argv.includes("--library-only") ||
     process.argv.includes("--apk-view-only") ||
@@ -170,6 +171,35 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  const oemOnly = process.argv.includes("--oem-only");
+  if (oemOnly || !process.argv.some((x) => x.endsWith("-only"))) {
+    const catalog = await tool("oem_catalog");
+    assert.equal(catalog.count, 36);
+    assert.equal(catalog.identityKeys.length, 8);
+    if (oemOnly) {
+      const audit = await tool("oem_audit");
+      const profile = await tool("oem_profile");
+      for (const field of [
+        "family",
+        "signals",
+        "basis",
+        "conflict",
+        "families",
+        "missing",
+        "unreadable",
+      ]) {
+        assert.deepEqual(profile[field], audit[field], field);
+      }
+      console.log(
+        names.length,
+        catalog.count,
+        audit.family,
+        audit.basis,
+        audit.signals.length,
+      );
+      return;
+    }
+  }
   if (
     process.argv.includes("--engines-only") ||
     !process.argv.some((x) => x.endsWith("-only"))

@@ -1422,6 +1422,16 @@
     }
   },
   {
+    "name": "oem_catalog",
+    "description": "List built-in OEM identity keys, manufacturer aliases and package prefix hints. Recognition rules are not firmware certification.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "oem_profile",
     "description": "OEM firmware evidence, protected components, profile scope and package hints",
     "inputSchema": {

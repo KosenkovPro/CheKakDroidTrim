@@ -101,3 +101,9 @@ Install JADX, CFR and Vineflower from the tools center or call dex_engines_setup
 Pass package, run, dex and descriptor from dex_methods to dex_compare with engines=true, or click Compare with CFR and Vineflower in a method view. variant changes the JADX pass. Alternatives retain the original descriptor and an aliases map for display names. Conversion or engine failures leave the original JADX and Baksmali output available. The comparison uses one isolated method with its class fields. Each source is limited to 120000 UTF-16 units. The optional views do not modify saved JADX source ZIPs.
 
 A parsed result means javac parsed one declaration or initializer without syntax errors or known stub markers. No type checking, execution or behavioral equivalence check is performed. Inspect syntaxErrors and up to 12 diagnostics. Other statuses include syntaxError, stub, unmapped, empty, truncated and failed.
+
+## OEM catalog and evidence · 2.0 development
+
+Open **OEM catalog** in the tools center, call `oem_catalog` with `{}` over MCP or run `CheKakDroidTrim --call oem_catalog "{}"`. The local catalog lists 36 families, brand aliases, firmware properties, package prefix hints and eight identity keys in priority order. A prefix alone cannot establish a critical role.
+
+After sync, compare `oem_profile` with `oem_audit`. Both expose signals, missing and unreadable keys, recognized families and a basis. A single recognized source gives `single`. Agreement gives `consistent`. For `conflict`, inspect every signal before relying on the first match in family. A fallback based on scanned firmware properties gives `firmwareProperty`. Otherwise the result is `unknown`. These rules identify likely brands. [Emulator simulations](OEM-MATRIX.md) do not certify retail firmware.
