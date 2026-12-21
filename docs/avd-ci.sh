@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Each hosted runner owns exactly one disposable emulator. No physical target.
+set -euo pipefail
+[[ "$GITHUB_ACTIONS" = true && "$RUNNER_ENVIRONMENT" = github-hosted ]]
+[[ "$TRIM_API" =~ ^(2[6-9]|3[0-7])$ ]]
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+serial=emulator-5592
+name=TrimMatrix$TRIM_API
+adb start-server
+test -z "$(adb devices | tail -n +2 | tr -d '[:space:]')"
+sdkmanager --list > "$RUNNER_TEMP/images"
+image=
+for version in "$TRIM_API" "$TRIM_API.0"; do
+  for tag in google_apis default; do
+    for arch in x86_64 x86; do
+      candidate="system-images;android-$version;$tag;$arch"
+      if awk '{print $1}' "$RUNNER_TEMP/images" | grep -Fx "$candidate" >/dev/null; then
+        image=$candidate
+        break 3
+      fi
+    done
+  done
+done
+if [[ -z "$image" ]]; then
+  echo "::error::No emulator image found for API $TRIM_API"
+  exit 1
+fi
+echo "Selected $image" | tee -a "$GITHUB_STEP_SUMMARY"
+sdkmanager "$image"
+echo no | avdmanager create avd --name "$name" --package "$image"
+sudo chown "$(id -u)" /dev/kvm
+test -w /dev/kvm
+emulator -avd "$name" -port 5592 -no-window -no-audio -no-snapshot -no-boot-anim \
+  -gpu swiftshader_indirect -accel on -cores 2 -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+for i in {1..150}; do
+  if ! kill -0 "$pid" 2>/dev/null; then tail -60 "$RUNNER_TEMP/boot.log"; exit 1; fi
+  if [[ "$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]]; then break; fi
+  sleep 2
+done
+test "$(adb -s "$serial" shell getprop sys.boot_completed)" = 1
+test "$(adb -s "$serial" shell getprop ro.kernel.qemu)" = 1
+test "$(adb -s "$serial" shell getprop ro.build.version.sdk)" = "$TRIM_API"
+sleep 10
+cargo test --locked -p trim-core --test avd -- --ignored --nocapture

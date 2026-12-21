@@ -1,0 +1,24 @@
+name: Android emulator matrix
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/roadmap-2]
+    paths: [.github/workflows/android.yml, docs/avd-ci.sh, core/tests/avd.rs]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        api: [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash docs/avd-ci.sh
+        env:
+          TRIM_API: ${{ matrix.api }}
