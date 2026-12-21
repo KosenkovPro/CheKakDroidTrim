@@ -191,6 +191,14 @@ jobs:
           test -x squashfs-root/AppRun
           python -I packaging/check-reference.py /usr/bin/CheKakDroidTrim
           python -I packaging/check-reference.py ./squashfs-root/AppRun
+      - name: Run the AppImage from a live read-only FUSE mount
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/fuse
+          python -I packaging/check-appimage.py dist/*.AppImage
+          python -I packaging/check-reference.py dist/*.AppImage
       - name: Inspect RPM metadata, verify its digest and run the unpacked CLI
         if: runner.os == 'Linux'
         shell: bash
@@ -206,6 +214,10 @@ jobs:
           test -x "$binary"
           "$binary" --permissions --access inspect | jq -e '.mode == "inspect"'
           python -I packaging/check-reference.py "$binary"
+      - name: Install, verify and remove the native RPM with DNF in Fedora
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        run: bash packaging/linux/test-rpm.sh dist/*.rpm
       - name: Package and test the native Flatpak in a disposable user installation
         if: runner.os == 'Linux'
         shell: bash
