@@ -31,6 +31,41 @@ enum Bridge {
 }
 static BRIDGE: std::sync::OnceLock<Bridge> = std::sync::OnceLock::new();
 
+// Diagnostics must never include client payloads, paths or Android identifiers.
+static TRACE_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Milestone {
+    Configured,
+    Setup,
+    Navigation,
+    Loaded,
+    Ready,
+    Dispatch,
+    Reply,
+    Expired,
+}
+pub(super) fn milestone(point: Milestone) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static SEEN: AtomicU32 = AtomicU32::new(0);
+    if let Some(start) = TRACE_START.get() {
+        let bit = 1 << point as u32;
+        if SEEN.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+            let _ = writeln!(
+                io::stderr().lock(),
+                "trim-bridge {point:?} {}ms",
+                start.elapsed().as_millis()
+            );
+        }
+    }
+}
+
+fn begin_monitoring() {
+    if std::env::var("TRIM_BRIDGE_TRACE").as_deref() == Ok("1") {
+        let _ = TRACE_START.set(std::time::Instant::now());
+        milestone(Milestone::Configured);
+    }
+}
+
 fn monitor_startup(
     gate: &'static std::sync::OnceLock<Bridge>,
     timeout: std::time::Duration,
@@ -38,6 +73,7 @@ fn monitor_startup(
     std::thread::spawn(move || {
         std::thread::sleep(timeout);
         if gate.set(Bridge::Expired).is_ok() {
+            milestone(Milestone::Expired);
             eprintln!("Desktop bridge startup timed out before request dispatch");
             finish_cli(4);
         }
@@ -356,6 +392,7 @@ pub fn configure() {
                 assert!(CALL.set(c).is_ok());
             }
             assert!(ACCESS.set(policy).is_ok());
+            begin_monitoring();
             drop(monitor_startup(&BRIDGE, std::time::Duration::from_secs(60)));
         }
     }
@@ -368,10 +405,12 @@ pub fn mcp_ready(app: AppHandle) -> bool {
     if BRIDGE.set(Bridge::Ready).is_err() {
         return BRIDGE.get() == Some(&Bridge::Ready);
     }
+    milestone(Milestone::Ready);
     if let Some(call) = CALL.get() {
         if let Some(reply) = session_request(call.request.clone(), access(), &mut true, |p| {
             let mut event = p.clone();
             event["cliTask"] = json!(call.task);
+            milestone(Milestone::Dispatch);
             app.emit_to("main", "mcp-request", event).is_ok()
         }) && send(&app, reply)
         {
@@ -384,6 +423,7 @@ pub fn mcp_ready(app: AppHandle) -> bool {
         for line in io::stdin().lock().lines().map_while(Result::ok) {
             let reply = match serde_json::from_str(&line) {
                 Ok(v) => session_request(v, access(), &mut tasks, |p| {
+                    milestone(Milestone::Dispatch);
                     app.emit_to("main", "mcp-request", p).is_ok()
                 }),
                 Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
@@ -416,6 +456,7 @@ pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32
 }
 #[tauri::command]
 pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
+    milestone(Milestone::Reply);
     if CALL.get().is_some_and(|c| !c.task) {
         if send(&app, output) {
             finish_app(&app, if failed { 1 } else { 0 });
@@ -440,6 +481,8 @@ fn bridge_deadline() {
     use std::{sync::OnceLock, time::Duration};
     // Run the hard exit in a child test process, with no GUI or device.
     if std::env::var_os("TRIM_BRIDGE_TIMEOUT_CHILD").is_some() {
+        begin_monitoring();
+        milestone(Milestone::Configured);
         monitor_startup(&BRIDGE, Duration::from_millis(5))
             .join()
             .unwrap();
@@ -452,11 +495,15 @@ fn bridge_deadline() {
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "mcp::bridge_deadline", "--nocapture"])
         .env("TRIM_BRIDGE_TIMEOUT_CHILD", "1")
+        .env("TRIM_BRIDGE_TRACE", "1")
         .env_remove("LLVM_PROFILE_FILE")
         .current_dir(tempfile::tempdir().unwrap().path())
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(4));
+    let trace = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(trace.matches("trim-bridge Configured ").count(), 1);
+    assert_eq!(trace.matches("trim-bridge Expired ").count(), 1);
     assert!(String::from_utf8_lossy(&out.stderr).contains("before request dispatch"));
 }
 

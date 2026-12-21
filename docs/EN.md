@@ -354,6 +354,8 @@ During a client confirmation, status reports busy and awaitingConfirmation. To c
 
 The desktop-backed --mcp, --call and --task processes have a 60-second deadline for the WebView handler to signal readiness. An exit code of 4 and a startup timeout on stderr indicate that no client request was dispatched. This deadline cannot interrupt an operation or confirmation after the handler is ready. Reference-only sessions and --permissions do not start a WebView.
 
+Set TRIM_BRIDGE_TRACE=1 for one run and capture stderr separately from stdout. Each trim-bridge line contains a fixed milestone name and elapsed milliseconds. Configured and Setup cover initialization. Navigation and Loaded are page events. Ready signals handler availability. Dispatch marks the first attempted event delivery to the WebView. Reply marks the first mcp_reply invocation before writing output. Expired indicates a timeout before Ready. Each milestone appears at most once. Protocol-only responses and task replies may omit milestones. The trace cannot confirm that a change succeeded. These lines omit request data, URLs and device identifiers. Other stderr messages may contain technical details.
+
 ### Interrupted backup transfers
 
 archive_transfer publishes a .tar.age export after encryption and file synchronization. Linux uses unnamed temporary storage when supported. A fallback .trim-export-*.partial file may remain after a forced exit on other filesystems or platforms. Do not rename or rely on it as a valid backup. After freeing space, retry the export. For import retries, select the same encrypted file so that the app can recognize a completed import.

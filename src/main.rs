@@ -423,6 +423,17 @@ fn file_action(
 fn main() {
     mcp::configure();
     tauri::Builder::default()
+        .setup(|_| {
+            mcp::milestone(mcp::Milestone::Setup);
+            Ok(())
+        })
+        .on_page_load(|_, payload| {
+            use tauri::webview::PageLoadEvent;
+            mcp::milestone(match payload.event() {
+                PageLoadEvent::Started => mcp::Milestone::Navigation,
+                PageLoadEvent::Finished => mcp::Milestone::Loaded,
+            });
+        })
         .invoke_handler(tauri::generate_handler![
             files,
             run,
