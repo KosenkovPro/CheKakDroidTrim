@@ -6,6 +6,74 @@ const { chromium } = require("playwright-core"),
     let page = await b.newPage({ viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    await page.exposeFunction("readReference", ({ method, params }) => {
+      if (process.env.TRIM_REFERENCE_LAB === "1")
+        return JSON.parse(
+          require("node:child_process").execFileSync(
+            "target/lab.exe",
+            ["--reference", method, JSON.stringify(params)],
+            { encoding: "utf8", timeout: 10000 },
+          ),
+        );
+      if (method === "resources/list")
+        return {
+          resources: [{ uri: "droidtrim://guide/ru", name: "Руководство MCP" }],
+        };
+      if (method === "prompts/list")
+        return {
+          prompts: [
+            {
+              name: "package-review",
+              arguments: [{ name: "package", required: true }],
+            },
+            {
+              name: "compare-apps",
+              arguments: [
+                { name: "package", required: true },
+                { name: "other", required: true },
+              ],
+            },
+          ],
+        };
+      if (method === "resources/read") {
+        const tools = [{ name: "status" }, { name: "compare_packages" }];
+        if (params.uri.endsWith("/ru"))
+          return {
+            contents: [
+              { mimeType: "text/markdown", text: "# Локальный MCP <unsafe>" },
+            ],
+          };
+        return {
+          contents: [
+            {
+              mimeType: "application/json",
+              text: JSON.stringify(
+                params.uri.endsWith("/tools") ? tools : tools[1],
+              ),
+            },
+          ],
+        };
+      }
+      if (
+        method === "prompts/get" &&
+        params.name === "compare-apps" &&
+        params.arguments.language === "ru"
+      )
+        return {
+          messages: [
+            {
+              content: {
+                text:
+                  "Только чтение " +
+                  params.arguments.package +
+                  " " +
+                  params.arguments.other,
+              },
+            },
+          ],
+        };
+      throw Error("Unexpected reference request");
+    });
     await page.addInitScript(() => {
       const rows = {},
         data = {};
@@ -22,6 +90,7 @@ const { chromium } = require("playwright-core"),
         event: { listen: async () => {} },
         core: {
           invoke: async (cmd, a) => {
+            if (cmd === "mcp_reference") return window.readReference(a);
             if (
               cmd === "run" &&
               a.job.kind === "Probe" &&
@@ -1222,6 +1291,35 @@ const { chromium } = require("playwright-core"),
     await page.waitForSelector("#result");
     await page.click('[data-do="x:close"]');
     await page.evaluate(() => (document.querySelector("main").scrollTop = 0));
+    await page.click('[data-do="x:reference"]');
+    await page.waitForSelector("#referencePanel");
+    await page.click('[data-do="x:reference:read:0"]');
+    await page.waitForFunction(() =>
+      document
+        .querySelector("#referenceText")
+        ?.textContent.includes("# Локальный MCP"),
+    );
+    assert.equal(await page.locator("#referenceText unsafe").count(), 0);
+    await page.selectOption("#zrefTool", "compare_packages");
+    await page.click('[data-do="x:reference:tool"]');
+    await page.waitForFunction(() =>
+      document.querySelector("#referenceText")?.textContent.startsWith("{"),
+    );
+    assert.equal(
+      JSON.parse(await page.textContent("#referenceText")).name,
+      "compare_packages",
+    );
+    await page.selectOption("#zrefPrompt", "compare-apps");
+    await page.fill("#zref-package", "org.a");
+    await page.fill("#zref-other", "org.b");
+    await page.click('[data-do="x:reference:get"]');
+    await page.waitForFunction(() =>
+      document
+        .querySelector("#referenceText")
+        ?.textContent.includes("Только чтение"),
+    );
+    assert.match(await page.textContent("#referenceText"), /org\.a.*org\.b/);
+    await page.click('[data-do="x:close"]');
     await page.screenshot({ path: "docs/center.png" });
     await page.click('[data-do="x:recommend"]');
     await page.waitForSelector(".reportList");

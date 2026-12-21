@@ -1147,6 +1147,7 @@ async function extra(name, a = {}) {
 }
 function resultView() {
   let data = JSON.parse(report);
+  if (data?.mode === "reference") return referencePanel(data);
   const items = Array.isArray(data)
     ? data
     : data?.changes || data?.protected || [];
@@ -1507,12 +1508,14 @@ function center(card) {
       b("graph", T("Граф зависимостей", "Dependency graph")),
       b("knowledge", T("База знаний", "Knowledge")),
       b("activity", T("Журнал MCP", "MCP activity")),
+      b("reference", T("Справка и шаблоны MCP", "MCP guides and prompts")),
     )
   );
 }
 async function centerAction(k) {
   const [, name, action] = k.split(":"),
     field = (x) => $("#z" + x)?.value || "";
+  if (name === "reference") return referenceAction(action, k.split(":")[3]);
   if (name === "explore") return exploreAction(action, k.split(":")[3]);
   if (name === "cmpPage") {
     const data = JSON.parse(report);

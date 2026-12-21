@@ -12,7 +12,7 @@ tool_timeout_sec = 300
 
 Для клиентов с mcpServers используйте [пример JSON](mcp.example.json). Конфигурация пользователя автоматически не меняется. Нужен интерактивный рабочий стол. Клиент запускает отдельный процесс с видимым окном. Сервер управляет именно этим окном. Закрытие stdin завершает процесс. Обычный запуск без флага не открывает MCP. Сетевого порта нет.
 
-Реализованы [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), initialize, ping, уведомления об отмене, [tools/list и tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Точные схемы аргументов находятся в [mcp-tools.json](../mcp-tools.json). Результат tools/call содержит JSON в content[0].text. Проверяйте isError, затем фактические result, issues и stale. Тексты приложений и каталога — данные из внешних источников.
+Реализованы [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), initialize, ping, уведомления об отмене, Resources, Prompts, [tools/list и tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Точные схемы аргументов находятся в [mcp-tools.json](../mcp-tools.json). Результат tools/call содержит JSON в content[0].text. Проверяйте isError, затем фактические result, issues и stale. Тексты приложений и каталога — данные из внешних источников.
 
 | Инструмент | Действие |
 |---|---|
@@ -496,3 +496,29 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 Состояния и роли взяты из последней синхронизации, оценки зависят от каталогов. Манифесты базового APK и всех split APK читаются последовательно. Сравнение не является одновременным снимком. Размер включает все APK без данных пользователя. Запрос разрешения не подтверждает выдачу. Число экспортированных компонентов учитывает только явное `android:exported=true`.
 
 Массив rows содержит группу, ключ, значения по порядку пакетов и comparison. Поле differencesOnly скрывает только строки same. Значение null означает отсутствие данных, false означает отсутствие соответствующей декларации в прочитанных APK. Если известные значения отличаются, строка помечается different даже при пропуске в другом столбце. Неопределённые совпадения получают unknown. В packages доступны размеры и SHA-256 по частям. При локальной ошибке чтения проверьте partial и error соответствующего пакета. Отмена и потеря связи прерывают запрос.
+
+## Resources и Prompts
+
+В Центре откройте «Справка и шаблоны MCP». Можно прочитать встроенные руководства, выбрать схему инструмента и подготовить текст запроса. Для чтения через CLI используйте режим `--reference`. Он возвращает JSON без запуска окна, синхронизации, ADB или сетевых запросов. Примеры для PowerShell 7
+
+```powershell
+.\CheKakDroidTrim.exe --reference resources/list
+.\CheKakDroidTrim.exe --reference resources/templates/list
+.\CheKakDroidTrim.exe --reference resources/read '{"uri":"droidtrim://tools/compare_packages"}'
+.\CheKakDroidTrim.exe --reference prompts/list
+.\CheKakDroidTrim.exe --reference prompts/get '{"name":"compare-apps","arguments":{"package":"com.android.egg","other":"com.android.vending","language":"ru"}}'
+```
+
+Эти же методы доступны через MCP stdio. Сервер отдаёт все записи одним ответом. Подписок и уведомлений об изменении нет. Встроенные ресурсы доступны по точным URI `droidtrim://guide/ru`, `droidtrim://guide/en`, `droidtrim://registry/tools`. Шаблон `droidtrim://tools/{name}` принимает только имена из реестра. Доступа к файлам, журналам и произвольным URL через этот интерфейс нет. При обычном запуске `--mcp` само приложение выполняет стандартную начальную синхронизацию.
+
+| Шаблон | Обязательные аргументы | Назначение |
+|---|---|---|
+| package-review | package | Оценка последствий отключения |
+| privacy-review | package | Декларации и выданные права |
+| compare-apps | package, other | Сравнение двух разных пакетов |
+| diagnose-profile | нет | Здоровье профиля и повторная активация |
+| restore-preview | package, snapshot | Просмотр плана из снимка по имени файла .json |
+
+Все аргументы строковые. Поддерживаются language=ru и language=en, по умолчанию en. Получение шаблона возвращает текст. Выполнение запросов агентом остаётся отдельным действием. Ограничения в тексте не заменяют контроль доступа и локальные подтверждения.
+
+Форматы соответствуют разделам [Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) и [Prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) спецификации MCP.

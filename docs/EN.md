@@ -266,3 +266,19 @@ Select two to four distinct system packages in one profile, including any select
 This read-only report combines the last synchronized states and roles, catalog ratings and sequential reads of base and split manifests. It is not an atomic snapshot. Size excludes user data. Requested permissions may be ungranted. Export counts include only explicit `android:exported=true`.
 
 Each row has a group, key, ordered values and comparison. differencesOnly hides same rows. Null means unavailable. False means a declaration was absent from the inspected APKs. Differing known values produce different even if another column is unavailable. Inconclusive matches are unknown. See packages for file sizes, SHA-256 hashes and individual errors when partial is true. Cancellation or disconnection interrupts the request.
+
+## MCP resources and prompts
+
+Open Center → MCP guides and prompts. Read the bundled guides, inspect tool schemas or generate a read-only workflow prompt. The CLI accepts the same methods as MCP stdio through `--reference`. This CLI mode bypasses desktop startup, sync, ADB and network access. The regular `--mcp` application still performs its startup sync.
+
+```powershell
+.\CheKakDroidTrim.exe --reference resources/list
+.\CheKakDroidTrim.exe --reference resources/templates/list
+.\CheKakDroidTrim.exe --reference resources/read '{"uri":"droidtrim://tools/status"}'
+.\CheKakDroidTrim.exe --reference prompts/list
+.\CheKakDroidTrim.exe --reference prompts/get '{"name":"privacy-review","arguments":{"package":"com.android.egg"}}'
+```
+
+The embedded guides live at `droidtrim://guide/ru` and `droidtrim://guide/en`. Read `droidtrim://registry/tools` for the registry or use `droidtrim://tools/{name}` with an exact registered name. No arbitrary paths, URLs, device logs or subscriptions are exposed. Lists are returned in one response.
+
+Use package-review or privacy-review with package, compare-apps with package and other, diagnose-profile without required arguments, or restore-preview with package and snapshot (a .json snapshot filename). All arguments are strings. Language defaults to en and can be set to ru. Retrieving a prompt only produces text. Tool execution by an agent is a separate step subject to the existing controls.
