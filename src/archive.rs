@@ -127,26 +127,21 @@ pub fn verify(
     d: &Scan,
     user: u32,
     p: &str,
+    archive: Option<&str>,
     approved: Option<&str>,
 ) -> R<Value> {
-    let mut report = lab::verify_archive(dir, d, user, p)?;
-    let root = PathBuf::from(report["folder"].as_str().ok_or("folder")?);
     let tmp = tempfile::tempdir_in(dir).map_err(err)?;
     let mut paths = vec![];
     let mut certs = None;
     let mut abis = BTreeSet::new();
     let mut version = None;
     let mut splits = BTreeSet::new();
-    let manifest: Value =
-        serde_json::from_slice(&fs::read(root.join("manifest.json")).map_err(err)?).map_err(err)?;
+    let (mut report, manifest) = vault::stage(dir, d, user, p, archive, tmp.path())?;
     for i in 0..report["verifiedFiles"].as_u64().ok_or("files")? as usize {
-        let target = tmp.path().join(format!("{i}.apk"));
-        fs::copy(root.join(format!("{i}.apk")), &target).map_err(err)?;
-        let mut h = Sha256::new();
-        std::io::copy(&mut fs::File::open(&target).map_err(err)?, &mut h).map_err(err)?;
-        if manifest["files"][i]["sha256"] != format!("{:x}", h.finalize()) {
-            return Err("Archive changed".into());
+        if stopped() {
+            return Err("cancelled".into());
         }
+        let target = tmp.path().join(format!("{i}.apk"));
         let sign = signatures(&target)?;
         if certs.get_or_insert(sign.clone()) != &sign {
             return Err("Split certificate mismatch".into());
@@ -185,8 +180,14 @@ pub fn verify(
     report["versionCode"] = json!(version);
     let digest = hash(manifest["files"].to_string().as_bytes());
     report["archiveDigest"] = json!(digest);
+    let approval = hash(
+        json!([d.serial, user, p, report["archiveId"], manifest])
+            .to_string()
+            .as_bytes(),
+    );
+    report["approvalDigest"] = json!(approval);
     if let Some(expected) = approved {
-        if digest != expected {
+        if archive.is_none() || approval != expected {
             return Err("Archive changed since confirmation".into());
         }
         if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert")
@@ -196,6 +197,9 @@ pub fn verify(
             || report["packageMatches"] != true
         {
             return Err("Access or compatibility".into());
+        }
+        if stopped() {
+            return Err("cancelled".into());
         }
         let uid = user.to_string();
         let state = d
@@ -245,6 +249,9 @@ pub fn verify(
         for path in &paths {
             args.push(path.to_str().ok_or("path")?)
         }
+        if stopped() {
+            return Err("cancelled".into());
+        }
         let result = t.run(&args)?;
         let after = scan(t, &d.serial)?;
         if !after.users.iter().any(|u| {
@@ -275,7 +282,7 @@ pub fn verify(
         report["installed"] = json!(result);
         log(
             dir,
-            &json!({"time":now(),"serial":d.serial,"entry":{"archive":p,"user":user}}),
+            &json!({"time":now(),"serial":d.serial,"entry":{"archive":p,"user":user,"archiveId":report["archiveId"]}}),
         )?;
     }
     Ok(report)

@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--archive-only") ||
     process.argv.includes("--oem-only") ||
     process.argv.includes("--engines-only") ||
     process.argv.includes("--library-only") ||
@@ -171,6 +172,49 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--archive-only")) {
+    const args = { serial, user: 0, package: pkg };
+    const list = await tool("archive_versions", args);
+    assert(list.versions.length >= 2);
+    assert(
+      list.versions.every(
+        (v, i) =>
+          !i || BigInt(v.archiveId) < BigInt(list.versions[i - 1].archiveId),
+      ),
+    );
+    const existing = list.versions
+      .slice(1)
+      .find((v) => v.status === "unchecked" && v.sameBuild);
+    assert(existing);
+    const chosen = await tool("verify_apk", {
+      ...args,
+      archiveId: existing.archiveId,
+    });
+    assert.equal(chosen.archiveId, existing.archiveId);
+    assert.equal(chosen.verifiedFiles, existing.files);
+    assert.equal(chosen.versionCode, existing.versionCode);
+    assert.notEqual(chosen.approvalDigest, chosen.archiveDigest);
+    await assert.rejects(
+      tool("verify_apk", { ...args, archiveId: "../invalid" }),
+    );
+    await assert.rejects(
+      tool("verify_apk", { ...args, archiveId: "0" }),
+      /Unknown archive ID/,
+    );
+    await assert.rejects(
+      tool("install_apk", { ...args, archiveId: existing.archiveId }),
+      /removed packages/,
+    );
+    console.log(
+      "PASS archive",
+      names.length,
+      list.versions.length,
+      existing.archiveId,
+      "legacy",
+      existing.legacy,
+    );
+    return;
+  }
   const oemOnly = process.argv.includes("--oem-only");
   if (oemOnly || !process.argv.some((x) => x.endsWith("-only"))) {
     const catalog = await tool("oem_catalog");
@@ -1045,6 +1089,12 @@ async function main() {
     if (name === "backup_apk") {
       console.log(result[0].error || result[0].files);
       assert(result[0].files.length);
+      const generations = await tool("archive_versions", {
+        serial,
+        user: 0,
+        package: pkg,
+      });
+      assert.equal(generations.versions[0].archiveId, result[0].archiveId);
     }
     if (name === "metadata") {
       assert(result.metadata.label);

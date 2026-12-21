@@ -276,7 +276,7 @@ pub fn run(
             plan(&simulated, &goal(user, id, from, Enabled), &caps)?;
         }
         let saved = lab::inspect(t, d, user, id, dir, "backup_apk")?;
-        let checked = archive::verify(t, dir, d, user, id, None)?;
+        let checked = archive::verify(t, dir, d, user, id, saved["archiveId"].as_str(), None)?;
         if checked["folder"] != saved["folder"]
             || checked["archiveDigest"] != hash(saved["files"].to_string().as_bytes())
             || [
@@ -290,7 +290,7 @@ pub fn run(
         {
             return Err(format!("Archive verification failed: {id}"));
         }
-        archives.push(json!({"package":id,"digest":checked["archiveDigest"],"files":checked["verifiedFiles"]}));
+        archives.push(json!({"package":id,"archiveId":checked["archiveId"],"digest":checked["archiveDigest"],"files":checked["verifiedFiles"]}));
     }
     let mut touched = vec![];
     let mut steps = vec![];

@@ -30,6 +30,7 @@ mod oem_lab;
 mod profile_links;
 mod safe;
 mod updates;
+mod vault;
 static BUSY: Mutex<()> = Mutex::new(());
 static STOP: AtomicBool = AtomicBool::new(false);
 static ADB: Mutex<String> = Mutex::new(String::new());
@@ -186,6 +187,7 @@ enum Job {
         package: String,
         op: String,
         approved: Option<String>,
+        archive: Option<String>,
     },
     Wireless {
         op: String,
@@ -293,7 +295,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     let _lease = if matches!(
         job,
         Job::Apply { .. } | Job::Reboot | Job::Policy { .. } | Job::Guarded { .. }
-    ) || matches!(&job,Job::Probe{op,..} if op=="install_apk")
+    ) || matches!(&job,Job::Probe{op,..} if op=="install_apk" || op=="backup_apk")
     {
         Some(acquire_device(&dir)?)
     } else {
@@ -389,18 +391,23 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
             package,
             op,
             approved,
+            archive,
         } if op == "verify_apk" || op == "install_apk" => archive::verify(
             &mut t,
             &dir,
             &d,
             user,
             &package,
+            archive.as_deref(),
             if op == "install_apk" {
                 Some(approved.as_deref().ok_or("Archive confirmation missing")?)
             } else {
                 None
             },
         ),
+        Job::Probe {
+            user, package, op, ..
+        } if op == "archive_versions" => vault::list(&dir, &d, user, &package),
         Job::Probe {
             user, package, op, ..
         } => lab::inspect(&mut t, &d, user, &package, &dir, &op),

@@ -115,3 +115,16 @@ Save a snapshot before upgrading. Sync again after the update, select the same p
 Inspect source, target, properties, versions, ratings and notices. A missing fingerprint yields firmwareChanged=null. Reactivated packages moved from Disabled or Uninstalled to Enabled. Added and missing entries describe inventory visibility. Differences cannot establish that an OTA was installed or caused these changes. The compatibility section matches local test records against the target fingerprint and any specified model and locale. Check the exact action and environment before relying on a record.
 
 New snapshots store meta.firmware. The same firmware object in oem_profile and oem_audit includes independent [LineageOS](https://raw.githubusercontent.com/LineageOS/android_vendor_lineage/lineage-22.2/config/version.mk) and [crDroid](https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroid/15.0/config/version.mk) indicators. Multiple markers are retained. Missing markers cannot confirm a stock OS. Older snapshots may lack these properties.
+
+## APK archive generations
+
+Select **APK versions** on a package card or call `archive_versions` with package and optional serial and user. The newest generation appears first. The list checks structure and sizes. An unchecked generation still requires full verification. Pass its string archiveId to verify_apk or install_apk. Omitting archiveId selects the newest generation, even if invalid. The app never falls back to another generation after an error.
+
+```powershell
+CheKakDroidTrim --call archive_versions '{"package":"com.android.egg"}'
+CheKakDroidTrim --call verify_apk '{"package":"com.android.egg","archiveId":"1797811472484"}'
+```
+
+Replace the example ID with one returned locally. Restore requires explicit serial, user, package, advanced or expert access, an uninstalled system package, the same firmware, compatibility checks and local confirmation. The confirmation binds the generation and manifest. There is no forced version downgrade. App data is outside this backup.
+
+In sha256-v1 each generation contains a manifest. Identical parts share a verified object within the same device, profile and package. Copy the entire package directory including objects. Damaging a shared object affects every referencing generation. reusedBytes counts bytes reused at backup time. Existing numbered APK backups remain readable without conversion.

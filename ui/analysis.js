@@ -200,6 +200,85 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "archive_versions") {
+    const restore = user?.rows?.[data.package] === "Uninstalled";
+    return (
+      "<h3>" +
+      T("Версии APK", "APK versions") +
+      " · " +
+      esc(data.package) +
+      " · #" +
+      esc(String(data.profile)) +
+      "</h3>" +
+      "<p>" +
+      T(
+        "Список проверяет структуру и размеры. Для проверки хешей и подписей выберите версию.",
+        "This list checks structure and sizes. Select a version to verify hashes and signatures.",
+      ) +
+      "</p>" +
+      (data.versions.length
+        ? ""
+        : "<p>" + T("Нет копий", "No backups") + "</p>") +
+      data.versions
+        .map((v) => {
+          const date = new Date(Number(v.archiveId));
+          const title =
+            "<h4>ID " +
+            esc(v.archiveId) +
+            " · " +
+            (isNaN(date.getTime()) ? "—" : esc(date.toLocaleString())) +
+            "</h4>";
+          if (v.status === "invalid")
+            return title + "<p class='warn'>" + esc(v.error) + "</p>";
+          return (
+            title +
+            "<p>" +
+            T("Код версии", "Version code") +
+            " · " +
+            esc(v.versionCode || "—") +
+            " · " +
+            v.files +
+            " APK · " +
+            v.bytes +
+            " B · " +
+            T("Повторно использовано", "Reused") +
+            " " +
+            v.reusedBytes +
+            " B</p>" +
+            "<p>" +
+            (v.legacy ? T("Старый формат", "Legacy") + " · " : "") +
+            esc(v.fingerprint || "—") +
+            "</p>" +
+            (v.sameBuild
+              ? ""
+              : "<p class='warn'>" +
+                T(
+                  "Совпадение сборки не подтверждено",
+                  "Build match not confirmed",
+                ) +
+                "</p>") +
+            btn(
+              "x:verify_apk:" + v.archiveId,
+              T("Проверить", "Verify"),
+              "outline",
+              "",
+              busy || stale,
+            ) +
+            (restore && v.sameBuild
+              ? btn(
+                  "x:install_apk:" + v.archiveId,
+                  T("Восстановить версию", "Restore version"),
+                  "warn",
+                  "",
+                  busy || stale,
+                )
+              : "")
+          );
+        })
+        .join("") +
+      detail
+    );
+  }
   if (data?.mode === "ota_report") return otaPanel(data) + detail;
   if (data?.mode === "apk_resources" || data?.mode === "apk_certificates") {
     const label = (i) =>

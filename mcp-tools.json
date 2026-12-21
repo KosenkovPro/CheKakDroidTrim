@@ -931,8 +931,8 @@
     }
   },
   {
-    "name": "verify_apk",
-    "description": "Verify newest APK archive hashes, package ID, firmware and minimum SDK",
+    "name": "archive_versions",
+    "description": "List APK backup generations for a package, newest first. Structural checks only. Use verify_apk before trusting an archive.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -953,8 +953,8 @@
     }
   },
   {
-    "name": "install_apk",
-    "description": "Restore last APK archive to removed package with consent",
+    "name": "verify_apk",
+    "description": "Verify APK hashes, identity, firmware, SDK, ABI and signatures. Optional archiveId selects a generation. Defaults to newest.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -966,6 +966,36 @@
         },
         "package": {
           "type": "string"
+        },
+        "archiveId": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "install_apk",
+    "description": "Restore a removed system package after desktop confirmation. Optional archiveId selects a generation. Defaults to newest.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        },
+        "archiveId": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
         }
       },
       "required": [

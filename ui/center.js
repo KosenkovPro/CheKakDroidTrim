@@ -243,6 +243,7 @@ const toolsExtra = new Set([
   "graph",
   "firmware",
   "scenario",
+  "archive_versions",
   "verify_apk",
   "rollback",
   "presets",
@@ -318,8 +319,15 @@ async function extra(name, a = {}) {
     if (!r) throw "Unknown package";
     return r;
   };
-  const probe = (p, op) =>
-    run("Probe", { user: profile, package: resolve(p).p, op });
+  const probe = (p, op) => {
+    const archive = op === "verify_apk" ? a.archiveId : undefined;
+    if (
+      archive !== undefined &&
+      (typeof archive !== "string" || !/^\d+$/.test(archive))
+    )
+      throw "Invalid archive ID";
+    return run("Probe", { user: profile, package: resolve(p).p, op, archive });
+  };
   if (libraryTools.includes(name)) {
     return run("SourceLibrary", {
       request: {
@@ -604,6 +612,8 @@ async function extra(name, a = {}) {
       }
       return graph(a.package, live);
     }
+    case "archive_versions":
+      return probe(a.package, name);
     case "install_apk": {
       if (
         a.serial !== serial ||
@@ -629,6 +639,8 @@ async function extra(name, a = {}) {
             a.package +
             " · " +
             r.versionCode +
+            " · ID " +
+            r.archiveId +
             "\n" +
             r.signers.join("\n") +
             "\n" +
@@ -644,7 +656,8 @@ async function extra(name, a = {}) {
         user: profile,
         package: a.package,
         op: name,
-        approved: r.archiveDigest,
+        archive: r.archiveId,
+        approved: r.approvalDigest,
       });
       await sync();
       return result;
@@ -1095,6 +1108,19 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (["verify_apk", "install_apk"].includes(name) && action) {
+    const previous = JSON.parse(report);
+    if (
+      previous.mode !== "archive_versions" ||
+      previous.profile !== user.id ||
+      !previous.versions.some(
+        (v) => v.archiveId === action && v.status === "unchecked",
+      )
+    )
+      throw "Invalid archive selection";
+    a.package = previous.package;
+    a.archiveId = action;
+  }
   if (name === "apk_resources") {
     a.query = "";
     if (action) {

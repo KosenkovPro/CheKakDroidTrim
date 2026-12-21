@@ -323,6 +323,26 @@ const { chromium } = require("playwright-core"),
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
       const summary = analysisPanel(o, "");
+      const versions = analysisPanel(
+        {
+          mode: "archive_versions",
+          package: "<pkg>",
+          profile: 0,
+          versions: [
+            {
+              archiveId: "123",
+              status: "unchecked",
+              versionCode: "<unsafe>",
+              sameBuild: true,
+              files: 2,
+              reusedBytes: 4,
+              bytes: 5,
+            },
+            { archiveId: "122", status: "invalid", error: "<bad>" },
+          ],
+        },
+        "",
+      );
       const oldBuild = { props: { "ro.build.fingerprint": "old" }, utc_ms: 1 };
       const nextBuild = {
         props: { "ro.build.fingerprint": "<new>" },
@@ -542,6 +562,10 @@ const { chromium } = require("playwright-core"),
         audit.includes("Разные семейства"),
         !audit.includes("<test>"),
         offlineCatalog,
+        versions.includes("x:verify_apk:123") &&
+          !versions.includes("x:verify_apk:122") &&
+          !versions.includes("x:install_apk:") &&
+          !/<pkg>|<unsafe>|<bad>/.test(versions),
         baseline?.id === "correct" &&
           noBaseline === null &&
           cancelled === "cancelled",

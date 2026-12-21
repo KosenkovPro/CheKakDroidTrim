@@ -584,6 +584,13 @@ function details() {
   el.innerHTML =
     btn("close", "×", "push") +
     btn(
+      "x:archive_versions",
+      T("Версии APK", "APK versions"),
+      "outline",
+      "",
+      busy || stale,
+    ) +
+    btn(
       "x:verify_apk",
       T("Проверить копию APK", "Verify APK backup"),
       "outline",
