@@ -794,3 +794,15 @@ main {
 #referencePanel label {
   max-width: 100%;
 }
+
+#clientArgs {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 8px;
+}
+#clientAccess {
+  overflow-wrap: anywhere;
+}

@@ -245,7 +245,8 @@ async function mcpTool(name, a) {
 async function connectMcp(first) {
   await window.__TAURI__.event.listen("mcp-request", async ({ payload: p }) => {
     if (p.cancel !== undefined) {
-      if (mcpActive === p.cancel) await mcpTool("cancel", {});
+      if (mcpActive !== null && mcpActive === p.cancel)
+        await mcpTool("cancel", {});
       return;
     }
     activity.unshift({ time: new Date().toISOString(), name: p.name });
@@ -255,6 +256,8 @@ async function connectMcp(first) {
       output,
       owned = false;
     try {
+      if (p.name === "cancel" && mcpActive === null)
+        throw "No active client request";
       if (!readonly) {
         if (mcpActive !== null) throw "busy";
         mcpActive = p.id;

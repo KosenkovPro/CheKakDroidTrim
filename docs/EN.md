@@ -282,3 +282,22 @@ Open Center → MCP guides and prompts. Read the bundled guides, inspect tool sc
 The embedded guides live at `droidtrim://guide/ru` and `droidtrim://guide/en`. Read `droidtrim://registry/tools` for the registry or use `droidtrim://tools/{name}` with an exact registered name. No arbitrary paths, URLs, device logs or subscriptions are exposed. Lists are returned in one response.
 
 Use package-review or privacy-review with package, compare-apps with package and other, diagnose-profile without required arguments, or restore-preview with package and snapshot (a .json snapshot filename). All arguments are strings. Language defaults to en and can be set to ru. Retrieving a prompt only produces text. Tool execution by an agent is a separate step subject to the existing controls.
+
+## MCP process permissions
+
+Use a separate process configuration for each client. Open Center → MCP client permissions to inspect current access and validate args for the next launch. Existing clients retain full mode unless configured otherwise. No external configuration is changed.
+
+- `--access reference` serves bundled resources and prompts without the desktop, sync, ADB or tools.
+- `--access inspect` exposes 47 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
+- `--access full` retains all tools, device policies and local confirmation requirements.
+- `--allow-tools status,sync,packages` narrows the chosen mode. Use comma-separated exact names without spaces. Invalid, duplicate or unavailable names fail startup. Leaving the UI field empty omits the option.
+
+Check tools/list for effective schemas and `_meta["store.chekak/access"]`. The bundled registry documents all tools. These process controls do not isolate devices or redact tool responses. A client with independent OS process execution can start a different process.
+
+```powershell
+.\CheKakDroidTrim.exe --permissions --access inspect --allow-tools status,knowledge
+.\CheKakDroidTrim.exe --mcp --access inspect --allow-tools status,sync,packages,system_health
+.\CheKakDroidTrim.exe --call status '{}' --access inspect --allow-tools status
+```
+
+Use --permissions for offline validation. Supply the JSON argument object before access flags in --call mode. Neither clientInfo nor tool arguments can change a running process's permissions.

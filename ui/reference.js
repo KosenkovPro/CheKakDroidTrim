@@ -152,3 +152,85 @@ async function referenceAction(action, index) {
   el?.focus();
   el?.scrollIntoView({ block: "nearest" });
 }
+
+function clientAccessPanel(data) {
+  const { active, preview, names } = data;
+  const modes = [
+    ["off", T("Выключен", "Off")],
+    ["inspect", T("Анализ", "Inspect")],
+    ["reference", T("Только справка", "Reference only")],
+    ["full", T("Все инструменты", "Full access")],
+  ];
+  const label = (mode) => modes.find(([key]) => key === mode)[1];
+  const args = ["--mcp", "--access", preview.mode];
+  if (preview.allowList) args.push("--allow-tools", preview.tools.join(","));
+  return (
+    '<section id="clientAccess" tabindex="-1"><h3>' +
+    T("Права клиента MCP", "MCP client permissions") +
+    "</h3><details><summary>" +
+    T("Текущий процесс", "Current process") +
+    " · " +
+    label(active.mode) +
+    " · " +
+    active.tools.length +
+    "</summary><p>" +
+    esc(active.tools.join(", ")) +
+    "</p></details>" +
+    "<p>" +
+    T(
+      "Здесь можно подготовить параметры следующего запуска. Права текущего процесса не изменятся. Анализ допускает чтение данных устройств и локальных отчётов. Только справка работает без ADB. Полный режим сохраняет подтверждения операций.",
+      "Prepare arguments for the next launch. Current permissions stay unchanged. Inspect allows reading device data and local reports. Reference only runs without ADB. Full mode retains confirmation checks.",
+    ) +
+    "</p>" +
+    '<div class="row"><label>' +
+    T("Режим", "Mode") +
+    " " +
+    select("zclientMode", modes.slice(1), preview.mode) +
+    "</label><label>" +
+    T(
+      "Имена через запятую, пусто для всех в режиме",
+      "Comma-separated names, blank for all in mode",
+    ) +
+    ' <input id="zclientNames" value="' +
+    esc(names) +
+    '"></label>' +
+    btn(
+      "x:clientAccess:preview",
+      T("Проверить параметры", "Check arguments"),
+      "outline",
+    ) +
+    "</div>" +
+    '<div id="clientValidated"><h4>' +
+    T("Проверенные параметры args", "Validated args") +
+    '</h4><pre id="clientArgs" tabindex="0">' +
+    esc(JSON.stringify(args)) +
+    "</pre>" +
+    "<details><summary>" +
+    T("Доступные инструменты", "Available tools") +
+    " · " +
+    preview.tools.length +
+    "</summary><p>" +
+    esc(preview.tools.join(", ")) +
+    "</p></details></div></section>"
+  );
+}
+async function clientAccessAction(action) {
+  const seq = ++referenceSequence,
+    original = report;
+  const mode = action ? $("#zclientMode").value : "inspect";
+  const names = action
+    ? $("#zclientNames")
+        .value.split(",")
+        .map((n) => n.trim())
+        .join(",")
+    : "";
+  const [active, preview] = await Promise.all([
+    invoke("mcp_access"),
+    invoke("mcp_permissions", { mode, allow: names || null }),
+  ]);
+  if (seq !== referenceSequence || tab !== 5 || original !== report) return;
+  report = JSON.stringify({ mode: "clientAccess", active, preview, names });
+  render();
+  $("#clientAccess").focus();
+  $("#clientAccess").scrollIntoView({ block: "start" });
+}

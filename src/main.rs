@@ -863,6 +863,7 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
     .map_err(err)?
 }
 fn main() {
+    mcp::configure();
     mcp::reference_cli();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -872,6 +873,8 @@ fn main() {
             safe::safe_decision,
             mcp::mcp_ready,
             mcp::mcp_reference,
+            mcp::mcp_access,
+            mcp::mcp_permissions,
             mcp::mcp_reply,
             updates::update
         ])

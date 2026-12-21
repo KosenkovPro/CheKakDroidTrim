@@ -74,6 +74,30 @@ const { chromium } = require("playwright-core"),
         };
       throw Error("Unexpected reference request");
     });
+    await page.exposeFunction("checkPermissions", ({ mode, allow }) => {
+      if (process.env.TRIM_REFERENCE_LAB === "1")
+        return JSON.parse(
+          require("node:child_process").execFileSync(
+            "target/lab.exe",
+            [
+              "--permissions",
+              "--access",
+              mode,
+              ...(allow ? ["--allow-tools", allow] : []),
+            ],
+            { encoding: "utf8", timeout: 10000 },
+          ),
+        );
+      return {
+        mode,
+        allowList: !!allow,
+        tools: allow
+          ? allow.split(",")
+          : mode === "reference"
+            ? []
+            : ["status", "knowledge"],
+      };
+    });
     await page.addInitScript(() => {
       const rows = {},
         data = {};
@@ -90,6 +114,9 @@ const { chromium } = require("playwright-core"),
         event: { listen: async () => {} },
         core: {
           invoke: async (cmd, a) => {
+            if (cmd === "mcp_access")
+              return { mode: "off", tools: [], allowList: false };
+            if (cmd === "mcp_permissions") return window.checkPermissions(a);
             if (cmd === "mcp_reference") return window.readReference(a);
             if (
               cmd === "run" &&
@@ -1291,6 +1318,38 @@ const { chromium } = require("playwright-core"),
     await page.waitForSelector("#result");
     await page.click('[data-do="x:close"]');
     await page.evaluate(() => (document.querySelector("main").scrollTop = 0));
+    await page.click('[data-do="x:clientAccess"]');
+    await page.waitForSelector("#clientArgs");
+    assert.deepEqual(JSON.parse(await page.textContent("#clientArgs")), [
+      "--mcp",
+      "--access",
+      "inspect",
+    ]);
+    await page.fill("#zclientNames", "status, knowledge");
+    assert(!(await page.isVisible("#clientArgs")));
+    await page.click('[data-do="x:clientAccess:preview"]');
+    await page.waitForSelector("#clientArgs");
+    assert.deepEqual(JSON.parse(await page.textContent("#clientArgs")), [
+      "--mcp",
+      "--access",
+      "inspect",
+      "--allow-tools",
+      "status,knowledge",
+    ]);
+    await page.fill("#zclientNames", "");
+    await page.selectOption("#zclientMode", "reference");
+    await page.click('[data-do="x:clientAccess:preview"]');
+    await page.waitForSelector("#clientArgs");
+    assert.deepEqual(JSON.parse(await page.textContent("#clientArgs")), [
+      "--mcp",
+      "--access",
+      "reference",
+    ]);
+    assert.equal(
+      await page.evaluate(() => JSON.parse(report).active.mode),
+      "off",
+    );
+    await page.click('[data-do="x:close"]');
     await page.click('[data-do="x:reference"]');
     await page.waitForSelector("#referencePanel");
     await page.click('[data-do="x:reference:read:0"]');

@@ -1324,6 +1324,11 @@ document.onkeydown = (e) => {
   }
 };
 document.oninput = (e) => {
+  if (["zclientNames", "zclientMode"].includes(e.target.id)) {
+    referenceSequence++;
+    const old = $("#clientValidated");
+    if (old) old.hidden = true;
+  }
   if (e.target.id === "query") {
     query = e.target.value;
     cursor = 0;

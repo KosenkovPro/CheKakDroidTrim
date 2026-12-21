@@ -1147,6 +1147,7 @@ async function extra(name, a = {}) {
 }
 function resultView() {
   let data = JSON.parse(report);
+  if (data?.mode === "clientAccess") return clientAccessPanel(data);
   if (data?.mode === "reference") return referencePanel(data);
   const items = Array.isArray(data)
     ? data
@@ -1508,6 +1509,7 @@ function center(card) {
       b("graph", T("Граф зависимостей", "Dependency graph")),
       b("knowledge", T("База знаний", "Knowledge")),
       b("activity", T("Журнал MCP", "MCP activity")),
+      b("clientAccess", T("Права клиента MCP", "MCP client permissions")),
       b("reference", T("Справка и шаблоны MCP", "MCP guides and prompts")),
     )
   );
@@ -1515,6 +1517,7 @@ function center(card) {
 async function centerAction(k) {
   const [, name, action] = k.split(":"),
     field = (x) => $("#z" + x)?.value || "";
+  if (name === "clientAccess") return clientAccessAction(action);
   if (name === "reference") return referenceAction(action, k.split(":")[3]);
   if (name === "explore") return exploreAction(action, k.split(":")[3]);
   if (name === "cmpPage") {
