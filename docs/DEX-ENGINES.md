@@ -22,3 +22,13 @@ CheKakDroidTrim не включает JAR этих движков в устан�
 ## English summary
 
 The optional JARs are downloaded on explicit setup and pinned by SHA-256. The table links upstream licenses and notices. Release-wide dependency and notice review remains pending. JADX processes the selected DEX. CFR and Vineflower receive an in-memory class with its fields and a single method converted by dex2jar. The original owner and method descriptor are verified before applying display aliases. Missing dependencies and shortened context can affect output. The syntax check uses javac parsing only, with annotation processing disabled. It cannot verify behavior or types. The Java process has time and memory limits and no separate OS sandbox.
+
+## Повторный разбор Vineflower
+
+При запросе dex_compare с engines=true приложение сохраняет оригинальные результаты и может добавить alternatives.vineflowerRetry. Повторный запуск предназначен для методов со статусом stub или syntaxError. В памяти создаётся копия байткода выбранного метода для отображения. Обработчики без указанного типа показываются через catch (Throwable). Поле explicitCatchAll содержит их количество. При отсутствии подходящих инструкций повтор пропускается.
+
+Последовательность NEW, ASTORE, ACONST_NULL, ATHROW выделяет объект без вызова конструктора. Java не позволяет записать такое выделение напрямую. Для этой последовательности используется условная операция DroidTrimPseudo.allocateWithoutConstructor. В uninitializedAllocations передаются имена классов и локальные индексы JVM после преобразования dex2jar. Это не номера регистров Dalvik. При успешном синтаксическом разборе текста с такими операциями возвращается статус pseudocode. Исходный APK и Smali остаются без изменений. До 64 мест на метод, при превышении возвращается limit. Вывод предназначен для чтения. Проверяйте спорные участки по Smali.
+
+### Vineflower retry
+
+With engines=true, dex_compare can return alternatives.vineflowerRetry alongside the original results. For a stub or syntax error, a display copy can model catch-all handlers explicitly and represent NEW followed by ASTORE, ACONST_NULL and ATHROW as a pseudo allocation. The latter is reported as pseudocode even if javac accepts the syntax. The local indices refer to converted JVM bytecode. The original DEX and Smali are unchanged. Compare the output with Smali before drawing conclusions.

@@ -1326,7 +1326,13 @@ const { chromium } = require("playwright-core"),
           alternatives: {
             versions: { cfr: "0.152", vineflower: "1.12.0" },
             cfr: { status: "parsed", source: "<bad>" },
-            vineflower: { status: "failed", failure: "<script>" },
+            vineflower: { status: "stub", source: "<script>" },
+            vineflowerRetry: {
+              status: "pseudocode",
+              source: "<bad>",
+              explicitCatchAll: 5,
+              uninitializedAllocations: [{ type: "<script>", local: 1 }],
+            },
           },
         },
         "",
@@ -1334,7 +1340,9 @@ const { chromium } = require("playwright-core"),
       return [
         compare.includes("x:dex_compare:engines"),
         multi.includes("CFR 0.152") && multi.includes("Vineflower 1.12.0"),
-        !/<bad>|<script>/.test(multi),
+        !/<bad>|<script>/.test(multi) &&
+          multi.includes("DroidTrimPseudo.allocateWithoutConstructor") &&
+          multi.includes("ASTORE 1"),
         hit.includes("x:dex_sources:hit:0"),
         hit.includes("x:dex_search:next"),
         quality.includes("x:dex_sources:unresolved:0"),

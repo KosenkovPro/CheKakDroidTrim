@@ -341,3 +341,5 @@ On Windows x64 prepare the signed APK fixtures, install llvm-tools-preview, add 
 CLI and MCP validate archive IDs, transfer IDs and package lists before dispatch. Archive IDs contain ASCII digits only. Transfer IDs contain exactly 32 lowercase hexadecimal characters. Use 2–4 distinct names for compare_packages and at least one distinct package for restore_selected. Invalid arguments produce JSON-RPC error -32602 and CLI exit code 2.
 
 The [Android 26–37 matrix](ANDROID-MATRIX.md) checks system package inventory, health and missing-profile handling on one disposable Google APIs emulator per API level. OEM simulations, mutation and recovery tests are tracked separately.
+
+For difficult DEX methods, enable engines in dex_compare or use Compare with CFR and Vineflower in the UI. [Vineflower retry](DEX-ENGINES.md) shows a second rendering when possible and labels pseudo instructions. The original engine output and Smali remain available. The [MCP lab report](MCP-82.md) lists the tools exercised on the two disposable emulators.

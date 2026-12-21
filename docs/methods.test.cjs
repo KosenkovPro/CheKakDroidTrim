@@ -155,3 +155,26 @@ test("engine comparison keeps the exact method across JADX passes", async () => 
   });
   assert.equal((await route("dex_compare:variant:auto", args)).engines, true);
 });
+
+test("Vineflower retry discloses pseudo instructions and escapes APK text", () => {
+  for (const en of [true, false]) {
+    const ctx = vm.createContext({
+      T: (ru, english) => en ? english : ru,
+      esc: (s) => s.replaceAll("<", "&lt;"),
+    });
+    vm.runInContext(fs.readFileSync(require.resolve("../ui/analysis.js"), "utf8"), ctx);
+    const panel = ctx.vineflowerRetryPanel;
+    assert.equal(panel(undefined), "");
+    const html = panel({
+      status: "pseudocode",
+      source: "<script>",
+      explicitCatchAll: 5,
+      uninitializedAllocations: [{ type: "<img>", local: 1 }],
+    });
+    assert.match(html, en ? /Pseudocode/ : /Псевдокод/);
+    assert.match(html, /NEW &lt;img> · ASTORE 1/);
+    assert.match(html, /&lt;script>/);
+    assert.doesNotMatch(html, /<(img|script)>/);
+    assert.doesNotMatch(panel({ status: "failed", failure: "error" }), / open/);
+  }
+});

@@ -61,6 +61,22 @@ function guard() {
     );
     return;
   }
+  assert.deepEqual(
+    execFileSync("adb", ["devices"], { encoding: "utf8" })
+      .trim().split(/\r?\n/).slice(1).sort(),
+    [serial + "\tdevice", "emulator-5588\tdevice"],
+  );
+  for (const id of [serial, "emulator-5588"]) {
+    for (const [prop, expected] of [
+      ["ro.kernel.qemu", "1"],
+      ["ro.boot.qemu.avd_name", "Api36"],
+      ["ro.build.version.sdk", "36"],
+      ["sys.boot_completed", "1"],
+    ])
+      assert.equal(execFileSync("adb", ["-s", id, "shell", "getprop", prop], {
+        encoding: "utf8", timeout: 10000,
+      }).trim(), expected);
+  }
   assert.match(adb("pm", "list", "users"), /UserInfo\{10:TrimLab:/);
 }
 guard();
@@ -96,6 +112,7 @@ async function tool(name, args = {}) {
   if (
     [
       "apply",
+      "install_apk",
       "reboot",
       "snapshot",
       "policy",
@@ -103,7 +120,7 @@ async function tool(name, args = {}) {
       "emergency_restore",
       "privacy_profile",
       "restore_selected",
-    ].includes(name)
+    ].includes(name) || (name === "rollback" && args.action === "apply")
   ) {
     guard();
     assert.equal(args.serial, serial);
@@ -111,6 +128,7 @@ async function tool(name, args = {}) {
   console.log(">", name, args.action || args.target || "");
   let result = await call("tools/call", { name, arguments: args });
   passed.add(name);
+  console.log("OK", name, args.action || args.target || "");
   return result;
 }
 const watchdog = setTimeout(() => {
@@ -949,6 +967,26 @@ async function main() {
         abs,
         /abstract boolean readField\(int /,
       );
+      const constructors = await tool("dex_methods", {
+        ...base,
+        run: list.run,
+        query: "AndroidParagraphIntrinsics;-><init>(",
+      });
+      assert.equal(constructors.matches, 1);
+      const { dex, descriptor } = constructors.rows[0];
+      const retryArgs = { ...args, dex, descriptor };
+      const recovered = await tool("dex_compare", retryArgs);
+      const retry = recovered.alternatives.vineflowerRetry;
+      assert.equal(recovered.alternatives.vineflower.status, "stub");
+      assert.equal(retry.status, "pseudocode");
+      assert.equal(retry.syntaxErrors, 0);
+      assert.equal(retry.explicitCatchAll, 5);
+      assert.match(retry.source, /allocateWithoutConstructor\(PlaceholderSpan\.class\)/);
+      assert.match(recovered.smali, /new-instance .*PlaceholderSpan;/);
+      assert.deepEqual(await tool("dex_compare", retryArgs), {
+        ...recovered, cacheHit: true,
+      });
+      console.log("PASS explicit exception handlers and allocation pseudocode");
       return;
     }
   }
@@ -1771,6 +1809,9 @@ async function main() {
     0,
   );
   await tool("navigate", { page: "center" });
+  const knowledge = await tool("knowledge_update", { action: "status" });
+  assert.equal(knowledge.builtin, require("../knowledge/catalog.json").version);
+  assert.match(knowledge.currentDigest, /^[a-f0-9]{64}$/);
   for (const name of [
     "knowledge",
     "activity",
@@ -2046,11 +2087,8 @@ async function main() {
   assert.equal(after.serial, serial);
   assert(!after.stale);
   assert.equal(after.profiles.length, 2);
-  assert.deepEqual(
-    names.filter((n) => !passed.has(n)),
-    [],
-  );
   await tool("policy", { mode: "read", serial });
+  assert.deepEqual(names.filter((n) => !passed.has(n)), []);
   console.log("PASS", passed.size, "MCP tools");
 }
 main()

@@ -888,6 +888,32 @@ function dependencyExplorer(data) {
     "</div></div></section>"
   );
 }
+function vineflowerRetryPanel(retry) {
+  if (!retry) return "";
+  const allocations = retry.uninitializedAllocations || [];
+  const usable = ["parsed", "pseudocode"].includes(retry.status);
+  const title = T("Повторный анализ Vineflower", "Vineflower retry");
+  return (
+    "<details" + (usable ? " open" : "") + "><summary>" +
+    title + " · " + esc(retry.status) + "</summary>" +
+    (retry.explicitCatchAll
+      ? "<p>" + T(
+          "Обработчики всех исключений показаны через catch (Throwable). Количество — ",
+          "Catch-all handlers shown as catch (Throwable). Count — ",
+        ) + esc(String(retry.explicitCatchAll)) + "</p>"
+      : "") +
+    (allocations.length
+      ? "<p class='warn'>" + T(
+          "Псевдокод. DroidTrimPseudo.allocateWithoutConstructor обозначает выделение объекта без вызова конструктора. Сверьте со Smali.",
+          "Pseudocode. DroidTrimPseudo.allocateWithoutConstructor denotes allocation without calling a constructor. Check against Smali.",
+        ) + "</p>" +
+        allocations.map((site) =>
+          "<p>NEW " + esc(site.type) + " · ASTORE " + esc(String(site.local)) + "</p>",
+        ).join("")
+      : "") +
+    "<pre>" + esc(retry.source || retry.failure || "") + "</pre></details>"
+  );
+}
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
   if (data?.mode === "compare_packages") return comparisonPanel(data) + detail;
@@ -1454,7 +1480,8 @@ function analysisPanel(data, raw) {
                   esc(alt[key].status) +
                   "</h4><pre>" +
                   esc(alt[key].source || alt[key].failure) +
-                  "</pre>",
+                  "</pre>" +
+                  (key === "vineflower" ? vineflowerRetryPanel(alt.vineflowerRetry) : ""),
               )
               .join("")
         : "";

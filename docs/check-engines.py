@@ -41,7 +41,17 @@ def main():
             # A syntactically valid stub must never be reported as parsed.
             assert vf["status"] == "stub" and vf["stubMarker"]
             assert "couldn't be decompiled" in vf["source"].lower()
+            retry = alt["vineflowerRetry"]
+            assert retry["status"] == "pseudocode" and not retry["stubMarker"]
+            assert retry["explicitCatchAll"] == 5
+            assert retry["syntaxErrors"] == 0 and retry["declarations"] == 1
+            assert len(retry["uninitializedAllocations"]) == 1
+            assert retry["uninitializedAllocations"][0]["type"].endswith("/PlaceholderSpan")
+            assert "DroidTrimPseudo.allocateWithoutConstructor(PlaceholderSpan.class)" in retry["source"]
+            assert "throw null;" in retry["source"]
+            print("Vineflower retry", retry["status"], len(retry["source"]), flush=True)
         else:
+            assert "vineflowerRetry" not in alt
             assert vf["status"] == "parsed" and not vf["stubMarker"]
         assert alt["vineflower"]["declarations"] == 1
         assert alt["cfr"]["status"] in ("parsed", "syntaxError")

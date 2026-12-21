@@ -177,6 +177,52 @@ class EngineView {
         return out;
     }
 
+    // Only operate on the verified display copy. The result is never executed.
+    static Map<String,Object> retryView(Target display) {
+        try {
+            var cls = new ClassNode();
+            new ClassReader(display.bytes).accept(cls,0);
+            var method = cls.methods.get(0);
+            int catches = 0;
+            for (var block : method.tryCatchBlocks) {
+                if (block.type == null) {
+                    block.type = "java/lang/Throwable";
+                    catches++;
+                }
+            }
+            var sites = new ArrayList<Map<String,Object>>();
+            var insns = method.instructions;
+            for (var insn : insns.toArray()) {
+                if (insn.getOpcode() != Opcodes.NEW) continue;
+                var store = insn.getNext();
+                if (store == null || store.getOpcode() != Opcodes.ASTORE) continue;
+                var value = store.getNext();
+                if (value == null || value.getOpcode() != Opcodes.ACONST_NULL) continue;
+                var end = value.getNext();
+                if (end == null || end.getOpcode() != Opcodes.ATHROW) continue;
+                // Java has no syntax for NEW without invokespecial. Preserve the
+                // allocation explicitly instead of inventing a constructor call.
+                if (sites.size() >= 64) return Map.of("status","limit");
+                var type = ((org.objectweb.asm.tree.TypeInsnNode)insn).desc;
+                sites.add(Map.of("type",type,"local",((org.objectweb.asm.tree.VarInsnNode)store).var));
+                insns.insertBefore(insn,new org.objectweb.asm.tree.LdcInsnNode(Type.getObjectType(type)));
+                insns.set(insn,new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
+                    "DroidTrimPseudo","allocateWithoutConstructor","(Ljava/lang/Class;)L"+type+";",false));
+            }
+            if (catches == 0 && sites.isEmpty()) return Map.of();
+            var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cls.accept(writer);
+            var result = evaluate("vineflower",new Target(display.name,writer.toByteArray()));
+            result.put("explicitCatchAll",catches);
+            result.put("uninitializedAllocations",sites);
+            if ("parsed".equals(result.get("status")) && !sites.isEmpty())
+                result.put("status","pseudocode");
+            return result;
+        } catch (Exception | LinkageError | StackOverflowError e) {
+            return Map.of("status","failed","failure",e.getClass().getSimpleName());
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var gson = new Gson();
         var q = gson.fromJson(Files.readString(Path.of("request.json")),Request.class);
@@ -188,7 +234,13 @@ class EngineView {
             var aliases = new LinkedHashMap<String,String>();
             var display = displayCopy(target,aliases);
             result.put("aliases",aliases);
-            for (var name : List.of("cfr","vineflower")) result.put(name,evaluate(name,display));
+            result.put("cfr",evaluate("cfr",display));
+            var vf = evaluate("vineflower",display);
+            result.put("vineflower",vf);
+            if (Set.of("stub","syntaxError").contains(vf.get("status"))) {
+                var retry = retryView(display);
+                if (!retry.isEmpty()) result.put("vineflowerRetry",retry);
+            }
         } catch (Exception | LinkageError | StackOverflowError e) {
             result.put("conversionFailure",e.getClass().getSimpleName());
         }
