@@ -31,7 +31,7 @@
 
 Проверяйте SHA256SUMS.txt и аттестации сборок GitHub. Для встроенной установки следующих обновлений нужен настроенный GitHub CLI. Ручная установка доступна через Releases. **Нет подписи издателя Windows, Apple Developer ID и нотарификации macOS.** Основные испытания ADB проводились на эмуляторах под Windows. Сопряжение по коду проверено через проброс портов эмулятора. Проверки установщиков в CI не заменяют тестирование на каждом компьютере.
 
-[Руководство](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.6.0/README.md) · [English](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.6.0/docs/EN.md) · [MCP](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.6.0/docs/MCP.md)
+[Отчёт приёмки](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.6.0/docs/ACCEPTANCE-1.6.md) · [Руководство](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.6.0/README.md) · [English](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.6.0/docs/EN.md) · [MCP](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v1.6.0/docs/MCP.md)
 
 ### English
 

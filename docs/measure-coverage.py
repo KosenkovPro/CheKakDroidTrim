@@ -15,7 +15,8 @@ CRITICAL = {
     "src/selection.rs", "src/privacy_profile.rs", "src/archive.rs", "src/vault.rs",
     "src/transfer.rs", "src/mcp/access.rs", "src/updates.rs", "src/knowledge.rs",
     "src/lab.rs", "src/containers.rs", "src/containers/toc.rs", "src/containers/xapk.rs", "src/mcp.rs", "src/oem.rs",
-    "core/src/manifest.rs", "src/apk_manifest.rs",
+    "core/src/manifest.rs", "src/apk_manifest.rs", "src/mcp/status.rs",
+    *(["src/mcp/browser.rs"] if os.name == "nt" else []),
 }
 
 
@@ -100,7 +101,7 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         objects = ["-object", app]
         suites = ["access-lab", "tasks-lab", "manifest-cli", "links-cli", "impact-cli"]
         if recovery:
-            suites.append("safe-cli")
+            suites.extend(["bridge-loss", "safe-cli"])
         for suite in suites:
             env = {**os.environ, "TRIM_COVERAGE_EXE":str(app),
                    "LLVM_PROFILE_FILE":str(tmp/f"{suite}-%p-%m.profraw")}
