@@ -978,6 +978,46 @@
     }
   },
   {
+    "name": "archive_transfer",
+    "description": "Export an APK generation as encrypted .tar.age or import a portable copy for the same device, profile and package. Local password prompt only. No Android changes. Export requires archiveId. Import with transferId or a local file dialog.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "export",
+            "import"
+          ]
+        },
+        "archiveId": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "transferId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "serial",
+        "user",
+        "package",
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "archive_versions",
     "description": "List APK backup generations for a package, newest first. Structural checks only. Use verify_apk before trusting an archive.",
     "inputSchema": {

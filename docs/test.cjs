@@ -599,6 +599,8 @@ const { chromium } = require("playwright-core"),
         !audit.includes("<test>"),
         offlineKit,
         offlineCatalog,
+        versions.includes("x:archive_transfer:export:123") &&
+          !versions.includes("x:archive_transfer:export:122"),
         versions.includes("x:verify_apk:123") &&
           !versions.includes("x:verify_apk:122") &&
           !versions.includes("x:install_apk:") &&
@@ -667,6 +669,27 @@ const { chromium } = require("playwright-core"),
     assert(pixels[1][0] > 200 && pixels[2][2] > 200);
     assert.deepEqual(analysis, [true, true, true]);
     await page.click("[data-do=tab5]");
+    await page.fill("#ztransferPackage", "org.example.app0002");
+    await page.fill("#zgeneration", "123");
+    await page.click('[data-do="x:archive_transfer:export"]');
+    const secretFields = page.locator("dialog input[type=password]");
+    assert.equal(await secretFields.count(), 2);
+    await secretFields.first().fill("test-mismatch-value");
+    await secretFields.last().fill("different");
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !busy);
+    assert.equal(await secretFields.count(), 0);
+    assert(
+      !(await page.evaluate(() =>
+        JSON.stringify(localStorage).includes("test-mismatch-value"),
+      )),
+    );
+    await page.fill("#ztransferPackage", "org.example.app0002");
+    await page.click('[data-do="x:archive_transfer:import"]');
+    assert.equal(await secretFields.count(), 1);
+    await page.click("dialog [data-do=no]");
+    await page.waitForFunction(() => !busy);
+    assert.equal(await secretFields.count(), 0);
     await page.click('[data-do="x:analyze_device"]');
     await page.waitForSelector("#result");
     await page.click('[data-do="x:close"]');

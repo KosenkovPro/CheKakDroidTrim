@@ -243,6 +243,7 @@ const toolsExtra = new Set([
   "graph",
   "firmware",
   "scenario",
+  "archive_transfer",
   "archive_versions",
   "verify_apk",
   "restore_selected",
@@ -262,7 +263,94 @@ const toolsExtra = new Set([
   "activity",
   "knowledge",
 ]);
+async function transferArchive(a) {
+  const exporting = a.action === "export";
+  if (
+    !a.serial ||
+    !Number.isInteger(a.user) ||
+    a.user < 0 ||
+    !a.package ||
+    !["export", "import"].includes(a.action)
+  )
+    throw T(
+      "Укажите устройство, профиль и пакет",
+      "Specify device, profile and package",
+    );
+  if (
+    exporting
+      ? !/^\d+$/.test(a.archiveId) || a.transferId !== undefined
+      : a.archiveId !== undefined ||
+        (a.transferId !== undefined && !/^[a-f0-9]{32}$/.test(a.transferId))
+  )
+    throw T("Проверьте ID архива или переноса", "Check archive or transfer ID");
+  const title = exporting
+    ? T("Зашифровать копию APK", "Encrypt APK backup")
+    : T(
+        "Импортировать архив в локальное хранилище",
+        "Import archive to local storage",
+      );
+  const pending = confirmPlan(
+    [
+      title,
+      a.serial + " · #" + a.user + " · " + a.package,
+      a.archiveId ||
+        a.transferId ||
+        T("Выбор файла после подтверждения", "Choose file after confirmation"),
+      T(
+        "Пароль вводится только в этом окне. Локальное хранилище APK остаётся незашифрованным.",
+        "Enter the password only here. Local APK storage remains unencrypted.",
+      ),
+    ].join("\n"),
+    exporting ? T("Экспорт", "Export") : T("Импорт", "Import"),
+  );
+  const fields = [];
+  for (const label of [
+    T("Пароль", "Passphrase"),
+    ...(exporting ? [T("Повторите пароль", "Repeat passphrase")] : []),
+  ]) {
+    const wrapper = document.createElement("label");
+    wrapper.textContent = label + " ";
+    const input = document.createElement("input");
+    input.type = "password";
+    input.autocomplete = exporting ? "new-password" : "current-password";
+    wrapper.append(input);
+    $("dialog section").append(wrapper);
+    fields.push(input);
+  }
+  fields[0].focus();
+  let passphrase;
+  try {
+    if (!(await pending) || stop) throw "cancelled";
+    passphrase = fields[0].value;
+    if (!passphrase.trim() || (exporting && passphrase !== fields[1].value))
+      throw T(
+        "Пароль пуст или не совпадает",
+        "Passphrase missing or mismatched",
+      );
+  } finally {
+    for (const input of fields) {
+      input.value = "";
+      input.parentElement.remove();
+    }
+  }
+  return invoke("run", {
+    id: ++op,
+    serial: a.serial,
+    job: {
+      kind: "Transfer",
+      request: {
+        action: a.action,
+        user: a.user,
+        package: a.package,
+        archiveId: a.archiveId,
+        transferId: a.transferId,
+        passphrase,
+      },
+    },
+  });
+}
 async function extra(name, a = {}) {
+  if (name === "archive_transfer") return transferArchive(a);
   if (name === "recovery_kit") {
     if (
       !a.serial ||
@@ -1039,6 +1127,23 @@ function center(card) {
           b("recovery_kit", T("Создать комплект", "Create kit")),
         )
       : "") +
+    pane(
+      T("Зашифрованная копия APK", "Encrypted APK backup"),
+      ...(!d
+        ? [
+            input("transferSerial", T("Устройство", "Serial")),
+            input("transferUser", T("Профиль", "Profile"), "number"),
+          ]
+        : []),
+      input("transferPackage", T("Имя пакета", "Package ID")),
+      input("generation", T("ID версии для экспорта", "Archive ID for export")),
+      b("archive_transfer:export", T("Зашифровать", "Encrypt")),
+      input(
+        "transferToken",
+        T("ID переноса или диалог", "Transfer ID or dialog"),
+      ),
+      b("archive_transfer:import", T("Импортировать", "Import")),
+    ) +
     (report
       ? card(
           T("Результат", "Result"),
@@ -1216,6 +1321,32 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "archive_transfer") {
+    const generation = k.split(":")[3];
+    if (generation !== undefined) {
+      const prev = JSON.parse(report);
+      if (
+        prev.mode !== "archive_versions" ||
+        prev.profile !== user?.id ||
+        !prev.versions.some(
+          (v) => v.archiveId === generation && v.status === "unchecked",
+        )
+      )
+        throw "Invalid archive selection";
+      a.package = prev.package;
+      a.archiveId = generation;
+    } else {
+      if (!d) {
+        a.serial = field("transferSerial").trim();
+        a.user = /^\d+$/.test(field("transferUser"))
+          ? Number(field("transferUser"))
+          : null;
+      }
+      a.package = field("transferPackage").trim();
+      if (action === "export") a.archiveId = field("generation").trim();
+      else a.transferId = field("transferToken").trim() || undefined;
+    }
+  }
   if (name === "recovery_kit") {
     if (d) a.packages = [...selected];
     else {

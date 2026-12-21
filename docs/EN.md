@@ -156,3 +156,16 @@ CheKakDroidTrim --call recovery_kit '{"serial":"emulator-5584","user":0,"snapsho
 The response contains folder, manifest and sha256. Save the hashes separately and keep the directory intact. The kit contains plaintext identifiers. A complete saved profile is required. Only packages enabled in that snapshot qualify. A safe_apply snapshot additionally restricts recovery to its original target list.
 
 The scripts need an authorized adb on PATH and a working Package Manager. Run without arguments to preview. To apply, use -Apply in PowerShell or --apply in shell and confirm the exact device and profile. Check identity before reusing a network address or emulator port. The scripts verify each result and stop on failure. They cannot recover deleted data or a missing system APK. See the [standalone instructions](../src/recovery/README.md).
+
+## Encrypted APK transfers
+
+Use the control center or call archive_transfer via MCP or CLI. Even offline, specify the original serial, user and package. Example in PowerShell 7 with a sample generation ID
+
+```powershell
+CheKakDroidTrim --call archive_transfer '{"serial":"emulator-5584","user":0,"package":"com.android.egg","action":"export","archiveId":"1797811472484"}'
+CheKakDroidTrim --call archive_transfer '{"serial":"emulator-5584","user":0,"package":"com.android.egg","action":"import"}'
+```
+
+Export returns path and transferId. Copy the .tar.age file from transfers to another computer and select it locally on import, or supply transferId to reuse a local export. Both commands require a graphical session for the passphrase. Confirm it twice on export and keep it separately. The app cannot recover it. The tool rejects passwords and arbitrary paths in arguments.
+
+Only the exported file is encrypted. Local storage and temporary verification files contain plaintext APKs. Backups exclude app data. Verification requires aapt, Java and apksigner.jar. CheKakDroidTrim-1 supports a manifest up to 1 MiB and up to 1024 APKs totaling 16 GiB. Import checks the original device, profile, package, part list, SHA-256, versions and signatures before creating a local generation. Installation and Android compatibility checks are separate. If the reply is lost, check archive_versions after reconnecting the original emulator before retrying.

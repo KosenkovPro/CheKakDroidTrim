@@ -121,27 +121,19 @@ pub fn analyze(path: &Path, deep: bool) -> R<Value> {
         json!({"abis":abis,"dex":dexes,"namespaceCount":names.len(),"namespaces":names.iter().take(500).collect::<Vec<_>>(),"sdkHints":hints}),
     )
 }
-pub fn verify(
-    t: &mut impl Transport,
-    dir: &Path,
-    d: &Scan,
-    user: u32,
-    p: &str,
-    archive: Option<&str>,
-    approved: Option<&str>,
-) -> R<Value> {
-    let tmp = tempfile::tempdir_in(dir).map_err(err)?;
-    let mut paths = vec![];
+pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
+    if count == 0 {
+        return Err("Empty archive".into());
+    }
     let mut certs = None;
     let mut abis = BTreeSet::new();
     let mut version = None;
     let mut splits = BTreeSet::new();
-    let (mut report, manifest) = vault::stage(dir, d, user, p, archive, tmp.path())?;
-    for i in 0..report["verifiedFiles"].as_u64().ok_or("files")? as usize {
+    for i in 0..count {
         if stopped() {
             return Err("cancelled".into());
         }
-        let target = tmp.path().join(format!("{i}.apk"));
+        let target = folder.join(format!("{i}.apk"));
         let sign = signatures(&target)?;
         if certs.get_or_insert(sign.clone()) != &sign {
             return Err("Split certificate mismatch".into());
@@ -168,16 +160,41 @@ pub fn verify(
         for abi in analyze(&target, false)?["abis"].as_array().unwrap() {
             abis.insert(abi.as_str().unwrap().to_string());
         }
-        paths.push(target);
     }
+    let mut report = json!({});
     report["splitNames"] = json!(splits.iter().filter(|x| !x.is_empty()).collect::<Vec<_>>());
-    let supported = shell(t, &d.serial, "getprop ro.product.cpu.abilist")?;
-    let compatible = abis.is_empty() || supported.split(',').any(|a| abis.contains(a));
     report["abis"] = json!(abis);
-    report["deviceAbis"] = json!(supported);
-    report["abiSupported"] = json!(compatible);
     report["signers"] = json!(certs);
     report["versionCode"] = json!(version);
+    Ok(report)
+}
+pub fn verify(
+    t: &mut impl Transport,
+    dir: &Path,
+    d: &Scan,
+    user: u32,
+    p: &str,
+    archive: Option<&str>,
+    approved: Option<&str>,
+) -> R<Value> {
+    let tmp = tempfile::tempdir_in(dir).map_err(err)?;
+    let (mut report, manifest) = vault::stage(dir, d, user, p, archive, tmp.path())?;
+    let count = report["verifiedFiles"].as_u64().ok_or("files")? as usize;
+    let checked = check_parts(tmp.path(), p, count)?;
+    let certs: Option<BTreeSet<String>> =
+        serde_json::from_value(checked["signers"].clone()).map_err(err)?;
+    let abis: BTreeSet<String> = serde_json::from_value(checked["abis"].clone()).map_err(err)?;
+    let paths = (0..count)
+        .map(|i| tmp.path().join(format!("{i}.apk")))
+        .collect::<Vec<_>>();
+    report
+        .as_object_mut()
+        .unwrap()
+        .extend(checked.as_object().unwrap().clone());
+    let supported = shell(t, &d.serial, "getprop ro.product.cpu.abilist")?;
+    let compatible = abis.is_empty() || supported.split(',').any(|a| abis.contains(a));
+    report["deviceAbis"] = json!(supported);
+    report["abiSupported"] = json!(compatible);
     let digest = hash(manifest["files"].to_string().as_bytes());
     report["archiveDigest"] = json!(digest);
     let approval = hash(

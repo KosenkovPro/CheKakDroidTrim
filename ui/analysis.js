@@ -272,6 +272,33 @@ function analysisPanel(data, raw) {
       detail
     );
   }
+  if (data?.mode === "archive_transfer") {
+    return (
+      "<h3>" +
+      (data.action === "export"
+        ? T("Создан зашифрованный архив", "Encrypted backup created")
+        : T("Копия добавлена в хранилище", "Backup imported")) +
+      "</h3><p>" +
+      esc(data.package) +
+      " · ID " +
+      esc(data.archiveId) +
+      " · " +
+      data.files.length +
+      " APK</p>" +
+      (data.path
+        ? "<p><code>" +
+          esc(data.path) +
+          "</code></p><p>" +
+          T("ID переноса", "Transfer ID") +
+          " · <code>" +
+          esc(data.transferId) +
+          "</code></p>"
+        : "<p>" +
+          T("Состояние Android не менялось.", "Android state was unchanged.") +
+          "</p>") +
+      detail
+    );
+  }
   if (data?.mode === "archive_versions") {
     const restore = user?.rows?.[data.package] === "Uninstalled";
     return (
@@ -335,6 +362,13 @@ function analysisPanel(data, raw) {
               "outline",
               "",
               busy || stale,
+            ) +
+            btn(
+              "x:archive_transfer:export:" + v.archiveId,
+              T("Зашифровать", "Encrypt"),
+              "outline",
+              "",
+              busy,
             ) +
             (restore && v.sameBuild
               ? btn(

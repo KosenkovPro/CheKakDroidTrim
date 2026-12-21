@@ -227,7 +227,41 @@ pub fn stage(
     target: &Path,
 ) -> R<(Value, Value)> {
     check_target(d, user, p)?;
-    let root = root(dir, &d.serial, user, p);
+    let (folder, g) = copy_generation(dir, &d.serial, user, p, id, target)?;
+    let id = folder
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("Archive ID")?;
+    let meta = lab::metadata(&target.join("0.apk"))?;
+    let identity = meta["package"]
+        .as_str()
+        .is_some_and(|v| v.starts_with(&format!("name='{p}' ")));
+    let sdk = meta["sdk"].as_str().and_then(|v| v.parse::<u32>().ok());
+    let report = json!({"archiveId":id,"package":p,"verifiedFiles":g.parts.len(),"sameBuild":same_build(d,&g.manifest),"packageMatches":identity,"minSdk":sdk,"sdkSupported":sdk.zip(d.sdk).map(|(min,s)|s>=min),"folder":folder});
+    Ok((report, g.manifest))
+}
+
+pub(super) fn portable_stage(
+    dir: &Path,
+    serial: &str,
+    user: u32,
+    p: &str,
+    id: &str,
+    target: &Path,
+) -> R<Value> {
+    Ok(copy_generation(dir, serial, user, p, Some(id), target)?
+        .1
+        .manifest)
+}
+fn copy_generation(
+    dir: &Path,
+    serial: &str,
+    user: u32,
+    p: &str,
+    id: Option<&str>,
+    target: &Path,
+) -> R<(PathBuf, Generation)> {
+    let root = root(dir, serial, user, p);
     let ids = generations(&root)?;
     let id = match id {
         Some(id) if ids.iter().any(|v| v == id) => id,
@@ -239,15 +273,8 @@ pub fn stage(
         let out = fs::File::create_new(target.join(format!("{i}.apk"))).map_err(err)?;
         check_copy(path, &g.manifest["files"][i], out)?;
     }
-    let meta = lab::metadata(&target.join("0.apk"))?;
-    let identity = meta["package"]
-        .as_str()
-        .is_some_and(|v| v.starts_with(&format!("name='{p}' ")));
-    let sdk = meta["sdk"].as_str().and_then(|v| v.parse::<u32>().ok());
-    let report = json!({"archiveId":id,"package":p,"verifiedFiles":g.parts.len(),"sameBuild":same_build(d,&g.manifest),"packageMatches":identity,"minSdk":sdk,"sdkSupported":sdk.zip(d.sdk).map(|(min,s)|s>=min),"folder":root.join(id)});
-    Ok((report, g.manifest))
+    Ok((root.join(id), g))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;

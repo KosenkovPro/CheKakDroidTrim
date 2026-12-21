@@ -31,6 +31,7 @@ mod profile_links;
 mod recovery;
 mod safe;
 mod selection;
+mod transfer;
 mod updates;
 mod vault;
 static BUSY: Mutex<()> = Mutex::new(());
@@ -166,6 +167,9 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 enum Job {
     OemAudit,
     OemCatalog,
+    Transfer {
+        request: transfer::Request,
+    },
     RecoveryKit {
         user: u32,
         packages: Vec<String>,
@@ -297,6 +301,10 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
     let s = &serial;
+    if let Job::Transfer { request } = job {
+        let _lease = acquire_device(&dir)?;
+        return transfer::run(&dir, s, request);
+    }
     if let Job::RecoveryKit {
         user,
         packages,
@@ -395,7 +403,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 safe::ask(&app, id, s, user, &ids, point)
             })
         }
-        Job::RecoveryKit { .. } | Job::OemCatalog => unreachable!(),
+        Job::Transfer { .. } | Job::RecoveryKit { .. } | Job::OemCatalog => unreachable!(),
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
         Job::ProfileLinks { user, packages } => {
             profile_links::read(&mut t, &d, &dir, user, packages, |i, n, p| {

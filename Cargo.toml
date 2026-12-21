@@ -21,6 +21,8 @@ tempfile="3"
 sha2="0.10"
 semver="1"
 reqwest= {version="0.12",default-features=false,features= ["rustls-tls", "json"] }
+age = { version = "0.11", default-features = false }
+tar = { version = "0.4", default-features = false }
 [profile.dev]
 debug=0
 [profile.release]

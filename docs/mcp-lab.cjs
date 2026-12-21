@@ -1243,6 +1243,20 @@ async function main() {
         package: pkg,
       });
       assert.equal(generations.versions[0].archiveId, result[0].archiveId);
+      const transferTarget = { serial, user: 0, package: pkg };
+      const exported = await tool("archive_transfer", {
+        ...transferTarget,
+        action: "export",
+        archiveId: result[0].archiveId,
+      });
+      const imported = await tool("archive_transfer", {
+        ...transferTarget,
+        action: "import",
+        transferId: exported.transferId,
+      });
+      assert.deepEqual(imported.files, result[0].files);
+      assert.deepEqual(imported.verification, exported.verification);
+      assert.notEqual(imported.archiveId, result[0].archiveId);
     }
     if (name === "metadata") {
       assert(result.metadata.label);
