@@ -260,6 +260,7 @@ const toolsExtra = new Set([
   "emergency_restore",
   "wireless",
   "changes",
+  "reactivation_history",
   "ota_report",
   "metadata",
   "view",
@@ -424,6 +425,12 @@ async function extra(name, a = {}) {
       save();
     }
     return result;
+  }
+  if (name === "reactivation_history") {
+    if (!serial || a.serial !== serial) throw "Device mismatch";
+    const result = await run("Reactivations", { acknowledge: a.acknowledge });
+    if (d) d.reactivation = { ...d.reactivation, unread: result.unread };
+    return { ...result, watch: d?.reactivation, stale };
   }
   if (name === "system_health") {
     if (!serial || !Number.isInteger(user?.id)) throw "Sync first";
@@ -1136,6 +1143,13 @@ function center(card) {
               ),
             ) +
             row(
+              b(
+                "reactivation_history",
+                T("Повторная активация и OTA", "Reactivations and OTA") +
+                  " · " +
+                  (d.reactivation?.unread || 0),
+                d.reactivation?.unread ? "warn" : "outline",
+              ),
               b("oem_catalog", T("Каталог OEM", "OEM catalog")),
               b("oem_audit", T("Аудит OEM", "OEM audit")),
               b("oem_profile", "OEM · " + (d.oem?.family || "—")),
@@ -1415,6 +1429,12 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "reactivation_history" && action === "ack") {
+    const prev = JSON.parse(report);
+    if (prev.mode !== "reactivation_history") throw "History required";
+    a.acknowledge = prev.events[Number(k.split(":")[3])]?.id;
+    if (!a.acknowledge) throw "Event required";
+  }
   if (name === "performance") {
     a.id = undefined;
     if (action === "record") {

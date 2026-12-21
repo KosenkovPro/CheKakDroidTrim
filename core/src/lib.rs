@@ -24,6 +24,48 @@ pub struct Adb<F, C> {
     pub report: F,
     pub cancelled: C,
 }
+// A process name can contain words such as "offline" or "failed".
+// Exclude only numeric PID/RSS rows under the expected header from diagnostics.
+fn process_table_failure(text: &str) -> Option<&'static str> {
+    let mut lines = text.lines();
+    if !lines
+        .next()
+        .is_some_and(|line| line.split_whitespace().eq(["PID", "RSS", "NAME"]))
+    {
+        return failure(text);
+    }
+    for line in lines {
+        let mut fields = line.split_whitespace();
+        if fields.next().and_then(|v| v.parse::<u32>().ok()).is_some()
+            && fields.next().and_then(|v| v.parse::<u64>().ok()).is_some()
+            && fields.next().is_some()
+        {
+            continue;
+        }
+        if let Some(reason) = failure(line) {
+            return Some(reason);
+        }
+    }
+    None
+}
+#[test]
+fn process_names_do_not_change_transport_status() {
+    let rows = "PID RSS NAME\n 46 0 [kworker/3:0-cgroup_offline]\n 77 512 app.failed";
+    assert_eq!(process_table_failure(rows), None);
+    assert_eq!(
+        process_table_failure("error: device offline"),
+        Some("offline")
+    );
+    assert_eq!(
+        process_table_failure(&format!("{rows}\nerror: device offline")),
+        Some("offline")
+    );
+    assert_eq!(
+        process_table_failure("PID RSS NAME\nPermission Denial: ps"),
+        Some("denied")
+    );
+    assert_eq!(failure("device offline"), Some("offline"));
+}
 fn package_dump_failure(s: &str) -> Option<&'static str> {
     // ART includes historical diagnostics in successful package dumps.
     let diagnostic = s
@@ -105,7 +147,8 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
         } else {
             a.join(" ")
         };
-        let sensitive = a.contains(&"logcat") || a.get(3) == Some(&"base64");
+        let ps_table = a.ends_with(&["shell", "ps", "-A", "-o", "PID,RSS,NAME"]);
+        let sensitive = ps_table || a.contains(&"logcat") || a.get(3) == Some(&"base64");
         let mut code = -1;
         let mut lines = 0;
         let mut warn = String::new();
@@ -179,7 +222,9 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
                 if a.first() == Some(&"devices") || a.last() == Some(&"help") {
                     None
                 } else {
-                    if a.get(3..5) == Some(&["dumpsys", "package"][..]) {
+                    if ps_table {
+                        process_table_failure(&s)
+                    } else if a.get(3..5) == Some(&["dumpsys", "package"][..]) {
                         package_dump_failure(&s)
                     } else {
                         failure(&s)

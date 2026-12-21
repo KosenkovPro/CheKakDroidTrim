@@ -277,3 +277,120 @@ function otaPanel(data) {
       .join("")
   );
 }
+
+function reactivationPanel(data) {
+  const stamp = (at) =>
+    esc(new Date(at).toLocaleString(pref.en ? "en-US" : "ru-RU"));
+  const watch = data.watch;
+  const profileList = (ids) => ids.map((id) => "#" + (id ?? "?")).join(", ");
+  return (
+    "<h3>" +
+    T("Повторная активация и OTA", "Reactivations and OTA") +
+    " · " +
+    T("Непрочитано", "Unread") +
+    " " +
+    esc(data.unread) +
+    "</h3>" +
+    "<p>" +
+    T(
+      "Сравниваются полные синхронизации. Пакеты могли включить вручную или при восстановлении. Причина изменения неизвестна.",
+      "Compares complete syncs. Packages may have been enabled manually or restored. The cause is unknown.",
+    ) +
+    "</p>" +
+    (data.stale
+      ? "<p class='warn'>" + T("Данные устарели", "Stale data") + "</p>"
+      : "") +
+    (watch?.issue
+      ? "<p class='warn'>" +
+        T("Сравнение пропущено", "Comparison skipped") +
+        " · " +
+        esc(watch.issue) +
+        "</p>"
+      : "") +
+    (watch?.skipped?.length
+      ? "<p class='warn'>" +
+        T("Неполные профили", "Incomplete profiles") +
+        " · " +
+        esc(profileList(watch.skipped)) +
+        "</p>"
+      : "") +
+    (watch?.initialized?.length
+      ? "<p>" +
+        T("Начато наблюдение", "Monitoring started") +
+        " · " +
+        esc(profileList(watch.initialized)) +
+        "</p>"
+      : "") +
+    (data.dropped
+      ? "<p>" +
+        T(
+          "Старые записи за пределами истории",
+          "Older records outside retention",
+        ) +
+        " · " +
+        esc(data.dropped) +
+        "</p>"
+      : "") +
+    (!data.events.length
+      ? "<p>" +
+        T("События пока не зарегистрированы", "No events recorded yet") +
+        "</p>"
+      : "") +
+    data.events
+      .map((e, i) => {
+        const change =
+          e.from && e.to
+            ? e.from !== e.to
+              ? T("Сборка изменилась", "Build changed")
+              : T("Та же сборка", "Same build")
+            : T("Сборка неизвестна", "Unknown build");
+        return (
+          "<details" +
+          (!e.acknowledged ? " open" : "") +
+          "><summary>" +
+          stamp(e.at) +
+          " · #" +
+          esc(e.profile) +
+          " · " +
+          change +
+          " · " +
+          T("Снова активны", "Reactivated") +
+          " " +
+          e.changes.length +
+          "</summary>" +
+          "<p>" +
+          stamp(e.fromAt) +
+          " → " +
+          stamp(e.at) +
+          "</p><p><code>" +
+          esc(e.from || "—") +
+          " → " +
+          esc(e.to || "—") +
+          "</code></p>" +
+          e.changes
+            .map(
+              (c) =>
+                "<p>" +
+                esc(c.package) +
+                " · " +
+                esc(stateName(c.before)) +
+                " → " +
+                esc(stateName("Enabled")) +
+                "</p>",
+            )
+            .join("") +
+          (e.acknowledged
+            ? "<small>" + T("Прочитано", "Read") + "</small>"
+            : btn(
+                "x:reactivation_history:ack:" + i,
+                T("Отметить прочитанным", "Mark as read"),
+                "outline",
+                "",
+                busy,
+              )) +
+          "</details>"
+        );
+      })
+      .join("")
+  );
+}

@@ -75,6 +75,33 @@ const { chromium } = require("playwright-core"),
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
             if (cmd === "files" && a.op === "batches") return [];
+            if (cmd === "run" && a.job.kind === "Reactivations") {
+              if (
+                a.job.acknowledge !== undefined &&
+                a.job.acknowledge !== "event-1"
+              )
+                throw "Invalid acknowledgement";
+              const acknowledged = Boolean(a.job.acknowledge);
+              return {
+                mode: "reactivation_history",
+                unread: acknowledged ? 0 : 1,
+                dropped: 0,
+                events: [
+                  {
+                    id: "event-1",
+                    profile: 10,
+                    fromAt: 100,
+                    at: 200,
+                    from: "<old>",
+                    to: "new",
+                    acknowledged,
+                    changes: [
+                      { package: "org.example.app0002", before: "Disabled" },
+                    ],
+                  },
+                ],
+              };
+            }
             if (cmd === "run" && a.job.kind === "Performance") {
               const r = a.job.request;
               const base = {
@@ -773,6 +800,19 @@ const { chromium } = require("playwright-core"),
     assert(pixels[1][0] > 200 && pixels[2][2] > 200);
     assert.deepEqual(analysis, [true, true, true]);
     await page.click("[data-do=tab5]");
+    await page.click('[data-do="x:reactivation_history"]');
+    await page.waitForSelector('[data-do="x:reactivation_history:ack:0"]');
+    assert((await page.innerText("main")).includes("<old>"));
+    assert.equal(await page.locator("main old").count(), 0);
+    assert((await page.innerText("nav")).includes("Центр · 1"));
+    await page.click('[data-do="x:reactivation_history:ack:0"]');
+    await page.waitForFunction(() => !busy);
+    assert.equal(
+      await page.locator('[data-do="x:reactivation_history:ack:0"]').count(),
+      0,
+    );
+    assert(!(await page.innerText("nav")).includes("Центр · 1"));
+    await page.click('[data-do="x:close"]');
     await page.fill("#zperfSamples", "3");
     await page.fill("#zperfInterval", "1100");
     await page.click('[data-do="x:performance:record"]');

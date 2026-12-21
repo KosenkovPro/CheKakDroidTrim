@@ -32,6 +32,7 @@ mod performance;
 mod privacy;
 mod privacy_profile;
 mod profile_links;
+mod reactivation;
 mod recovery;
 mod safe;
 mod selection;
@@ -169,6 +170,9 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    Reactivations {
+        acknowledge: Option<String>,
+    },
     Performance {
         request: performance::Request,
     },
@@ -313,6 +317,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
     let s = &serial;
+    if let Job::Reactivations { acknowledge } = job {
+        return reactivation::history(&dir, s, acknowledge.as_deref());
+    }
     if let Job::InspectArchive = job {
         return containers::choose(&dir);
     }
@@ -337,6 +344,13 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     if let Job::Sources { browse } = job {
         return decompile::browse(&dir, s, browse);
     }
+    // A concurrent write may change the inventory mid-scan. In that case
+    // retain the previous watch baseline and still serve the inventory.
+    let watch_lease = if matches!(job, Job::Scan) {
+        acquire_device(&dir).ok()
+    } else {
+        None
+    };
     // Independent MCP and desktop instances must not interleave writes.
     let _lease = if matches!(
         job,
@@ -433,7 +447,11 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 safe::ask(&app, id, s, user, &ids, point)
             })
         }
-        Job::InspectArchive | Job::Transfer { .. } | Job::RecoveryKit { .. } | Job::OemCatalog => {
+        Job::Reactivations { .. }
+        | Job::InspectArchive
+        | Job::Transfer { .. }
+        | Job::RecoveryKit { .. }
+        | Job::OemCatalog => {
             unreachable!()
         }
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
@@ -478,6 +496,11 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         Job::Scan => {
             let mut v = json!(d);
             v["policy"] = json!(policy);
+            v["reactivation"] = if watch_lease.is_some() {
+                reactivation::observe(&mut t, &dir, &d).unwrap_or_else(|e| json!({"issue":e}))
+            } else {
+                json!({"issue":"busy"})
+            };
             v["meta"] = inventory_meta(&mut t, &d, &dir);
             v["oem"] = oem::detect(&mut t, &d);
             v["oem"]["firmware"] = v["meta"]["firmware"].clone();

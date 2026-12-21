@@ -901,6 +901,8 @@ function analysisPanel(data, raw) {
       detail
     );
   }
+  if (data?.mode === "reactivation_history")
+    return reactivationPanel(data) + detail;
   if (data?.mode === "ota_report") return otaPanel(data) + detail;
   if (data?.mode === "apk_resources" || data?.mode === "apk_certificates") {
     const label = (i) =>

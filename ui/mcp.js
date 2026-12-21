@@ -4,6 +4,7 @@ let mcpActive = null,
 const overview = () => ({
   devices,
   ota: d?.ota,
+  reactivation: d?.reactivation,
   policy: access(),
   serial,
   adb,

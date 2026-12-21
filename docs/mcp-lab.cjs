@@ -31,6 +31,7 @@ function guard() {
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
     process.argv.includes("--privacy-profiles-only") ||
+    process.argv.includes("--reactivation-only") ||
     process.argv.includes("--performance-only") ||
     process.argv.includes("--privacy-only") ||
     process.argv.includes("--kit-only") ||
@@ -179,6 +180,76 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--reactivation-only")) {
+    const watch = () => tool("reactivation_history", { serial });
+    const sync = async () => {
+      guard();
+      const v = await tool("sync", { serial });
+      assert.deepEqual(v.reactivation.skipped, []);
+      return v.reactivation;
+    };
+    const users = adb("pm", "list", "users");
+    assert.match(users, /UserInfo\{10:TrimWatch:/);
+    assert.equal((users.match(/UserInfo\{/g) || []).length, 2);
+    const set = (id, mode) => {
+      guard();
+      assert.match(adb("pm", "list", "users"), /UserInfo\{10:TrimWatch:/);
+      adb("pm", mode, "--user", String(id), pkg);
+      const flag = mode === "disable-user" ? "-d" : "-e";
+      assert.equal(
+        adb("pm", "list", "packages", flag, "--user", String(id), pkg),
+        "package:" + pkg,
+      );
+    };
+    const state = () =>
+      adb("dumpsys", "package", pkg)
+        .split("\nPackages:")[1]
+        .split("Hidden system packages:")[0];
+    const check = () => {
+      const text = state();
+      for (const id of [0, 10])
+        assert.match(
+          text,
+          new RegExp("User " + id + ":.* installed=true .* enabled=0 "),
+        );
+    };
+    check();
+    const before = await watch();
+    try {
+      for (const id of [0, 10]) set(id, "disable-user");
+      assert.deepEqual((await sync()).compared, [0, 10]);
+      for (const id of [10, 0]) {
+        set(id, "default-state");
+        const event = await sync();
+        assert.equal(event.reactivated, 1);
+        const first = await watch();
+        const row = first.events[0];
+        assert.equal(row.profile, id);
+        assert.equal(row.generation, id);
+        assert.equal(row.from, row.to);
+        assert.deepEqual(row.changes, [{ package: pkg, before: "Disabled" }]);
+        assert.equal(first.unread, before.unread + 1);
+        assert.equal((await sync()).added, 0);
+        const again = await watch();
+        assert.equal(again.events[0].id, row.id);
+        const marked = await tool("reactivation_history", {
+          serial,
+          acknowledge: row.id,
+        });
+        assert.equal(marked.unread, before.unread);
+        assert.equal(marked.events[0].acknowledged, true);
+        console.log("PASS reactivation", id, row.id);
+      }
+      await assert.rejects(
+        tool("reactivation_history", { serial, acknowledge: "unknown" }),
+        /Unknown reactivation/,
+      );
+    } finally {
+      for (const id of [0, 10]) set(id, "default-state");
+      check();
+    }
+    return;
+  }
   if (process.argv.includes("--performance-only")) {
     const perf = (action, options = {}) =>
       tool("performance", { action, serial, ...options });
@@ -1594,6 +1665,10 @@ async function main() {
   );
   await tool("wireless", { action: "discover" });
   assert(Array.isArray(await tool("wireless", { action: "list" })));
+  assert.equal(
+    (await tool("reactivation_history", { serial })).mode,
+    "reactivation_history",
+  );
   assert.equal((await tool("ota_report", { id })).firmwareChanged, false);
   const before = await tool("changes", { id });
   assert.deepEqual(

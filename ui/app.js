@@ -377,7 +377,8 @@ function render() {
       T("Журнал", "Log"),
       T("Настройки", "Settings"),
       T("О программе", "About"),
-      T("Центр", "Center"),
+      T("Центр", "Center") +
+        (d?.reactivation?.unread ? " · " + d.reactivation.unread : ""),
     ]
       .map((x, i) =>
         btn(

@@ -225,3 +225,15 @@ CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"history"
 - history lists saved runs. show takes id. compare takes before and the later id. Runs must share the device, Android build, sample count and requested interval. Results include medians, after minus before, valid sample counts and sameBoot. Warm-up after a reboot can affect readings.
 - Device-wide readings include CPU utilization excluding idle and iowait, available RAM, free /data space, battery level and temperature, process count, active services, registered jobs and receive/transmit rates. Registered jobs may be waiting. Network rates sum non-loopback interfaces and may count virtual traffic twice. Missing readings are listed in missing and excluded from medians. Charts use independent scales.
 - Local performance files contain the serial, build, timestamps and 12 highest-RSS process names per sample. RSS may include shared pages. Sampling itself adds load. Median changes cannot establish the cause of a performance difference.
+
+## Reactivations and build changes
+
+Each sync compares complete inventories for every readable profile. Open Center → Reactivations and OTA. The counter next to Center shows unread events. In MCP call sync first, then reactivation_history with the selected serial. PowerShell 7 example
+
+```powershell
+CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
+```
+
+- The first scan establishes a baseline. Each profile is identified by its Android user ID and serialNo. A reused ID with a different serialNo starts a new baseline. Incomplete inventories and concurrent writes leave the previous baseline intact. See watch.skipped and watch.issue for gaps.
+- Each event groups one profile’s changes across two observations. It includes Disabled or Uninstalled → Enabled transitions and changes between known build fingerprints. Observation times do not identify the precise activation time. Manual changes, restorations and updates can produce events. No packages are automatically disabled.
+- Pass one event ID as acknowledge to mark it read locally. A per-device reactivation-*.json file in app data stores the latest disabled and uninstalled sets, profile identifiers, build fingerprints, timestamps and the 100 most recent events. dropped counts evicted records. Manual snapshots and ota_report remain separate.
