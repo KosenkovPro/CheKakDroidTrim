@@ -1,0 +1,2 @@
+packaging/**/*.sh text eol=lf
+packaging/arch/PKGBUILD.in text eol=lf

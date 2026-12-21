@@ -33,23 +33,117 @@ fn signatures(path: &Path) -> R<BTreeSet<String>> {
             "-jar",
             jar.to_str().ok_or("SDK path")?,
             "verify",
+            "--verbose",
             "--print-certs",
         ],
         path,
         &[],
     )?;
-    let certs: BTreeSet<_> = result
+    signing_certificates(&result)
+}
+
+// Only parse successful apksigner verify output. Certificate and public-key
+// fingerprints are different fields. Build Tools 37 prefixes the signing scheme.
+fn signing_certificates(report: &str) -> R<BTreeSet<String>> {
+    let mut counts = report
         .lines()
-        .filter(|x| x.starts_with("Signer #"))
-        .filter_map(|x| {
-            x.split_once(" certificate SHA-256 digest: ")
-                .map(|x| x.1.trim().to_owned())
-        })
-        .collect();
-    if certs.is_empty() {
-        return Err("No signing certificate".into());
+        .filter_map(|line| line.strip_prefix("Number of signers: "));
+    let expected = counts
+        .next()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .ok_or("Missing signer count")?;
+    if counts.next().is_some() {
+        return Err("Ambiguous signer count".into());
+    }
+    let mut certs = BTreeSet::new();
+    let mut indices = BTreeSet::new();
+    for line in report.lines() {
+        let Some((label, digest)) = line.split_once(" certificate SHA-256 digest: ") else {
+            continue;
+        };
+        if label.starts_with("Source Stamp") {
+            continue;
+        }
+        let signer = if let Some(prefix) = label.strip_suffix(':') {
+            let (scheme, signer) = prefix.split_once(' ').ok_or("Invalid signer")?;
+            if !matches!(scheme, "V1" | "V2" | "V3" | "V3.0" | "V3.1" | "V3.2" | "V4") {
+                return Err("Unknown signer scheme".into());
+            }
+            signer
+        } else {
+            label
+        };
+        let index = match signer {
+            "Signer" if expected == 1 => 1,
+            _ => signer
+                .strip_prefix("Signer #")
+                .and_then(|s| s.parse::<usize>().ok())
+                .ok_or("Invalid signer number")?,
+        };
+        let digest = digest.trim();
+        if !(1..=expected).contains(&index)
+            || !indices.insert(index)
+            || digest.len() != 64
+            || !digest.bytes().all(|b| b.is_ascii_hexdigit())
+            || !certs.insert(digest.to_ascii_lowercase())
+        {
+            return Err("Invalid or duplicate signing certificate".into());
+        }
+    }
+    if certs.len() != expected {
+        return Err("Incomplete signing certificate list".into());
     }
     Ok(certs)
+}
+#[test]
+fn signer_reports_match_across_android_build_tools() {
+    let a = "ae".repeat(32);
+    let b = "03".repeat(32);
+    let cert =
+        |label: &str, digest: &str| format!("{label} certificate SHA-256 digest: {digest}\r\n");
+    for label in ["Signer #1", "V2 Signer:", "V3.0 Signer:", "V3.1 Signer:"] {
+        let report = format!(
+            "Number of signers: 1\n{}Signer #1 public key SHA-256 digest: {b}\n",
+            cert(label, &a.to_uppercase())
+        );
+        assert_eq!(
+            signing_certificates(&report).unwrap(),
+            BTreeSet::from([a.clone()])
+        );
+    }
+    for (first, second) in [
+        ("Signer #1", "Signer #2"),
+        ("V2 Signer #1:", "V2 Signer #2:"),
+    ] {
+        let report = format!(
+            "Number of signers: 2\n{}{}",
+            cert(first, &a),
+            cert(second, &b)
+        );
+        assert_eq!(
+            signing_certificates(&report).unwrap(),
+            BTreeSet::from([a.clone(), b.clone()])
+        );
+        for invalid in [
+            String::new(),
+            cert(first, &b),
+            cert(second, &a),
+            cert(second, "bad"),
+            cert("Fake Signer #2:", &b),
+            cert("Source Stamp Signer", &b),
+        ] {
+            assert!(
+                signing_certificates(&format!(
+                    "Number of signers: 2\n{}{invalid}",
+                    cert(first, &a)
+                ))
+                .is_err()
+            );
+        }
+    }
+    assert!(signing_certificates(&cert("V2 Signer:", &a)).is_err());
+    assert!(signing_certificates("Number of signers: 0").is_err());
 }
 fn read_dex(f: impl Read) -> R<Vec<u8>> {
     let mut bytes = Vec::new();

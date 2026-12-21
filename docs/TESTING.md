@@ -212,3 +212,17 @@ GitHub Actions устанавливает и удаляет каждую лок�
 ## Состав зависимостей сборки
 
 Для Python 3.11+ и установленного Cargo выполните `python packaging/cargo-sbom.py x86_64-pc-windows-msvc target/bom`. Укажите вместо x86_64-pc-windows-msvc одну из шести целей рабочего процесса. Для автономного запуска подготовьте кэш Cargo и задайте CARGO_NET_OFFLINE=true. Исходные данные берутся из cargo metadata --locked --filter-platform и Cargo.lock. Учитываются обычные зависимости и зависимости сборки, исключаются рёбра dev. Контрольные суммы относятся к пакетам реестра. Данные лицензий берутся из деклараций Cargo без юридической проверки. Тест полного каталога `python packaging/verify-assets.py dist` дополнительно проверяет метаданные документов, уникальность ссылок и целостность графов. Системные библиотеки, отдельные Java-инструменты и состав установщика требуют отдельного учёта.
+
+## Рецепт Arch и Flatpak
+
+На Linux положите два DEB одной версии в каталог inputs. Из корня проекта выполните команды ниже. Сценарий check.sh загружает функции только из только что сгенерированного рецепта. Запускайте его с отдельной новой папкой вывода без посторонних файлов.
+
+~~~bash
+python3 packaging/arch/generate.py inputs recipe
+bash packaging/arch/check.sh inputs recipe
+bash packaging/flatpak/stage.sh inputs/CheKakDroidTrim_1.5.0_amd64.deb stage
+~~~
+
+Для полной сборки требуется нативная архитектура DEB, GNOME Platform 49, Flatpak и desktop-file-utils. Команда `bash packaging/flatpak/build.sh <путь-к-deb> <папка-для-пакета>` создаёт пакет для локальной установки. Для интерфейса нужны Wayland или X11. Доступ ограничен сетью, IPC, графикой и каталогом приложения. Установка Flatpak сама по себе не предоставляет Android SDK. Поместите platform-tools с adb в `~/.var/app/store.chekak.droidtrim/data/android-sdk/`, при необходимости рядом установите build-tools. Папка для JDK — `~/.var/app/store.chekak.droidtrim/data/jdk/`. Используйте сервер ADB на компьютере с тестовым эмулятором. Для CLI запускайте `flatpak run store.chekak.droidtrim --permissions --access inspect`. Для MCP используйте `--mcp`.
+
+Набор `python docs/build-apk-corpus.py` теперь создаёт 58 APK. Для проверок форматов apksigner указывайте ANDROID_HOME с отдельным каталогом build-tools для каждой версии. В CI проверяются 36.0.0 и 37.0.0. Два подписанта должны совпасть в полном составе во всех частях.

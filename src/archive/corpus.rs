@@ -85,6 +85,8 @@ fn reject_inconsistent_parts() {
         (vec!["sample0", "different-version"], "mismatch"),
         (vec!["sample0", "different-package"], "mismatch"),
         (vec!["sample0", "different-signer"], "certificate mismatch"),
+        (vec!["sample0", "multi-split"], "certificate mismatch"),
+        (vec!["multi-base", "split1"], "certificate mismatch"),
         (vec!["sample0", "missing-feature"], "Missing required split"),
         (vec!["sample0", "split1", "split1"], "mismatch"),
         (vec!["split1", "sample0"], "mismatch"),
@@ -93,6 +95,9 @@ fn reject_inconsistent_parts() {
         let error = check_parts(dir.path(), PACKAGE, names.len()).unwrap_err();
         assert!(error.contains(reason), "{names:?}: {error}");
     }
+    stage(dir.path(), &["multi-base", "multi-split"]);
+    let multi = check_parts(dir.path(), PACKAGE, 2).unwrap();
+    assert_eq!(multi["signers"].as_array().unwrap().len(), 2);
     stage(dir.path(), &["sample0", "split1", "split2"]);
     let report = check_parts(dir.path(), PACKAGE, 3).unwrap();
     assert_eq!(report["splitNames"], json!(["config.en", "config.fr"]));

@@ -69,13 +69,19 @@ def build(tmp):
             else:
                 apk.writestr(f"assets/{split}.txt", split)
         signed = folder / "fixture.apk"
-        run("java", "-jar", TOOLS/"lib/apksigner.jar", "sign", "--ks", tmp/signer,
-            "--ks-pass", "pass:"+PASSWORD, "--v4-signing-enabled", "false",
-            "--out", signed, unsigned)
+        arguments = ["--ks", tmp/signer, "--ks-pass", "pass:"+PASSWORD]
+        if filename.startswith("multi-"):
+            arguments.extend(["--v1-signer-name", "A", "--next-signer",
+                              "--ks", tmp/"other", "--ks-pass", "pass:"+PASSWORD,
+                              "--v1-signer-name", "B", "--v3-signing-enabled", "false"])
+        run("java", "-jar", TOOLS/"lib/apksigner.jar", "sign", *arguments,
+            "--v4-signing-enabled", "false", "--out", signed, unsigned)
         return signed, filename
 
     specs = [(f"sample{i}", i, "", 100+i, "normal") for i in range(50)]
     specs.extend([
+        ("multi-base", 0, "", 100, "normal"),
+        ("multi-split", 0, "config.fr", 100, "normal"),
         ("split1", 0, "config.en", 100, "normal"),
         ("split2", 0, "config.fr", 100, "normal"),
         ("missing-feature", 0, "dependent", 100, "normal"),

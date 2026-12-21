@@ -41,7 +41,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 libgtk-3-dev rpm cpio
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 libgtk-3-dev rpm libarchive-tools
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -75,11 +75,18 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: pwsh
         run: |
-          & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0"
+          & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0" "build-tools;37.0.0"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python docs/build-apk-corpus.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats
+          $sdk = $env:ANDROID_HOME
+          foreach ($tools in '36.0.0', '37.0.0') {
+            $env:ANDROID_HOME = Join-Path $env:RUNNER_TEMP "sdk-$tools"
+            $null = New-Item -ItemType Directory -Path "$env:ANDROID_HOME/build-tools"
+            New-Item -ItemType Junction -Path "$env:ANDROID_HOME/build-tools/$tools" -Target "$sdk/build-tools/$tools"
+            cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - run: cargo test --workspace --locked --release --target ${{ matrix.target }}
       - run: npx --yes @tauri-apps/cli@2 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
       - name: Assemble Windows packages and verify embedded files
@@ -170,16 +177,31 @@ jobs:
           chmod +x dist/*.AppImage
           dist/*.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
+      - name: Inspect RPM metadata, verify its digest and run the unpacked CLI
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euxo pipefail
           test "$(rpm -qp --qf '%{VERSION}' dist/*.rpm)" = "$(jq -r .version tauri.conf.json)"
           test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = "${TARGET%%-*}"
           rpm -K --nosignature dist/*.rpm
-          rpm2cpio dist/*.rpm > "$RUNNER_TEMP/trim.cpio"
+          rpm -qpl dist/*.rpm
           mkdir "$RUNNER_TEMP/trim-rpm"
-          cd "$RUNNER_TEMP/trim-rpm"
-          cpio --extract --make-directories --no-absolute-filenames < "$RUNNER_TEMP/trim.cpio"
-          binary=$(find usr/bin -maxdepth 1 -type f -executable -print -quit)
-          test -n "$binary"
+          bsdtar -xf dist/*.rpm -C "$RUNNER_TEMP/trim-rpm"
+          binary="$RUNNER_TEMP/trim-rpm/usr/bin/CheKakDroidTrim"
+          test -x "$binary"
           "$binary" --permissions --access inspect | jq -e '.mode == "inspect"'
+      - name: Package and test the native Flatpak in a disposable user installation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y flatpak desktop-file-utils dbus-x11
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive --no-related flathub org.gnome.Platform//49
+          bash packaging/flatpak/build.sh dist/*.deb dist
+          flatpak install --user --noninteractive --no-deps --bundle dist/*.flatpak
+          dbus-run-session -- flatpak run --user store.chekak.droidtrim --permissions --access inspect | jq -e '.mode == "inspect"'
       - name: Inventory the locked Rust dependencies for this target
         shell: bash
         run: python packaging/cargo-sbom.py "$TARGET" dist
@@ -188,8 +210,35 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
-  publish:
+  arch-recipe:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: '*-unknown-linux-gnu'
+          merge-multiple: true
+          path: linux
+      - name: Generate and test both Arch package variants
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          cp linux/*.deb inputs/
+          python3 packaging/arch/generate.py inputs inputs
+          bash packaging/arch/check.sh inputs inputs
+          cp packaging/arch/makepkg.sh inputs/
+          docker run --rm --network=none --user 65534:65534 -e HOME=/tmp -w /tmp \
+            -v "$PWD/inputs:/in:ro" archlinux:base-devel bash /in/makepkg.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: arch-recipe
+          path: inputs/*_PKGBUILD
+          if-no-files-found: error
+  publish:
+    needs: [build, arch-recipe]
     if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.5.0')
     runs-on: ubuntu-latest
     permissions:

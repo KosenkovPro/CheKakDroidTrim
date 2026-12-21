@@ -329,3 +329,7 @@ MSI installations check for an MSI matching the interface language. A release mi
 ## Build inventory
 
 The development workflow generates one CycloneDX 1.6 JSON file per target with Python 3.11+ and Cargo. Run `python packaging/cargo-sbom.py x86_64-unknown-linux-gnu target/bom` for a local example. The report lists the locked normal and build dependency graph, Cargo features, declared licenses where available, and registry package hashes. Development edges are excluded. This report does not inventory system packages, separately downloaded Java tools or the final installer payload. Linux RPM builds use RPM for in-app updates. AppImage updates remain manual.
+
+## Linux package recipes
+
+The Arch recipe is generated from the release DEBs and pins a separate SHA-256 for each architecture. Save the verified release recipe as PKGBUILD before running makepkg as an unprivileged user. The Flatpak uses GNOME Platform 49. To provide tools inside its sandbox, put platform-tools and build-tools under `~/.var/app/store.chekak.droidtrim/data/android-sdk/` and an optional JDK under `~/.var/app/store.chekak.droidtrim/data/jdk/`. Use the host ADB server with a test emulator. Run `flatpak run store.chekak.droidtrim --permissions --access inspect` for CLI discovery or pass `--mcp` for stdio. The recipes do not imply approval by AUR or Flathub.
