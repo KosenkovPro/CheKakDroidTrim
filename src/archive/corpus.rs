@@ -100,6 +100,7 @@ fn reject_inconsistent_parts() {
 
 #[derive(Default)]
 struct Sim {
+    disabled: bool,
     single: bool,
     removed: bool,
     installs: usize,
@@ -113,6 +114,7 @@ impl Transport for Sim {
         }
         assert_eq!(&a[..2], ["-s", DEVICE]);
         match a[2] {
+            "get-state" => return Ok("device".into()),
             "pull" => {
                 let name = match a[3] {
                     "/system/fixture/base.apk" if self.fault == "signer" => "different-signer",
@@ -155,6 +157,24 @@ impl Transport for Sim {
         }
         let cmd = a[3..].join(" ");
         Ok(match cmd.as_str() {
+            "getprop sys.boot_completed"=>"1",
+            "pm list features"=>"feature:android.hardware.camera",
+            "pidof com.android.systemui"=>"100",
+            "pm list packages -e --user 10"=>"package:com.demo",
+            "settings --user 10 get secure default_input_method"=>"com.demo/.Ime",
+            "date +%s"=>"1000",
+            c if c.starts_with("cmd package resolve-activity --brief --user 10 ")=>"com.demo/.Main",
+            c if c.starts_with("logcat -b events -d ")=>"",
+            c if c.starts_with("service check ")=>return Ok(format!("Service {}: found",&c[14..])),
+            c if c.starts_with("settings --user 10 get ") || c.starts_with("cmd role get-role-holders ")=>"null",
+            "pm help"=>"disable-user --user\nenable --user\ninstall-existing --user\nuninstall --user",
+            "cmd activity help"|"cmd package help"=>"",
+            "pm disable-user --user 10 org.trim.lab0"=>{assert!(!self.removed && !self.disabled);self.disabled=true;"Success"}
+            "pm uninstall --user 10 org.trim.lab0"=>{assert!(self.disabled);self.removed=true;self.disabled=false;"Success"}
+            "pm install-existing --user 10 org.trim.lab0"=>{assert!(self.removed);self.removed=false;"Success"}
+            "pm enable --user 10 org.trim.lab0"=>{assert!(self.disabled);self.disabled=false;"Success"}
+            "pm list packages -s -d --user 10" if self.disabled=>"package:org.trim.lab0",
+            "pm list packages -s -e --user 10" if self.disabled=>"package:android",
             "getprop ro.product.cpu.abilist"=>"x86_64",
             "getprop ro.build.version.sdk"=>"36",
             "getprop ro.build.fingerprint" if self.fault=="build"=>"different",
@@ -281,5 +301,72 @@ fn backup_and_reinstall() {
                 .contains("Device or profile changed")
         );
         assert_eq!(sim.installs, 1);
+    }
+}
+
+#[test]
+#[ignore = "Run python docs/build-apk-corpus.py first"]
+fn guarded_split_roundtrip() {
+    use std::{cell::RefCell, rc::Rc};
+    #[derive(Clone, Default)]
+    struct Channel(Rc<RefCell<Sim>>);
+    impl Transport for Channel {
+        fn run(&mut self, a: &[&str]) -> R<String> {
+            self.0.borrow_mut().run(a)
+        }
+    }
+    for accept in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::create_dir(dir.join("logs")).unwrap();
+        guard::change(dir, DEVICE, "advanced").unwrap();
+        let mut t = Channel::default();
+        let mut rollback = t.clone();
+        let d = scan(&mut t, DEVICE).unwrap();
+        let request = |to, snapshot| safe::Request {
+            user: 10,
+            packages: vec![PACKAGE.into()],
+            to,
+            snapshot,
+        };
+        let rollback_state = t.clone();
+        let report = safe::run(
+            &mut t,
+            &mut rollback,
+            &d,
+            dir,
+            request(Status::Uninstalled, None),
+            |point| {
+                assert!(rollback_state.0.borrow().disabled);
+                assert!(load_snapshot(dir, DEVICE, point).is_ok());
+                if accept {
+                    Ok(())
+                } else {
+                    Err("declined".into())
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(report["applied"], accept, "{report}");
+        assert_eq!(t.0.borrow().removed, accept);
+        if accept {
+            let removed = scan(&mut t, DEVICE).unwrap();
+            let point = report["snapshot"].as_str().unwrap().to_string();
+            let undo = safe::run(
+                &mut t,
+                &mut rollback,
+                &removed,
+                dir,
+                request(Status::Enabled, Some(point)),
+                |_| panic!(),
+            )
+            .unwrap();
+            assert_eq!(undo["recovery"]["complete"], true, "{undo}");
+        } else {
+            assert_eq!(report["error"], "declined");
+            assert_eq!(report["recovery"]["complete"], true, "{report}");
+        }
+        let state = t.0.borrow();
+        assert!(!state.removed && !state.disabled);
     }
 }

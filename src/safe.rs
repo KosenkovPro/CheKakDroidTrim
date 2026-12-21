@@ -264,6 +264,7 @@ fn check_apks(current: &Value, archive: &Value) -> R<()> {
 
 pub fn run(
     t: &mut impl Transport,
+    rollback: &mut impl Transport,
     d: &Scan,
     dir: &Path,
     req: Request,
@@ -382,13 +383,7 @@ pub fn run(
     })();
     let mut report = json!({"mode":"safe_apply","kit":kit,"snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
     if report["applied"] == false && !touched.is_empty() {
-        // Cancellation must not cancel the compensating commands.
-        let mut rollback = Adb {
-            path: super::path(),
-            cancelled: || false,
-            report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
-        };
-        report["recovery"] = restore(&mut rollback, d, user, &touched);
+        report["recovery"] = restore(rollback, d, user, &touched);
     }
     let _ = log(
         dir,

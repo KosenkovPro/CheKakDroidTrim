@@ -20,6 +20,8 @@ mod archive;
 mod containers;
 mod decompile;
 mod dex;
+mod dispatch;
+use dispatch::Job;
 mod firmware;
 mod guard;
 mod knowledge;
@@ -168,92 +170,6 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
     }
     Ok(v)
 }
-#[derive(Deserialize)]
-#[serde(tag = "kind")]
-enum Job {
-    Reactivations {
-        acknowledge: Option<String>,
-    },
-    Performance {
-        request: performance::Request,
-    },
-    PrivacyProfile {
-        request: privacy_profile::Request,
-        digest: Option<String>,
-    },
-    InspectArchive,
-    OemAudit,
-    OemCatalog,
-    Transfer {
-        request: transfer::Request,
-    },
-    RecoveryKit {
-        user: u32,
-        packages: Vec<String>,
-        snapshot: String,
-    },
-    Guarded {
-        request: safe::Request,
-    },
-    SystemHealth {
-        user: u32,
-    },
-    SourceLibrary {
-        request: decompile::library::Request,
-    },
-    Sources {
-        browse: decompile::Browse,
-    },
-    ProfileLinks {
-        user: u32,
-        packages: Option<Vec<String>>,
-    },
-    Links {
-        user: u32,
-    },
-    Policy {
-        mode: String,
-    },
-    Probe {
-        user: u32,
-        package: String,
-        op: String,
-        approved: Option<String>,
-        archive: Option<String>,
-    },
-    Wireless {
-        op: String,
-        addr: String,
-        pin: String,
-    },
-    Storage,
-    List,
-    Scan,
-    Inspect {
-        user: u32,
-        package: String,
-    },
-    Profile {
-        user: u32,
-    },
-    Backup,
-    Forecast {
-        user: u32,
-        goals: Vec<Goal>,
-    },
-    Preview {
-        goals: Vec<Goal>,
-    },
-    RestorePlan {
-        request: selection::Request,
-    },
-    Apply {
-        goals: Vec<Goal>,
-        selection: Option<selection::Confirmation>,
-        expert: bool,
-    },
-    Reboot,
-}
 #[tauri::command]
 fn cancel() {
     STOP.store(true, Ordering::Relaxed)
@@ -301,78 +217,19 @@ fn acquire_device(dir: &Path) -> R<fs::File> {
     f.try_lock().map_err(|e| format!("device lock: {e}"))?;
     Ok(f)
 }
-fn free_bytes(t: &mut impl Transport, s: &str) -> Option<i64> {
-    let df = shell(t, s, "df -k /data").ok()?;
-    let line = df.lines().last()?;
-    if !line.ends_with("/data") {
-        return None;
-    }
-    line.split_whitespace()
-        .nth(3)?
-        .parse::<i64>()
-        .ok()?
-        .checked_mul(1024)
-}
 fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     let _guard = BUSY.try_lock().map_err(|_| "busy")?;
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
-    let s = &serial;
-    if let Job::Reactivations { acknowledge } = job {
-        return reactivation::history(&dir, s, acknowledge.as_deref());
-    }
-    if let Job::InspectArchive = job {
-        return containers::choose(&dir);
-    }
-    if let Job::Transfer { request } = job {
-        let _lease = acquire_device(&dir)?;
-        return transfer::run(&dir, s, request);
-    }
-    if let Job::RecoveryKit {
-        user,
-        packages,
-        snapshot,
-    } = job
-    {
-        return recovery::create(&dir, s, user, &snapshot, &packages);
-    }
-    if matches!(job, Job::OemCatalog) {
-        return Ok(oem::catalog());
-    }
-    if let Job::SourceLibrary { request } = job {
-        return decompile::library::run(&dir, s, request);
-    }
-    if let Job::Sources { browse } = job {
-        return decompile::browse(&dir, s, browse);
-    }
-    // A concurrent write may change the inventory mid-scan. In that case
-    // retain the previous watch baseline and still serve the inventory.
-    let watch_lease = if matches!(job, Job::Scan) {
-        acquire_device(&dir).ok()
-    } else {
-        None
-    };
-    // Independent MCP and desktop instances must not interleave writes.
-    let _lease = if matches!(
-        job,
-        Job::PrivacyProfile { .. }
-            | Job::Apply { .. }
-            | Job::Reboot
-            | Job::Policy { .. }
-            | Job::Guarded { .. }
-    ) || matches!(&job,Job::Probe{op,..} if op=="install_apk" || op=="backup_apk")
-    {
-        Some(acquire_device(&dir)?)
-    } else {
-        None
-    };
+    let s = serial.as_str();
+    let adb_path = path();
     let event = |v: Value| {
         let v = json!({"id":id,"serial":s,"time":now(),"entry":v});
         let _ = app.emit("progress", &v);
         let _ = log(&dir, &v);
     };
     let mut t = Adb {
-        path: path(),
+        path: adb_path.clone(),
         cancelled: stopped,
         report: |stage: &str, ms: u128, code: i32, lines: usize, status: &str, warning: &str| {
             event(
@@ -380,339 +237,25 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
             )
         },
     };
-    if t.path.is_empty() {
-        return Err("ADB ?".into());
-    }
-    if let Job::Performance { request } = job {
-        return performance::run(&mut t, &dir, s, request, |index, total| {
-            event(
-                json!({"stage":format!("Performance {index}/{total}"),"status":"sample","ms":0,"lines":0}),
-            )
-        });
-    }
-    if let Job::Wireless { op, addr, pin } = job {
-        return lab::wireless(&mut t, &op, &addr, &pin);
-    }
-    if matches!(job, Job::List) {
-        let version = t.run(&["version"])?;
-        return Ok(json!({"path":t.path,"version":version,"devices":devices(&mut t)?}));
-    }
-    if let Job::Profile { user } = job {
-        let mut u = Profile {
-            id: Some(user),
-            ..Default::default()
-        };
-        inventory(&mut t, s, &mut u);
-        return Ok(json!(u));
-    }
-    if let Job::SystemHealth { user } = job {
-        let report = match scan(&mut t, s) {
-            Ok(d) => health::inspect(&mut t, &d, user),
-            Err(e) if e == "offline" => health::Report::disconnected(user),
-            Err(e) => return Err(e),
-        };
-        if stopped() {
-            return Err("cancelled".into());
-        }
-        return Ok(json!(report));
-    }
-    let d = scan(&mut t, s)?;
-    if stopped() {
-        return Err("cancelled".into());
-    }
-    let policy = guard::mode(&dir, s);
-    let mut roles = std::collections::BTreeMap::new();
-    if matches!(job, Job::Scan | Job::Preview { .. } | Job::Apply { .. }) {
-        for uid in d
-            .users
-            .iter()
-            .filter(|u| u.issues.is_empty())
-            .filter_map(|u| u.id)
-        {
-            roles.insert(uid, guard::roles(&mut t, s, uid));
-        }
-    }
-    match job {
-        Job::Performance { .. }
-        | Job::SourceLibrary { .. }
-        | Job::Sources { .. }
-        | Job::Wireless { .. }
-        | Job::SystemHealth { .. } => unreachable!(),
-        Job::PrivacyProfile { request, digest } => {
-            privacy_profile::run(&mut t, &dir, &d, request, digest)
-        }
-        Job::Guarded { request } => {
-            let user = request.user;
-            let ids = request.packages.clone();
-            safe::run(&mut t, &d, &dir, request, |point| {
-                safe::ask(&app, id, s, user, &ids, point)
-            })
-        }
-        Job::Reactivations { .. }
-        | Job::InspectArchive
-        | Job::Transfer { .. }
-        | Job::RecoveryKit { .. }
-        | Job::OemCatalog => {
-            unreachable!()
-        }
-        Job::OemAudit => Ok(oem::audit(&mut t, &d)),
-        Job::ProfileLinks { user, packages } => {
-            profile_links::read(&mut t, &d, &dir, user, packages, |i, n, p| {
-                event(
-                    json!({"stage":format!("APK {i}/{n} · {p}"),"ms":0,"lines":0,"status":"scan"}),
-                )
-            })
-        }
-        Job::Links { user } => links::read(&mut t, &d, user),
-        Job::Policy { mode } => guard::change(&dir, s, &mode),
-        Job::Storage => Ok(
-            json!({"data":shell(&mut t,s,"df -k /data")?,"battery":shell(&mut t,s,"dumpsys battery").ok(),"boot":shell(&mut t,s,"getprop sys.boot_completed").ok()}),
-        ),
-        Job::Probe {
-            user,
-            package,
-            op,
-            approved,
-            archive,
-        } if op == "verify_apk" || op == "install_apk" => archive::verify(
-            &mut t,
-            &dir,
-            &d,
-            user,
-            &package,
-            archive.as_deref(),
-            if op == "install_apk" {
-                Some(approved.as_deref().ok_or("Archive confirmation missing")?)
-            } else {
-                None
-            },
-        ),
-        Job::Probe {
-            user, package, op, ..
-        } if op == "archive_versions" => vault::list(&dir, &d, user, &package),
-        Job::Probe {
-            user, package, op, ..
-        } => lab::inspect(&mut t, &d, user, &package, &dir, &op),
-        Job::Profile { .. } | Job::List => unreachable!(),
-        Job::Scan => {
-            let mut v = json!(d);
-            v["policy"] = json!(policy);
-            v["reactivation"] = if watch_lease.is_some() {
-                reactivation::observe(&mut t, &dir, &d).unwrap_or_else(|e| json!({"issue":e}))
-            } else {
-                json!({"issue":"busy"})
-            };
-            v["meta"] = inventory_meta(&mut t, &d, &dir);
-            v["oem"] = oem::detect(&mut t, &d);
-            v["oem"]["firmware"] = v["meta"]["firmware"].clone();
-            v["roles"] = json!(roles);
-            v["critical"] = json!(
-                d.users
-                    .iter()
-                    .flat_map(|u| u.rows.keys())
-                    .filter(|p| guard::critical(p))
-                    .collect::<std::collections::BTreeSet<_>>()
-            );
-            Ok(v)
-        }
-        Job::Reboot if policy == "read" => Err("Read only".into()),
-        Job::Inspect { user, package } => {
-            let profile = d
-                .users
-                .iter()
-                .find(|u| u.id == Some(user) && u.rows.contains_key(&package))
-                .ok_or("Unknown target")?;
-            if profile.issues.iter().any(|e| e.ends_with("denied")) {
-                return Err("denied".into());
-            }
-            Ok(json!(package_flags(&mut t, s, user, &package)?))
-        }
-        Job::Backup => Ok(json!(backup(&dir, &d, inventory_meta(&mut t, &d, &dir))?)),
-        Job::Reboot => Ok(json!(reboot(&mut t, s, stopped)?)),
-        Job::Forecast { user, goals } => {
-            let profile = d
-                .users
-                .iter()
-                .find(|u| u.id == Some(user) && u.issues.is_empty())
-                .ok_or("Incomplete profile")?;
-            let mut seen = std::collections::BTreeSet::new();
-            if goals.is_empty()
-                || goals.iter().any(|g| {
-                    g.user != user
-                        || !valid(&g.package)
-                        || !seen.insert(&g.package)
-                        || profile.rows.get(&g.package) != Some(&g.from)
-                        || g.from == Status::Unknown
-                        || g.to == Status::Unknown
-                        || g.stop
-                        || g.clear
-                })
-            {
-                return Err("Invalid or stale forecast targets".into());
-            }
-            let mut live = links::read(&mut t, &d, user)?;
-            let (roles, missing) = guard::role_report(&mut t, s, user);
-            let cats = catalogs(&dir);
-            let caps = Caps::read(&mut t, s);
-            let mut targets = vec![];
-            let mut bytes = 0;
-            for g in &goals {
-                if stopped() {
-                    return Err("cancelled".into());
-                }
-                let check =
-                    guard::check(&policy, g, &cats, &roles).and_then(|_| plan(&d, g, &caps));
-                let mut target = json!({"package":g.package,"from":g.from,"to":g.to,"critical":guard::critical(&g.package),"conflict":guard::conflict(&cats,&g.package),"check":check});
-                match lab::inspect(&mut t, &d, user, &g.package, &dir, "apk_components") {
-                    Ok(mut report) => {
-                        bytes += serde_json::to_vec(&report).map_err(err)?.len();
-                        if bytes > 32 * 1024 * 1024 {
-                            return Err(
-                                "Manifest batch exceeds 32 MiB. Select fewer packages.".into()
-                            );
-                        }
-                        target["parts"] = report["parts"].take()
-                    }
-                    Err(e) => target["issue"] = json!(e),
-                }
-                targets.push(target);
-            }
-            if stopped() {
-                return Err("cancelled".into());
-            }
-            let mut latest = Profile {
-                id: Some(user),
-                ..Default::default()
-            };
-            inventory(&mut t, s, &mut latest);
-            if !latest.issues.is_empty() || latest.rows != profile.rows {
-                return Err("Profile changed or stale during forecast".into());
-            }
-            match shell(&mut t, s, "dumpsys package providers")
-                .and_then(|raw| links::authorities(&raw, &profile.rows))
-            {
-                Ok(providers) => live["providers"] = json!(providers),
-                Err(issue) => live["providerIssue"] = json!(issue),
-            }
-            if stopped() {
-                return Err("cancelled".into());
-            }
-            live["states"] = json!(profile.rows);
-            live["roles"] = json!(roles);
-            live["missingRoles"] = json!(missing);
-            live["targets"] = json!(targets);
-            live["policy"] = json!(policy);
-            live["profile"] = json!(user);
-            Ok(live)
-        }
-        Job::Preview { goals } => {
-            let cats = catalogs(&dir);
-            let caps = Caps::read(&mut t, s);
-            Ok(json!(
-                goals
-                    .iter()
-                    .map(|g| roles
-                        .get(&g.user)
-                        .ok_or_else(|| String::from("Profile unavailable"))
-                        .and_then(|r| guard::check(&policy, g, &cats, r))
-                        .and_then(|_| plan(&d, g, &caps)))
-                    .collect::<Vec<_>>()
-            ))
-        }
-        Job::RestorePlan { request } => selection::resolve(&dir, &d, &request),
-        Job::Apply {
-            goals,
-            expert,
-            selection,
-        } => {
-            let caps = Caps::read(&mut t, s);
-            let cats = catalogs(&dir);
-            if policy == "read" {
-                return Err("Read only".into());
-            }
-            let effective = if policy == "expert" && !expert {
-                "advanced"
-            } else {
-                &policy
-            };
-            if let Some(confirmation) = &selection {
-                selection::recheck(&dir, &d, confirmation, &goals)?;
-                for g in &goals {
-                    guard::check(
-                        effective,
-                        g,
-                        &cats,
-                        roles.get(&g.user).ok_or("Profile unavailable")?,
-                    )?;
-                    plan(&d, g, &caps)?;
-                }
-            }
-            let point = backup(&dir, &d, inventory_meta(&mut t, &d, &dir))?;
-            let batch = now();
-            log(
-                &dir,
-                &json!({"time":batch,"serial":s,"entry":{"batch":batch,"point":Path::new(&point).file_name().and_then(|x|x.to_str())}}),
-            )?;
-            let before = free_bytes(&mut t, s);
-            let mut result = vec![];
-            for g in goals {
-                if stopped() {
-                    break;
-                }
-                let restricted = roles
-                    .get(&g.user)
-                    .ok_or_else(|| String::from("Profile unavailable"))
-                    .and_then(|r| guard::check(effective, &g, &cats, r));
-                log(
-                    &dir,
-                    &json!({"time":now(),"id":id,"serial":s,"entry":{"start":g}}),
-                )?;
-                let res = if let Err(reason) = restricted {
-                    Err(reason)
-                } else {
-                    match devices(&mut t) {
-                        Ok(list) if list.contains(&(s.clone(), "device".into())) => {
-                            if selection.is_some() {
-                                let mut live = Profile {
-                                    id: Some(g.user),
-                                    ..Default::default()
-                                };
-                                inventory(&mut t, s, &mut live);
-                                if !live.issues.is_empty()
-                                    || live.rows.get(&g.package) != Some(&g.from)
-                                {
-                                    Err("Selected package changed before restore".into())
-                                } else {
-                                    let roles = guard::roles(&mut t, s, g.user);
-                                    guard::check(effective, &g, &cats, &roles)
-                                        .and_then(|_| execute(&mut t, &d, &g, &caps))
-                                }
-                            } else {
-                                execute(&mut t, &d, &g, &caps)
-                            }
-                        }
-                        Ok(_) => Err("offline".into()),
-                        Err(e) => Err(e),
-                    }
-                };
-                let row = json!({"goal":g,"result":res,"batch":batch});
-                event(row.clone());
-                result.push(row);
-                if let Err(ref e) = res
-                    && (selection.is_some()
-                        || !matches!(e.as_str(), "denied" | "unsupported" | "failure" | "Unsafe"))
-                {
-                    break;
-                }
-            }
-            if let (Some(a), Some(b), Some(row)) =
-                (before, free_bytes(&mut t, s), result.last_mut())
-            {
-                row["observedDataFreeDeltaBytes"] = json!(b - a);
-            }
-            Ok(json!(result))
-        }
-    }
+    // Compensation must use the same binary and continue after cancellation.
+    let mut rollback = Adb {
+        path: adb_path.clone(),
+        cancelled: || false,
+        report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
+    };
+    dispatch::run(
+        dispatch::Context {
+            id,
+            dir: &dir,
+            serial: s,
+            adb_path: &adb_path,
+            event: &event,
+            confirm: &|user, ids, point| safe::ask(&app, id, s, user, ids, point),
+        },
+        job,
+        &mut t,
+        &mut rollback,
+    )
 }
 fn read_cache(p: &Path, k: &str) -> Option<Value> {
     for ext in ["json", "bak"] {

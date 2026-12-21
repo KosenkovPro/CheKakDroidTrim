@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target" / "coverage"
 CRITICAL = {
     "core/src/actions.rs", "core/src/health.rs", "core/src/lib.rs", "core/src/data.rs",
-    "src/main.rs", "src/safe.rs", "src/guard.rs", "src/recovery.rs",
+    "src/main.rs", "src/dispatch.rs", "src/safe.rs", "src/guard.rs", "src/recovery.rs",
     "src/selection.rs", "src/privacy_profile.rs", "src/archive.rs", "src/vault.rs",
     "src/transfer.rs", "src/mcp/access.rs", "src/updates.rs", "src/knowledge.rs",
     "src/lab.rs", "src/containers.rs", "src/mcp.rs", "src/oem.rs",

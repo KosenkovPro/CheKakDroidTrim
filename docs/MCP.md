@@ -44,6 +44,10 @@ tool_timeout_sec = 300
 - files с inline=true возвращает содержимое export либо отчёт report без выбора пути. Для action=txt передайте text с ID пакетов, по одному в строке. Возвращаются selected и skipped. Это меняет только выделение.
 - snapshot с action=list возвращает имена снимков данного serial. В compare и restore можно передать id из этого списка. Произвольные пути недоступны. При отсутствии id открывается стандартный диалог.
 - apply возвращает result и counts с verified, refused, unknown, skipped для запущенной партии. При cancelled или stale выполните sync перед повторным планированием.
+- Перед каждой командой обычного применения и выборочного восстановления повторно проверяются отпечаток прошивки, SDK, активный пользователь и состояние цели. Перед отключением, удалением, остановкой или очисткой дополнительно проверяются системные роли. Если проверка не пройдена, возможен частичный результат. Выполните sync и проверьте состояние до повтора. Уже выполненные команды автоматически не отменяются. Повторять пару пользователь и пакет в одной партии нельзя.
+
+For apply and restore_selected, each command rechecks the firmware fingerprint, SDK, foreground user and expected package state. Disabling, removing, stopping or clearing also requires fresh role checks. A failed check may leave earlier changes in place. Run sync before retrying. Each user and package pair must be unique within a batch.
+
 
 [Результаты проверки](TESTING.md) · [Прогон 16 инструментов](mcp-result.txt)
 

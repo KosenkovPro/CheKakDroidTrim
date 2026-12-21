@@ -133,10 +133,22 @@ pub fn plan(d: &Scan, g: &Goal, c: &Caps) -> R<Vec<String>> {
         .collect()
 }
 pub fn execute(t: &mut impl Transport, d: &Scan, g: &Goal, c: &Caps) -> R<Status> {
+    execute_checked(t, d, g, c, |_, _| Ok(()))
+}
+
+/// Revalidate against the actual intermediate state before every command.
+pub fn execute_checked<T: Transport>(
+    t: &mut T,
+    d: &Scan,
+    g: &Goal,
+    c: &Caps,
+    mut before: impl FnMut(&mut T, Status) -> R<()>,
+) -> R<Status> {
     let s = &d.serial;
     let steps = plan(d, g, c)?;
     let mut state = g.from;
     for cmd in steps {
+        before(t, state)?;
         let answer = shell(t, s, &cmd)?;
         if cmd.starts_with("pm clear") && answer != "Success" {
             return Err("clear ?".into());

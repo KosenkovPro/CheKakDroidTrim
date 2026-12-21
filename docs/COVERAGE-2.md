@@ -1,11 +1,11 @@
 # Покрытие Rust перед выпуском 2.0.0
 
-Локальный прогон на Windows x64, rustc 1.100.0, LLVM 23.1.5. В обычном прогоне прошли 18 и 89 тестов. Из 14 пропущенных отдельно запущены 4 теста набора подписанных APK. Измеряется доля исполняемых строк производственного кода, для которых llvm-cov сообщил ненулевой счётчик. Результат не измеряет покрытие ветвей, тесты Edge, JavaScript или выполнение на эмуляторе.
+Локальный прогон на Windows x64, rustc 1.100.0, LLVM 23.1.5. В обычном прогоне прошли 18 и 92 теста. Из 15 пропущенных отдельно запущены 5 тестов набора подписанных APK. Измеряется доля исполняемых строк производственного кода, для которых llvm-cov сообщил ненулевой счётчик. Результат не измеряет покрытие ветвей, тесты Edge, JavaScript или выполнение на эмуляторе.
 
 | Группа | Строк выполнено | Всего | Покрытие | Порог |
 |---|---:|---:|---:|---:|
-| Ядро | 829 | 900 | 92.11% | 80% |
-| Критические модули | 3257 | 4637 | 70.24% | 90% |
+| Ядро | 839 | 910 | 92.20% | 80% |
+| Критические модули | 3672 | 4701 | 78.11% | 90% |
 
 ## Состав критической группы
 
@@ -13,35 +13,41 @@
 
 | Модуль | Выполнено | Всего | Не выполнено | Покрытие |
 |---|---:|---:|---:|---:|
-| [src/main.rs](../src/main.rs) | 148 | 610 | 462 | 24.26% |
-| [src/safe.rs](../src/safe.rs) | 148 | 344 | 196 | 43.02% |
+| [src/main.rs](../src/main.rs) | 148 | 323 | 175 | 45.82% |
 | [src/mcp.rs](../src/mcp.rs) | 115 | 289 | 174 | 39.79% |
+| [src/dispatch.rs](../src/dispatch.rs) | 204 | 342 | 138 | 59.65% |
 | [src/updates.rs](../src/updates.rs) | 40 | 140 | 100 | 28.57% |
 | [src/lab.rs](../src/lab.rs) | 215 | 308 | 93 | 69.81% |
 | [src/transfer.rs](../src/transfer.rs) | 131 | 201 | 70 | 65.17% |
-| [src/recovery.rs](../src/recovery.rs) | 49 | 99 | 50 | 49.49% |
+| [src/safe.rs](../src/safe.rs) | 292 | 343 | 51 | 85.13% |
 | [core/src/manifest.rs](../core/src/manifest.rs) | 126 | 157 | 31 | 80.25% |
 | [src/knowledge.rs](../src/knowledge.rs) | 164 | 194 | 30 | 84.54% |
 | [src/vault.rs](../src/vault.rs) | 254 | 279 | 25 | 91.04% |
 | [src/archive.rs](../src/archive.rs) | 282 | 305 | 23 | 92.46% |
 | [src/containers.rs](../src/containers.rs) | 131 | 152 | 21 | 86.18% |
-| [src/oem.rs](../src/oem.rs) | 81 | 100 | 19 | 81.00% |
 | [src/privacy_profile.rs](../src/privacy_profile.rs) | 221 | 239 | 18 | 92.47% |
 | [core/src/health.rs](../core/src/health.rs) | 188 | 205 | 17 | 91.71% |
+| [src/oem.rs](../src/oem.rs) | 87 | 100 | 13 | 87.00% |
 | [src/apk_manifest.rs](../src/apk_manifest.rs) | 96 | 106 | 10 | 90.57% |
 | [core/src/data.rs](../core/src/data.rs) | 76 | 85 | 9 | 89.41% |
-| [src/guard.rs](../src/guard.rs) | 150 | 159 | 9 | 94.34% |
 | [core/src/lib.rs](../core/src/lib.rs) | 319 | 327 | 8 | 97.55% |
-| [core/src/actions.rs](../core/src/actions.rs) | 120 | 126 | 6 | 95.24% |
+| [core/src/actions.rs](../core/src/actions.rs) | 130 | 136 | 6 | 95.59% |
+| [src/guard.rs](../src/guard.rs) | 154 | 159 | 5 | 96.86% |
 | [src/selection.rs](../src/selection.rs) | 119 | 124 | 5 | 95.97% |
 | [src/mcp/access.rs](../src/mcp/access.rs) | 84 | 88 | 4 | 95.45% |
+| [src/recovery.rs](../src/recovery.rs) | 96 | 99 | 3 | 96.97% |
 
-omponent add llvm-tools-preview
+В замер входят диспетчер и оболочка Tauri. Два последующих теста прогноза и выборочного восстановления запускались отдельно и в эти показатели не включены.
+
+## Воспроизведение
+
+~~~powershell
+rustup component add llvm-tools-preview
 python docs/measure-coverage.py --core-only --enforce
 python docs/build-apk-corpus.py
 python docs/measure-coverage.py --apk-corpus --enforce
 ~~~
 
-[Сценарий](measure-coverage.py) компилирует каждый тестовый исполняемый файл через cargo rustc --profile test с instrument-coverage. Требуются Python 3.9+, Rust и зависимости настольного приложения. При запуске только ядра зависимости Tauri не нужны. Результаты сохраняются в target/coverage. Файлы core.lcov и desktop.lcov содержат исходный экспорт. Файлы core-summary.json и summary.json содержат показатели и номера непокрытых строк. Для подсчёта берутся записи DA. Исключаются core/src/tests.rs, src/oem_lab.rs, src/archive/corpus.rs и блоки тестов с атрибутами test и cfg(test) по отступам rustfmt. С параметром --apk-corpus отдельно запускаются только четыре теста с локальными APK. Их счётчики объединяются с обычным прогоном через llvm-profdata. Требования к SDK и Java описаны в [TESTING.md](TESTING.md). Тесты с подключением к эмуляторам не включены. Версия компилятора, платформа и условная компиляция могут менять число строк.
+[Сценарий](measure-coverage.py) компилирует каждый тестовый исполняемый файл через cargo rustc --profile test с instrument-coverage. Требуются Python 3.9+, Rust и зависимости настольного приложения. При запуске только ядра зависимости Tauri не нужны. Результаты сохраняются в target/coverage. Файлы core.lcov и desktop.lcov содержат исходный экспорт. Файлы core-summary.json и summary.json содержат показатели и номера непокрытых строк. Для подсчёта берутся записи DA. Исключаются core/src/tests.rs, src/oem_lab.rs, src/archive/corpus.rs и блоки тестов с атрибутами test и cfg(test) по отступам rustfmt. С параметром --apk-corpus отдельно запускаются пять тестов с локальными APK. Их счётчики объединяются с обычным прогоном через llvm-profdata. Требования к SDK и Java описаны в [TESTING.md](TESTING.md). Тесты с подключением к эмуляторам не включены. Версия компилятора, платформа и условная компиляция могут менять число строк.
 
 Параметр --enforce возвращает ошибку для любого непройденного порога в выбранном наборе. Сейчас в CI для Windows x64 включён порог ядра. Перед выпуском необходим полный прогон с обоими порогами. Этот замер выявил недостаточное покрытие критических модулей.
