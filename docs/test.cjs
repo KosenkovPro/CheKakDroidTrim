@@ -680,6 +680,42 @@ const { chromium } = require("playwright-core"),
     assert(pixels[1][0] > 200 && pixels[2][2] > 200);
     assert.deepEqual(analysis, [true, true, true]);
     await page.click("[data-do=tab5]");
+    const privacy = await page.evaluate(() =>
+      analysisPanel(
+        {
+          mode: "privacy_report",
+          package: "org.example",
+          profile: 0,
+          observedAt: 1000,
+          issues: ["<partial>"],
+          parts: [
+            {
+              startup: [{ receiver: "<boot>", action: "BOOT_COMPLETED" }],
+              sdkHints: ["example.sdk"],
+              urlHosts: ["example.org"],
+              requested: ["PERM"],
+            },
+          ],
+          android: {
+            appOps: {
+              modes: [{ op: "CAMERA", mode: "ignore" }],
+              events: [{ op: "READ_SMS", kind: "rejection", when: "1s ago" }],
+            },
+            permissions: { install: {}, runtime: { MIC: false } },
+          },
+        },
+        "",
+      ),
+    );
+    assert(
+      privacy.includes("&#60;partial&#62;") &&
+        privacy.includes("&#60;boot&#62;"),
+    );
+    assert(
+      privacy.includes("CAMERA · ignore") &&
+        privacy.includes("example.org") &&
+        privacy.includes("1s ago"),
+    );
     const replay = await page.evaluate(() => {
       const fixture = {
         mode: "archive_transfer",

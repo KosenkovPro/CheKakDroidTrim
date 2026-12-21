@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--privacy-only") ||
     process.argv.includes("--kit-only") ||
     process.argv.includes("--restore-only") ||
     process.argv.includes("--archive-only") ||
@@ -175,6 +176,65 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--privacy-only")) {
+    for (const packageName of [pkg, "com.android.vending"]) {
+      guard();
+      const paths = () =>
+        adb("pm", "path", "--user", "0", packageName).split("\n");
+      const before = paths();
+      const v = await tool("privacy_report", {
+        serial,
+        user: 0,
+        package: packageName,
+      });
+      assert.deepEqual(paths(), before);
+      assert.equal(v.package, packageName);
+      assert.equal(v.profile, 0);
+      assert.equal(v.parts.length, before.length);
+      assert.deepEqual(v.issues, []);
+      assert(v.android.permissions.runtime && v.android.permissions.install);
+      assert(v.android.appOps.modes.length > 0);
+      assert(v.parts.every((p) => p.urlHosts.every((h) => !/[\/@?#]/.test(h))));
+      const hosts = v.parts.flatMap((p) => p.urlHosts);
+      const startup = v.parts.flatMap((p) => p.startup);
+      const grants = Object.entries(v.android.permissions.runtime);
+      if (packageName === "com.android.vending") {
+        assert(hosts.length > 0);
+        assert(startup.length > 0);
+        assert(grants.length > 0);
+        const snapshot = adb(
+          "cmd",
+          "appops",
+          "get",
+          "--user",
+          "0",
+          packageName,
+        );
+        assert(v.android.appOps.events.length > 0);
+        for (const e of v.android.appOps.events)
+          assert(snapshot.includes(e.op + ":"));
+      }
+      console.log(
+        "PASS",
+        packageName,
+        v.parts.length,
+        "APK",
+        hosts.length,
+        "hosts",
+        startup.length,
+        "startup filters",
+        grants.length,
+        "runtime permissions",
+        v.android.appOps.events.length,
+        "AppOps records",
+      );
+    }
+    await assert.rejects(
+      tool("privacy_report", { serial, user: 11, package: pkg }),
+      /Profile mismatch/,
+    );
+    return;
+  }
   if (process.argv.includes("--kit-only")) {
     const snapshot = require("node:path").basename(
       await tool("snapshot", { action: "save", serial }),
@@ -1336,6 +1396,13 @@ async function main() {
     index: list.sources[0].index,
   });
   assert(source.source.length);
+  const privacy = await tool("privacy_report", {
+    serial,
+    user: 0,
+    package: pkg,
+  });
+  assert.equal(privacy.mode, "privacy_report");
+  assert.equal(privacy.package, pkg);
   const dex = await tool("dex_scan", { package: pkg });
   assert(dex.analysis[0].dex[0].classes > 0);
   const verified = await tool("verify_apk", { package: pkg });

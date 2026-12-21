@@ -198,8 +198,125 @@ function scenario() {
     )
     .map((x) => x.package);
 }
+function privacyPanel(data) {
+  const ops = data.android.appOps,
+    permissions = data.android.permissions;
+  const unique = (key) =>
+    [...new Set(data.parts.flatMap((p) => p[key] || []))].sort();
+  const section = (title, rows, open = false) =>
+    "<details" +
+    (open ? " open" : "") +
+    "><summary>" +
+    title +
+    " · " +
+    rows.length +
+    "</summary>" +
+    rows.map((row) => "<p>" + esc(row) + "</p>").join("") +
+    "</details>";
+  const granted = (entries) =>
+    Object.entries(entries).map(
+      ([name, value]) =>
+        name +
+        " · " +
+        (value ? T("выдано", "granted") : T("не выдано", "not granted")),
+    );
+  const labels = {
+    access: T("обращение", "access"),
+    rejection: T("отказ", "rejection"),
+    running: T("выполняется", "running"),
+  };
+  const skipped = data.parts.reduce((n, p) => n + (p.skippedStrings || 0), 0);
+  return (
+    '<div id="privacyReport"><h3>' +
+    esc(data.package) +
+    " · #" +
+    data.profile +
+    "</h3>" +
+    "<p>" +
+    esc(new Date(data.observedAt).toLocaleString(pref.en ? "en-US" : "ru-RU")) +
+    " · " +
+    data.parts.length +
+    " APK</p>" +
+    (data.issues.length
+      ? section(T("Неполные данные", "Partial data"), data.issues, true)
+      : "") +
+    "<h4>" +
+    T("Наблюдения Android", "Android observations") +
+    "</h4><p>" +
+    T(
+      "Отметки AppOps не показывают сетевые соединения. Отсутствие отметок не исключает обращений.",
+      "AppOps records do not show network connections. Missing records cannot rule out access.",
+    ) +
+    "</p>" +
+    (ops
+      ? section(
+          T("События AppOps", "AppOps events"),
+          ops.events.map((e) =>
+            [e.op, labels[e.kind], e.when].filter(Boolean).join(" · "),
+          ),
+          true,
+        ) +
+        section(
+          T("Режимы AppOps", "AppOps modes"),
+          ops.modes.map(
+            (m) => m.op + " · " + m.mode + (m.uidPrefix ? " · UID" : ""),
+          ),
+        ) +
+        (ops.unparsed
+          ? "<p>" +
+            T("Не разобрано полей AppOps", "Unparsed AppOps fields") +
+            " · " +
+            ops.unparsed +
+            "</p>"
+          : "")
+      : "") +
+    (permissions
+      ? section(
+          T("Разрешения профиля", "Runtime permissions"),
+          granted(permissions.runtime),
+        ) +
+        section(
+          T("Разрешения установки", "Install permissions"),
+          granted(permissions.install),
+        )
+      : "") +
+    "<h4>" +
+    T("Признаки в APK", "Static APK evidence") +
+    "</h4><p>" +
+    T(
+      "Имена классов, адреса и подписки на события не подтверждают запуск или передачу данных.",
+      "Class names, hosts and event filters do not prove execution or data transfer.",
+    ) +
+    "</p>" +
+    section(T("Возможные SDK", "Possible SDKs"), unique("sdkHints"), true) +
+    section(T("Хосты URL в DEX", "URL hosts in DEX"), unique("urlHosts")) +
+    section(
+      T("Хосты фильтров манифеста", "Manifest filter hosts"),
+      unique("intentHosts"),
+    ) +
+    section(
+      T("Автозапуск и обновление", "Startup and package updates"),
+      data.parts.flatMap((p) =>
+        p.startup.map((e) => e.receiver + " · " + e.action),
+      ),
+    ) +
+    section(
+      T("Запрошенные разрешения", "Requested permissions"),
+      unique("requested"),
+    ) +
+    (skipped
+      ? "<p>" +
+        T("Пропущено строк DEX", "Skipped DEX strings") +
+        " · " +
+        skipped +
+        "</p>"
+      : "") +
+    "</div>"
+  );
+}
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "privacy_report") return privacyPanel(data) + detail;
   if (data?.mode === "restore_sources") {
     const group = (title, kind, ids) =>
       "<h4>" +

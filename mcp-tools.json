@@ -1104,6 +1104,28 @@
     }
   },
   {
+    "name": "privacy_report",
+    "description": "Read-only privacy report for one package and profile. Separate APK SDK, URL host and startup hints from Android permissions, AppOps modes and recorded access or rejection times. No network capture.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "dex_scan",
     "description": "Analyze DEX class namespaces and storage in every APK",
     "inputSchema": {

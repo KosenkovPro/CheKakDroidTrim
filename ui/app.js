@@ -618,6 +618,11 @@ function details() {
     btn("x:apk_resources", T("Ресурсы APK", "APK resources"), "outline") +
     btn("x:apk_manifest", T("Манифест", "Manifest"), "outline") +
     btn("x:apk_components", T("Компоненты", "Components"), "outline") +
+    btn(
+      "x:privacy_report",
+      T("Конфиденциальность", "Privacy report"),
+      "outline",
+    ) +
     btn("x:dex_scan", T("DEX и место", "DEX and space"), "outline") +
     btn("x:package_links:one", T("Связи Android", "Android links"), "outline") +
     btn(

@@ -28,6 +28,7 @@ mod mcp;
 mod oem;
 #[cfg(test)]
 mod oem_lab;
+mod privacy;
 mod profile_links;
 mod recovery;
 mod safe;

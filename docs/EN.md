@@ -181,3 +181,17 @@ Open External archive check in the control center or run `CheKakDroidTrim --call
 The checker identifies the base from the binary manifest, checks split names, uses-split and configForSplit references, package and version consistency, verifies signatures and compares signers. It reports names, sizes, SHA-256 digests, certificates and ABIs. It uses aapt, Java and apksigner.jar offline. Temporary files are cleaned up on normal return. No installation or backup enrollment occurs.
 
 The format label comes from the extension. Limits are one set, 1024 APKs, 16 GiB total and 8192 ZIP entries. Multiple base APKs are rejected. The skipped count includes non-APK files such as OBB data and container metadata, whose contents are unchecked. Signature verification does not establish publisher trust, configuration completeness or device compatibility.
+
+## Privacy report
+
+After sync, open a package and select Privacy report. MCP privacy_report requires package. Optional serial and user must match the selected device and profile. PowerShell 7 example
+
+```powershell
+CheKakDroidTrim --call privacy_report '{"serial":"emulator-5584","user":0,"package":"com.android.vending"}'
+```
+
+This read-only inspection temporarily copies the APKs, checks the package paths again and does not contact the hosts it finds.
+
+- parts lists per-APK hashes, requested permissions, boot and package replacement filters, manifest intent hosts, SDK namespace hints and HTTP(S) or WS(S) hosts from DEX strings. Only the host is retained from URLs. The limit is 512 hosts per APK. skippedStrings counts oversized strings and entries skipped at the cap. Dynamic URLs, native code and network traffic are outside this scan. Startup filters do not prove execution.
+- android.permissions separates install permissions from runtime grants for the selected profile, excluding the hidden system copy. android.appOps.modes lists policy modes. uidPrefix marks an explicit Uid mode prefix. events lists Android access and rejection records with relative times as reported at observedAt. A recorded access does not establish a data transfer.
+- issues lists unavailable sources. unparsed counts unrecognized AppOps fields. An empty event list cannot rule out access. Review potentially sensitive hosts and activity records before sharing.

@@ -37,6 +37,21 @@ fn string(buf: &[u8], strings: (usize, usize), id: usize) -> R<String> {
     }
     Err("DEX string prefix".into())
 }
+pub(super) fn scan_hosts(buf: &[u8], hosts: &mut privacy::Hosts) -> R<()> {
+    let strings = table(buf, 56, 4)?;
+    for i in 0..strings.0 {
+        if i % 1024 == 0 && stopped() {
+            return Err("cancelled".into());
+        }
+        // Ignore long constants rather than returning private URL paths or payloads.
+        match string(buf, strings, i) {
+            Ok(value) => hosts.url(&value),
+            Err(e) if e == "DEX descriptor length" => hosts.skipped += 1,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
 fn namespace(ty: &str) -> Option<&str> {
     ty.trim_start_matches('[')
         .strip_prefix('L')?

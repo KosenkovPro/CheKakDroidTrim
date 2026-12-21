@@ -79,6 +79,13 @@ pub fn index_symbols(path: &Path, index: &mut dex::Symbols) -> R<()> {
     Ok(())
 }
 pub fn analyze(path: &Path, deep: bool) -> R<Value> {
+    analyze_with_hosts(path, deep, None)
+}
+pub(super) fn analyze_with_hosts(
+    path: &Path,
+    deep: bool,
+    mut hosts: Option<&mut privacy::Hosts>,
+) -> R<Value> {
     let mut zip = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
     let mut names = BTreeSet::<String>::new();
     let mut abis = BTreeSet::new();
@@ -94,6 +101,9 @@ pub fn analyze(path: &Path, deep: bool) -> R<Value> {
         }
         if deep && name.starts_with("classes") && name.ends_with(".dex") && !name.contains('/') {
             let bytes = read_dex(f)?;
+            if let Some(found) = hosts.as_deref_mut() {
+                dex::scan_hosts(&bytes, found)?;
+            }
             let mut entry = crate::dex::inspect(&bytes, &mut names)?;
             entry["name"] = json!(name);
             dexes.push(entry);

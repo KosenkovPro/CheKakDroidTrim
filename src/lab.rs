@@ -129,7 +129,8 @@ pub fn inspect_indexed(
     }
     let s = &d.serial;
     let view = op.strip_prefix("apk_view:");
-    let manifests = view.is_some() || matches!(op, "apk_manifest" | "apk_components");
+    let manifests =
+        view.is_some() || matches!(op, "apk_manifest" | "apk_components" | "privacy_report");
     let dump = if manifests {
         String::new()
     } else {
@@ -205,6 +206,13 @@ pub fn inspect_indexed(
         }
         let n = files.len();
         let mut report = apk_manifest::inspect(temp.path(), files, p, user, op)?;
+        if op == "privacy_report" {
+            let privacy = privacy::inspect(t, s, temp.path(), p, user, &report)?;
+            if apk_paths(t, s, user, p)? != paths {
+                return Err("APK set changed during privacy check".into());
+            }
+            return Ok(privacy);
+        }
         if let Some(index) = symbols.take() {
             for i in 0..n {
                 if stopped() {

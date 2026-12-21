@@ -239,6 +239,7 @@ const toolsExtra = new Set([
   "apk_resources",
   "apk_manifest",
   "apk_components",
+  "privacy_report",
   "dex_scan",
   "graph",
   "firmware",
@@ -798,6 +799,7 @@ async function extra(name, a = {}) {
       );
     case "apk_manifest":
     case "apk_components":
+    case "privacy_report":
     case "dex_scan":
     case "verify_apk":
     case "permissions":
