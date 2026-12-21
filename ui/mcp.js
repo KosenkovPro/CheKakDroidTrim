@@ -249,8 +249,10 @@ async function connectMcp(first) {
         await mcpTool("cancel", {});
       return;
     }
+    if (p.taskMethod) return receiveTask(p, first);
     activity.unshift({ time: new Date().toISOString(), name: p.name });
     activity.splice(100);
+    if (p.task) return receiveTask(p, first);
     let readonly = ["status", "history", "cancel"].includes(p.name);
     let failed = false,
       output,

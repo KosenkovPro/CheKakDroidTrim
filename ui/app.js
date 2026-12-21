@@ -510,6 +510,11 @@ function footer() {
           btn("txt", T("Импорт TXT", "Import TXT"), "push") +
           btn("export", T("Экспорт", "Export"), "", "", !a.length) +
           buttons(a, "batch"));
+  $("footer").insertAdjacentHTML(
+    "beforeend",
+    btn("sessionTasks", T("Задачи", "Tasks"), "accent"),
+  );
+  updateSessionPanel();
 }
 function restrictions() {
   const issues = d.users
@@ -1113,10 +1118,25 @@ async function update(manual = false, install = "") {
   }
 }
 async function action(k) {
+  if (k === "sessionTasks") return showSessionTasks();
+  if (k === "sessionClose") return $("#sessionDialog").close();
+  if (k.startsWith("sessionCancel:")) {
+    const id = k.split(":")[1];
+    if (
+      busy &&
+      activeSessionTask?.state.taskId === id &&
+      activeSessionTask.state.status === "working"
+    )
+      return action("cancel");
+    return updateSessionPanel();
+  }
+  if (k.startsWith("sessionResult:")) return showSessionTasks(k.split(":")[1]);
   if (k.startsWith("x:")) return busy ? undefined : centerAction(k);
   if (["yes", "no"].includes(k)) return $("dialog").close(k);
   if (k === "cancel") {
     stop = true;
+    if (activeSessionTask)
+      sessionTasks.finish(activeSessionTask, "cancelled", "cancelled");
     return invoke("cancel");
   }
   if (k.startsWith("tab") && busy) return;
@@ -1268,6 +1288,7 @@ document.oncontextmenu = (e) => {
   $("aside [data-do=close]").focus();
 };
 document.onkeydown = (e) => {
+  if ($("#sessionDialog").open) return;
   if (!$("dialog").open && e.ctrlKey && e.key === "f" && $("#query")) {
     e.preventDefault();
     $("#query").focus();
@@ -1371,6 +1392,8 @@ document.onchange = (e) => {
 };
 window.onresize = paint;
 async function start() {
+  $("#sessionDialog").onclose = () =>
+    $("#sessionDialog section").replaceChildren();
   render();
   let init = await file("init");
   adb = init.path;
@@ -1431,6 +1454,7 @@ async function start() {
     phase = e.stage
       ? e.stage + " · " + e.ms + " ms · " + e.lines + " · " + e.status
       : e.goal.package + " · " + JSON.stringify(e.result);
+    taskProgress(phase);
     if ($("#phase")) $("#phase").textContent = phase;
   });
   update();

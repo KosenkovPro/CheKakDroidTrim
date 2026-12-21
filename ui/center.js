@@ -1853,7 +1853,7 @@ async function centerAction(k) {
         a.packages = [...selected];
       }
     }
-    const v = await extra(name, a);
+    const v = await trackedAnalysis(name, () => extra(name, a));
     if (name === "metadata") {
       toast(v.metadata?.error || v.metadata?.label || v.package);
       return;

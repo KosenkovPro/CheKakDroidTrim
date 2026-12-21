@@ -626,6 +626,38 @@ const { chromium } = require("playwright-core"),
     assert.equal(await page.inputValue("#zgraphRoot"), "org.example.app0002");
     await page.click('[data-do="x:dependency_tree:graph"]');
     await page.waitForSelector("#depExplorer");
+    await page.click("[data-do=sessionTasks]");
+    await page.waitForSelector("#taskPanel");
+    assert((await page.innerText("#taskPanel")).includes("dependency_tree"));
+    assert.deepEqual(await page.evaluate(() => sessionTasks.list()), []);
+    await page
+      .locator('#taskPanel [data-do^="sessionResult:"]')
+      .first()
+      .click();
+    assert.equal(
+      JSON.parse(await page.textContent("#taskOutput")).mode,
+      "dependency_tree",
+    );
+    await page.click("[data-do=sessionClose]");
+    await page.waitForFunction(() => !document.querySelector("#taskOutput"));
+    const staleCancel = await page.evaluate(async () => {
+      const old = sessionTasks.create("system_health", 10000, false);
+      sessionTasks.finish(old, "completed", { ok: true });
+      const previousStop = stop;
+      busy = true;
+      stop = false;
+      activeSessionTask = sessionTasks.create("performance", 10000, false);
+      try {
+        await action("sessionCancel:" + old.state.taskId);
+        return [stop, activeSessionTask.state.status];
+      } finally {
+        sessionTasks.finish(activeSessionTask, "completed", null);
+        busy = false;
+        stop = previousStop;
+        activeSessionTask = null;
+      }
+    });
+    assert.deepEqual(staleCancel, [false, "working"]);
     assert.equal(await page.locator(".depArrow").innerText(), "→");
     await page.click(".depNode summary");
     assert((await page.textContent(".depNode details")).includes("<demo>"));

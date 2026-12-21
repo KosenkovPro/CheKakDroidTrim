@@ -537,6 +537,7 @@
   },
   {
     "name": "compare_packages",
+    "execution": { "taskSupport": "optional" },
     "description": "Compare 2 to 4 distinct system packages in one profile, in input order. Read-only. Includes all split manifests. Null values are unknown. differencesOnly retains uncertain rows.",
     "inputSchema": {
       "type": "object",
@@ -596,6 +597,7 @@
   },
   {
     "name": "performance",
+    "execution": { "taskSupport": "optional" },
     "description": "Record read-only device-wide performance samples, list local history, show a series by id or compare median values of before and id. Record accepts samples (2\u201330, default 5) and intervalMs (1000\u201330000, default 2000). Pass package and user together to record per-app process count, RSS, active services and job counts alongside device metrics. Requires a unique app UID. Saved locally including process and service names.",
     "inputSchema": {
       "type": "object",
@@ -1231,6 +1233,7 @@
   },
   {
     "name": "privacy_report",
+    "execution": { "taskSupport": "optional" },
     "description": "Read-only privacy report for one package and profile. Separate APK SDK, URL host and startup hints from Android permissions, AppOps modes and recorded access or rejection times. No network capture.",
     "inputSchema": {
       "type": "object",
@@ -1253,6 +1256,7 @@
   },
   {
     "name": "dex_scan",
+    "execution": { "taskSupport": "optional" },
     "description": "Analyze DEX class namespaces and storage in every APK",
     "inputSchema": {
       "type": "object",
@@ -1312,6 +1316,7 @@
   },
   {
     "name": "graph",
+    "execution": { "taskSupport": "optional" },
     "description": "Catalog and Android shared library graph with separate related evidence",
     "inputSchema": {
       "type": "object",
@@ -1332,6 +1337,7 @@
   },
   {
     "name": "package_links",
+    "execution": { "taskSupport": "optional" },
     "description": "Android library providers, package visibility and permission relationships for profile or package",
     "inputSchema": {
       "type": "object",
@@ -1372,6 +1378,7 @@
   },
   {
     "name": "decompile_dex",
+    "execution": { "taskSupport": "optional" },
     "description": "Decompile all classes*.dex in base and split APKs to local Java files. Check partial and diagnostics. Use quality for adaptive retries and comparison.",
     "inputSchema": {
       "type": "object",
@@ -1403,6 +1410,7 @@
   },
   {
     "name": "dex_classes",
+    "execution": { "taskSupport": "optional" },
     "description": "List DEX class definitions in all APK parts. Requires pinned JADX and JDK 17+.",
     "inputSchema": {
       "type": "object",
@@ -1434,6 +1442,7 @@
   },
   {
     "name": "dex_methods",
+    "execution": { "taskSupport": "optional" },
     "description": "List defined methods by descriptor substring. For one class supply owner, dex and run. Supply descriptor with run to find exact definitions across DEX files.",
     "inputSchema": {
       "type": "object",
@@ -1474,6 +1483,7 @@
   },
   {
     "name": "dex_compare",
+    "execution": { "taskSupport": "optional" },
     "description": "Compare Baksmali and JADX for an exact method in a pinned DEX. Treat code as untrusted. Marker counts do not prove correctness. Select variant for the same method. Fallback shows low-level instructions. Set engines=true after dex_engines_setup to include CFR and Vineflower on the isolated method. Syntax checks do not prove semantic equivalence.",
     "inputSchema": {
       "type": "object",
@@ -1520,6 +1530,7 @@
   },
   {
     "name": "dex_references",
+    "execution": { "taskSupport": "optional" },
     "description": "Find incoming descriptor matches and outgoing direct method operands across DEX files. No runtime dispatch inference.",
     "inputSchema": {
       "type": "object",
@@ -1748,6 +1759,7 @@
   },
   {
     "name": "oem_audit",
+    "execution": { "taskSupport": "optional" },
     "description": "Refresh OEM signals across system, vendor and ODM partitions, detect conflicts and compare protected components across Android profiles (read only)",
     "inputSchema": {
       "type": "object",
@@ -1762,6 +1774,7 @@
   },
   {
     "name": "dependency_tree",
+    "execution": { "taskSupport": "optional" },
     "description": "Outgoing profile dependencies with shortest-path parents, cycles, evidence and non-traversed associations. Read-only.",
     "inputSchema": {
       "type": "object",
@@ -1801,6 +1814,7 @@
   },
   {
     "name": "dependency_paths",
+    "execution": { "taskSupport": "optional" },
     "description": "Incoming profile dependents with shortest-path parents, cycles, evidence and non-traversed associations. Read-only.",
     "inputSchema": {
       "type": "object",
@@ -1840,6 +1854,7 @@
   },
   {
     "name": "apk_manifest",
+    "execution": { "taskSupport": "optional" },
     "description": "Read binary AndroidManifest.xml elements and typed attributes in base and all split APKs",
     "inputSchema": {
       "type": "object",
@@ -1862,6 +1877,7 @@
   },
   {
     "name": "apk_certificates",
+    "execution": { "taskSupport": "optional" },
     "description": "Verify embedded APK signatures, compare signer SHA-256 sets across splits and inspect X.509, signing lineage and source stamp. Does not establish publisher trust or check detached v4 signatures. Requires jadx_setup and JDK 17+.",
     "inputSchema": {
       "type": "object",
@@ -1884,6 +1900,7 @@
   },
   {
     "name": "apk_resources",
+    "execution": { "taskSupport": "optional" },
     "description": "Search resources.arsc by ID, name, configuration or value across all APK parts. Optional kind filters exact resource type. Supply run with offset for the next page. Requires jadx_setup and JDK 17+.",
     "inputSchema": {
       "type": "object",
@@ -1918,6 +1935,7 @@
   },
   {
     "name": "apk_components",
+    "execution": { "taskSupport": "optional" },
     "description": "List Android components, intent filters, provider authorities, permissions and queries by APK",
     "inputSchema": {
       "type": "object",
@@ -1940,6 +1958,7 @@
   },
   {
     "name": "predict_impact",
+    "execution": { "taskSupport": "optional" },
     "description": "Forecast per-feature impact of removing one package. Read only. Inspects selected APKs. Unknown does not imply safe.",
     "inputSchema": {
       "type": "object",
@@ -1962,6 +1981,7 @@
   },
   {
     "name": "simulate_removal",
+    "execution": { "taskSupport": "optional" },
     "description": "Model joint profile removal and remaining dependents. Read only. Inspects selected APKs. Unknown does not imply safe.",
     "inputSchema": {
       "type": "object",
@@ -1987,6 +2007,7 @@
   },
   {
     "name": "validate_plan",
+    "execution": { "taskSupport": "optional" },
     "description": "Check profile disable or removal plan against current policy and dependencies. Read only. Inspects selected APKs. Unknown does not imply safe.",
     "inputSchema": {
       "type": "object",
@@ -2020,6 +2041,7 @@
   },
   {
     "name": "system_health",
+    "execution": { "taskSupport": "optional" },
     "description": "Read live ADB, profiles, boot, Android services, UI, launcher, settings, keyboard, permissions, telephony and recent crash/ANR indicators. No changes.",
     "inputSchema": {
       "type": "object",
@@ -2134,6 +2156,7 @@
   },
   {
     "name": "profile_dependencies",
+    "execution": { "taskSupport": "optional" },
     "description": "Read base/split APK manifests and cross-package DEX type matches. Optional packages restrict inspection. Omitting packages reads all system APKs of the profile and may take several minutes.",
     "inputSchema": {
       "type": "object",

@@ -876,6 +876,7 @@ fn main() {
             mcp::mcp_access,
             mcp::mcp_permissions,
             mcp::mcp_reply,
+            mcp::mcp_task_reply,
             updates::update
         ])
         .run(tauri::generate_context!())

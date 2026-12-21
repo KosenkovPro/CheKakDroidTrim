@@ -806,3 +806,14 @@ main {
 #clientAccess {
   overflow-wrap: anywhere;
 }
+
+#sessionDialog {
+  width: min(920px, 94vw);
+  overflow-wrap: anywhere;
+}
+#taskOutput {
+  white-space: pre-wrap;
+  max-height: 42dvh;
+  overflow: auto;
+  user-select: text;
+}

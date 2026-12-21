@@ -2,7 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const code = fs.readFileSync(require.resolve("../ui/center.js"), "utf8");
+const code = ["../ui/tasks.js", "../ui/center.js"]
+  .map((file) => fs.readFileSync(require.resolve(file), "utf8"))
+  .join("\n");
 const id = "La/b$Inner;->run(I)V";
 async function route(action, previous) {
   const ctx = vm.createContext({
@@ -15,7 +17,9 @@ async function route(action, previous) {
     focus: "other",
     tab: 5,
     task: (fn) => fn(),
-    $: () => null,
+    crypto: require("node:crypto"),
+    stop: false,
+    $: (q) => (q === "#sessionDialog" ? { open: false } : null),
     run(kind, args) {
       if (kind === "SourceLibrary" || kind === "Sources") {
         const params = args.request || args.browse;

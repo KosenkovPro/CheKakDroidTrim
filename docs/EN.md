@@ -301,3 +301,15 @@ Check tools/list for effective schemas and `_meta["store.chekak/access"]`. The b
 ```
 
 Use --permissions for offline validation. Supply the JSON argument object before access flags in --call mode. Neither clientInfo nor tool arguments can change a running process's permissions.
+
+## Asynchronous analysis
+
+For MCP 2025-11-25, check capabilities.tasks and execution.taskSupport=optional in tools/list. Include `"task":{"ttl":300000}` alongside arguments in tools/call. Keep the stdio process open. Use the returned taskId with tasks/get, tasks/result or tasks/cancel. tasks/list returns all retained client tasks. The result request waits without blocking other requests. Check isError and terminal status. Cancellation cannot undo completed actions. Wait for busy=false before starting another operation.
+
+One operation runs at a time. Each session retains up to 12 client tasks with eight concurrent result waiters per task. TTL is measured from creation, defaults to five minutes and is clamped to 1 second through 30 minutes. Running tasks remain available until at least one second after completion. If storage fills, wait for expiry. Closing the process releases task memory. Separate reports and measurement files retain their normal storage rules.
+
+Tasks in the desktop footer shows results including up to 12 recent local analyses. Manual tasks are hidden from the MCP client. The one-shot CLI prints a JSON-RPC creation response followed by the final result. For polling or cancellation by ID use --mcp.
+
+```powershell
+.\CheKakDroidTrim.exe --task system_health '{"serial":"emulator-5584","user":0}' --access inspect
+```

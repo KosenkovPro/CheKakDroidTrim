@@ -54,6 +54,7 @@ async function main() {
       tools: {},
       resources: {},
       prompts: {},
+      tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } },
     });
     app.stdin.write(
       JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
