@@ -128,3 +128,17 @@ CheKakDroidTrim --call verify_apk '{"package":"com.android.egg","archiveId":"179
 Replace the example ID with one returned locally. Restore requires explicit serial, user, package, advanced or expert access, an uninstalled system package, the same firmware, compatibility checks and local confirmation. The confirmation binds the generation and manifest. There is no forced version downgrade. App data is outside this backup.
 
 In sha256-v1 each generation contains a manifest. Identical parts share a verified object within the same device, profile and package. Copy the entire package directory including objects. Damaging a shared object affects every referencing generation. reusedBytes counts bytes reused at backup time. Existing numbered APK backups remain readable without conversion.
+
+## Selective state restore
+
+Select packages in the app list. In Center open **Selective restore → Snapshots and batches** and choose a source. Review the profile, package names, state transitions and warnings. **Restore as previewed** uses the original selection and prompts locally before making changes.
+
+Use `restore_selected` through MCP or CLI. Supply serial, user, a nonempty array of unique packages, action and exactly one source. Use a snapshot filename from snapshot (list) or a string batch ID from rollback (list). Replace the example ID with a local filename.
+
+```powershell
+CheKakDroidTrim --call restore_selected '{"serial":"emulator-5584","user":0,"packages":["com.android.egg"],"snapshot":"before.json","action":"preview"}'
+```
+
+Review goals, unchanged, sameBuild and summary. If any target is blocked, the entire selection is blocked. To apply, use the same arguments with action=apply and pass the preview digest as expectedDigest to reject changes since preview. Local confirmation remains mandatory. Batch restores require a verified operation per package and the exact resulting state. Only the last 10,000 device batch entries are considered.
+
+The app saves a fresh snapshot before execution and stops on the first failure. Earlier changes may persist. Check result and counts, then sync again. Restoring system package states may remove packages for the profile. It does not recover app data or replace APK versions.

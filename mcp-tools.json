@@ -622,6 +622,53 @@
     }
   },
   {
+    "name": "restore_selected",
+    "description": "Preview or restore only the named system packages in one profile. Specify exactly one snapshot ID or verified batch ID. Apply requires local confirmation. Stops on failure.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "snapshot": {
+          "type": "string"
+        },
+        "batch": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "apply"
+          ]
+        },
+        "expectedDigest": {
+          "type": "string",
+          "description": "Optional digest returned by preview. Refuse changes if the plan no longer matches."
+        }
+      },
+      "required": [
+        "serial",
+        "user",
+        "packages",
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "rollback",
     "description": "List, preview or revert verified changes of a batch",
     "inputSchema": {

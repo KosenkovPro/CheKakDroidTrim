@@ -29,6 +29,7 @@ mod oem;
 mod oem_lab;
 mod profile_links;
 mod safe;
+mod selection;
 mod updates;
 mod vault;
 static BUSY: Mutex<()> = Mutex::new(());
@@ -212,8 +213,12 @@ enum Job {
     Preview {
         goals: Vec<Goal>,
     },
+    RestorePlan {
+        request: selection::Request,
+    },
     Apply {
         goals: Vec<Goal>,
+        selection: Option<selection::Confirmation>,
         expert: bool,
     },
     Reboot,
@@ -532,11 +537,33 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                     .collect::<Vec<_>>()
             ))
         }
-        Job::Apply { goals, expert } => {
+        Job::RestorePlan { request } => selection::resolve(&dir, &d, &request),
+        Job::Apply {
+            goals,
+            expert,
+            selection,
+        } => {
             let caps = Caps::read(&mut t, s);
             let cats = catalogs(&dir);
             if policy == "read" {
                 return Err("Read only".into());
+            }
+            let effective = if policy == "expert" && !expert {
+                "advanced"
+            } else {
+                &policy
+            };
+            if let Some(confirmation) = &selection {
+                selection::recheck(&dir, &d, confirmation, &goals)?;
+                for g in &goals {
+                    guard::check(
+                        effective,
+                        g,
+                        &cats,
+                        roles.get(&g.user).ok_or("Profile unavailable")?,
+                    )?;
+                    plan(&d, g, &caps)?;
+                }
             }
             let point = backup(&dir, &d, inventory_meta(&mut t, &d, &dir))?;
             let batch = now();
@@ -550,11 +577,6 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 if stopped() {
                     break;
                 }
-                let effective = if policy == "expert" && !expert {
-                    "advanced"
-                } else {
-                    &policy
-                };
                 let restricted = roles
                     .get(&g.user)
                     .ok_or_else(|| String::from("Profile unavailable"))
@@ -568,7 +590,24 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 } else {
                     match devices(&mut t) {
                         Ok(list) if list.contains(&(s.clone(), "device".into())) => {
-                            execute(&mut t, &d, &g, &caps)
+                            if selection.is_some() {
+                                let mut live = Profile {
+                                    id: Some(g.user),
+                                    ..Default::default()
+                                };
+                                inventory(&mut t, s, &mut live);
+                                if !live.issues.is_empty()
+                                    || live.rows.get(&g.package) != Some(&g.from)
+                                {
+                                    Err("Selected package changed before restore".into())
+                                } else {
+                                    let roles = guard::roles(&mut t, s, g.user);
+                                    guard::check(effective, &g, &cats, &roles)
+                                        .and_then(|_| execute(&mut t, &d, &g, &caps))
+                                }
+                            } else {
+                                execute(&mut t, &d, &g, &caps)
+                            }
                         }
                         Ok(_) => Err("offline".into()),
                         Err(e) => Err(e),
@@ -578,7 +617,8 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 event(row.clone());
                 result.push(row);
                 if let Err(ref e) = res
-                    && !matches!(e.as_str(), "denied" | "unsupported" | "failure" | "Unsafe")
+                    && (selection.is_some()
+                        || !matches!(e.as_str(), "denied" | "unsupported" | "failure" | "Unsafe"))
                 {
                     break;
                 }
@@ -661,19 +701,7 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
                 return Ok(json!(path()));
             }
             "logs" | "backups" => open::that(dir.join(op)).map_err(err)?,
-            "batches" => {
-                return Ok(json!(
-                    fs::read_to_string(dir.join("logs/history.jsonl"))
-                        .unwrap_or_default()
-                        .lines()
-                        .rev()
-                        .filter(|l| l.contains("\"batch\""))
-                        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-                        .filter(|v| v["serial"] == value && v["entry"]["batch"].is_number())
-                        .take(10000)
-                        .collect::<Vec<_>>()
-                ));
-            }
+            "batches" => return Ok(json!(selection::history(&dir, &value))),
             "history" => {
                 return Ok(json!(
                     fs::read_to_string(dir.join("logs/history.jsonl"))

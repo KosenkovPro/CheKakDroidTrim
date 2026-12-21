@@ -200,6 +200,78 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "restore_sources") {
+    const group = (title, kind, ids) =>
+      "<h4>" +
+      title +
+      " · " +
+      ids.length +
+      "</h4><div class='reportList'>" +
+      ids
+        .map((id, i) =>
+          btn(
+            "x:restore_selected:" + kind + ":" + i,
+            id,
+            "outline",
+            "",
+            busy || stale,
+          ),
+        )
+        .join("") +
+      "</div>";
+    return (
+      "<p>" +
+      T(
+        "Выберите источник для просмотра плана по выделенным пакетам.",
+        "Select a source to preview the current package selection.",
+      ) +
+      "</p>" +
+      group(T("Снимки", "Snapshots"), "snapshot", data.snapshots) +
+      group(T("Партии", "Batches"), "batch", data.batches) +
+      detail
+    );
+  }
+  if (data?.mode === "restore_selected") {
+    const ready =
+      data.action === "preview" && !data.blocked && data.applicable?.length;
+    return (
+      "<h3>" +
+      T("Выборочный откат", "Selective restore") +
+      " · #" +
+      esc(data.profile) +
+      "</h3>" +
+      "<pre>" +
+      esc([...(data.notes || []), ...(data.summary || [])].join("\n")) +
+      "</pre>" +
+      (data.blocked
+        ? "<p class='warn'>" +
+          T(
+            "Есть заблокированные цели. Изменения не начаты.",
+            "Blocked targets. No changes started.",
+          ) +
+          "</p>"
+        : "") +
+      (data.counts
+        ? "<p>" +
+          T("Подтверждено", "Verified") +
+          " · " +
+          data.counts.verified +
+          " / " +
+          data.goals.length +
+          "</p>"
+        : "") +
+      (ready
+        ? btn(
+            "x:restore_selected:apply",
+            T("Восстановить по плану", "Restore as previewed"),
+            "warn",
+            "",
+            busy || stale,
+          )
+        : "") +
+      detail
+    );
+  }
   if (data?.mode === "archive_versions") {
     const restore = user?.rows?.[data.package] === "Uninstalled";
     return (

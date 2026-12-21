@@ -842,7 +842,12 @@ function goal(u, p, to, restore = false) {
             (d.sdk < 21 && u.rows[p] === "Uninstalled" && to === "Enabled")))),
   };
 }
-async function perform(goals, notes = [], preview = false) {
+async function perform(
+  goals,
+  notes = [],
+  preview = false,
+  selection = undefined,
+) {
   let plans = await run("Preview", { goals }),
     ok = [];
   if (stop) return;
@@ -902,6 +907,14 @@ async function perform(goals, notes = [], preview = false) {
     "Возможны потеря данных и сбой загрузки Android. Системный APK может остаться. Возврат не восстанавливает данные.",
     "Data loss and boot failure are possible. System APK may remain. Restoring apps does not restore data.",
   );
+  if (selection && ok.length !== goals.length) {
+    if (!preview)
+      throw T(
+        "Часть целей заблокирована. Проверьте план.",
+        "One or more targets blocked. Review the plan.",
+      );
+    return { title, warning, notes, summary, applicable: [], blocked: true };
+  }
   if (preview) return { title, warning, notes, summary, applicable: ok };
   if (!ok.length) {
     if (mcpActive !== null) return { applied: 0, notes, summary };
@@ -937,7 +950,11 @@ async function perform(goals, notes = [], preview = false) {
       });
   }
   stale = true;
-  let result = await run("Apply", { goals: ok, expert: !!opts().expert });
+  let result = await run("Apply", {
+    goals: ok,
+    expert: !!opts().expert,
+    selection,
+  });
   const observed = result.at(-1)?.observedDataFreeDeltaBytes;
   if (Number.isFinite(observed))
     notes.push(
@@ -991,13 +1008,16 @@ async function restore(preview = false, id) {
   if (stale) throw T("Нужна синхронизация", "Sync required");
   let goals = [],
     notes = [];
-  if (v.props?.["ro.build.fingerprint"] !== d.props["ro.build.fingerprint"])
+  if (
+    !buildInfo(v).fingerprint ||
+    buildInfo(v).fingerprint !== buildInfo(d).fingerprint
+  )
     notes.push(
       T("Сборка отличается или неизвестна", "Build differs or unknown"),
     );
   for (let src of v.users) {
     let u = available().find((x) => x.id === src.id);
-    if (!u) {
+    if (!u || src.issues?.length) {
       notes.push("#" + src.id + " ?");
       continue;
     }

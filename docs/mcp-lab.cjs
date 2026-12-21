@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--restore-only") ||
     process.argv.includes("--archive-only") ||
     process.argv.includes("--oem-only") ||
     process.argv.includes("--engines-only") ||
@@ -93,6 +94,7 @@ async function tool(name, args = {}) {
       "policy",
       "safe_apply",
       "emergency_restore",
+      "restore_selected",
     ].includes(name)
   ) {
     guard();
@@ -172,6 +174,100 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--restore-only")) {
+    const other = "com.android.dreams.basic";
+    const state = (id, flag) =>
+      adb("pm", "list", "packages", flag, "--user", "0", id) ===
+      "package:" + id;
+    assert(state(pkg, "-e") && state(other, "-e"));
+    assert.equal(
+      (adb("pm", "list", "users").match(/UserInfo/g) || []).length,
+      1,
+    );
+    const snapshot = require("node:path").basename(
+      await tool("snapshot", { serial, action: "save" }),
+    );
+    const base = { serial, user: 0, packages: [pkg] };
+    const restore = { ...base, snapshot, action: "preview" };
+    const unchanged = await tool("restore_selected", restore);
+    assert.deepEqual(unchanged.unchanged, [pkg]);
+    assert.deepEqual(unchanged.goals, []);
+    for (const bad of [
+      { packages: [] },
+      { packages: [pkg, pkg] },
+      { packages: ["missing.pkg"] },
+      { batch: "123" },
+      { snapshot: "../bad.json" },
+    ]) {
+      await assert.rejects(tool("restore_selected", { ...restore, ...bad }));
+    }
+    await tool("policy", { mode: "read", serial });
+    try {
+      guard();
+      adb("pm", "disable-user", "--user", "0", other);
+      assert(state(other, "-d"));
+      const blocked = await tool("restore_selected", {
+        ...restore,
+        packages: [other],
+      });
+      assert.equal(blocked.blocked, true);
+      assert.deepEqual(blocked.applicable, []);
+      await tool("policy", { mode: "safe", serial });
+      for (const type of ["snapshot", "batch"]) {
+        const disabled = await tool("apply", { ...base, to: "Disabled" });
+        assert.equal(disabled.counts.verified, 1);
+        assert(state(pkg, "-d") && state(other, "-d"));
+        const args =
+          type === "snapshot"
+            ? restore
+            : {
+                ...base,
+                batch: String(disabled.result[0].batch),
+                action: "preview",
+              };
+        const preview = await tool("restore_selected", args);
+        assert.equal(preview.applicable.length, 1);
+        assert.deepEqual(preview.applicable[0], {
+          user: 0,
+          package: pkg,
+          from: "Disabled",
+          to: "Enabled",
+          stop: false,
+          clear: false,
+        });
+        await assert.rejects(
+          tool("restore_selected", {
+            ...args,
+            action: "apply",
+            expectedDigest: "wrong",
+          }),
+        );
+        assert(state(pkg, "-d"));
+        const undo = await tool("restore_selected", {
+          ...args,
+          action: "apply",
+          expectedDigest: preview.digest,
+        });
+        assert.equal(undo.counts.verified, 1);
+        assert.equal(undo.result[0].result.Ok, "Enabled");
+        assert(state(pkg, "-e") && state(other, "-d"));
+        if (type === "batch")
+          await assert.rejects(
+            tool("restore_selected", args),
+            /Batch state changed/,
+          );
+        console.log(type, "verified", pkg, "enabled", other, "still disabled");
+      }
+    } finally {
+      guard();
+      for (const id of [pkg, other])
+        if (state(id, "-d")) adb("pm", "enable", "--user", "0", id);
+      await tool("policy", { mode: "read", serial });
+    }
+    assert(state(pkg, "-e") && state(other, "-e"));
+    console.log("PASS restore_selected", names.length);
+    return;
+  }
   if (process.argv.includes("--archive-only")) {
     const args = { serial, user: 0, package: pkg };
     const list = await tool("archive_versions", args);
@@ -1216,6 +1312,17 @@ async function main() {
     2,
   );
   assert.equal((await tool("apply", target)).counts.verified, 2);
+  const subset = await tool("restore_selected", {
+    action: "preview",
+    serial,
+    user: 0,
+    packages: [pkg],
+    snapshot: id,
+  });
+  assert.deepEqual(
+    subset.applicable.map((g) => g.user),
+    [0],
+  );
   let diff = await tool("snapshot", { action: "compare", serial, id });
   assert.deepEqual(
     diff.applicable.map((g) => g.user),

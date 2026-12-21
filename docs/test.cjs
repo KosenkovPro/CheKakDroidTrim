@@ -62,6 +62,27 @@ const { chromium } = require("playwright-core"),
               };
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
+            if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
+            if (cmd === "files" && a.op === "batches") return [];
+            if (cmd === "run" && a.job.kind === "RestorePlan") {
+              const r = a.job.request;
+              if (r.snapshot !== "saved.json") throw "Unexpected snapshot";
+              return {
+                snapshot: r.snapshot,
+                profile: r.user,
+                goals: r.packages.map((packageId) => ({
+                  user: r.user,
+                  package: packageId,
+                  from: rows[packageId],
+                  to: "Disabled",
+                  stop: false,
+                  clear: false,
+                })),
+                unchanged: [],
+                sameBuild: true,
+                digest: "preview-v1",
+              };
+            }
             if (cmd === "files" && a.op === "snapshot") return window.fixture;
             if (
               cmd === "run" &&
@@ -133,6 +154,7 @@ const { chromium } = require("playwright-core"),
               }));
             if (cmd === "run" && a.job.kind === "Apply") {
               window.applied = a.job.goals;
+              window.selectionConfirmation = a.job.selection;
               return a.job.goals.map((goal) => ({
                 goal,
                 result: { Ok: goal.to },
@@ -681,6 +703,28 @@ const { chromium } = require("playwright-core"),
     await page.click("dialog [data-do=yes]");
     await page.evaluate(() => window.pending);
     assert.equal(await page.evaluate(() => window.applied[0].clear), false);
+    await page.evaluate(() => {
+      selected.clear();
+      selected.add("org.example.app4999");
+      window.applied = undefined;
+    });
+    await page.click("[data-do=tab5]");
+    await page.click('[data-do="x:restore_selected:sources"]');
+    await page.click('[data-do="x:restore_selected:snapshot:0"]');
+    await page.click('[data-do="x:restore_selected:apply"]');
+    assert.match(await page.innerText("dialog"), /saved.json/);
+    await page.click("dialog [data-do=no]");
+    await page.waitForFunction(() => !busy);
+    assert.equal(await page.evaluate(() => window.applied), undefined);
+    await page.click('[data-do="x:restore_selected:apply"]');
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !busy);
+    const pin = await page.evaluate(() => window.selectionConfirmation);
+    assert.equal(pin.digest, "preview-v1");
+    assert.equal(pin.request.user, 10);
+    assert.deepEqual(pin.request.packages, ["org.example.app4999"]);
+    await page.click('[data-do="x:close"]');
+    await page.click("[data-do=tab0]");
     const scenarios = await page.evaluate(async () => {
       const current = serial;
       const id = "org.example.app0002";

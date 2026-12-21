@@ -245,6 +245,7 @@ const toolsExtra = new Set([
   "scenario",
   "archive_versions",
   "verify_apk",
+  "restore_selected",
   "rollback",
   "presets",
   "health_check",
@@ -750,6 +751,55 @@ async function extra(name, a = {}) {
       const { versions, ratings, firmwareChanged, changes } = result;
       return { id, versions, ratings, firmwareChanged, changes };
     }
+    case "restore_selected": {
+      if (
+        !["preview", "apply"].includes(a.action) ||
+        !serial ||
+        a.serial !== serial ||
+        !Number.isInteger(profile) ||
+        a.user !== profile ||
+        !Array.isArray(a.packages) ||
+        !a.packages.length
+      )
+        throw T(
+          "Укажите профиль и выделите пакеты",
+          "Specify a profile and select packages",
+        );
+      if (user.cached || user.issues.length) throw "Incomplete profile";
+      const request = {
+        serial,
+        user: profile,
+        packages: [...a.packages],
+        snapshot: a.snapshot,
+        batch: a.batch,
+      };
+      const plan = await run("RestorePlan", { request });
+      if (a.expectedDigest !== undefined && a.expectedDigest !== plan.digest)
+        throw T(
+          "План изменился. Обновите просмотр.",
+          "Plan changed. Preview again.",
+        );
+      const notes = [
+        T("Снимок", "Snapshot") + " · " + plan.snapshot + " · #" + profile,
+      ];
+      if (plan.batch) notes.push(T("Партия", "Batch") + " · " + plan.batch);
+      if (!plan.sameBuild)
+        notes.push(
+          T("Сборка отличается или неизвестна", "Build differs or unknown"),
+        );
+      if (plan.unchanged.length)
+        notes.push(
+          T("Уже совпадают", "Already matched") +
+            " · " +
+            plan.unchanged.join(", "),
+        );
+      const selection = { request, digest: plan.digest };
+      const result = plan.goals.length
+        ? await perform(plan.goals, notes, a.action === "preview", selection)
+        : { applied: 0, applicable: [], notes, summary: [] };
+      if (!result) throw "cancelled";
+      return { mode: name, action: a.action, request, ...plan, ...result };
+    }
     case "rollback": {
       if (mcpActive !== null && a.action === "apply" && a.serial !== serial)
         throw "Explicit serial required";
@@ -977,6 +1027,25 @@ function center(card) {
           b("rollback:apply", T("Отменить партию", "Undo batch"), "warn"),
         ) +
         pane(
+          T("Выборочный откат", "Selective restore") +
+            " · #" +
+            user.id +
+            " · " +
+            T("выделено", "selected") +
+            " " +
+            selected.size,
+          b(
+            "restore_selected:sources",
+            T("Снимки и партии", "Snapshots and batches"),
+          ),
+          input("source", T("ID снимка или партии", "Snapshot or batch ID")),
+          b(
+            "restore_selected:snapshot",
+            T("План по снимку", "Preview snapshot"),
+          ),
+          b("restore_selected:batch", T("План по партии", "Preview batch")),
+        ) +
+        pane(
           T("Сравнение", "Compare"),
           input("id", T("Снимок или последний", "Snapshot or latest")),
           input("other", T("Второй или текущее", "Second or current")),
@@ -1102,6 +1171,7 @@ async function centerAction(k) {
     addr: field("addr") || field("known"),
     pin: field("pin"),
     batch: field("batch"),
+    source: k.split(":")[3] === undefined ? field("source") : "",
     snapshot: field("safePoint"),
     id: field("id"),
     other: field(["changes", "ota_report"].includes(name) ? "other" : "device"),
@@ -1257,6 +1327,59 @@ async function centerAction(k) {
     }
   }
   await task(async () => {
+    if (name === "restore_selected") {
+      if (action === "sources") {
+        const sources = {
+          mode: "restore_sources",
+          profile: user.id,
+          snapshots: await file("snapshots", serial),
+          batches: (await batches())
+            .filter((b) => b.verified.some((g) => g.user === user.id))
+            .map((b) => b.batch),
+        };
+        report = JSON.stringify(sources, null, 2);
+        tab = 5;
+        return;
+      }
+      if (action === "apply") {
+        const prev = JSON.parse(report);
+        if (
+          prev.mode !== name ||
+          prev.action !== "preview" ||
+          prev.blocked ||
+          !prev.applicable?.length
+        )
+          throw "Preview first";
+        Object.assign(a, prev.request, { expectedDigest: prev.digest });
+        a.snapshot = prev.request.snapshot;
+        a.batch = prev.request.batch;
+      } else {
+        if (!["snapshot", "batch"].includes(action)) throw "Source required";
+        const index = k.split(":")[3];
+        let source = a.source;
+        if (!source) {
+          if (index === undefined)
+            throw T(
+              "Укажите ID снимка или партии",
+              "Specify snapshot or batch ID",
+            );
+          const prev = JSON.parse(report);
+          if (
+            prev.mode !== "restore_sources" ||
+            prev.profile !== user.id ||
+            index === undefined
+          )
+            throw "Source required";
+          source = (action === "batch" ? prev.batches : prev.snapshots)[
+            Number(index)
+          ];
+        }
+        a.batch = action === "batch" ? source : undefined;
+        a.snapshot = action === "snapshot" ? source : undefined;
+        a.action = "preview";
+        a.packages = [...selected];
+      }
+    }
     const v = await extra(name, a);
     if (name === "metadata") {
       toast(v.metadata?.error || v.metadata?.label || v.package);
