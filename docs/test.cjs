@@ -420,7 +420,22 @@ const { chromium } = require("playwright-core"),
         "",
       );
       const exported = analysisPanel({ mode: "dex_export", path: "<bad>" }, "");
+      const multi = analysisPanel(
+        {
+          ...x,
+          mode: "dex_compare",
+          alternatives: {
+            versions: { cfr: "0.152", vineflower: "1.12.0" },
+            cfr: { status: "parsed", source: "<bad>" },
+            vineflower: { status: "failed", failure: "<script>" },
+          },
+        },
+        "",
+      );
       return [
+        compare.includes("x:dex_compare:engines"),
+        multi.includes("CFR 0.152") && multi.includes("Vineflower 1.12.0"),
+        !/<bad>|<script>/.test(multi),
         hit.includes("x:dex_sources:hit:0"),
         hit.includes("x:dex_search:next"),
         quality.includes("x:dex_sources:unresolved:0"),

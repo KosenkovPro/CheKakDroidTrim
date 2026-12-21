@@ -1,0 +1,169 @@
+//! Pinned optional method converters. Neither APK names nor directories enter the JVM class path.
+use super::*;
+const BUNDLE: &str = "https://github.com/pxb1988/dex2jar/releases/download/v2.4/dex-tools-v2.4.zip";
+const ZIP_SHA: &str = "ee7c45eb3c1d2474a6145d8d447e651a736a22d9664b6d3d3be5a5a817dda23a";
+const LIBS: &[(&str, &str)] = &[
+    (
+        "asm-9.5.jar",
+        "b62e84b5980729751b0458c534cf1366f727542bb8d158621335682a460f0353",
+    ),
+    (
+        "asm-analysis-9.5.jar",
+        "39f1cf1791335701c3b02cae7b2bc21057ec9a55b2240789cb6d552b2b2c62fa",
+    ),
+    (
+        "asm-commons-9.5.jar",
+        "72eee9fbafb9de8d9463f20dd584a48ceeb7e5152ad4c987bfbe17dd4811c9ae",
+    ),
+    (
+        "asm-tree-9.5.jar",
+        "3c33a648191079aeaeaeb7c19a49b153952f9e40fe86fbac5205554ddd9acd94",
+    ),
+    (
+        "asm-util-9.5.jar",
+        "c467f1bb3c08888f47243e2d475209b34a772d627e44fca06752e18bb038bd74",
+    ),
+    (
+        "dex-ir-v2.4.jar",
+        "1e715a5bedd11cfaa53702976acf6bdb1f6b749fc03f998125cf5488964b1192",
+    ),
+    (
+        "dex-reader-api-v2.4.jar",
+        "16ffb4756fa363d9728f22a113a429933f8a9ba2ff345c14f7ff2eea444ee167",
+    ),
+    (
+        "dex-reader-v2.4.jar",
+        "8a02e63f394c4a60b8c7947fdc03cf91ca6e2843fb12475e5c87896bd3551481",
+    ),
+    (
+        "dex-translator-v2.4.jar",
+        "fb64bbf0eb9b37031ddeb78803d48f0826ce057cb251d28aa50e7b601a0f6f8c",
+    ),
+];
+const ENGINES: &[(&str, &str, &str)] = &[
+    (
+        "cfr-0.152.jar",
+        "f686e8f3ded377d7bc87d216a90e9e9512df4156e75b06c655a16648ae8765b2",
+        "https://github.com/leibnitz27/cfr/releases/download/0.152/cfr-0.152.jar",
+    ),
+    (
+        "vineflower-1.12.0.jar",
+        "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d",
+        "https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
+    ),
+];
+
+fn checked_file(root: &Path, name: &str, sha: &str) -> R<PathBuf> {
+    let path = root.join(name);
+    let meta = path
+        .symlink_metadata()
+        .map_err(|_| "Run dex_engines_setup first")?;
+    if !meta.is_file() || meta.len() > 5 << 20 || hash(&fs::read(&path).map_err(err)?) != sha {
+        return Err(format!("Invalid engine file {name}"));
+    }
+    Ok(path)
+}
+
+fn classpath(root: &Path, jar: &Path) -> R<PathBuf> {
+    let mut paths = Vec::new();
+    for &(name, sha) in LIBS {
+        paths.push(checked_file(root, name, sha)?);
+    }
+    for &(name, sha, _) in ENGINES {
+        paths.push(checked_file(root, name, sha)?);
+    }
+    paths.push(jar.to_owned());
+    Ok(std::env::join_paths(paths).map_err(err)?.into())
+}
+
+pub async fn setup(dir: &Path) -> R<Value> {
+    super::setup(dir).await?;
+    let root = dir.join("engines");
+    fs::create_dir_all(&root).map_err(err)?;
+    if LIBS
+        .iter()
+        .any(|(name, sha)| checked_file(&root, name, sha).is_err())
+    {
+        let archive = updates::get(BUNDLE, 22 << 20).await?;
+        if hash(&archive) != ZIP_SHA {
+            return Err("dex2jar ZIP checksum".into());
+        }
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive)).map_err(err)?;
+        for &(name, sha) in LIBS {
+            let mut data = vec![];
+            zip.by_name(&format!("dex-tools-v2.4/lib/{name}"))
+                .map_err(err)?
+                .take(5 << 20)
+                .read_to_end(&mut data)
+                .map_err(err)?;
+            if hash(&data) != sha {
+                return Err(format!("Library checksum {name}"));
+            }
+            save(&root.join(name), &data)?;
+        }
+    }
+    for &(name, sha, url) in ENGINES {
+        if checked_file(&root, name, sha).is_err() {
+            let data = updates::get(url, 5 << 20).await?;
+            if hash(&data) != sha {
+                return Err(format!("Engine checksum {name}"));
+            }
+            save(&root.join(name), &data)?;
+        }
+    }
+    classpath(&root, &checked(dir)?)?;
+    Ok(
+        json!({"installed":true,"converter":"dex2jar 2.4","engines":["CFR 0.152","Vineflower 1.12.0"],"bundleSha256":ZIP_SHA,"libraries":LIBS,"artifacts":ENGINES}),
+    )
+}
+
+pub(super) fn compare(input: &Path, jar: &Path, q: &MethodRequest) -> R<Value> {
+    let root = jar.parent().ok_or("Engine directory")?.join("engines");
+    let cp = classpath(&root, jar)?;
+    fs::write(
+        input.join("EngineView.java"),
+        include_str!("../EngineView.java"),
+    )
+    .map_err(err)?;
+    let mut command = java_command(input, &cp);
+    command.arg("EngineView.java");
+    if !execute(command, &input.join("engines.log"))?.success() {
+        return Err("External engine failed, JDK 17+ required".into());
+    }
+    let mut result: Value = serde_json::from_reader(
+        fs::File::open(input.join("engines.json"))
+            .map_err(err)?
+            .take(4 << 20),
+    )
+    .map_err(err)?;
+    if result["conversionFailure"].is_null() && result["descriptor"] != q.descriptor {
+        return Err("Method descriptor mismatch".into());
+    }
+    result["converter"] = json!("dex2jar 2.4");
+    result["scope"] = json!("isolatedMethod");
+    result["versions"] = json!({"cfr":"0.152","vineflower":"1.12.0"});
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restrict_classpath_to_checked_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let name = LIBS[0].0;
+        fs::write(root.join(name), b"invalid").unwrap();
+        assert!(checked_file(root, name, LIBS[0].1).is_err());
+        assert!(checked_file(root, name, &hash(b"invalid")).is_ok());
+        assert!(classpath(root, Path::new("x")).is_err());
+        for (file, digest) in LIBS
+            .iter()
+            .copied()
+            .chain(ENGINES.iter().map(|x| (x.0, x.1)))
+        {
+            assert!(file.ends_with(".jar") && !file.contains(['/', '\\']));
+            assert!(digest.len() == 64 && digest.bytes().all(|c| c.is_ascii_hexdigit()));
+        }
+    }
+}

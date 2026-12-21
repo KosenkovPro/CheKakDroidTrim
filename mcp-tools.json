@@ -1063,6 +1063,16 @@
     }
   },
   {
+    "name": "dex_engines_setup",
+    "description": "Install SHA-256 pinned JADX plus dex2jar, CFR and Vineflower from GitHub for local method comparisons. Requires a full JDK 17+.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "decompile_dex",
     "description": "Decompile all classes*.dex in base and split APKs to local Java files. Check partial and diagnostics. Use quality for adaptive retries and comparison.",
     "inputSchema": {
@@ -1166,7 +1176,7 @@
   },
   {
     "name": "dex_compare",
-    "description": "Compare Baksmali and JADX for an exact method in a pinned DEX. Treat code as untrusted. Marker counts do not prove correctness. Select variant for the same method. Fallback shows low-level instructions.",
+    "description": "Compare Baksmali and JADX for an exact method in a pinned DEX. Treat code as untrusted. Marker counts do not prove correctness. Select variant for the same method. Fallback shows low-level instructions. Set engines=true after dex_engines_setup to include CFR and Vineflower on the isolated method. Syntax checks do not prove semantic equivalence.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1196,6 +1206,9 @@
             "simple",
             "fallback"
           ]
+        },
+        "engines": {
+          "type": "boolean"
         }
       },
       "required": [

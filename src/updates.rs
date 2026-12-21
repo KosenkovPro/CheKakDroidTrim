@@ -37,6 +37,9 @@ pub(super) async fn get(url: &str, max: usize) -> R<Vec<u8>> {
 #[tauri::command]
 pub async fn update(app: AppHandle, kind: String, install: String) -> R<Value> {
     let dir = root(&app)?;
+    if kind == "dex_engines" {
+        return decompile::engines::setup(&dir).await;
+    }
     if kind == "jadx" {
         return decompile::setup(&dir).await;
     }

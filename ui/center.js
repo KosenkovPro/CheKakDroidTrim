@@ -210,6 +210,7 @@ const libraryTools = ["dex_export", "dex_search", "dex_quality_report"];
 const toolsExtra = new Set([
   ...libraryTools,
   "jadx_setup",
+  "dex_engines_setup",
   "decompile_dex",
   ...methodTools,
   "dex_sources",
@@ -257,6 +258,8 @@ const toolsExtra = new Set([
   "knowledge",
 ]);
 async function extra(name, a = {}) {
+  if (name === "dex_engines_setup")
+    return invoke("update", { kind: "dex_engines", install: "" });
   if (name === "jadx_setup")
     return invoke("update", { kind: "jadx", install: "" });
   if (name === "activity") return activity.slice();
@@ -335,6 +338,7 @@ async function extra(name, a = {}) {
       "decompile:methods:" +
         JSON.stringify({
           mode: name,
+          engines: a.engines,
           variant: a.variant,
           query,
           owner,
@@ -1029,6 +1033,13 @@ function center(card) {
     pane(
       "CheKak · MCP",
       input("search", T("Поиск по базе", "Search knowledge")),
+      b(
+        "dex_engines_setup",
+        T(
+          "Установить JADX, CFR и Vineflower",
+          "Install JADX, CFR and Vineflower",
+        ),
+      ),
       b("jadx_setup", T("Установить JADX · 75 МБ", "Install JADX · 75 MB")),
       b("firmware", T("Отчёты прошивки", "Firmware reports")),
       b("scenario", T("Подобрать сценарий", "Match scenario")),
@@ -1114,8 +1125,19 @@ async function centerAction(k) {
         a.dex = row.dex;
       }
       if (action === "target") a.descriptor = row.target;
-      if (action === "variant") a.variant = k.split(":")[3];
-      if (action === "selected" || action === "variant") {
+      if (action === "engines") {
+        a.engines = true;
+        a.variant = prev.variant;
+      }
+      if (action === "variant") {
+        a.variant = k.split(":")[3];
+        a.engines = prev.engines;
+      }
+      if (
+        action === "selected" ||
+        action === "variant" ||
+        action === "engines"
+      ) {
         a.descriptor = prev.descriptor;
         a.dex = prev.dex;
       }

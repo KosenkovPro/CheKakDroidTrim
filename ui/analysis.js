@@ -379,9 +379,49 @@ function analysisPanel(data, raw) {
         esc(data.descriptor) +
         "</p>";
     if (data.mode === "dex_compare") {
+      const alt = data.alternatives;
+      const second = alt
+        ? alt.failure || alt.conversionFailure
+          ? "<p class='warn'>" +
+            esc(alt.failure || alt.conversionFailure) +
+            "</p>"
+          : "<p>" +
+            T(
+              "Отдельный метод после преобразования dex2jar. Проверка синтаксиса не подтверждает правильность кода.",
+              "Isolated method after dex2jar conversion. Parsing does not establish correctness.",
+            ) +
+            "</p>" +
+            (Object.keys(alt.aliases || {}).length
+              ? "<details><summary>" +
+                T("Имена для отображения", "Display aliases") +
+                "</summary>" +
+                Object.entries(alt.aliases)
+                  .map(([k, v]) => "<p>" + esc(k) + " → " + esc(v) + "</p>")
+                  .join("") +
+                "</details>"
+              : "") +
+            ["cfr", "vineflower"]
+              .map(
+                (key) =>
+                  "<h4>" +
+                  (key === "cfr" ? "CFR" : "Vineflower") +
+                  " " +
+                  esc(alt.versions[key]) +
+                  " · " +
+                  esc(alt[key].status) +
+                  "</h4><pre>" +
+                  esc(alt[key].source || alt[key].failure) +
+                  "</pre>",
+              )
+              .join("")
+        : "";
       return (
         html +
         b("dex_references:selected", T("Вызовы", "References")) +
+        b(
+          "dex_compare:engines",
+          T("Сравнить с CFR и Vineflower", "Compare with CFR and Vineflower"),
+        ) +
         ["auto", "restructure", "simple", "fallback"]
           .filter((v) => v !== data.variant)
           .map((v) => b("dex_compare:variant:" + v, v))
@@ -408,6 +448,7 @@ function analysisPanel(data, raw) {
         "</h4><pre>" +
         esc(data.java || T("Нет точного соответствия", "No exact match")) +
         "</pre>" +
+        second +
         "<h4>Baksmali</h4><pre>" +
         esc(data.smali) +
         "</pre>" +

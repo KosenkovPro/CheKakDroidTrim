@@ -1,0 +1,57 @@
+"""Exercise optional method engines against the Api36 com.android.egg quality corpus."""
+import json
+import subprocess
+
+SERIAL = "emulator-5584"
+
+
+def cmd(*args):
+    return subprocess.check_output(args, timeout=300).decode().strip()
+
+
+def call(name, **args):
+    return json.loads(cmd("target/lab.exe", "--call", name, json.dumps(args)))
+
+
+def main():
+    assert cmd("adb", "devices").splitlines()[1:] == [SERIAL + "\tdevice"]
+    for key, value in [("ro.kernel.qemu", "1"), ("ro.boot.qemu.avd_name", "Api36"), ("sys.boot_completed", "1")]:
+        assert cmd("adb", "-s", SERIAL, "shell", "getprop", key) == value
+    setup = call("dex_engines_setup")
+    assert setup["installed"] and len(setup["artifacts"]) == 2
+    base = dict(serial=SERIAL, user=0, package="com.android.egg")
+    for fragment in ["SnapshotStateObserver$ObservedScopeMap;->recordInvalidation(",
+                     "AndroidParagraphIntrinsics;-><init>(",
+                     "foundation/text/BasicTextKt;->BasicText-RWo7tUw(",
+                     "material/TextKt;->Text--4IGK_g("]:
+        methods = call("dex_methods", query=fragment, **base)
+        selected = [r for r in methods["rows"] if "Kt;" not in fragment or "(Ljava/lang/String;" in r["descriptor"]]
+        assert len(selected) == 1, [r["descriptor"] for r in selected]
+        row = selected[0]
+        view = call("dex_compare", dex=row["dex"], descriptor=row["descriptor"],
+                    run=methods["run"], engines=True, **base)
+        alt = view["alternatives"]
+        assert view["smali"] and view["body"]
+        assert alt.get("descriptor") == row["descriptor"], alt.get("conversionFailure") or alt.get("failure")
+        assert view["quality"] == "stub"
+        vf = alt["vineflower"]
+        assert vf["syntaxErrors"] == 0
+        if "<init>" in fragment:
+            # Vineflower 1.12.0 can emit only comments for an unsupported constructor.
+            # A syntactically valid stub must never be reported as parsed.
+            assert vf["status"] == "stub" and vf["stubMarker"]
+            assert "couldn't be decompiled" in vf["source"].lower()
+        else:
+            assert vf["status"] == "parsed" and not vf["stubMarker"]
+        assert alt["vineflower"]["declarations"] == 1
+        assert alt["cfr"]["status"] in ("parsed", "syntaxError")
+        if alt["cfr"]["status"] == "syntaxError":
+            assert alt["cfr"]["diagnostics"] and alt["cfr"]["syntaxErrors"] > 0
+        if "Kt;" in fragment:
+            assert fragment.split("->")[1][:-1] in alt["aliases"].values()
+        print(fragment, view["quality"], [(k, alt[k]["status"], alt[k].get("syntaxErrors"),
+              len(alt[k].get("source", ""))) for k in ("cfr", "vineflower")], flush=True)
+
+
+if __name__ == "__main__":
+    main()

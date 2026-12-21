@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--engines-only") ||
     process.argv.includes("--library-only") ||
     process.argv.includes("--apk-view-only") ||
     process.argv.includes("--dex-index-only") ||
@@ -169,6 +170,74 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (
+    process.argv.includes("--engines-only") ||
+    !process.argv.some((x) => x.endsWith("-only"))
+  ) {
+    const base = { serial, user: 0, package: pkg };
+    const setup = await tool("dex_engines_setup");
+    assert(setup.installed && setup.libraries.length === 9);
+    const list = await tool("dex_methods", {
+      ...base,
+      query: "Landroidx/core/app/RemoteActionCompatParcelizer;->read(",
+    });
+    assert.equal(list.matches, 1);
+    const { dex, descriptor } = list.rows[0];
+    const args = { ...base, run: list.run, dex, descriptor, engines: true };
+    const first = await tool("dex_compare", args);
+    assert.match(first.smali, /\.method public static read\(/);
+    assert.match(first.java, / read\(/);
+    const check = (v, id, pattern) => {
+      const alt = v.alternatives;
+      console.log(
+        id,
+        alt.failure || alt.conversionFailure || alt.classBytes,
+        alt.cfr?.status,
+        alt.vineflower?.status,
+      );
+      assert.equal(alt.descriptor, id);
+      for (const row of [alt.cfr, alt.vineflower]) {
+        assert.equal(row.status, "parsed");
+        assert.equal(row.syntaxErrors, 0);
+        assert.equal(row.declarations, 1);
+        assert.match(row.source, pattern);
+      }
+    };
+    check(first, descriptor, / read\(/);
+    const cached = await tool("dex_compare", args);
+    assert.deepEqual(cached, { ...first, cacheHit: true });
+    const plain = await tool("dex_compare", { ...args, engines: false });
+    assert.equal(plain.alternatives, undefined);
+    assert.equal(first.smali, plain.smali);
+    if (process.argv.includes("--engines-only")) {
+      const overloaded = await tool("dex_methods", {
+        ...base,
+        run: list.run,
+        query: "AbstractResolvableFuture;->get(",
+      });
+      assert.equal(overloaded.matches, 2);
+      for (const row of overloaded.rows) {
+        const v = await tool("dex_compare", {
+          ...args,
+          dex: row.dex,
+          descriptor: row.descriptor,
+        });
+        check(
+          v,
+          row.descriptor,
+          row.descriptor.includes("get()") ? / get\(\)/ : / get\(long /,
+        );
+      }
+      const abs =
+        "Landroidx/versionedparcelable/VersionedParcel;->readField(I)Z";
+      check(
+        await tool("dex_compare", { ...args, descriptor: abs }),
+        abs,
+        /abstract boolean readField\(int /,
+      );
+      return;
+    }
+  }
   if (process.argv.includes("--library-only")) {
     const last = await tool("dex_sources", { serial, user: 0, package: pkg });
     await checkLibrary(last.run);

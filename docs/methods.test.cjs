@@ -136,3 +136,18 @@ test("quality report pagination remains pinned and selects best on open", async 
   assert.equal(open.index, 3);
   assert.equal(open.variant, "best");
 });
+
+test("engine comparison keeps the exact method across JADX passes", async () => {
+  const prev = { dex: 3, descriptor: id, variant: "simple" };
+  const args = await route("dex_compare:engines", prev);
+  assert.deepEqual(args, {
+    mode: "dex_compare",
+    run: "pin",
+    engines: true,
+    variant: "simple",
+    dex: 3,
+    descriptor: id,
+    query: "",
+  });
+  assert.equal((await route("dex_compare:variant:auto", args)).engines, true);
+});

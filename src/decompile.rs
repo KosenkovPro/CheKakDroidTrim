@@ -1,5 +1,6 @@
 //! Only DEX streams with generated names reach the pinned local Java process.
 use super::*;
+pub mod engines;
 pub mod library;
 use std::io::{Read, Seek, SeekFrom};
 use std::process::{Command, Stdio};
@@ -183,6 +184,7 @@ struct MethodRequest {
     query: String,
     owner: String,
     descriptor: String,
+    engines: bool,
     variant: String,
     dex: u32,
     offset: u32,
@@ -211,7 +213,7 @@ fn method_request(request: &str, pin: &str, count: usize) -> R<MethodRequest> {
         ) {
             return Err("Unknown JADX variant".into());
         }
-    } else if !q.variant.is_empty() {
+    } else if !q.variant.is_empty() || q.engines {
         return Err("Unexpected variant".into());
     }
     let selected = matches!(q.mode.as_str(), "dex_compare" | "dex_references");
@@ -287,6 +289,13 @@ fn method_view(
     if q.mode == "dex_compare" && !out["smali"].is_string() {
         return Err("Unknown method".into());
     }
+    if q.engines {
+        out["alternatives"] = match engines::compare(input, jar, &q) {
+            Ok(v) => v,
+            Err(e) if stopped() || e == "cancelled" => return Err(e),
+            Err(e) => json!({"failure":e}),
+        };
+    }
     if let Some(rows) = out["rows"].as_array() {
         let next = q.offset as u64 + rows.len() as u64;
         if out["matches"].as_u64().unwrap_or_default() > next {
@@ -313,6 +322,7 @@ fn method_pin_and_bounds() {
         r#"{"mode":"dex_methods","run":"old"}"#,
         r#"{"mode":"dex_references","run":"a"}"#,
         r#"{"mode":"dex_methods","dex":1}"#,
+        r#"{"mode":"dex_methods","engines":true}"#,
         r#"{"mode":"dex_compare","run":"a","descriptor":"t","variant":"invalid"}"#,
         r#"{"mode":"dex_methods","descriptor":"t"}"#,
         r#"{"mode":"dex_methods","offset":-1}"#,
@@ -478,7 +488,11 @@ pub fn run(
         data["parts"] = json!(parts);
         data["files"] = report["files"].clone();
         data["cacheHit"] = json!(false);
-        if !stopped() && data["quality"] != "failed" {
+        if !stopped()
+            && data["quality"] != "failed"
+            && data["alternatives"]["failure"].is_null()
+            && data["alternatives"]["conversionFailure"].is_null()
+        {
             METHOD_CACHE.lock().map_err(err)?.put(key, &data);
         }
         return Ok(data);

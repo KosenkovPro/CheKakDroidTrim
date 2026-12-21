@@ -1,0 +1,197 @@
+import com.google.gson.Gson;
+import com.googlecode.d2j.dex.Dex2Asm;
+import com.googlecode.d2j.node.DexFileNode;
+import com.googlecode.d2j.reader.DexFileReader;
+import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.MethodTree;
+import com.sun.source.util.JavacTask;
+import java.io.*;
+import java.net.URI;
+import java.nio.file.*;
+import java.util.*;
+import javax.tools.*;
+import org.benf.cfr.reader.api.*;
+import org.benf.cfr.reader.bytecode.analysis.parse.utils.Pair;
+import org.jetbrains.java.decompiler.main.decompiler.BaseDecompiler;
+import org.jetbrains.java.decompiler.main.extern.*;
+import org.objectweb.asm.*;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.Remapper;
+import javax.lang.model.SourceVersion;
+
+class EngineView {
+    record Request(int dex, String descriptor) {}
+    record Target(String name, byte[] bytes) {}
+
+    static Target convert(Request q) throws Exception {
+        int split = q.descriptor.indexOf(";->");
+        if (split < 2) throw new IOException("Descriptor");
+        String owner = q.descriptor.substring(0, split + 1);
+        var reader = new DexFileReader(Path.of("code" + q.dex + ".dex"));
+        var names = reader.getClassNames();
+        int i = names.indexOf(owner);
+        if (i < 0 || i != names.lastIndexOf(owner)) throw new IOException("Ambiguous class");
+        var node = new DexFileNode();
+        node.dexVersion = reader.getDexVersion();
+        reader.accept(node, i, 0);
+        var cls = node.clzs.get(0);
+        cls.methods.removeIf(m -> !q.descriptor.equals(m.method.getOwner()+"->"+m.method.getName()+m.method.getDesc()));
+        if (cls.methods.size()!=1) throw new IOException("Method");
+        var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        new Dex2Asm().convertDex(node, name -> writer);
+        byte[] bytes = writer.toByteArray();
+        var check = new ClassNode();
+        new ClassReader(bytes).accept(check, 0);
+        if (check.methods.size()!=1) throw new IOException("Method count");
+        var method = check.methods.get(0);
+        if (!q.descriptor.equals("L"+check.name+";->"+method.name+method.desc))
+            throw new IOException("Changed descriptor");
+        if (cls.methods.get(0).codeNode != null && method.instructions.size()==0)
+            throw new IOException("Missing body");
+        if (check.name.startsWith("/") || check.name.contains("//") ||
+            !check.name.matches("[\\p{L}\\p{M}\\p{N}_$/-]+")) throw new IOException("Class name");
+        return new Target(check.name,bytes);
+    }
+
+    // Encode only presentation identifiers. Identity was checked on the original bytecode.
+    static Target displayCopy(Target target, Map<String,String> aliases) {
+        var renamer = new Remapper() {
+            String safe(String id) {
+                if (id.isEmpty() || (SourceVersion.isIdentifier(id) && !SourceVersion.isKeyword(id)
+                        && !id.startsWith("DroidTrimHex_") && !id.matches(".*\\$[0-9].*"))) return id;
+                String alias = "DroidTrimHex_"+HexFormat.of().formatHex(id.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                if (aliases.size() >= 2048 || alias.length()>4096) throw new IllegalArgumentException("Name limit");
+                aliases.put(alias,id);
+                return alias;
+            }
+            public String map(String name) {
+                String[] parts=name.split("/",-1);
+                for (int i=0;i<parts.length;i++) parts[i]=safe(parts[i]);
+                return String.join("/",parts);
+            }
+            public String mapFieldName(String owner,String name,String desc) {return safe(name);}
+            public String mapMethodName(String owner,String name,String desc) {
+                return name.equals("<init>") || name.equals("<clinit>") ? name : safe(name);
+            }
+        };
+        var writer = new ClassWriter(0);
+        new ClassReader(target.bytes).accept(new ClassRemapper(writer,renamer),0);
+        return new Target(renamer.map(target.name),writer.toByteArray());
+    }
+
+    static String cfr(Target target) {
+        var text = new StringBuilder();
+        var input = new ClassFileSource() {
+            public void informAnalysisRelativePathDetail(String a,String b) {}
+            public Collection<String> addJar(String s) { return List.of(); }
+            public String getPossiblyRenamedPath(String path) { return path; }
+            public Pair<byte[],String> getClassFileContent(String path) throws IOException {
+                if (!path.equals(target.name+".class")) throw new FileNotFoundException();
+                return new Pair<>(target.bytes,path);
+            }
+        };
+        var sink = new OutputSinkFactory() {
+            public List<SinkClass> getSupportedSinks(SinkType type,Collection<SinkClass> available) {
+                return type==SinkType.JAVA ? List.of(SinkClass.STRING) : List.of();
+            }
+            public <T> Sink<T> getSink(SinkType type,SinkClass kind) {
+                return value -> {if (type==SinkType.JAVA) text.append(value);};
+            }
+        };
+        new CfrDriver.Builder().withClassFileSource(input).withOutputSink(sink)
+            .withOptions(Map.of("silent","true","hidebridgemethods","false","removeboilerplate","false"))
+            .build().analyse(List.of(target.name+".class"));
+        return text.toString();
+    }
+
+    static String vineflower(Target target) {
+        var text = new StringBuilder();
+        var source = new IContextSource() {
+            public String getName() { return "Selected"; }
+            public Entries getEntries() { return new Entries(List.of(Entry.atBase(target.name)), List.of(), List.of()); }
+            public InputStream getInputStream(String name) throws IOException {
+                if (!name.equals(target.name+".class")) throw new FileNotFoundException();
+                return new ByteArrayInputStream(target.bytes);
+            }
+            public IOutputSink createOutputSink(IResultSaver saver) {
+                return new IOutputSink() {
+                    public void begin() {}
+                    public void acceptClass(String name,String file,String code,int[] mapping) {
+                        if (target.name.equals(name) && code != null) text.append(code);
+                    }
+                    public void acceptDirectory(String dir) {}
+                    public void acceptOther(String file) {}
+                    public void close() {}
+                };
+            }
+        };
+        var engine = new BaseDecompiler(new org.jetbrains.java.decompiler.main.decompiler.ConsoleFileSaver(null),Map.of("thread-count","1","include-classpath","0",
+            "remove-bridge","0","remove-synthetic","0","hide-default-constructor","0"),IFernflowerLogger.NO_OP);
+        engine.addSource(source);
+        engine.decompileContext();
+        return text.toString();
+    }
+
+    static Map<String,Object> evaluate(String engine,Target target) {
+        var out = new LinkedHashMap<String,Object>();
+        try {
+            String code = engine.equals("cfr") ? cfr(target) : vineflower(target);
+            int length = Math.min(120000,code.length());
+            if (length>0 && Character.isHighSurrogate(code.charAt(length-1))) length--;
+            out.put("source",code.substring(0,length));
+            out.put("truncated",length<code.length());
+            if (code.isBlank() || length < code.length()) {
+                out.put("status",code.isBlank()?"empty":"truncated");
+                return out;
+            }
+            var diagnostics = new DiagnosticCollector<JavaFileObject>();
+            var file = new SimpleJavaFileObject(URI.create("string:///Selected.java"),JavaFileObject.Kind.SOURCE) {
+                public CharSequence getCharContent(boolean ignore) {return code;}
+            };
+            var javac = ToolProvider.getSystemJavaCompiler();
+            try (var files = javac.getStandardFileManager(diagnostics,Locale.ROOT,null)) {
+                var task = (JavacTask)javac.getTask(null,files,diagnostics,List.of("-proc:none"),null,List.of(file));
+                long declarations = 0;
+                for (var unit : task.parse())
+                    for (var decl : unit.getTypeDecls())
+                        if (decl instanceof ClassTree cls)
+                            declarations += cls.getMembers().stream().filter(m -> m instanceof MethodTree || m instanceof com.sun.source.tree.BlockTree).count();
+                long errors = diagnostics.getDiagnostics().stream().filter(d -> d.getKind()==Diagnostic.Kind.ERROR).count();
+                out.put("syntaxErrors",errors);
+                out.put("diagnostics",diagnostics.getDiagnostics().stream()
+                    .filter(d -> d.getKind()==Diagnostic.Kind.ERROR).limit(12)
+                    .map(d -> Map.of("line",d.getLineNumber(),"column",d.getColumnNumber(),"code",d.getCode())).toList());
+                out.put("declarations",declarations);
+                String lower = code.toLowerCase(Locale.ROOT);
+                boolean stub = lower.contains("couldn't be decompiled") || lower.contains("could not decompile")
+                    || lower.contains("decompilation failed") || lower.contains("couldn't be rendered")
+                    || lower.contains("could not be decompiled") || lower.contains("this method has failed to decompile");
+                out.put("stubMarker",stub);
+                out.put("status",errors>0?"syntaxError":declarations!=1?"unmapped":stub?"stub":"parsed");
+            }
+        } catch (Exception | LinkageError | StackOverflowError e) {
+            out.put("status","failed");
+            out.put("failure",e.getClass().getSimpleName());
+        }
+        return out;
+    }
+
+    public static void main(String[] args) throws Exception {
+        var gson = new Gson();
+        var q = gson.fromJson(Files.readString(Path.of("request.json")),Request.class);
+        var result = new LinkedHashMap<String,Object>();
+        try {
+            var target = convert(q);
+            result.put("descriptor",q.descriptor);
+            result.put("classBytes",target.bytes.length);
+            var aliases = new LinkedHashMap<String,String>();
+            var display = displayCopy(target,aliases);
+            result.put("aliases",aliases);
+            for (var name : List.of("cfr","vineflower")) result.put(name,evaluate(name,display));
+        } catch (Exception | LinkageError | StackOverflowError e) {
+            result.put("conversionFailure",e.getClass().getSimpleName());
+        }
+        Files.writeString(Path.of("engines.json"),gson.toJson(result));
+    }
+}
