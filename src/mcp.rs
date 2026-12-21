@@ -205,10 +205,35 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
             return values.contains(v);
         }
         match spec["type"].as_str() {
-            Some("string") => v.is_string(),
-            Some("integer") => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
+            Some("string") => {
+                v.as_str()
+                    .is_some_and(|s| match spec.get("pattern").map(Value::as_str) {
+                        None => true,
+                        Some(Some("^[0-9]+$")) => {
+                            !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
+                        }
+                        Some(Some("^[a-f0-9]{32}$")) => {
+                            s.len() == 32
+                                && s.bytes()
+                                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                        }
+                        _ => false,
+                    })
+            }
+            Some("integer") => v.as_u64().is_some_and(|n| {
+                n <= u32::MAX as u64 && n >= spec["minimum"].as_u64().unwrap_or(0)
+            }),
             Some("boolean") => v.is_boolean(),
-            Some("array") => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
+            Some("array") => v.as_array().is_some_and(|a| {
+                let len = a.len() as u64;
+                let mut seen = std::collections::BTreeSet::new();
+                len >= spec["minItems"].as_u64().unwrap_or(0)
+                    && len <= spec["maxItems"].as_u64().unwrap_or(u64::MAX)
+                    && a.iter().all(|v| {
+                        v.as_str()
+                            .is_some_and(|s| spec["uniqueItems"] != true || seen.insert(s))
+                    })
+            }),
             _ => false,
         }
     })
@@ -730,5 +755,110 @@ mod startup_tests {
         assert!(replies[2]["result"]["resources"].is_array());
         assert!(serve_reference(&policy, &input[..], &mut [0u8; 1][..]).is_err());
         assert!(serve_reference(&policy, &[255][..], io::sink()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tool_contracts {
+    use super::*;
+    fn example(spec: &Value) -> Value {
+        if let Some(values) = spec["enum"].as_array() {
+            return values[0].clone();
+        }
+        match spec["type"].as_str().unwrap() {
+            "integer" => json!(0),
+            "boolean" => json!(false),
+            "string" => match spec["pattern"].as_str() {
+                Some("^[0-9]+$") => json!("23"),
+                Some("^[a-f0-9]{32}$") => json!("ab".repeat(16)),
+                None => json!("fixture"),
+                _ => panic!("Unhandled pattern {spec}"),
+            },
+            "array" => json!(["org.demo.one", "org.demo.two"]),
+            _ => panic!("Unhandled type {spec}"),
+        }
+    }
+    #[test]
+    fn registry_to_cli_and_rpc() {
+        let policy = Access::parse(&[]).unwrap();
+        assert_eq!(policy.tools.len(), 82);
+        let mut supported = 0;
+        for tool in &policy.tools {
+            let name = tool["name"].as_str().unwrap();
+            let schema = &tool["inputSchema"];
+            let mut args = json!({});
+            for (key, spec) in schema["properties"].as_object().unwrap() {
+                args[key] = example(spec);
+            }
+            let launch =
+                |mode: &str, a: &Value| startup(&[mode.into(), name.into(), a.to_string()]);
+            for mode in ["--call", "--task"] {
+                let result = launch(mode, &args);
+                if mode == "--task" && tool["execution"]["taskSupport"] != "optional" {
+                    assert!(matches!(result, Startup::Reply(_, 2)), "{name}");
+                    continue;
+                }
+                let Startup::Serve(_, Some(call)) = result else {
+                    panic!("{mode} {name}")
+                };
+                let mut sent = false;
+                assert_eq!(
+                    session_request(call.request, &policy, &mut true, |event| {
+                        assert_eq!(event["name"], name);
+                        assert_eq!(event["args"], args);
+                        assert_eq!(event.get("task").is_some(), mode == "--task");
+                        sent = true;
+                        true
+                    }),
+                    None
+                );
+                assert!(sent);
+                supported += usize::from(mode == "--task");
+            }
+            let reject = |bad: &Value| {
+                assert!(!valid_args(schema, bad), "{name} {bad}");
+                let r=dispatch(json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":name,"arguments":bad}}),&policy,|_|panic!("forwarded invalid {name}")).unwrap();
+                assert_eq!(r["error"]["code"], -32602);
+            };
+            for key in schema["required"].as_array().unwrap() {
+                let mut bad = args.clone();
+                bad.as_object_mut().unwrap().remove(key.as_str().unwrap());
+                reject(&bad);
+            }
+            for (key, spec) in schema["properties"].as_object().unwrap() {
+                let mut bad = args.clone();
+                bad[key] = Value::Null;
+                reject(&bad);
+                if spec.get("pattern").is_some() {
+                    for value in [
+                        "",
+                        "../1",
+                        "1\n",
+                        "FF",
+                        "０",
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                    ] {
+                        bad[key] = json!(value);
+                        reject(&bad);
+                    }
+                }
+                if spec["uniqueItems"] == true {
+                    bad[key] = json!(["org.demo", "org.demo"]);
+                    reject(&bad);
+                }
+                if spec.get("minItems").is_some() {
+                    bad[key] = json!([]);
+                    reject(&bad);
+                }
+                if spec.get("maxItems").is_some() {
+                    bad[key] = json!(["a", "b", "c", "d", "e"]);
+                    reject(&bad);
+                }
+            }
+            args["unexpected"] = json!(true);
+            reject(&args);
+            assert!(matches!(launch("--call", &args), Startup::Reply(_, 2)));
+        }
+        assert_eq!(supported, 23);
     }
 }

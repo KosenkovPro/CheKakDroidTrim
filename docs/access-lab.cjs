@@ -105,6 +105,24 @@ async function main() {
     -32602,
   );
   assert.equal(cli(["--call", "status", "{}", ...narrow]).serial, serial);
+  const registry = require("../mcp-tools.json");
+  const invalid = { unexpectedField: true };
+  for (const { name } of registry) {
+    const response = cli(["--call", name, JSON.stringify(invalid)], 2);
+    assert.equal(response.error.code, -32602, name);
+  }
+  await session(["--access", "full"], async (tools, call) => {
+    assert.deepEqual(tools, registry);
+    for (const { name } of registry) await call(name, invalid, true);
+    for (const packages of [["org.one"], ["org.one", "org.one"]])
+      await call("compare_packages", { serial, user: 0, packages }, true);
+    await call(
+      "verify_apk",
+      { serial, user: 0, package: "com.android.egg", archiveId: "../42" },
+      true,
+    );
+    console.log("PASS CLI and MCP invalid argument rejection", tools.length);
+  });
   await session(["--access", "reference"], async (tools, call, rpc) => {
     assert.equal(tools.length, 0);
     await call("status", {}, true);

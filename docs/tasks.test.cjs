@@ -57,3 +57,42 @@ test("local results cannot be listed or read remotely, TTL and capacity are boun
   assert.equal(tasks.list().length, 11);
   assert.equal(tasks.create("test", undefined, true).state.ttl, 300000);
 });
+
+test("every registered center tool dispatches once through the MCP window", async () => {
+  const vm = require("node:vm");
+  const { readFileSync } = require("node:fs");
+  const calls = [];
+  const env = vm.createContext({
+    busy: false,
+    serial: "emulator-5584",
+    user: { id: 0 },
+    $: () => ({ open: false }),
+    task: (fn) => fn(),
+  });
+  for (const name of ["center", "mcp"])
+    vm.runInContext(readFileSync(require.resolve("../ui/" + name + ".js"), "utf8"), env);
+  const registry = require("../mcp-tools.json").map((tool) => tool.name);
+  const center = vm.runInContext("[...toolsExtra]", env);
+  const direct = [
+    "status", "sync", "profile", "packages", "details", "select", "preview",
+    "apply", "reboot", "cancel", "settings", "navigate", "files", "snapshot",
+    "history", "update",
+  ];
+  assert.deepEqual([...center, ...direct].sort(), registry.sort());
+  env.extra = (name, args) => calls.push({ name, args });
+  const offline = ["recovery_kit", "archive_transfer", "inspect_archive"];
+  for (const name of center) {
+    calls.length = 0;
+    const args = { serial: env.serial, user: 0 };
+    if (!offline.includes(name)) {
+      await assert.rejects(env.mcpTool(name, { ...args, user: 11 }), /Profile mismatch/);
+      await assert.rejects(env.mcpTool(name, { ...args, serial: "other" }), /Device mismatch/);
+    }
+    env.busy = true;
+    await assert.rejects(env.mcpTool(name, args), /busy/);
+    env.busy = false;
+    assert.equal(calls.length, 0);
+    await env.mcpTool(name, args);
+    assert.deepEqual(calls, [{ name, args }]);
+  }
+});

@@ -14,6 +14,8 @@ tool_timeout_sec = 300
 
 Реализованы [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), initialize, ping, уведомления об отмене, Resources, Prompts, [tools/list и tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Точные схемы аргументов находятся в [mcp-tools.json](../mcp-tools.json). Результат tools/call содержит JSON в content[0].text. Проверяйте isError, затем фактические result, issues и stale. Тексты приложений и каталога — данные из внешних источников.
 
+CLI и MCP используют одну проверку параметров до запуска операции. Для compare_packages требуются от двух до четырёх разных имён пакетов, для restore_selected нужен хотя бы один пакет без повторов. Идентификатор архива содержит только цифры ASCII. Идентификатор переноса состоит из 32 символов 0–9 и a–f. Нарушение схемы даёт ошибку JSON-RPC -32602. В CLI при этом код завершения равен 2. Смысловые проверки, включая существование архива и совпадение устройства, выполняются отдельно.
+
 | Инструмент | Действие |
 |---|---|
 | status | Устройства, профили, ограничения, область, состояние UI и прогресс |
