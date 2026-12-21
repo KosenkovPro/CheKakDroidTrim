@@ -56,7 +56,7 @@ for (const mode of ["apk_manifest", "apk_components"]) {
   guard();
   const v = JSON.parse(
     run(
-      "target/lab.exe",
+      process.env.TRIM_COVERAGE_EXE || "target/lab.exe",
       ["--call", mode, JSON.stringify({ serial, user: 0, package: pkg })],
       opt,
     ),

@@ -605,3 +605,25 @@ mod tests {
         });
     }
 }
+
+#[cfg(test)]
+mod installed_target_tests {
+    use super::*;
+    #[test]
+    fn supported_mac_targets() {
+        for (arch, asset) in [("x86_64", "x64.dmg"), ("aarch64", "aarch64.dmg")] {
+            assert_eq!(
+                unix_asset("macos", arch, None, false, false).unwrap(),
+                asset
+            );
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn unpackaged_windows_test_runner() {
+        assert_eq!(
+            platform_for_update(Some("ru-RU")),
+            windows_asset(std::env::consts::ARCH, false, false, Some("ru-RU"))
+        );
+    }
+}

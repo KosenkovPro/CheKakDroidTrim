@@ -333,3 +333,7 @@ The development workflow generates one CycloneDX 1.6 JSON file per target with P
 ## Linux package recipes
 
 The Arch recipe is generated from the release DEBs and pins a separate SHA-256 for each architecture. Save the verified release recipe as PKGBUILD before running makepkg as an unprivileged user. The Flatpak uses GNOME Platform 50. To provide tools inside its sandbox, put platform-tools and build-tools under `~/.var/app/store.chekak.droidtrim/data/android-sdk/` and an optional JDK under `~/.var/app/store.chekak.droidtrim/data/jdk/`. Use the host ADB server with a test emulator. Run `flatpak run store.chekak.droidtrim --permissions --access inspect` for CLI discovery or pass `--mcp` for stdio. The recipes do not imply approval by AUR or Flathub.
+
+### Coverage with a disposable emulator
+
+On Windows x64 prepare the signed APK fixtures, install llvm-tools-preview, add gh to PATH and run only the disposable Api36 AVD on port 5584. Use `python docs/measure-coverage.py --apk-corpus --public-release --avd --recovery --enforce` for the full check. The recovery switch disables and restores com.android.egg for user 0 and requires local approvals. Omit it to skip these changes. The public release check downloads an installer and verifies its attestation without launching it. The lab executable flushes LLVM counters before exit. Empty profiles fail the check. See [the report](COVERAGE-2.md) for the scope of the Rust metrics.

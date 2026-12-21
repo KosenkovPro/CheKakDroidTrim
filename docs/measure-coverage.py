@@ -1,4 +1,4 @@
-"""Run Rust unit tests with rustup llvm-tools-preview. Never enables AVD tests."""
+"""Run Rust unit tests with rustup llvm-tools-preview. AVD checks require explicit --avd."""
 import argparse
 import json
 import os
@@ -40,8 +40,13 @@ def test_lines(path):
     return excluded
 
 
-def measure(package, target, label, llvm, tmp, corpus=False, public_release=False):
-    output = run("cargo", "rustc", "--locked", "-p", package, *target,
+def measure(package, target, label, llvm, tmp, corpus=False, public_release=False, avd=False, recovery=False):
+    # Optimize only third-party dependencies to make real archive roundtrips affordable.
+    flags = [] if label == "core" else [
+        "--config", "profile.test.package.scrypt.opt-level=3",
+        "--config", "profile.test.package.salsa20.opt-level=3",
+    ]
+    output = run("cargo", "rustc", *flags, "--locked", "-p", package, *target,
                  "--profile", "test", "--message-format=json-render-diagnostics",
                  "--", "-C", "instrument-coverage")
     binaries = [m["executable"] for m in map(json.loads, output.splitlines())
@@ -80,8 +85,33 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
             raise RuntimeError("Missing installer verification test")
         print(log.strip().splitlines()[-1])
         profiles.append(installer)
+    objects = []
+    if avd:
+        config = json.dumps({"identifier":"store.chekak.droidtrim.lab"})
+        run("cargo", "rustc", "--locked", "-p", package, *target,
+                     "--release", "--features", "tauri/custom-protocol",
+                     "--message-format=json-render-diagnostics", "--", "-C", "instrument-coverage",
+                     "--cfg", "trim_coverage", "-C", "strip=none", "-o", tmp/"lab.exe",
+                     env={**os.environ, "TAURI_CONFIG":config})
+        candidates = list(tmp.glob("lab*.exe"))
+        if len(candidates) != 1:
+            raise RuntimeError(f"Expected one lab executable, found {candidates}")
+        app = candidates[0]
+        objects = ["-object", app]
+        suites = ["access-lab", "tasks-lab", "manifest-cli", "links-cli", "impact-cli"]
+        if recovery:
+            suites.append("safe-cli")
+        for suite in suites:
+            env = {**os.environ, "TRIM_COVERAGE_EXE":str(app),
+                   "LLVM_PROFILE_FILE":str(tmp/f"{suite}-%p-%m.profraw")}
+            print(run("node", f"docs/{suite}.cjs", env=env).strip())
+            extra = list(tmp.glob(f"{suite}-*.profraw"))
+            if not extra or any(not f.stat().st_size for f in extra):
+                raise RuntimeError(f"Missing or empty profiles for {suite}")
+            profiles.extend(extra)
+        print(f"AVD profiles: {len(profiles)-1-int(corpus)-int(public_release)}")
     run(llvm/"llvm-profdata", "merge", "-sparse", *profiles, "-o", profile)
-    data = run(llvm/"llvm-cov", "export", binary, f"-instr-profile={profile}", "-format=lcov")
+    data = run(llvm/"llvm-cov", "export", binary, *objects, f"-instr-profile={profile}", "-format=lcov")
     (OUT / (label+".lcov")).write_text(data, encoding="utf-8")
     files = {}
     for block in data.split("end_of_record"):
@@ -109,7 +139,13 @@ def main():
     parser.add_argument("--enforce", action="store_true")
     parser.add_argument("--apk-corpus", action="store_true", help="Include local signed APK fixtures")
     parser.add_argument("--public-release", action="store_true", help="Check a published installer with gh without launching it")
+    parser.add_argument("--avd", action="store_true", help="Windows only, disposable Api36 emulator-5584, access and task labs")
+    parser.add_argument("--recovery", action="store_true", help="With --avd, disable and restore com.android.egg in user 0")
     args = parser.parse_args()
+    if args.recovery and not args.avd:
+        parser.error("--recovery requires --avd")
+    if args.avd and (os.name != "nt" or args.core_only):
+        parser.error("--avd requires the desktop binary on Windows")
     if args.core_only and (args.apk_corpus or args.public_release):
         parser.error("Extra tests require the desktop test binary")
     host = re.search(r"^host: (.+)$", run("rustc","-vV"), re.M)[1]
@@ -119,12 +155,12 @@ def main():
         tmp = Path(directory)
         files = measure("trim-core", ["--lib"], "core", llvm, tmp)
         if not args.core_only:
-            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release))
+            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery))
     core = {p.relative_to(ROOT).as_posix() for p in (ROOT/"core"/"src").rglob("*.rs") if p.name!="tests.rs"}
     groups = {"core":(core,80)}
     if not args.core_only:
         groups["critical"] = (CRITICAL,90)
-    report = {"publicRelease":args.public_release,"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
+    report = {"recovery":args.recovery,"avd":args.avd,"publicRelease":args.public_release,"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
     for group,(paths,minimum) in groups.items():
         missing = paths-files.keys()
         if missing:

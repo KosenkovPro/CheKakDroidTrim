@@ -443,3 +443,39 @@ mod apk_tests {
         assert_eq!(fs::read(file).unwrap(), b"abc");
     }
 }
+
+#[test]
+fn wireless_arguments_never_escape_transport() {
+    #[derive(Default)]
+    struct Recording(Vec<Vec<String>>);
+    impl Transport for Recording {
+        fn run(&mut self, a: &[&str]) -> R<String> {
+            self.0.push(a.iter().map(|s| s.to_string()).collect());
+            Ok("ok".into())
+        }
+    }
+    let mut t = Recording::default();
+    let ep = "127.0.0.1:5584";
+    for (op, addr, pin) in [
+        ("connect", "bad", ""),
+        ("connect", "127.0.0.1:0", ""),
+        ("pair", ep, "12345"),
+        ("pair", ep, "12345a"),
+        ("shell", ep, ""),
+    ] {
+        assert!(wireless(&mut t, op, addr, pin).is_err());
+    }
+    assert!(t.0.is_empty());
+    for op in ["discover", "connect", "pair", "disconnect"] {
+        assert_eq!(wireless(&mut t, op, ep, "012345").unwrap(), "ok");
+    }
+    assert_eq!(
+        t.0,
+        vec![
+            vec!["mdns", "services"],
+            vec!["connect", ep],
+            vec!["pair", ep, "012345"],
+            vec!["disconnect", ep]
+        ]
+    );
+}

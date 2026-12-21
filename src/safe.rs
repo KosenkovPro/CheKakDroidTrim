@@ -24,18 +24,28 @@ pub fn ask(
     packages: &[String],
     point: &str,
 ) -> R<()> {
-    let (tx, rx) = mpsc::channel();
-    *PENDING.lock().map_err(err)? = Some((id, tx));
-    let start = Instant::now();
-    let sent = app
-        .emit_to(
+    wait_for_decision(id, Duration::from_secs(180), || {
+        app.emit_to(
             "main",
             "safe-confirm",
             json!({"id":id,"serial":serial,"user":user,"packages":packages,"point":point}),
         )
-        .is_ok();
+        .is_ok()
+    })
+}
+fn wait_for_decision(id: u64, timeout: Duration, send: impl FnOnce() -> bool) -> R<()> {
+    let (tx, rx) = mpsc::channel();
+    {
+        let mut pending = PENDING.lock().map_err(err)?;
+        if pending.is_some() {
+            return Err("Confirmation already pending".into());
+        }
+        *pending = Some((id, tx));
+    }
+    let start = Instant::now();
+    let sent = send();
     let mut approved = false;
-    while sent && !stopped() && start.elapsed() < Duration::from_secs(180) {
+    while sent && !stopped() && start.elapsed() < timeout {
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(v) => {
                 approved = v;
@@ -45,7 +55,12 @@ pub fn ask(
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     }
-    *PENDING.lock().map_err(err)? = None;
+    {
+        let mut pending = PENDING.lock().map_err(err)?;
+        if pending.as_ref().is_some_and(|(key, _)| *key == id) {
+            *pending = None;
+        }
+    }
     if approved && !stopped() {
         Ok(())
     } else {
@@ -626,5 +641,25 @@ mod tests {
         safe_decision(17, true);
         assert!(!rx.recv().unwrap());
         assert!(rx.try_recv().is_err());
+        let duration = Duration::from_secs(2);
+        assert!(wait_for_decision(42, duration, || false).is_err());
+        assert!(wait_for_decision(43, Duration::ZERO, || true).is_err());
+        safe_decision(43, true);
+        assert!(
+            wait_for_decision(44, duration, || {
+                assert!(wait_for_decision(45, duration, || panic!("overlap")).is_err());
+                safe_decision(45, true);
+                safe_decision(44, false);
+                safe_decision(44, true);
+                true
+            })
+            .is_err()
+        );
+        wait_for_decision(46, duration, || {
+            safe_decision(46, true);
+            true
+        })
+        .unwrap();
+        assert!(PENDING.lock().unwrap().is_none());
     }
 }

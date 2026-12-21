@@ -262,6 +262,30 @@ fn backup_and_reinstall() {
                 assert_eq!(v["parts"].as_array().unwrap().len(), parts);
             }
         }
+        let mut index = dex::Symbols::default();
+        let indexed = lab::inspect_indexed(
+            &mut sim,
+            &scan_before,
+            10,
+            PACKAGE,
+            dir,
+            "apk_manifest",
+            Some(&mut index),
+        )
+        .unwrap();
+        assert_eq!(indexed["parts"].as_array().unwrap().len(), parts);
+        assert!(index.definitions.contains("Lorg/trim/lab0/Sample0;"));
+        assert!(lab::inspect(&mut sim, &scan_before, 11, PACKAGE, dir, "permissions").is_err());
+        if !single {
+            for op in ["apk_components", "decompile:auto", "backup_apk"] {
+                let mut drift = Sim {
+                    fault: "paths",
+                    ..Default::default()
+                };
+                let msg = lab::inspect(&mut drift, &scan_before, 10, PACKAGE, dir, op).unwrap_err();
+                assert!(msg.contains("APK set changed"), "{msg}");
+            }
+        }
         sim.removed = true;
         let d = scan(&mut sim, DEVICE).unwrap();
         let check = verify(&mut sim, dir, &d, 10, PACKAGE, None, None).unwrap();
@@ -374,4 +398,37 @@ fn guarded_split_roundtrip() {
         let state = t.0.borrow();
         assert!(!state.removed && !state.disabled);
     }
+}
+
+#[test]
+#[ignore = "Run python docs/build-apk-corpus.py first"]
+fn encrypted_split_transfer_replay() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut sim = Sim::default();
+    let before = scan(&mut sim, DEVICE).unwrap();
+    let saved = lab::inspect(&mut sim, &before, 10, PACKAGE, dir, "backup_apk").unwrap();
+    let transfer = |action: &str, user: u32, archive: &Value, token: &Value| {
+        let request = serde_json::from_value(json!({"action":action,"user":user,"package":PACKAGE,
+            "archiveId":archive,"transferId":token,"passphrase":"test-only local transfer"}))
+        .unwrap();
+        crate::transfer::run(dir, DEVICE, request)
+    };
+    let null = Value::Null;
+    let export = transfer("export", 10, &saved["archiveId"], &null).unwrap();
+    assert_eq!(export["files"].as_array().unwrap().len(), 3);
+    let id = &export["transferId"];
+    assert_eq!(id.as_str().unwrap().len(), 32);
+    let data = fs::read(export["path"].as_str().unwrap()).unwrap();
+    assert!(data.starts_with(b"age-encryption.org/v1"));
+    assert!(transfer("import", 10, &null, &json!("../other")).is_err());
+    assert!(transfer("import", 11, &null, id).is_err());
+    let first = transfer("import", 10, &null, id).unwrap();
+    assert_eq!(first["files"], saved["files"]);
+    assert_eq!(first["replayed"], false);
+    assert_eq!(first["transferSha256"], hash(&data));
+    let replay = transfer("import", 10, &null, id).unwrap();
+    assert_eq!(replay["archiveId"], first["archiveId"]);
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(sim.installs, 0);
 }

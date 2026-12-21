@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { once } = require("node:events");
-const exe = "target/lab.exe",
+const exe = process.env.TRIM_COVERAGE_EXE || "target/lab.exe",
   serial = "emulator-5584",
   inspect = ["--access", "inspect"];
 function guard() {
@@ -104,6 +104,7 @@ async function main() {
     cli(["--call", "policy", '{"mode":"expert"}', ...inspect], 2).error.code,
     -32602,
   );
+  assert.equal(cli(["--call", "status", "{}", ...narrow]).serial, serial);
   await session(["--access", "reference"], async (tools, call, rpc) => {
     assert.equal(tools.length, 0);
     await call("status", {}, true);

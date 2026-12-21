@@ -10,7 +10,7 @@ function call(name, args) {
   guard();
   const result = JSON.parse(
     run(
-      "target/lab.exe",
+      process.env.TRIM_COVERAGE_EXE || "target/lab.exe",
       ["--call", name, JSON.stringify({ serial, ...args })],
       opts,
     ),

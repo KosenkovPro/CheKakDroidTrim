@@ -37,12 +37,36 @@ fn write_reply(mut out: impl Write, value: &Value) -> io::Result<()> {
     writeln!(out, "{value}")?;
     out.flush()
 }
+// Windows can terminate without running LLVM's atexit hook. Only the
+// instrumented lab build links this runtime and explicitly flushes counters.
+#[cfg(trim_coverage)]
+fn flush_profile() {
+    unsafe extern "C" {
+        fn __llvm_profile_dump() -> std::ffi::c_int;
+    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: instrument-coverage links the runtime. No pointers or
+        // caller-owned buffers cross the ABI. Dump once before termination.
+        assert_eq!(unsafe { __llvm_profile_dump() }, 0);
+    });
+}
+fn finish_app(app: &AppHandle, code: i32) {
+    #[cfg(trim_coverage)]
+    flush_profile();
+    app.exit(code);
+}
+fn finish_cli(code: i32) -> ! {
+    #[cfg(trim_coverage)]
+    flush_profile();
+    std::process::exit(code)
+}
 fn send(app: &AppHandle, v: Value) -> bool {
     if write_reply(io::stdout().lock(), &v).is_err() {
         // The client may have disconnected after an operation committed.
         // Do not continue serving requests on a channel with no replies.
         cancel();
-        app.exit(3);
+        finish_app(app, 3);
         return false;
     }
     true
@@ -272,7 +296,7 @@ pub fn configure() {
     match startup(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Startup::Desktop => (),
         Startup::Reply(output, code) => {
-            std::process::exit(if write_reply(io::stdout().lock(), &output).is_ok() {
+            finish_cli(if write_reply(io::stdout().lock(), &output).is_ok() {
                 code
             } else {
                 3
@@ -281,7 +305,7 @@ pub fn configure() {
         Startup::Serve(policy, call) => {
             if policy.mode == "reference" {
                 let result = serve_reference(&policy, io::stdin().lock(), io::stdout().lock());
-                std::process::exit(if result.is_ok() { 0 } else { 3 })
+                finish_cli(if result.is_ok() { 0 } else { 3 })
             }
             if let Some(c) = call {
                 assert!(CALL.set(c).is_ok());
@@ -304,7 +328,7 @@ pub fn mcp_ready(app: AppHandle) -> bool {
             })
             && send(&app, reply)
         {
-            app.exit(2);
+            finish_app(&app, 2);
         }
         return true;
     }
@@ -325,7 +349,7 @@ pub fn mcp_ready(app: AppHandle) -> bool {
                 }
             }
             cancel();
-            app.exit(0);
+            finish_app(&app, 0);
         });
     }
     true
@@ -342,14 +366,14 @@ pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32
     };
     let failed = code.is_some() || message["result"]["isError"] == true;
     if send(&app, message) && CALL.get().is_some_and(|c| c.task) && (terminal || code.is_some()) {
-        app.exit(if failed { 1 } else { 0 });
+        finish_app(&app, if failed { 1 } else { 0 });
     }
 }
 #[tauri::command]
 pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
     if CALL.get().is_some_and(|c| !c.task) {
         if send(&app, output) {
-            app.exit(if failed { 1 } else { 0 });
+            finish_app(&app, if failed { 1 } else { 0 });
         }
         return;
     }
@@ -362,7 +386,7 @@ pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
             ),
         );
         if sent && EXIT_AFTER.lock().unwrap().as_ref() == Some(&id) {
-            app.exit(0);
+            finish_app(&app, 0);
         }
     }
 }
@@ -632,6 +656,11 @@ mod startup_tests {
     }
     #[test]
     fn offline_commands() {
+        assert_eq!(
+            mcp_reference("resources/list".into(), json!({})).unwrap(),
+            reply("--reference resources/list", 0)
+        );
+        assert!(mcp_reference("invalid".into(), json!({})).is_err());
         assert!(matches!(parse(""), Startup::Desktop));
         assert!(matches!(parse("--desktop"), Startup::Desktop));
         assert_eq!(

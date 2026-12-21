@@ -297,115 +297,128 @@ fn cache(p: &Path, b: &[u8], source: &str) -> R<Value> {
 async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = root(&app)?;
-        let dialog = rfd::FileDialog::new();
-        let pick = |d: rfd::FileDialog| d.pick_file().ok_or("cancelled".to_string());
-        match op.as_str() {
-            "init" => {
-                let v = fs::read_to_string(dir.join("adb.txt")).unwrap_or_default();
-                *ADB.lock().unwrap() = v;
-                let knowledge = knowledge::active(&dir)?.0;
-                return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge}));
+        file_action(dir, op, value, |dialog, save| {
+            if save {
+                dialog.save_file()
+            } else {
+                dialog.pick_file()
             }
-            "adb" | "reset" => {
-                let _guard = BUSY.try_lock().map_err(|_| "busy")?;
-                let v = if op == "reset" {
-                    String::new()
-                } else {
-                    let p = pick(dialog)?;
-                    if !p
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .eq_ignore_ascii_case(if cfg!(windows) { "adb.exe" } else { "adb" })
-                    {
-                        return Err("ADB ?".into());
-                    }
-                    p.display().to_string()
-                };
-                save(&dir.join("adb.txt"), v.as_bytes())?;
-                *ADB.lock().unwrap() = v;
-                return Ok(json!(path()));
-            }
-            "logs" | "backups" => open::that(dir.join(op)).map_err(err)?,
-            "batches" => return Ok(json!(selection::history(&dir, &value))),
-            "history" => {
-                return Ok(json!(
-                    fs::read_to_string(dir.join("logs/history.jsonl"))
-                        .unwrap_or_default()
-                        .lines()
-                        .rev()
-                        .take(500)
-                        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-                        .collect::<Vec<_>>()
-                ));
-            }
-            "snapshots" => return Ok(json!(snapshots(&dir, &value)?)),
-            "saved" => {
-                let (serial, id): (String, String) = serde_json::from_str(&value).map_err(err)?;
-                return load_snapshot(&dir, &serial, &id);
-            }
-            "snapshot" => {
-                let p = pick(
-                    dialog
-                        .set_directory(dir.join("backups").join(hash(value.as_bytes())))
-                        .add_filter("JSON", &["json"]),
-                )?;
-                let bytes = fs::read(p).map_err(err)?;
-                let v =
-                    serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(&bytes))
-                        .map_err(err)?;
-                validate(&v)?;
-                return Ok(v);
-            }
-            "catalog" => {
-                let p = pick(dialog.add_filter("JSON", &["json"]))?;
-                return cache(&dir, &fs::read(&p).map_err(err)?, &p.display().to_string());
-            }
-            "txt" => {
-                let p = pick(dialog.add_filter("TXT", &["txt"]))?;
-                let content = fs::read_to_string(&p).map_err(err)?;
-                save(
-                    &dir.join(format!("{}.txt", hash(value.as_bytes()))),
-                    p.display().to_string().as_bytes(),
-                )?;
-                return Ok(json!(content));
-            }
-            "auto" => {
-                return Ok(json!(
-                    fs::read_to_string(
-                        fs::read_to_string(dir.join(format!("{}.txt", hash(value.as_bytes()))))
-                            .map_err(err)?
-                    )
-                    .map_err(err)?
-                ));
-            }
-            "export" | "report" => {
-                let p = dialog
+            .ok_or("cancelled".to_string())
+        })
+    })
+    .await
+    .map_err(err)?
+}
+fn file_action(
+    dir: PathBuf,
+    op: String,
+    value: String,
+    pick: impl FnOnce(rfd::FileDialog, bool) -> R<PathBuf>,
+) -> R<Value> {
+    let dialog = rfd::FileDialog::new();
+    match op.as_str() {
+        "init" => {
+            let v = fs::read_to_string(dir.join("adb.txt")).unwrap_or_default();
+            *ADB.lock().unwrap() = v;
+            let knowledge = knowledge::active(&dir)?.0;
+            return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge}));
+        }
+        "adb" | "reset" => {
+            let _guard = BUSY.try_lock().map_err(|_| "busy")?;
+            let v = if op == "reset" {
+                String::new()
+            } else {
+                let p = pick(dialog, false)?;
+                if !p
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(if cfg!(windows) { "adb.exe" } else { "adb" })
+                {
+                    return Err("ADB ?".into());
+                }
+                p.display().to_string()
+            };
+            save(&dir.join("adb.txt"), v.as_bytes())?;
+            *ADB.lock().unwrap() = v;
+            return Ok(json!(path()));
+        }
+        "logs" | "backups" => open::that(dir.join(op)).map_err(err)?,
+        "batches" => return Ok(json!(selection::history(&dir, &value))),
+        "history" => {
+            return Ok(json!(
+                fs::read_to_string(dir.join("logs/history.jsonl"))
+                    .unwrap_or_default()
+                    .lines()
+                    .rev()
+                    .take(500)
+                    .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                    .collect::<Vec<_>>()
+            ));
+        }
+        "snapshots" => return Ok(json!(snapshots(&dir, &value)?)),
+        "saved" => {
+            let (serial, id): (String, String) = serde_json::from_str(&value).map_err(err)?;
+            return load_snapshot(&dir, &serial, &id);
+        }
+        "snapshot" => {
+            let p = pick(
+                dialog
+                    .set_directory(dir.join("backups").join(hash(value.as_bytes())))
+                    .add_filter("JSON", &["json"]),
+                false,
+            )?;
+            let bytes = fs::read(p).map_err(err)?;
+            let v = serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(&bytes))
+                .map_err(err)?;
+            validate(&v)?;
+            return Ok(v);
+        }
+        "catalog" => {
+            let p = pick(dialog.add_filter("JSON", &["json"]), false)?;
+            return cache(&dir, &fs::read(&p).map_err(err)?, &p.display().to_string());
+        }
+        "txt" => {
+            let p = pick(dialog.add_filter("TXT", &["txt"]), false)?;
+            let content = fs::read_to_string(&p).map_err(err)?;
+            save(
+                &dir.join(format!("{}.txt", hash(value.as_bytes()))),
+                p.display().to_string().as_bytes(),
+            )?;
+            return Ok(json!(content));
+        }
+        "auto" => {
+            return Ok(json!(
+                fs::read_to_string(
+                    fs::read_to_string(dir.join(format!("{}.txt", hash(value.as_bytes()))))
+                        .map_err(err)?
+                )
+                .map_err(err)?
+            ));
+        }
+        "export" | "report" => {
+            let p = pick(
+                dialog
                     .set_file_name(if op == "export" {
                         "uad_exported_selection.txt"
                     } else {
                         "diagnostics.txt"
                     })
-                    .add_filter("TXT", &["txt"])
-                    .save_file()
-                    .ok_or("cancelled")?;
-                if p.extension().and_then(|x| x.to_str()) != Some("txt") {
-                    return Err(".txt".into());
-                }
-                save(&p, value.as_bytes())?
+                    .add_filter("TXT", &["txt"]),
+                true,
+            )?;
+            if p.extension().and_then(|x| x.to_str()) != Some("txt") {
+                return Err(".txt".into());
             }
-            "store" => open::that("https://chekak.store/").map_err(err)?,
-            "github" => {
-                open::that("https://github.com/KosenkovPro/CheKakDroidTrim").map_err(err)?
-            }
-            "telegram" => open::that("https://t.me/chekakstore").map_err(err)?,
-            "mail" => open::that("mailto:support@chekak.store").map_err(err)?,
-            _ => return Err("operation".into()),
+            save(&p, value.as_bytes())?
         }
-        Ok(Value::Null)
-    })
-    .await
-    .map_err(err)?
+        "store" => open::that("https://chekak.store/").map_err(err)?,
+        "github" => open::that("https://github.com/KosenkovPro/CheKakDroidTrim").map_err(err)?,
+        "telegram" => open::that("https://t.me/chekakstore").map_err(err)?,
+        "mail" => open::that("mailto:support@chekak.store").map_err(err)?,
+        _ => return Err("operation".into()),
+    }
+    Ok(Value::Null)
 }
 fn main() {
     mcp::configure();
@@ -447,6 +460,68 @@ mod tests {
         cache(p, br#"{"org.demo":{"list":"Oem"}}"#, "test").unwrap();
         fs::write(p.join("NG.json"), b"broken").unwrap();
         assert_eq!(catalogs(p)[0]["data"]["org.demo"]["list"], "Pending");
+    }
+    #[test]
+    fn file_dialog_contracts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::create_dir(dir.join("logs")).unwrap();
+        let run = |op: &str, value: &str, name: &str| {
+            file_action(dir.into(), op.into(), value.into(), |_, save| {
+                assert_eq!(save, matches!(op, "export" | "report"));
+                if name.is_empty() {
+                    Err("cancelled".into())
+                } else {
+                    Ok(dir.join(name))
+                }
+            })
+        };
+        assert!(run("adb", "", "malformed.exe").is_err());
+        assert!(run("adb", "", "").is_err());
+        assert!(run("export", "bad", "out.json").is_err());
+        assert!(!dir.join("out.json").exists());
+        assert!(run("auto", "serial", "").is_err());
+        for op in ["export", "report"] {
+            run(op, "app.demo\n", "list.txt").unwrap();
+            assert_eq!(run("txt", "serial", "list.txt").unwrap(), "app.demo\n");
+            assert_eq!(run("auto", "serial", "").unwrap(), "app.demo\n");
+            assert!(run("auto", "other", "").is_err());
+        }
+        fs::write(
+            dir.join("catalog.json"),
+            br#"{"org.demo":{"list":"Pending"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            run("catalog", "", "catalog.json").unwrap()[0]["data"]["org.demo"]["list"],
+            "Pending"
+        );
+        assert!(run("snapshot", "serial", "catalog.json").is_err());
+        assert!(run("saved", "[", "").is_err());
+        assert!(run("unknown", "", "").is_err());
+        for i in 0..510 {
+            log(dir, &json!({"i":i})).unwrap();
+        }
+        let rows = run("history", "", "").unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 500);
+        assert_eq!(rows[0]["i"], 509);
+        assert_eq!(rows[499]["i"], 10);
+        let d = Scan {
+            serial: "sim".into(),
+            users: vec![Profile {
+                id: Some(10),
+                rows: [("org.demo".into(), Status::Enabled)].into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let snapshot = backup(dir, &d, Value::Null).unwrap();
+        let ids = run("snapshots", "sim", "").unwrap();
+        let saved = run("saved", &json!(["sim", ids[0]]).to_string(), "").unwrap();
+        let mut bytes = vec![239, 187, 191];
+        bytes.extend(fs::read(snapshot).unwrap());
+        fs::write(dir.join("import.json"), bytes).unwrap();
+        assert_eq!(run("snapshot", "sim", "import.json").unwrap(), saved);
     }
     #[test]
     fn backups_are_distinct() {

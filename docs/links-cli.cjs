@@ -18,9 +18,10 @@ for (const [mode, root, expected] of [
     ).trim(),
     "Api36",
   );
+  require("./tasks-lab.cjs").guard();
   const v = JSON.parse(
     run(
-      "target/lab.exe",
+      process.env.TRIM_COVERAGE_EXE || "target/lab.exe",
       ["--call", mode, JSON.stringify({ serial, user: 0, package: root })],
       opts,
     ),
