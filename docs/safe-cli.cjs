@@ -1,17 +1,13 @@
 const { execFileSync: run } = require("node:child_process"),
   assert = require("node:assert/strict");
+const { guard } = require("./tasks-lab.cjs");
 const serial = "emulator-5584",
   pkg = "com.android.egg";
 const opts = { encoding: "utf8", timeout: 180000 };
 const shell = (...args) =>
   run("adb", ["-s", serial, "shell", ...args], opts).trim();
 function call(name, args) {
-  assert.deepEqual(
-    run("adb", ["devices"], opts).trim().split(/\r?\n/).slice(1),
-    [serial + "\tdevice"],
-  );
-  assert.equal(shell("getprop", "ro.kernel.qemu"), "1");
-  assert.equal(shell("getprop", "ro.boot.qemu.avd_name"), "Api36");
+  guard();
   const result = JSON.parse(
     run(
       "target/lab.exe",
@@ -25,6 +21,7 @@ function call(name, args) {
 const enabled = () =>
   shell("pm", "list", "packages", "-e", "--user", "0", pkg) ===
   "package:" + pkg;
+guard();
 assert(enabled());
 const args = { user: 0, packages: [pkg] };
 try {
@@ -33,7 +30,19 @@ try {
   assert(v.applied && v.snapshot && !enabled());
   const r = call("emergency_restore", { ...args, snapshot: v.snapshot });
   assert(r.recovery.verified && enabled());
-  console.log("PASS CLI disable and recover");
+  assert.equal(r.recovery.complete, true);
+  assert.equal(r.recovery.finalScanError, null);
+  assert.equal(r.recovery.health.Ok.verdict, "ok");
+  assert.deepEqual(r.recovery.items, [
+    {
+      package: pkg,
+      verified: true,
+      stepVerified: true,
+      finalState: "Enabled",
+      error: null,
+    },
+  ]);
+  console.log("PASS CLI disable and recover", JSON.stringify(r.recovery.items));
 } finally {
   call("policy", { mode: "read" });
 }

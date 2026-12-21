@@ -170,8 +170,44 @@ fn restore(t: &mut impl Transport, d: &Scan, user: u32, packages: &[String]) -> 
         rows.push(json!({"package":id,"verified":result.is_ok(),"error":result.err()}));
     }
     let health = refresh(t, d, user).map(|fresh| health::inspect(t, &fresh, user));
-    let verified = rows.iter().all(|x| x["verified"] == true);
-    json!({"verified":verified,"items":rows,"health":health})
+    // A package can change again while we restore the rest of the batch.
+    // Re-read the complete profile after diagnostics, even if a command failed.
+    let final_scan = refresh(t, d, user);
+    let observed = final_scan
+        .as_ref()
+        .map_err(Clone::clone)
+        .and_then(|state| profile(state, user));
+    recovery_report(rows, observed, health)
+}
+fn recovery_report(
+    mut rows: Vec<Value>,
+    observed: R<&Profile>,
+    health: R<health::Report>,
+) -> Value {
+    for row in &mut rows {
+        let id = row["package"].as_str().unwrap_or_default();
+        let state = observed.as_ref().ok().and_then(|u| u.rows.get(id)).copied();
+        row["finalState"] = json!(state);
+        row["stepVerified"] = row["verified"].clone();
+        if state != Some(Enabled) {
+            row["verified"] = json!(false);
+            if row["error"].is_null() {
+                row["error"] = json!(
+                    observed
+                        .as_ref()
+                        .err()
+                        .cloned()
+                        .unwrap_or_else(|| "Package not enabled in final scan".into())
+                );
+            }
+        }
+    }
+    let verified = !rows.is_empty() && rows.iter().all(|x| x["verified"] == true);
+    let complete = verified
+        && health
+            .as_ref()
+            .is_ok_and(|h| h.verdict == health::State::Ok);
+    json!({"verified":verified,"complete":complete,"items":rows,"health":health,"finalScanError":observed.err()})
 }
 fn healthy(t: &mut impl Transport, d: &Scan, user: u32) -> R<health::Report> {
     let h = health::inspect(t, d, user);
@@ -523,6 +559,67 @@ mod tests {
         );
         restore_one(&mut t, &d, 10, "one", &caps).unwrap();
         assert_eq!(t.writes.len(), 2);
+    }
+    #[test]
+    fn final_batch_verification_requires_every_package_and_separates_health() {
+        let (mut d, _, _) = fixture();
+        let rows = || {
+            vec![
+                json!({"package":"one","verified":true,"error":null}),
+                json!({"package":"two","verified":true,"error":null}),
+            ]
+        };
+        let ok = || {
+            Ok(health::Report {
+                mode: "system_health",
+                profile: 10,
+                current: Some(10),
+                verdict: health::State::Ok,
+                checks: vec![],
+            })
+        };
+        let result = recovery_report(rows(), profile(&d, 10), ok());
+        assert_eq!(result["complete"], true);
+        let unhealthy = recovery_report(
+            rows(),
+            profile(&d, 10),
+            Ok(health::Report::disconnected(10)),
+        );
+        assert_eq!(unhealthy["verified"], true);
+        assert_eq!(unhealthy["complete"], false);
+        for state in [Disabled, Uninstalled, Status::Unknown] {
+            d.users[0].rows.insert("one".into(), state);
+            let result = recovery_report(rows(), profile(&d, 10), ok());
+            assert_eq!(result["verified"], false);
+            assert_eq!(result["items"][0]["stepVerified"], true);
+            assert_eq!(result["items"][0]["finalState"], json!(state));
+            assert_eq!(result["items"][1]["verified"], true);
+        }
+        d.users[0].rows.remove("one");
+        assert_eq!(
+            recovery_report(rows(), profile(&d, 10), ok())["verified"],
+            false
+        );
+        let lost = recovery_report(rows(), Err("offline".into()), ok());
+        assert_eq!(lost["finalScanError"], "offline");
+        assert_eq!(lost["items"][1]["error"], "offline");
+        assert_eq!(lost["complete"], false);
+    }
+    #[test]
+    fn offline_recovery_never_reports_a_verified_batch() {
+        let (d, _, _) = fixture();
+        let mut t = RecoveryDevice {
+            state: Enabled,
+            online: false,
+            writes: vec![],
+        };
+        let report = restore(&mut t, &d, 10, &["one".into(), "two".into()]);
+        assert_eq!(report["items"][0]["package"], "two");
+        assert_eq!(report["items"][1]["package"], "one");
+        assert_eq!(report["verified"], false);
+        assert_eq!(report["complete"], false);
+        assert!(report["finalScanError"].is_string());
+        assert!(t.writes.is_empty());
     }
     #[test]
     fn confirmation_matches_one_operation_only() {

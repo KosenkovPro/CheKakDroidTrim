@@ -1040,6 +1040,8 @@ const { chromium } = require("playwright-core"),
           snapshot: "<id>",
           recovery: {
             verified: false,
+            complete: false,
+            finalScanError: "<offline>",
             items: [{ package: "<pkg>", verified: false, error: "<bad>" }],
             health: { Err: "<failed>" },
           },
@@ -1049,6 +1051,24 @@ const { chromium } = require("playwright-core"),
     ]);
     assert(safePanels[0].includes("Изменения проверены"));
     assert(safePanels[1].includes("Операция не завершена"));
+    assert(safePanels[1].includes("Не удалось повторно прочитать профиль"));
+    assert(!safePanels[1].includes("<offline>"));
+    const incomplete = await page.evaluate(() =>
+      analysisPanel(
+        {
+          mode: "emergency_restore",
+          profile: 10,
+          snapshot: "id",
+          recovery: {
+            verified: true,
+            complete: false,
+            health: { Ok: { verdict: "unknown" } },
+          },
+        },
+        "",
+      ),
+    );
+    assert(incomplete.includes("Проверьте состояние системы"));
     assert(
       safePanels[0].includes("restore.ps1") &&
         safePanels[0].includes("restore.sh"),

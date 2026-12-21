@@ -1371,6 +1371,13 @@ async function main() {
       });
       assert.equal(r.recovery.verified, true);
       assert.equal(r.recovery.health.Ok.verdict, "ok");
+      assert.equal(r.recovery.complete, true);
+      assert.equal(r.recovery.finalScanError, null);
+      assert(
+        r.recovery.items.every(
+          (item) => item.stepVerified && item.finalState === "Enabled",
+        ),
+      );
       assert(enabled());
       console.log("PASS restored", to);
     }

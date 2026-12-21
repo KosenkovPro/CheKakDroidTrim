@@ -158,7 +158,10 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
         };
         let ps_table = a.ends_with(&["shell", "ps", "-A", "-o", "PID,RSS,NAME"])
             || a.ends_with(&["shell", "ps", "-A", "-o", "UID,PID,RSS,NAME"]);
-        let sensitive = ps_table || a.contains(&"logcat") || a.get(3) == Some(&"base64");
+        let sensitive = a.first() == Some(&"pair")
+            || ps_table
+            || a.contains(&"logcat")
+            || a.get(3) == Some(&"base64");
         let mut code = -1;
         let mut lines = 0;
         let mut warn = String::new();

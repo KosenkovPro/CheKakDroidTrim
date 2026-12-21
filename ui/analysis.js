@@ -1595,9 +1595,14 @@ function analysisPanel(data, raw) {
     const recovery = data.recovery;
     const title = data.applied
       ? T("Изменения проверены", "Changes verified")
-      : recovery?.verified
-        ? T("Состояния восстановлены", "States restored")
-        : T("Операция не завершена", "Operation incomplete");
+      : recovery?.verified && recovery.complete === false
+        ? T(
+            "Пакеты включены. Проверьте состояние системы",
+            "Packages enabled. Check system health",
+          )
+        : recovery?.verified
+          ? T("Состояния восстановлены", "States restored")
+          : T("Операция не завершена", "Operation incomplete");
     return (
       "<h3>" +
       title +
@@ -1618,11 +1623,27 @@ function analysisPanel(data, raw) {
             "</p>",
         )
         .join("") +
+      (recovery?.finalScanError
+        ? '<p class="warn">' +
+          T(
+            "Не удалось повторно прочитать профиль",
+            "Could not recheck profile",
+          ) +
+          " · " +
+          esc(recovery.finalScanError) +
+          "</p>"
+        : "") +
       (recovery?.items || [])
         .map(
           (x) =>
             "<p>" +
-            esc(x.package + " · " + (x.verified ? "Enabled" : x.error)) +
+            esc(
+              x.package +
+                " · " +
+                (x.verified
+                  ? "Enabled"
+                  : [x.finalState, x.error].filter(Boolean).join(" · ")),
+            ) +
             "</p>",
         )
         .join("") +

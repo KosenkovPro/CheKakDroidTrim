@@ -357,3 +357,139 @@ fn discovery_and_unknown_scope() {
     assert_eq!(d.users[0].id, None);
     assert_eq!(d.users[0].rows["demo"], Enabled);
 }
+
+// A real subprocess exercises pipe handling, exit status, cancellation and redaction.
+// It cannot call a device or launch adb.
+#[test]
+fn transport_isolated_subprocess() {
+    let dir = std::env::temp_dir().join(format!(
+        "trim-host-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let src = dir.join("fixture.rs");
+    let bin = dir.join(format!("fixture{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&src,r#"
+fn main() {
+    let args = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+    match args.as_str() {
+        "-s A shell pm help" => {
+            eprintln!("usage: pm list\n  pm enable [--user USER] PACKAGE\n  pm hide --user USER PACKAGE");
+            std::process::exit(1)
+        }
+        "-s A shell cmd package help" => {
+            for _ in 0..12 { println!("install-existing --user USER PACKAGE"); }
+            std::process::exit(255)
+        }
+        "-s A shell ps -A -o PID,RSS,NAME" => println!("PID RSS NAME\n55 4 app.offline"),
+        "-s A shell dumpsys package demo" => println!("Package [demo]\n  Failed to compile: historical"),
+        "pair localhost:1234 987654" => {eprintln!("Error: invalid code 987654");}
+        "-s A shell logcat" => eprintln!("Permission Denial: private message"),
+        "-s A install-multiple a b" => std::process::exit(255),
+        "-s A pull data" => std::thread::sleep(std::time::Duration::from_secs(5)),
+        "devices -l" => println!("A device\nB offline"),
+        _ => println!("Failure [TEST]"),
+    }
+}
+"#).unwrap();
+    assert!(
+        Command::new("rustc")
+            .arg(&src)
+            .arg("-o")
+            .arg(&bin)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let events = std::cell::RefCell::new(vec![]);
+    let stop = std::cell::Cell::new(false);
+    let cancel_running = std::cell::Cell::new(false);
+    let mut transport = Adb {
+        path: bin.to_str().unwrap().into(),
+        cancelled: || {
+            let was = stop.get();
+            if cancel_running.get() {
+                stop.set(true);
+            }
+            was
+        },
+        report: |stage: &str, _: u128, code: i32, lines: usize, status: &str, warn: &str| {
+            events.borrow_mut().push((
+                stage.to_string(),
+                code,
+                lines,
+                status.to_string(),
+                warn.to_string(),
+            ));
+        },
+    };
+    assert_eq!(devices(&mut transport).unwrap()[1].1, "offline");
+    assert_eq!(
+        shell(&mut transport, "A", "pm help").unwrap(),
+        "enable [--user USER] PACKAGE\nhide --user USER PACKAGE"
+    );
+    assert_eq!(
+        shell(&mut transport, "A", "cmd package help")
+            .unwrap()
+            .lines()
+            .count(),
+        12
+    );
+    assert!(shell(&mut transport, "A", "ps -A -o PID,RSS,NAME").is_ok());
+    assert!(shell(&mut transport, "A", "dumpsys package demo").is_ok());
+    assert_eq!(
+        transport
+            .run(&["pair", "localhost:1234", "987654"])
+            .unwrap_err(),
+        "error"
+    );
+    assert_eq!(shell(&mut transport, "A", "logcat").unwrap_err(), "denied");
+    assert_eq!(
+        transport
+            .run(&["-s", "A", "install-multiple", "a", "b"])
+            .unwrap_err(),
+        "exit 255"
+    );
+    assert_eq!(
+        shell(&mut transport, "A", "unexpected").unwrap_err(),
+        "failure"
+    );
+    cancel_running.set(true);
+    assert_eq!(
+        transport.run(&["-s", "A", "pull", "data"]).unwrap_err(),
+        "cancelled"
+    );
+    assert_eq!(devices(&mut transport).unwrap_err(), "cancelled");
+    let recorded = events.borrow();
+    assert_eq!(recorded.len(), 11);
+    assert_eq!(recorded[5].0, "pair");
+    assert_eq!(recorded[7].0, "install-multiple");
+    assert_eq!(recorded[9].0, "pull");
+    assert!(!format!("{recorded:?}").contains("987654"));
+    assert!(!format!("{recorded:?}").contains("private message"));
+    std::fs::remove_file(bin).unwrap();
+    std::fs::remove_file(src).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn package_flags_are_scoped_to_exact_package_and_profile() {
+    struct Dump;
+    impl Transport for Dump {
+        fn run(&mut self, a: &[&str]) -> R<String> {
+            assert_eq!(a, ["-s", "A", "shell", "dumpsys", "package", "demo"]);
+            Ok("Package [demo.other]\n User 10: installed=false\nPackage [demo]\n User 0: installed=false\n User 10: installed=true hidden=false suspended=true random=1\n User 11: hidden=false\nPackage [third]\n User 11: installed=true".into())
+        }
+    }
+    let flags = package_flags(&mut Dump, "A", 10, "demo").unwrap();
+    assert_eq!(flags["installed"], "true");
+    assert_eq!(flags["hidden"], "false");
+    assert_eq!(flags["suspended"], "true");
+    assert!(!flags.contains_key("random"));
+    assert!(package_flags(&mut Dump, "A", 11, "demo").is_err());
+    assert!(package_flags(&mut Dump, "A", 10, "bad name").is_err());
+}

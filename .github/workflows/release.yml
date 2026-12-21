@@ -46,6 +46,12 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+      - name: Check production line coverage of trim-core
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          rustup component add llvm-tools-preview
+          python docs/measure-coverage.py --core-only --enforce
       - uses: actions/setup-node@v6
         with:
           node-version: 22
