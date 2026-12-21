@@ -272,6 +272,42 @@ function analysisPanel(data, raw) {
       detail
     );
   }
+  if (data?.mode === "inspect_archive") {
+    return (
+      '<div id="archiveCheck"><h3>' +
+      esc(data.package) +
+      " · " +
+      esc(data.verification.versionCode) +
+      "</h3><p>" +
+      esc(data.format) +
+      " · " +
+      data.files.length +
+      " APK · " +
+      T("Подписи проверены", "Signatures verified") +
+      "</p><p>" +
+      T(
+        "Совместимость с устройством и доверие к издателю не проверялись. Пропущено вложений",
+        "Device compatibility and publisher trust were not checked. Skipped entries",
+      ) +
+      " · " +
+      data.skipped +
+      "</p>" +
+      data.files
+        .map(
+          (file) =>
+            "<p><b>" +
+            esc(file.split || "base") +
+            "</b> · " +
+            esc(file.name) +
+            "<br><code>" +
+            esc(file.sha256) +
+            "</code></p>",
+        )
+        .join("") +
+      "</div>" +
+      detail
+    );
+  }
   if (data?.mode === "archive_transfer") {
     return (
       "<h3>" +

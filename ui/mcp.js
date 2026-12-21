@@ -45,7 +45,7 @@ async function mcpTool(name, a) {
       .filter((x) => !x.serial || x.serial === serial)
       .slice(0, Math.min(a.limit ?? 50, 500));
   if (busy || $("dialog").open) throw "busy";
-  if (["recovery_kit", "archive_transfer"].includes(name))
+  if (["recovery_kit", "archive_transfer", "inspect_archive"].includes(name))
     return task(() => extra(name, a));
   if (a.serial !== undefined && name !== "sync" && a.serial !== serial)
     throw "Device mismatch";

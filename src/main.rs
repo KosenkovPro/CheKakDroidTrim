@@ -17,6 +17,7 @@ use trim_core::{actions::*, data::*, *};
 mod apk_manifest;
 mod apk_view;
 mod archive;
+mod containers;
 mod decompile;
 mod dex;
 mod firmware;
@@ -165,6 +166,7 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    InspectArchive,
     OemAudit,
     OemCatalog,
     Transfer {
@@ -301,6 +303,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
     let s = &serial;
+    if let Job::InspectArchive = job {
+        return containers::choose(&dir);
+    }
     if let Job::Transfer { request } = job {
         let _lease = acquire_device(&dir)?;
         return transfer::run(&dir, s, request);
@@ -403,7 +408,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
                 safe::ask(&app, id, s, user, &ids, point)
             })
         }
-        Job::Transfer { .. } | Job::RecoveryKit { .. } | Job::OemCatalog => unreachable!(),
+        Job::InspectArchive | Job::Transfer { .. } | Job::RecoveryKit { .. } | Job::OemCatalog => {
+            unreachable!()
+        }
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
         Job::ProfileLinks { user, packages } => {
             profile_links::read(&mut t, &d, &dir, user, packages, |i, n, p| {

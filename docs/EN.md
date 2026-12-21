@@ -169,3 +169,11 @@ CheKakDroidTrim --call archive_transfer '{"serial":"emulator-5584","user":0,"pac
 Export returns path and transferId. Copy the .tar.age file from transfers to another computer and select it locally on import, or supply transferId to reuse a local export. Both commands require a graphical session for the passphrase. Confirm it twice on export and keep it separately. The app cannot recover it. The tool rejects passwords and arbitrary paths in arguments.
 
 Only the exported file is encrypted. Local storage and temporary verification files contain plaintext APKs. Backups exclude app data. Verification requires aapt, Java and apksigner.jar. CheKakDroidTrim-1 supports a manifest up to 1 MiB and up to 1024 APKs totaling 16 GiB. Import checks the original device, profile, package, part list, SHA-256, versions and signatures before creating a local generation. Installation and Android compatibility checks are separate. If the reply is lost, check archive_versions after reconnecting the original emulator before retrying.
+
+## Checking external APKs
+
+Open External archive check in the control center or run `CheKakDroidTrim --call inspect_archive '{}'`. The MCP tool takes no arguments. A graphical session is required for local file selection. Select one APK, multiple APKs from a single split set in any order, or one unencrypted APKS, APKM or XAPK ZIP.
+
+The checker identifies the base from the binary manifest, checks split names, uses-split and configForSplit references, package and version consistency, verifies signatures and compares signers. It reports names, sizes, SHA-256 digests, certificates and ABIs. It uses aapt, Java and apksigner.jar offline. Temporary files are cleaned up on normal return. No installation or backup enrollment occurs.
+
+The format label comes from the extension. Limits are one set, 1024 APKs, 16 GiB total and 8192 ZIP entries. Multiple base APKs are rejected. The skipped count includes non-APK files such as OBB data and container metadata, whose contents are unchecked. Signature verification does not establish publisher trust, configuration completeness or device compatibility.

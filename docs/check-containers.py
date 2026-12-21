@@ -1,0 +1,110 @@
+"""Offline Windows lab. Select a generated APKS only in the spawned lab process."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import Timer
+import zipfile
+
+
+def pick(pid, path):
+    import ctypes as c
+    from ctypes import wintypes as w
+    import time
+
+    api = c.WinDLL("user32")
+    api.GetDlgItem.restype = w.HWND
+    api.FindWindowExW.restype = w.HWND
+    api.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
+    for _ in range(100):
+        time.sleep(0.2)
+        window = None
+        while window := api.FindWindowExW(None, window, "#32770", None):
+            handle = w.HWND(window)
+            owner = w.DWORD()
+            api.GetWindowThreadProcessId(handle, c.byref(owner))
+            if owner.value != pid:
+                continue
+            field = api.GetDlgItem(handle, 1148) or api.GetDlgItem(handle, 1152)
+            button = api.GetDlgItem(handle, 1)
+            if field and button and api.IsWindowVisible(handle):
+                combo = api.FindWindowExW(field, None, "ComboBox", None)
+                edit = api.FindWindowExW(combo or field, None, "Edit", None)
+                if not edit:
+                    continue
+                time.sleep(0.35)
+                if not api.SendMessageW(w.HWND(edit), 0xC, 0, c.c_wchar_p(str(path))):
+                    raise RuntimeError("Could not fill file name")
+                if not api.PostMessageW(handle, 0x111, 1, w.HWND(button)):
+                    raise RuntimeError("Could not submit file name")
+                return
+    raise RuntimeError("Lab file picker missing")
+
+
+def run(path, mcp):
+    app = "target/lab.exe"
+    args = ["--mcp"] if mcp else ["--call", "inspect_archive", "{}"]
+    proc = subprocess.Popen([app, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            text=True, encoding="utf-8")
+    timeout = Timer(90, proc.kill)
+    timeout.start()
+
+    def send(i, method, params):
+        req = dict(jsonrpc="2.0", method=method, params=params)
+        if i:
+            req["id"] = i
+        proc.stdin.write(json.dumps(req) + "\n")
+        proc.stdin.flush()
+
+    def read(i):
+        reply = json.loads(proc.stdout.readline())
+        assert reply["id"] == i
+        return reply
+
+    try:
+        if mcp:
+            send(1, "initialize", dict(protocolVersion="2025-11-25", capabilities={},
+                                      clientInfo=dict(name="offline-lab", version="1")))
+            read(1)
+            send(None, "notifications/initialized", {})
+            send(2, "tools/list", {})
+            tools = read(2)["result"]["tools"]
+            assert tools == json.loads(Path("mcp-tools.json").read_text(encoding="utf-8"))
+            send(3, "tools/call", dict(name="inspect_archive", arguments=dict(path="reject")))
+            assert read(3)["error"]["code"] == -32602
+            send(4, "tools/call", dict(name="inspect_archive", arguments={}))
+        pick(proc.pid, path)
+        if mcp:
+            result = read(4)["result"]
+            assert not result["isError"], result
+            return json.loads(result["content"][0]["text"])
+        return json.loads(proc.stdout.readline())
+    finally:
+        timeout.cancel()
+        proc.stdin.close()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+if subprocess.check_output(["adb", "devices"]).decode().strip().splitlines()[1:]:
+    sys.exit("Offline lab only")
+root = Path(os.environ["LOCALAPPDATA"]) / "store.chekak.droidtrim.lab" / "apk"
+source, = root.glob("*/*/*/1797801667672")
+manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+with tempfile.TemporaryDirectory() as work:
+    package = Path(work) / "lab split.apks"
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        for i in reversed(range(7)):
+            archive.write(source / f"{i}.apk", f"splits/file{i}.apk")
+        archive.writestr("toc.pb", b"fixture")
+    cli = run(package, False)
+    assert cli["mode"] == "inspect_archive" and cli["package"] == "com.android.vending", cli
+    assert sorted(f["sha256"] for f in cli["files"]) == sorted(f["sha256"] for f in manifest["files"])
+    print("PASS CLI", cli["format"], cli["bytes"], flush=True)
+    assert run(package, True) == cli
+    print("PASS MCP identical report and rejected caller path")

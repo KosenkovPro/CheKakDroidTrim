@@ -1243,6 +1243,13 @@ async function main() {
         package: pkg,
       });
       assert.equal(generations.versions[0].archiveId, result[0].archiveId);
+      console.log("Select the APK files from the lab backup for", pkg);
+      const inspected = await tool("inspect_archive");
+      assert.equal(inspected.package, pkg);
+      assert.deepEqual(
+        inspected.files.map((file) => file.sha256).sort(),
+        result[0].files.map((file) => file.sha256).sort(),
+      );
       const transferTarget = { serial, user: 0, package: pkg };
       const exported = await tool("archive_transfer", {
         ...transferTarget,

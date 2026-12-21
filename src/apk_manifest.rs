@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use std::io::Read;
 use trim_core::manifest::{Node, parse};
 
-fn read(path: &Path) -> R<Node> {
+pub(super) fn read(path: &Path) -> R<Node> {
     let mut zip = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
     let mut buf = vec![];
     zip.by_name("AndroidManifest.xml")

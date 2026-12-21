@@ -22,6 +22,17 @@ const { chromium } = require("playwright-core"),
         event: { listen: async () => {} },
         core: {
           invoke: async (cmd, a) => {
+            if (cmd === "run" && a.job.kind === "InspectArchive")
+              return {
+                mode: "inspect_archive",
+                format: "APKS",
+                package: "org.example.external",
+                skipped: 2,
+                verification: { versionCode: "543" },
+                files: [
+                  { name: "<img src=bad>.apk", split: "", sha256: "123abc" },
+                ],
+              };
             if (cmd === "run" && a.job.kind === "ProfileLinks") {
               const [from, to] = a.job.packages;
               return {
@@ -669,6 +680,16 @@ const { chromium } = require("playwright-core"),
     assert(pixels[1][0] > 200 && pixels[2][2] > 200);
     assert.deepEqual(analysis, [true, true, true]);
     await page.click("[data-do=tab5]");
+    await page.click('[data-do="x:inspect_archive"]');
+    await page.waitForSelector("#archiveCheck");
+    const inspected = await page.locator("#archiveCheck").innerText();
+    assert(
+      inspected.includes("org.example.external") &&
+        inspected.includes("123abc"),
+    );
+    assert(inspected.includes("<img src=bad>.apk"));
+    assert.equal(await page.locator("#archiveCheck img").count(), 0);
+    await page.click('[data-do="x:close"]');
     await page.fill("#ztransferPackage", "org.example.app0002");
     await page.fill("#zgeneration", "123");
     await page.click('[data-do="x:archive_transfer:export"]');

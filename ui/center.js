@@ -243,6 +243,7 @@ const toolsExtra = new Set([
   "graph",
   "firmware",
   "scenario",
+  "inspect_archive",
   "archive_transfer",
   "archive_versions",
   "verify_apk",
@@ -350,6 +351,12 @@ async function transferArchive(a) {
   });
 }
 async function extra(name, a = {}) {
+  if (name === "inspect_archive")
+    return invoke("run", {
+      id: ++op,
+      serial: "",
+      job: { kind: "InspectArchive" },
+    });
   if (name === "archive_transfer") return transferArchive(a);
   if (name === "recovery_kit") {
     if (
@@ -1127,6 +1134,16 @@ function center(card) {
           b("recovery_kit", T("Создать комплект", "Create kit")),
         )
       : "") +
+    pane(
+      T("Проверка внешнего архива", "External archive check"),
+      "<p>" +
+        T(
+          "Выберите один APK, все части split APK или один APKS, APKM, XAPK. Без установки.",
+          "Select one APK, all split APKs or one APKS, APKM or XAPK. No installation.",
+        ) +
+        "</p>",
+      b("inspect_archive", T("Выбрать файлы", "Choose files")),
+    ) +
     pane(
       T("Зашифрованная копия APK", "Encrypted APK backup"),
       ...(!d

@@ -978,6 +978,16 @@
     }
   },
   {
+    "name": "inspect_archive",
+    "description": "Open a local file picker to verify one APK, a selected split set or one single-set APKS/APKM/XAPK ZIP. Check APK signatures and manifests offline. No installation or archive changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "archive_transfer",
     "description": "Export an APK generation as encrypted .tar.age or import a portable copy for the same device, profile and package. Local password prompt only. No Android changes. Export requires archiveId. Import with transferId or a local file dialog.",
     "inputSchema": {
