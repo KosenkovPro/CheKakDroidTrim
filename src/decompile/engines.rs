@@ -149,6 +149,101 @@ pub(super) fn compare(input: &Path, jar: &Path, q: &MethodRequest) -> R<Value> {
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "JDK 21, Android Build Tools and pinned engine JARs"]
+    fn generated_method_behavior() {
+        let temp = tempfile::tempdir().unwrap();
+        let local = std::env::var_os("TRIM_TEST_ENGINE_HOME").map(PathBuf::from);
+        let root = temp.path();
+        if let Some(local) = local {
+            let jar = checked(&local).unwrap();
+            let cp = classpath(&local.join("engines"), &jar).unwrap();
+            fs::create_dir(root.join("engines")).unwrap();
+            for entry in std::env::split_paths(&cp) {
+                let folder = if entry == jar {
+                    root.to_path_buf()
+                } else {
+                    root.join("engines")
+                };
+                fs::copy(&entry, folder.join(entry.file_name().unwrap())).unwrap();
+            }
+        } else {
+            tauri::async_runtime::block_on(setup(root)).unwrap();
+        }
+        let cp = classpath(&root.join("engines"), &checked(root).unwrap()).unwrap();
+        let input = tempfile::tempdir_in(root).unwrap();
+        let status = Command::new(if cfg!(windows) { "python" } else { "python3" })
+            .arg("-I")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/dex-behavior.py"))
+            .env("TRIM_CHECKED_CLASSPATH", cp)
+            .env("TRIM_TEST_SPLIT", input.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let report = json!({"files":(0..2).map(|i|{
+            let data=fs::read(input.path().join(format!("{i}.apk"))).unwrap();
+            json!({"bytes":data.len(),"sha256":hash(&data)})
+        }).collect::<Vec<_>>()});
+        let scan = Scan {
+            serial: "simulated".into(),
+            ..Default::default()
+        };
+        let invoke = |query: Value, metadata: &Value| {
+            crate::decompile::run(
+                root,
+                input.path(),
+                &scan,
+                0,
+                "lab.generated",
+                metadata,
+                &format!("methods:{query}"),
+            )
+        };
+        let index = invoke(json!({"mode":"dex_methods","query":"->value("}), &report).unwrap();
+        assert_eq!(index["matches"], 18);
+        let parts = index["parts"].as_array().unwrap();
+        assert_eq!(parts.len(), 3);
+        for (i, (part, name)) in [(0, "classes.dex"), (0, "classes2.dex"), (1, "classes.dex")]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(parts[i]["part"], part);
+            assert_eq!(parts[i]["name"], name);
+        }
+        for i in [7, 12] {
+            let descriptor = format!("Llab/Case{i};->value(II)I");
+            let row = index["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["descriptor"] == descriptor)
+                .unwrap();
+            assert_eq!(row["dex"], i / 6);
+            let request = json!({"mode":"dex_compare","run":index["run"],"dex":row["dex"],"descriptor":descriptor,"engines":true});
+            let result = invoke(request.clone(), &report).unwrap();
+            assert_eq!(result["cacheHit"], false);
+            let alt = &result["alternatives"];
+            assert_eq!(alt["descriptor"], descriptor);
+            if i == 12 {
+                assert_eq!(alt["initialHandlers"], 0);
+                assert_eq!(alt["preserveHandlers"], true);
+                assert_eq!(alt["jvmHandlers"], 1);
+                assert!(
+                    result["smali"]
+                        .as_str()
+                        .unwrap()
+                        .contains(".catch Ljava/lang/IndexOutOfBoundsException;")
+                );
+            } else {
+                assert_eq!(alt["cfr"]["catchOrderRestored"], true);
+                assert!(alt["cfr"]["originalSource"].is_string());
+            }
+            assert_eq!(invoke(request.clone(), &report).unwrap()["cacheHit"], true);
+            let mut changed = report.clone();
+            changed["files"][1]["sha256"] = json!(hash(b"changed"));
+            assert!(invoke(request, &changed).unwrap_err().contains("stale"));
+        }
+    }
+    #[test]
     fn restrict_classpath_to_checked_files() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();

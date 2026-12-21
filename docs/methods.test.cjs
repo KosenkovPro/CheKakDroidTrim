@@ -163,6 +163,14 @@ test("Vineflower retry discloses pseudo instructions and escapes APK text", () =
       esc: (s) => s.replaceAll("<", "&lt;"),
     });
     vm.runInContext(fs.readFileSync(require.resolve("../ui/analysis.js"), "utf8"), ctx);
+    assert.equal(ctx.handlerReport({}), "");
+    assert.equal(ctx.originalCatchPanel({}), "");
+    const report = ctx.handlerReport({ dexHandlers: 1, jvmHandlers: 2, preserveHandlers: true });
+    assert.match(report, /DEX 1 · JVM 2/);
+    assert.match(report, en ? /preserve/ : /сохранением/);
+    const original = ctx.originalCatchPanel({ catchOrderRestored: true, originalSource: "<script>" });
+    assert.match(original, /&lt;script>/);
+    assert.match(original, en ? /original CFR/ : /вывод CFR/);
     const panel = ctx.vineflowerRetryPanel;
     assert.equal(panel(undefined), "");
     const html = panel({

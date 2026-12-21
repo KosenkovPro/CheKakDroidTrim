@@ -32,3 +32,13 @@ The optional JARs are downloaded on explicit setup and pinned by SHA-256. The ta
 ### Vineflower retry
 
 With engines=true, dex_compare can return alternatives.vineflowerRetry alongside the original results. For a stub or syntax error, a display copy can model catch-all handlers explicitly and represent NEW followed by ASTORE, ACONST_NULL and ATHROW as a pseudo allocation. The latter is reported as pseudocode even if javac accepts the syntax. The local indices refer to converted JVM bytecode. The original DEX and Smali are unchanged. Compare the output with Smali before drawing conclusions.
+
+## Сохранение обработчиков исключений
+
+При сравнении с дополнительными движками приложение сверяет число обработчиков каждого типа в DEX и в результате dex2jar. Если обработчиков стало меньше, приложение повторяет преобразование исходного метода с сокращённым набором оптимизаций. При повторной потере обработчиков результат преобразования отклоняется. Одному диапазону DEX могут соответствовать несколько диапазонов JVM. Даже при совпадении чисел границы и поведение могут различаться.
+
+CFR может поставить общий catch (Throwable) перед специальным обработчиком. Приложение восстанавливает порядок для одного блока try с двумя catch, если таблица JVM подтверждает обратный порядок для одного защищённого диапазона с разными адресами обработчиков. Панель сравнения позволяет раскрыть исходный вывод CFR. Smali и APK остаются без изменений.
+
+### Exception handlers
+
+If dex2jar loses handlers of any type, conversion retries from the original method with fewer optimizations. Persistent loss prevents conversion. JVM ranges can split, so counts alone cannot prove equivalence. For one try with two catches, DroidTrim can restore the more specific catch before Throwable when both handlers cover the same range and JVM order confirms the change. Expand the original CFR output to inspect the difference. See [the test procedure](TESTING.md#dex-behavior).

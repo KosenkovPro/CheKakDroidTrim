@@ -649,3 +649,7 @@ CheKakDroidTrim.exe --call update '{"target":"check","channel":"rollback"}'
 ### Дополнительный результат dex_compare
 
 При engines=true и неудачном первом проходе Vineflower в alternatives может появиться vineflowerRetry. Оригинальный результат остаётся в vineflower. У повторного результата проверяйте status, syntaxErrors, stubMarker и truncated. Статус pseudocode означает, что для отображения понадобилась условная инструкция. Список таких мест находится в uninitializedAllocations, число явно показанных обработчиков — в explicitCatchAll. [Ограничения и условия повторного разбора](DEX-ENGINES.md) одинаковы для UI, CLI и MCP.
+
+### dex_compare · обработчики исключений
+
+При engines=true объект alternatives может содержать dexHandlers и jvmHandlers, число записей DEX и JVM, preserveHandlers, признак повторного преобразования, и initialHandlers, число записей JVM до повтора. При восстановлении порядка catch поле alternatives.cfr.catchOrderRestored равно true, source содержит результат, originalSource сохраняет исходный текст CFR. При отсутствии этих полей выводите доступные результаты без предположений о порядке. [Ограничения](DEX-ENGINES.md).

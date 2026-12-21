@@ -343,3 +343,5 @@ CLI and MCP validate archive IDs, transfer IDs and package lists before dispatch
 The [Android 26–37 matrix](ANDROID-MATRIX.md) checks system package inventory, health and missing-profile handling on one disposable Google APIs emulator per API level. OEM simulations, mutation and recovery tests are tracked separately.
 
 For difficult DEX methods, enable engines in dex_compare or use Compare with CFR and Vineflower in the UI. [Vineflower retry](DEX-ENGINES.md) shows a second rendering when possible and labels pseudo instructions. The original engine output and Smali remain available. The [MCP lab report](MCP-82.md) lists the tools exercised on the two disposable emulators.
+
+The DEX comparison view exposes exception-handler counts and the original CFR output when catch order was restored. The same information is available through dex_compare with engines=true in MCP and the CLI. [Interpret results](DEX-ENGINES.md#exception-handlers).

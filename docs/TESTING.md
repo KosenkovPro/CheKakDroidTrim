@@ -246,3 +246,15 @@ python docs/measure-coverage.py --apk-corpus --public-release --avd --recovery -
 ### Полная проверка MCP и повторный анализ DEX
 
 [Отчёт 82 инструментов](MCP-82.md) относится к Windows x64. Для полного прогона подготовьте отдельную сборку target/lab.exe с идентификатором store.chekak.droidtrim.lab, два одноразовых Api36 на 5584 и 5588, дополнительный профиль TrimLab с ID 10 на первом. Проверьте отсутствие других целей. Запустите node docs/mcp-lab.cjs. Нужны сеть на компьютере для каталогов и движков, JDK и Build Tools. Подтверждайте только ожидаемые действия на одноразовых AVD. Для inspect_archive выберите APK тестового приложения com.android.egg. Для переноса используйте отдельную тестовую фразу в локальном окне. Тест меняет состояние пакета в обоих профилях, удаляет и переустанавливает его для профиля 0 и перезагружает 5584. После проверки убедитесь, что приложение включено в обоих профилях. Для отдельных запусков python docs/check-engines.py и node docs/mcp-lab.cjs --engines-only оставьте единственный Api36 на 5584.
+
+## DEX behavior
+
+Нужны JDK 21, Python 3, ANDROID_HOME и Build Tools 36.0.0. Для другой версии задайте TRIM_BUILD_TOOLS. Переменная TRIM_TEST_ENGINE_HOME указывает на каталог с ранее установленными JADX и engines. Без неё тест загружает закреплённые версии во временный каталог. Проверка SHA-256 обязательна в обоих случаях.
+
+```sh
+cargo test --locked --release --bin CheKakDroidTrim decompile::engines::tests::generated_method_behavior -- --ignored --exact --nocapture
+```
+
+Должен пройти ровно один тест. [Генератор](dex-behavior.py) создаёт 18 собственных классов, D8 распределяет их по трём DEX. [Адаптер](CorpusView.java) вызывает штатные движки. Для каждой из 54 версий проверяются компиляция и 400 пар аргументов с граничными значениями int. Сравнивается возвращаемое значение или класс исключения. Затем приложение индексирует три DEX в двух тестовых ZIP с расширением apk, проверяет два метода, кэш и отказ при смене хеша части. Это модель контейнера без установки. В тесте выполняется только код собственных примеров. Код из пользовательских пакетов сюда передавать нельзя.
+
+The test runs 21,600 comparisons on generated examples in separate JVM processes per candidate. It checks outputs and exception classes over a finite domain. It does not cover arbitrary APKs, side effects, exception messages or execution on ART.

@@ -1325,7 +1325,15 @@ const { chromium } = require("playwright-core"),
           mode: "dex_compare",
           alternatives: {
             versions: { cfr: "0.152", vineflower: "1.12.0" },
-            cfr: { status: "parsed", source: "<bad>" },
+            dexHandlers: 1,
+            jvmHandlers: 1,
+            preserveHandlers: true,
+            cfr: {
+              status: "parsed",
+              source: "<bad>",
+              originalSource: "<script>",
+              catchOrderRestored: true,
+            },
             vineflower: { status: "stub", source: "<script>" },
             vineflowerRetry: {
               status: "pseudocode",
@@ -1342,7 +1350,9 @@ const { chromium } = require("playwright-core"),
         multi.includes("CFR 0.152") && multi.includes("Vineflower 1.12.0"),
         !/<bad>|<script>/.test(multi) &&
           multi.includes("DroidTrimPseudo.allocateWithoutConstructor") &&
-          multi.includes("ASTORE 1"),
+          multi.includes("ASTORE 1") &&
+          multi.includes("DEX 1 · JVM 1") &&
+          multi.includes("исходный вывод CFR"),
         hit.includes("x:dex_sources:hit:0"),
         hit.includes("x:dex_search:next"),
         quality.includes("x:dex_sources:unresolved:0"),

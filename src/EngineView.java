@@ -3,7 +3,11 @@ import com.googlecode.d2j.dex.Dex2Asm;
 import com.googlecode.d2j.node.DexFileNode;
 import com.googlecode.d2j.reader.DexFileReader;
 import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.TryTree;
+import com.sun.source.util.Trees;
+import com.sun.source.util.TreeScanner;
 import com.sun.source.util.JavacTask;
 import java.io.*;
 import java.net.URI;
@@ -24,7 +28,19 @@ class EngineView {
     record Request(int dex, String descriptor) {}
     record Target(String name, byte[] bytes) {}
 
-    static Target convert(Request q) throws Exception {
+    // dex2jar can drop a protected array access as unreachable. Retry from
+    // pristine DEX with only the transformations needed to emit JVM locals.
+    static class PreserveHandlers extends Dex2Asm {
+        @Override public void optimize(com.googlecode.dex2jar.ir.IrMethod ir) {
+            T_zero.transform(ir);
+            T_new.transform(ir);
+            T_type.transform(ir);
+            T_unssa.transform(ir);
+            T_ir2jRegAssign.transform(ir);
+        }
+    }
+
+    static Target convert(Request q, Map<String,Object> result, boolean retry) throws Exception {
         int split = q.descriptor.indexOf(";->");
         if (split < 2) throw new IOException("Descriptor");
         String owner = q.descriptor.substring(0, split + 1);
@@ -39,7 +55,14 @@ class EngineView {
         cls.methods.removeIf(m -> !q.descriptor.equals(m.method.getOwner()+"->"+m.method.getName()+m.method.getDesc()));
         if (cls.methods.size()!=1) throw new IOException("Method");
         var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        new Dex2Asm().convertDex(node, name -> writer);
+        var original = cls.methods.get(0).codeNode;
+        var expected = new ArrayList<String>();
+        if (original != null && original.tryStmts != null)
+            for (var region : original.tryStmts)
+                for (String type : region.type)
+                    expected.add(type == null ? "*" : Type.getType(type).getInternalName());
+        var converter = retry ? new PreserveHandlers() : new Dex2Asm();
+        converter.convertDex(node, name -> writer);
         byte[] bytes = writer.toByteArray();
         var check = new ClassNode();
         new ClassReader(bytes).accept(check, 0);
@@ -49,6 +72,21 @@ class EngineView {
             throw new IOException("Changed descriptor");
         if (cls.methods.get(0).codeNode != null && method.instructions.size()==0)
             throw new IOException("Missing body");
+        var actual = new ArrayList<String>();
+        for (var block : method.tryCatchBlocks)
+            actual.add(block.type == null ? "*" : block.type);
+        result.put("dexHandlers",expected.size());
+        result.put("jvmHandlers",actual.size());
+        result.put("preserveHandlers",retry);
+        var available = new HashMap<String,Integer>();
+        for (String type : actual) available.merge(type,1,Integer::sum);
+        for (String type : expected) {
+            if (available.merge(type,-1,Integer::sum) < 0) {
+                if (retry) throw new IOException("Missing exception handler");
+                result.put("initialHandlers",actual.size());
+                return convert(q,result,true);
+            }
+        }
         if (check.name.startsWith("/") || check.name.contains("//") ||
             !check.name.matches("[\\p{L}\\p{M}\\p{N}_$/-]+")) throw new IOException("Class name");
         return new Target(check.name,bytes);
@@ -133,46 +171,97 @@ class EngineView {
         return text.toString();
     }
 
+    // Move the entire catch clause, never its body alone. Require a single
+    // unambiguous protected range and the exact two handler types from ASM.
+    static String restoreCatchOrder(String code, Target target, JavacTask task, CompilationUnitTree unit) {
+        var tries = new ArrayList<TryTree>();
+        new TreeScanner<Void,Void>() {
+            @Override public Void visitTry(TryTree t, Void unused) {
+                tries.add(t);
+                return super.visitTry(t,unused);
+            }
+        }.scan(unit,null);
+        if (tries.size()!=1) return code;
+        var clauses = tries.get(0).getCatches();
+        if (clauses.size()!=2) return code;
+        String first = clauses.get(0).getParameter().getType().toString();
+        if (!first.equals("Throwable") && !first.equals("java.lang.Throwable")) return code;
+        var cls = new ClassNode();
+        new ClassReader(target.bytes).accept(cls,0);
+        var handlers = cls.methods.get(0).tryCatchBlocks;
+        if (handlers.size()!=2) return code;
+        var a = handlers.get(0);
+        var b = handlers.get(1);
+        if (a.start!=b.start || a.end!=b.end || a.handler==b.handler ||
+            a.type==null || a.type.equals("java/lang/Throwable") ||
+            (b.type!=null && !b.type.equals("java/lang/Throwable"))) return code;
+        String second = clauses.get(1).getParameter().getType().toString();
+        if (!second.equals(a.type.replace('/','.')) &&
+            !second.equals(a.type.substring(a.type.lastIndexOf('/')+1))) return code;
+        var pos = Trees.instance(task).getSourcePositions();
+        int i = (int)pos.getStartPosition(unit,clauses.get(0));
+        int j = (int)pos.getEndPosition(unit,clauses.get(0));
+        int k = (int)pos.getStartPosition(unit,clauses.get(1));
+        int l = (int)pos.getEndPosition(unit,clauses.get(1));
+        if (i<0 || i>=j || j>k || k>=l || l>code.length()) return code;
+        return code.substring(0,i)+code.substring(k,l)+code.substring(j,k)+code.substring(i,j)+code.substring(l);
+    }
+
     static Map<String,Object> evaluate(String engine,Target target) {
-        var out = new LinkedHashMap<String,Object>();
         try {
             String code = engine.equals("cfr") ? cfr(target) : vineflower(target);
-            int length = Math.min(120000,code.length());
-            if (length>0 && Character.isHighSurrogate(code.charAt(length-1))) length--;
-            out.put("source",code.substring(0,length));
-            out.put("truncated",length<code.length());
-            if (code.isBlank() || length < code.length()) {
-                out.put("status",code.isBlank()?"empty":"truncated");
-                return out;
-            }
-            var diagnostics = new DiagnosticCollector<JavaFileObject>();
-            var file = new SimpleJavaFileObject(URI.create("string:///Selected.java"),JavaFileObject.Kind.SOURCE) {
-                public CharSequence getCharContent(boolean ignore) {return code;}
-            };
-            var javac = ToolProvider.getSystemJavaCompiler();
-            try (var files = javac.getStandardFileManager(diagnostics,Locale.ROOT,null)) {
-                var task = (JavacTask)javac.getTask(null,files,diagnostics,List.of("-proc:none"),null,List.of(file));
-                long declarations = 0;
-                for (var unit : task.parse())
-                    for (var decl : unit.getTypeDecls())
-                        if (decl instanceof ClassTree cls)
-                            declarations += cls.getMembers().stream().filter(m -> m instanceof MethodTree || m instanceof com.sun.source.tree.BlockTree).count();
-                long errors = diagnostics.getDiagnostics().stream().filter(d -> d.getKind()==Diagnostic.Kind.ERROR).count();
-                out.put("syntaxErrors",errors);
-                out.put("diagnostics",diagnostics.getDiagnostics().stream()
-                    .filter(d -> d.getKind()==Diagnostic.Kind.ERROR).limit(12)
-                    .map(d -> Map.of("line",d.getLineNumber(),"column",d.getColumnNumber(),"code",d.getCode())).toList());
-                out.put("declarations",declarations);
-                String lower = code.toLowerCase(Locale.ROOT);
-                boolean stub = lower.contains("couldn't be decompiled") || lower.contains("could not decompile")
-                    || lower.contains("decompilation failed") || lower.contains("couldn't be rendered")
-                    || lower.contains("could not be decompiled") || lower.contains("this method has failed to decompile");
-                out.put("stubMarker",stub);
-                out.put("status",errors>0?"syntaxError":declarations!=1?"unmapped":stub?"stub":"parsed");
-            }
+            return analyze(code,target,engine.equals("cfr"));
         } catch (Exception | LinkageError | StackOverflowError e) {
-            out.put("status","failed");
-            out.put("failure",e.getClass().getSimpleName());
+            return new LinkedHashMap<>(Map.of("status","failed","failure",e.getClass().getSimpleName()));
+        }
+    }
+
+    static Map<String,Object> analyze(String code,Target target,boolean repair) throws IOException {
+        var out = new LinkedHashMap<String,Object>();
+        int length = Math.min(120000,code.length());
+        if (length>0 && Character.isHighSurrogate(code.charAt(length-1))) length--;
+        out.put("source",code.substring(0,length));
+        out.put("truncated",length<code.length());
+        if (code.isBlank() || length < code.length()) {
+            out.put("status",code.isBlank()?"empty":"truncated");
+            return out;
+        }
+        var diagnostics = new DiagnosticCollector<JavaFileObject>();
+        var file = new SimpleJavaFileObject(URI.create("string:///Selected.java"),JavaFileObject.Kind.SOURCE) {
+            public CharSequence getCharContent(boolean ignore) {return code;}
+        };
+        var javac = ToolProvider.getSystemJavaCompiler();
+        try (var files = javac.getStandardFileManager(diagnostics,Locale.ROOT,null)) {
+            var task = (JavacTask)javac.getTask(null,files,diagnostics,List.of("-proc:none"),null,List.of(file));
+            long declarations = 0;
+            CompilationUnitTree parsed = null;
+            for (var unit : task.parse()) {
+                parsed = unit;
+                for (var decl : unit.getTypeDecls())
+                    if (decl instanceof ClassTree cls)
+                        declarations += cls.getMembers().stream().filter(m -> m instanceof MethodTree || m instanceof com.sun.source.tree.BlockTree).count();
+            }
+            long errors = diagnostics.getDiagnostics().stream().filter(d -> d.getKind()==Diagnostic.Kind.ERROR).count();
+            out.put("syntaxErrors",errors);
+            out.put("diagnostics",diagnostics.getDiagnostics().stream()
+                .filter(d -> d.getKind()==Diagnostic.Kind.ERROR).limit(12)
+                .map(d -> Map.of("line",d.getLineNumber(),"column",d.getColumnNumber(),"code",d.getCode())).toList());
+            out.put("declarations",declarations);
+            String lower = code.toLowerCase(Locale.ROOT);
+            boolean stub = lower.contains("couldn't be decompiled") || lower.contains("could not decompile")
+                || lower.contains("decompilation failed") || lower.contains("couldn't be rendered")
+                || lower.contains("could not be decompiled") || lower.contains("this method has failed to decompile");
+            if (repair && parsed!=null && !stub && errors==0 && declarations==1) {
+                var recovered = restoreCatchOrder(code,target,task,parsed);
+                if (!recovered.equals(code)) {
+                    var verified = analyze(recovered,target,false);
+                    verified.put("originalSource",code);
+                    verified.put("catchOrderRestored",true);
+                    return verified;
+                }
+            }
+            out.put("stubMarker",stub);
+            out.put("status",errors>0?"syntaxError":declarations!=1?"unmapped":stub?"stub":"parsed");
         }
         return out;
     }
@@ -228,7 +317,7 @@ class EngineView {
         var q = gson.fromJson(Files.readString(Path.of("request.json")),Request.class);
         var result = new LinkedHashMap<String,Object>();
         try {
-            var target = convert(q);
+            var target = convert(q,result,false);
             result.put("descriptor",q.descriptor);
             result.put("classBytes",target.bytes.length);
             var aliases = new LinkedHashMap<String,String>();

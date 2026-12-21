@@ -888,6 +888,33 @@ function dependencyExplorer(data) {
     "</div></div></section>"
   );
 }
+function handlerReport(alt) {
+  if (alt.dexHandlers == null) return "";
+  return (
+    "<p>" +
+    T("Обработчики исключений", "Exception handlers") +
+    " · DEX " + esc(String(alt.dexHandlers)) +
+    " · JVM " + esc(String(alt.jvmHandlers)) +
+    (alt.preserveHandlers
+      ? " · " + T(
+          "Повторное преобразование с сохранением обработчиков",
+          "Converted again to preserve exception handlers",
+        )
+      : "") +
+    "</p>"
+  );
+}
+function originalCatchPanel(row) {
+  if (!row.catchOrderRestored) return "";
+  return (
+    "<details><summary>" +
+    T(
+      "Порядок catch восстановлен по байткоду. Показать исходный вывод CFR",
+      "Catch order restored from bytecode. Show original CFR output",
+    ) +
+    "</summary><pre>" + esc(row.originalSource) + "</pre></details>"
+  );
+}
 function vineflowerRetryPanel(retry) {
   if (!retry) return "";
   const allocations = retry.uninitializedAllocations || [];
@@ -1460,6 +1487,7 @@ function analysisPanel(data, raw) {
               "Isolated method after dex2jar conversion. Parsing does not establish correctness.",
             ) +
             "</p>" +
+            handlerReport(alt) +
             (Object.keys(alt.aliases || {}).length
               ? "<details><summary>" +
                 T("Имена для отображения", "Display aliases") +
@@ -1481,7 +1509,9 @@ function analysisPanel(data, raw) {
                   "</h4><pre>" +
                   esc(alt[key].source || alt[key].failure) +
                   "</pre>" +
-                  (key === "vineflower" ? vineflowerRetryPanel(alt.vineflowerRetry) : ""),
+                  (key === "vineflower"
+                    ? vineflowerRetryPanel(alt.vineflowerRetry)
+                    : originalCatchPanel(alt[key])),
               )
               .join("")
         : "";

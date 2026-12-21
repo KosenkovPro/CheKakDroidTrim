@@ -1,0 +1,146 @@
+"""Compare original and recovered methods from built-in, locally generated fixtures only."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+# This harness never accepts APKs, DEX files, Java sources or descriptors from the caller.
+CASES = [
+    ("branch", "return x < 0 ? -x : x + y;"),
+    ("loop", "int a=y; for(int i=0;i<(x&31);i++) a=a*31+i; return a;"),
+    ("dense", "switch(x){case -1:return y; case 0:return 9; case 1:return -y; default:return x;}"),
+    ("sparse", "switch(y){case -1000:return -x; case 7:return 0; case 65535:return x; default:return y;}"),
+    ("array", "int[] v={x,y,x+y,x-y}; return v[(x^y)&3];"),
+    ("catch", "try{return x/y;}catch(ArithmeticException e){return 73;}"),
+    ("exception", "if(x==y) throw new IllegalArgumentException(); return x/y;"),
+    ("finally", "int a=x; try{a+=81/y;}catch(ArithmeticException e){a=-1;}finally{a+=9;} return a;"),
+    ("wide", "long a=(long)x*y; return (int)(a ^ (a >>> 32));"),
+    ("narrow", "return ((byte)x) + ((short)y) - ((char)x);"),
+    ("nested", "int r=x; for(int i=0;i<5;i++){for(int j=0;j<(y&7);j++){if(i==j)continue; r+=i*j;}} return r;"),
+    ("guard", "if(y==0 || x/y<2) return 4; return x%y;"),
+    ("bounds", "int[] a={x,y}; try{return a[x];}catch(IndexOutOfBoundsException e){return -7;}"),
+    ("shift", "return (x<<y) | (x>>>-y);"),
+    ("strings", 'return Integer.toString(x).length()+String.valueOf(y).indexOf("7");'),
+    ("break", "int i=0; do{if(i==y)break; i++;}while(i<(x&31)); return i;"),
+    ("fallthrough", "switch(x){case 0:y+=7;case 1:y*=2;break;default:y-=5;} return y;"),
+    ("float", "return (int)((double)x/(double)y);"),
+]
+VALUES = [-2147483648, -2147483647, -65536, -1000, -32, -7, -2, -1,
+          0, 1, 2, 3, 7, 15, 31, 32, 127, 128, 65535, 2147483647]
+
+
+def run(*cmd, timeout=90):
+    return subprocess.run(cmd, check=True, timeout=timeout, capture_output=True, encoding="utf-8",
+                          errors="replace").stdout
+
+
+def compile_java(folder, *files, cp=None):
+    folder.mkdir(exist_ok=True)
+    run("javac", "-proc:none", "-encoding", "UTF-8", "-classpath", cp or folder,
+        "-d", folder, *files)
+
+
+def observe(folder, i):
+    result = run("java", "-Xmx64m", "-cp", folder, f"lab.Probe{i}", timeout=8)
+    rows = result.splitlines()
+    if len(rows) != len(VALUES)**2:
+        raise ValueError("Missing or unexpected output")
+    return rows
+
+
+def exercise(tmp):
+    cp = os.environ["TRIM_CHECKED_CLASSPATH"]
+    sdk = Path(os.environ["ANDROID_HOME"])
+    d8 = sdk / "build-tools" / os.environ.get("TRIM_BUILD_TOOLS", "36.0.0") / "lib/d8.jar"
+    original = tmp/"original"
+    values = ",".join(map(str, VALUES))
+    sources = []
+    for i, (_, body) in enumerate(CASES):
+        source = tmp/f"Case{i}.java"
+        source.write_text(f"package lab; public final class Case{i} {{"
+                          f"public static int value(int x,int y){{{body}}}}}", encoding="utf-8")
+        probe = tmp/f"Probe{i}.java"
+        probe.write_text(
+            f"package lab; public class Probe{i} {{public static void main(String[] args) {{"
+            f"int[] v={{{values}}}; for(int x:v) for(int y:v) "
+            f"try{{System.out.println(Case{i}.value(x,y));}}"
+            "catch(RuntimeException e){System.out.println(e.getClass().getName());}}}",
+            encoding="utf-8")
+        sources.extend((source, probe))
+    compile_java(original, *sources)
+    for dex in range(3):
+        part = tmp/f"part{dex}"
+        part.mkdir()
+        run("java", "-cp", d8, "com.android.tools.r8.D8", "--min-api", "26",
+            "--output", part, *(original/"lab"/f"Case{i}.class" for i in range(dex*6, dex*6+6)))
+        (part/"classes.dex").rename(tmp/f"code{dex}.dex")
+    fixture = Path(os.environ["TRIM_TEST_SPLIT"])
+    with ZipFile(fixture/"0.apk", "x") as base:
+        base.write(tmp/"code0.dex", "classes.dex")
+        base.write(tmp/"code1.dex", "classes2.dex")
+    with ZipFile(fixture/"1.apk", "x") as split:
+        split.write(tmp/"code2.dex", "classes.dex")
+    adapter = tmp/"adapter"
+    compile_java(adapter, ROOT/"docs/CorpusView.java", ROOT/"src/MethodView.java",
+                 ROOT/"src/EngineView.java", cp=cp)
+    run("java", "-Xmx1024m", "-cp", str(adapter)+os.pathsep+cp, "CorpusView", timeout=240)
+    print("case jadx cfr vineflower", flush=True)
+    failed = []
+    for i, (name, _) in enumerate(CASES):
+        ref = observe(original, i)
+        view = json.loads((tmp/f"result{i}.json").read_text(encoding="utf-8"))
+        alt = json.loads((tmp/f"engines{i}.json").read_text(encoding="utf-8"))
+        assert alt["descriptor"] == f"Llab/Case{i};->value(II)I"
+        assert "value(II)I" in view["smali"] and view["instructions"] > 0
+        statuses = []
+        for engine in ("jadx", "cfr", "vineflower"):
+            if engine == "jadx":
+                status = view["quality"]
+                text = f"package lab; public final class Case{i} {{\n{view.get('java','')}\n}}"
+            else:
+                status = alt[engine]["status"]
+                text = alt[engine].get("source", "")
+            if status not in ("parsed", "noMarkers"):
+                statuses.append(status)
+                continue
+            folder = tmp/f"{engine}{i}"
+            folder.mkdir()
+            source = folder/f"Case{i}.java"
+            source.write_text(text, encoding="utf-8")
+            try:
+                compile_java(folder, source, tmp/f"Probe{i}.java")
+            except subprocess.CalledProcessError as e:
+                print(e.stderr[:320], flush=True)
+                statuses.append("compileError")
+                continue
+            actual = observe(folder, i)
+            diffs = sum(a != b for a,b in zip(ref, actual))
+            if diffs:
+                first = next(n for n, (a, b) in enumerate(zip(ref, actual)) if a != b)
+                print(name, engine, "input", VALUES[first//len(VALUES)], VALUES[first%len(VALUES)],
+                      "expected", ref[first], "got", actual[first], text, view["smali"], flush=True)
+            statuses.append(f"diff:{diffs}" if diffs else "ok")
+        print(name, *statuses, flush=True)
+        if statuses != ["ok", "ok", "ok"]:
+            failed.append(name)
+    if failed:
+        raise RuntimeError(f"Missing, uncompilable or divergent output: {failed}")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as work:
+        try:
+            for option in ("_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "JDK_JAVAC_OPTIONS"):
+                os.environ.pop(option, None)
+            os.chdir(work)
+            os.environ["JADX_CONFIG_DIR"] = str(Path(work)/"config")
+            os.environ["JADX_CACHE_DIR"] = str(Path(work)/"cache")
+            exercise(Path(work))
+        except subprocess.CalledProcessError as error:
+            print(error.stderr[-2048:])
+            raise
+        finally:
+            os.chdir(ROOT)
