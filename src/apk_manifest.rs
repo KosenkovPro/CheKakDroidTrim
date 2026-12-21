@@ -71,6 +71,7 @@ fn summarize(p: &str, root: &Node) -> Value {
 
 pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R<Value> {
     let mut splits = BTreeSet::new();
+    let mut required = BTreeSet::new();
     let mut version = None;
     let mut parts = vec![];
     let mut total = 0;
@@ -94,7 +95,21 @@ pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R
             ));
         }
         version = Some(v);
-        let mut part = if op == "apk_identity" {
+        if op == "archive_identity" {
+            for node in root.children.iter().filter(|n| n.tag == "uses-split") {
+                required.insert(
+                    node.attrs
+                        .get("android:name")
+                        .filter(|s| !s.is_empty())
+                        .ok_or("Unnamed uses-split")?
+                        .clone(),
+                );
+            }
+            if let Some(target) = root.attrs.get("configForSplit").filter(|s| !s.is_empty()) {
+                required.insert(target.clone());
+            }
+        }
+        let mut part = if matches!(op, "apk_identity" | "archive_identity") {
             json!({"version":version})
         } else if op == "apk_manifest" {
             json!({"manifest":root})
@@ -111,6 +126,9 @@ pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R
     }
     if parts.is_empty() {
         return Err("Missing base APK".into());
+    }
+    if let Some(missing) = required.difference(&splits).next() {
+        return Err(format!("Missing required split: {missing}"));
     }
     Ok(json!({"mode":op,"package":p,"profile":user,"parts":parts}))
 }

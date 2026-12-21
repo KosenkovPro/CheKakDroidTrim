@@ -1,0 +1,285 @@
+//! Signed local APKs and simulated PackageManager. Never invokes adb.
+use super::*;
+
+const PACKAGE: &str = "org.trim.lab0";
+const DEVICE: &str = "simulated";
+fn apk(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target/apk-corpus")
+        .join(format!("{name}.apk"))
+}
+fn stage(dir: &Path, names: &[&str]) {
+    for (i, name) in names.iter().enumerate() {
+        fs::copy(apk(name), dir.join(format!("{i}.apk"))).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "Run python docs/build-apk-corpus.py first"]
+fn fifty_signed_applications() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut ids = BTreeSet::new();
+    let mut symbols = dex::Symbols::default();
+    let mut signer = None;
+    for i in 0..50 {
+        let pkg = format!("org.trim.lab{i}");
+        stage(dir.path(), &[&format!("sample{i}")]);
+        let base = dir.path().join("0.apk");
+        let verified = check_parts(dir.path(), &pkg, 1).unwrap();
+        assert_eq!(verified["versionCode"], (100 + i).to_string());
+        assert_eq!(verified["signers"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            *signer.get_or_insert(verified["signers"].clone()),
+            verified["signers"]
+        );
+        let meta = lab::metadata(&base).unwrap();
+        assert_eq!(meta["sdk"], (26 + i % 8).to_string());
+        let components =
+            apk_manifest::inspect(dir.path(), vec![Value::Null], &pkg, 0, "apk_components")
+                .unwrap();
+        let part = &components["parts"][0];
+        let component = &part["components"][0];
+        assert_eq!(component["name"], format!("{pkg}.Sample{i}"));
+        assert_eq!(
+            component["kind"],
+            ["activity", "service", "receiver", "provider", "activity"][i % 5]
+        );
+        if i % 5 == 3 {
+            assert_eq!(component["authorities"][0], format!("{pkg}.items"));
+        }
+        let permission = [
+            "INTERNET",
+            "CAMERA",
+            "ACCESS_FINE_LOCATION",
+            "POST_NOTIFICATIONS",
+            "RECORD_AUDIO",
+        ][i % 5];
+        assert!(
+            part["declarations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["tag"] == "uses-permission"
+                    && e["attrs"]["android:name"] == format!("android.permission.{permission}"))
+        );
+        let result = analyze(&base, true).unwrap();
+        assert_eq!(result["dex"][0]["classes"], 1);
+        index_symbols(&base, &mut symbols).unwrap();
+        assert!(
+            symbols
+                .definitions
+                .contains(&format!("Lorg/trim/lab{i}/Sample{i};"))
+        );
+        assert!(ids.insert(hash(&fs::read(base).unwrap())));
+    }
+    assert_eq!(symbols.dex_count, 50);
+    assert_eq!(symbols.definitions.len(), 50);
+    println!("PASS 50 distinct signed APKs, manifests, components, permissions and DEX class IDs");
+}
+
+#[test]
+#[ignore = "Run python docs/build-apk-corpus.py first"]
+fn reject_inconsistent_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    for (names, reason) in [
+        (vec!["sample0", "different-version"], "mismatch"),
+        (vec!["sample0", "different-package"], "mismatch"),
+        (vec!["sample0", "different-signer"], "certificate mismatch"),
+        (vec!["sample0", "missing-feature"], "Missing required split"),
+        (vec!["sample0", "split1", "split1"], "mismatch"),
+        (vec!["split1", "sample0"], "mismatch"),
+    ] {
+        stage(dir.path(), &names);
+        let error = check_parts(dir.path(), PACKAGE, names.len()).unwrap_err();
+        assert!(error.contains(reason), "{names:?}: {error}");
+    }
+    stage(dir.path(), &["sample0", "split1", "split2"]);
+    let report = check_parts(dir.path(), PACKAGE, 3).unwrap();
+    assert_eq!(report["splitNames"], json!(["config.en", "config.fr"]));
+}
+
+#[derive(Default)]
+struct Sim {
+    single: bool,
+    removed: bool,
+    installs: usize,
+    fault: &'static str,
+    reads: usize,
+}
+impl Transport for Sim {
+    fn run(&mut self, a: &[&str]) -> R<String> {
+        if a == ["devices", "-l"] {
+            return Ok(format!("{DEVICE} device"));
+        }
+        assert_eq!(&a[..2], ["-s", DEVICE]);
+        match a[2] {
+            "pull" => {
+                let name = match a[3] {
+                    "/system/fixture/base.apk" if self.fault == "signer" => "different-signer",
+                    "/system/fixture/base.apk" | "/data/fixture/base.apk" => "sample0",
+                    "/data/fixture/en.apk" if self.fault == "content" => "split2",
+                    "/data/fixture/en.apk" => "split1",
+                    "/data/fixture/fr.apk" => "split2",
+                    _ => panic!("Unexpected path {a:?}"),
+                };
+                if self.fault == "silent" && a[3].ends_with("fr.apk") {
+                    return Ok("".into());
+                }
+                fs::copy(apk(name), a[4]).unwrap();
+                return Ok("pulled".into());
+            }
+            "install" | "install-multiple" => {
+                assert!(self.removed);
+                assert_eq!(
+                    a[2],
+                    if self.single {
+                        "install"
+                    } else {
+                        "install-multiple"
+                    }
+                );
+                assert_eq!(a[3..6], ["--user", "10", "-r"]);
+                assert_eq!(a.len(), if self.single { 7 } else { 9 });
+                for (i, path) in a[6..].iter().enumerate() {
+                    assert_eq!(
+                        fs::read(path).unwrap(),
+                        fs::read(apk(["sample0", "split1", "split2"][i])).unwrap()
+                    );
+                }
+                self.installs += 1;
+                self.removed = false;
+                return Ok("Success".into());
+            }
+            "shell" => (),
+            _ => panic!("Unexpected operation {a:?}"),
+        }
+        let cmd = a[3..].join(" ");
+        Ok(match cmd.as_str() {
+            "getprop ro.product.cpu.abilist"=>"x86_64",
+            "getprop ro.build.version.sdk"=>"36",
+            "getprop ro.build.fingerprint" if self.fault=="build"=>"different",
+            "getprop ro.build.fingerprint"=>"lab",
+            s if s.starts_with("getprop ")=>"fixture",
+            "am get-current-user"=>"10",
+            "pm list users"=>"UserInfo{10:Lab:10}",
+            "pm list packages -s -u --user 10"=>"package:android\npackage:org.trim.lab0",
+            "pm list packages -s --user 10"|"pm list packages -s -e --user 10"=>{
+                if self.removed {"package:android"} else {"package:android\npackage:org.trim.lab0"}
+            }
+            "pm list packages -s -d --user 10" if self.fault=="profile" && self.installs>0=>return Err("offline".into()),
+            "pm list packages -s -d --user 10"=>"",
+            "pm list packages -s -u --show-versioncode --user 10"=>"package:org.trim.lab0 versionCode:100",
+            "pm list packages -s -u -f --user 10 org.trim.lab0"=>"package:/system/fixture/base.apk=org.trim.lab0",
+            "dumpsys package org.trim.lab0"=>"versionCode=100\nUser 10:\n android.permission.INTERNET: granted=true\nUser 11:\n android.permission.CAMERA: granted=true",
+            "pm path --user 10 org.trim.lab0"=>{
+                self.reads+=1;
+                if self.single || self.fault=="count" {"package:/data/fixture/base.apk"}
+                else if self.fault=="paths" && self.reads>1 {
+                    "package:/data/fixture/base.apk\npackage:/data/fixture/fr.apk\npackage:/data/fixture/other.apk"
+                } else if self.fault=="duplicate" {
+                    "package:/data/fixture/base.apk\npackage:/data/fixture/en.apk\npackage:/data/fixture/en.apk"
+                } else if self.fault=="malformed" {
+                    "package:/data/fixture/base.apk\ninvalid"
+                } else {
+                    "package:/data/fixture/base.apk\npackage:/data/fixture/en.apk\npackage:/data/fixture/fr.apk"
+                }
+            }
+            _=>panic!("Unexpected shell request {cmd}"),
+        }.into())
+    }
+}
+
+#[test]
+fn ambiguous_paths_are_never_accepted() {
+    for fault in ["duplicate", "malformed"] {
+        assert!(
+            lab::apk_paths(
+                &mut Sim {
+                    fault,
+                    ..Default::default()
+                },
+                DEVICE,
+                10,
+                PACKAGE
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+#[ignore = "Run python docs/build-apk-corpus.py first"]
+fn backup_and_reinstall() {
+    for single in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::create_dir(dir.join("logs")).unwrap();
+        let mut sim = Sim {
+            single,
+            ..Default::default()
+        };
+        let scan_before = scan(&mut sim, DEVICE).unwrap();
+        let parts = if single { 1 } else { 3 };
+        for op in [
+            "permissions",
+            "dex_scan",
+            "apk_manifest",
+            "apk_components",
+            "backup_apk",
+        ] {
+            let v = lab::inspect(&mut sim, &scan_before, 10, PACKAGE, dir, op).unwrap();
+            if op == "permissions" {
+                assert!(v.to_string().contains("INTERNET"));
+                assert!(!v.to_string().contains("CAMERA"));
+            } else if op == "dex_scan" {
+                assert_eq!(v["analysis"][0]["dex"][0]["classes"], 1);
+            } else if op != "backup_apk" {
+                assert_eq!(v["parts"].as_array().unwrap().len(), parts);
+            }
+        }
+        sim.removed = true;
+        let d = scan(&mut sim, DEVICE).unwrap();
+        let check = verify(&mut sim, dir, &d, 10, PACKAGE, None, None).unwrap();
+        assert_eq!(check["verifiedFiles"], parts);
+        let approved = check["approvalDigest"].as_str();
+        let id = check["archiveId"].as_str();
+        let install = |t: &mut Sim| verify(t, dir, &d, 10, PACKAGE, id, approved);
+        assert!(install(&mut sim).unwrap_err().contains("Access"));
+        guard::change(dir, DEVICE, "advanced").unwrap();
+        let bad = verify(&mut sim, dir, &d, 10, PACKAGE, id, Some("incorrect")).unwrap_err();
+        assert!(bad.contains("Archive changed"));
+        if !single {
+            for (fault, reason, writes) in [
+                ("signer", "Device certificate mismatch", 0),
+                ("build", "Device or profile changed", 0),
+                ("count", "Installed split count", 1),
+                ("content", "Installed APK digest", 1),
+                ("paths", "APK set changed", 1),
+                ("profile", "Install not verified", 1),
+                ("silent", "", 1),
+            ] {
+                let mut broken = Sim {
+                    removed: true,
+                    fault,
+                    ..Default::default()
+                };
+                let error = install(&mut broken).unwrap_err();
+                assert!(
+                    !error.is_empty() && error.contains(reason),
+                    "{fault}: {error}"
+                );
+                assert_eq!(broken.installs, writes, "{fault}");
+            }
+        }
+        let restored = install(&mut sim).unwrap();
+        assert_eq!(sim.installs, 1);
+        assert_eq!(restored["verifiedInstalledFiles"], parts);
+        assert_eq!(restored["pathsRechecked"], true);
+        assert!(
+            install(&mut sim)
+                .unwrap_err()
+                .contains("Device or profile changed")
+        );
+        assert_eq!(sim.installs, 1);
+    }
+}

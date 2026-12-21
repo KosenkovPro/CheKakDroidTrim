@@ -135,6 +135,8 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
     if count == 0 {
         return Err("Empty archive".into());
     }
+    let identity =
+        apk_manifest::inspect(folder, vec![Value::Null; count], p, 0, "archive_identity")?;
     let mut certs = None;
     let mut abis = BTreeSet::new();
     let mut version = None;
@@ -160,7 +162,8 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
         };
         let code = attr("versionCode='").ok_or("Missing version")?;
         let split = attr(" split='").unwrap_or_default();
-        if attr("name='").as_deref() != Some(p)
+        if identity["parts"][i]["split"] != split
+            || attr("name='").as_deref() != Some(p)
             || version.get_or_insert(code.clone()) != &code
             || (i == 0) != split.is_empty()
             || !splits.insert(split)
@@ -176,6 +179,7 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
     report["abis"] = json!(abis);
     report["signers"] = json!(certs);
     report["versionCode"] = json!(version);
+    report["versionCodeMajor"] = identity["parts"][0]["version"][0].clone();
     Ok(report)
 }
 pub fn verify(
@@ -229,12 +233,14 @@ pub fn verify(
             return Err("cancelled".into());
         }
         let uid = user.to_string();
-        let state = d
-            .users
-            .iter()
-            .find(|u| u.id == Some(user))
-            .and_then(|u| u.rows.get(p));
-        if state != Some(&Status::Uninstalled) {
+        let removed = |device: &Scan| -> bool {
+            device.users.iter().any(|u| {
+                u.id == Some(user)
+                    && u.issues.is_empty()
+                    && u.rows.get(p) == Some(&Status::Uninstalled)
+            })
+        };
+        if !removed(d) {
             return Err("Only removed system packages can be restored".into());
         }
         let original = shell(
@@ -246,21 +252,19 @@ pub fn verify(
             .lines()
             .find_map(|x| x.strip_prefix("package:")?.strip_suffix(&format!("={p}")))
             .ok_or("System original unavailable")?;
-        if !remote.starts_with('/') || !remote.ends_with(".apk") || remote.contains("..") {
-            return Err("System path".into());
-        }
         let current = tmp.path().join("original.apk");
-        t.run(&[
-            "-s",
-            &d.serial,
-            "pull",
-            remote,
-            current.to_str().ok_or("path")?,
-        ])?;
+        lab::copy_apk(t, &d.serial, remote, &current)?;
         if Some(signatures(&current)?) != certs {
             return Err("Device certificate mismatch".into());
         }
-        backup(dir, d, inventory_meta(t, d, dir))?;
+        let fresh = scan(t, &d.serial)?;
+        if fresh.props.get("ro.build.fingerprint") != d.props.get("ro.build.fingerprint")
+            || fresh.sdk != d.sdk
+            || !removed(&fresh)
+        {
+            return Err("Device or profile changed before install".into());
+        }
+        backup(dir, &fresh, inventory_meta(t, &fresh, dir))?;
         let mut args = vec![
             "-s",
             &d.serial,
@@ -280,32 +284,36 @@ pub fn verify(
             return Err("cancelled".into());
         }
         let result = t.run(&args)?;
-        let after = scan(t, &d.serial)?;
-        if !after.users.iter().any(|u| {
-            u.id == Some(user) && matches!(u.rows.get(p), Some(Status::Enabled | Status::Disabled))
-        }) {
-            return Err("Install not verified".into());
-        }
         let actual = lab::apk_paths(t, &d.serial, user, p)?;
         if actual.len() != paths.len() {
             return Err("Installed split count mismatch".into());
         }
         let mut hashes = vec![];
-        let pulled = tmp.path().join("installed.apk");
-        for remote in actual {
-            t.run(&[
-                "-s",
-                &d.serial,
-                "pull",
-                &remote,
-                pulled.to_str().ok_or("path")?,
-            ])?;
+        for (i, remote) in actual.iter().enumerate() {
+            let pulled = tmp.path().join(format!("installed-{i}.apk"));
+            lab::copy_apk(t, &d.serial, remote, &pulled)?;
             let mut sha = Sha256::new();
             std::io::copy(&mut fs::File::open(&pulled).map_err(err)?, &mut sha).map_err(err)?;
             hashes.push(format!("{:x}", sha.finalize()));
+            fs::remove_file(pulled).map_err(err)?;
         }
         verify_installed(&manifest, &mut hashes)?;
+        if lab::apk_paths(t, &d.serial, user, p)? != actual {
+            return Err("Installed APK set changed during verification".into());
+        }
+        let after = scan(t, &d.serial)?;
+        if after.props.get("ro.build.fingerprint") != fresh.props.get("ro.build.fingerprint")
+            || after.sdk != fresh.sdk
+            || !after.users.iter().any(|u| {
+                u.id == Some(user)
+                    && u.issues.is_empty()
+                    && matches!(u.rows.get(p), Some(Status::Enabled | Status::Disabled))
+            })
+        {
+            return Err("Install not verified".into());
+        }
         report["verifiedInstalledFiles"] = json!(hashes.len());
+        report["pathsRechecked"] = json!(true);
         report["installed"] = json!(result);
         log(
             dir,
@@ -351,3 +359,6 @@ fn installed_parts_must_match_exactly() {
     assert!(check(&["a", "c"]).is_err());
     assert!(check(&["a", "b", "c"]).is_err());
 }
+
+#[cfg(test)]
+mod corpus;

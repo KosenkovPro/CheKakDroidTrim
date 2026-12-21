@@ -1,4 +1,4 @@
-"""Run host Rust unit tests with rustup llvm-tools-preview. No ignored AVD tests."""
+"""Run Rust unit tests with rustup llvm-tools-preview. Never enables AVD tests."""
 import argparse
 import json
 import os
@@ -40,7 +40,7 @@ def test_lines(path):
     return excluded
 
 
-def measure(package, target, label, llvm, tmp):
+def measure(package, target, label, llvm, tmp, corpus=False):
     output = run("cargo", "rustc", "--locked", "-p", package, *target,
                  "--profile", "test", "--message-format=json-render-diagnostics",
                  "--", "-C", "instrument-coverage")
@@ -55,7 +55,20 @@ def measure(package, target, label, llvm, tmp):
         print(exc.output)
         raise
     print(log.strip().splitlines()[-1])
-    run(llvm/"llvm-profdata", "merge", "-sparse", raw, "-o", profile)
+    profiles = [raw]
+    if corpus:
+        extra = tmp / "corpus.profraw"
+        try:
+            log = run(binary, "--ignored", "archive::corpus::", "containers::tests::signed_corpus_formats",
+                      env={**os.environ, "LLVM_PROFILE_FILE":str(extra)})
+        except subprocess.CalledProcessError as exc:
+            print(exc.output)
+            raise
+        if not re.search(r"test result: ok\. [1-9]\d* passed", log):
+            raise RuntimeError("Missing APK corpus tests")
+        print(log.strip().splitlines()[-1])
+        profiles.append(extra)
+    run(llvm/"llvm-profdata", "merge", "-sparse", *profiles, "-o", profile)
     data = run(llvm/"llvm-cov", "export", binary, f"-instr-profile={profile}", "-format=lcov")
     (OUT / (label+".lcov")).write_text(data, encoding="utf-8")
     files = {}
@@ -67,7 +80,7 @@ def measure(package, target, label, llvm, tmp):
         if not path.is_relative_to(ROOT):
             continue
         rel = path.relative_to(ROOT).as_posix()
-        if not rel.startswith(("core/src/", "src/")) or rel in ("core/src/tests.rs", "src/oem_lab.rs"):
+        if not rel.startswith(("core/src/", "src/")) or rel in ("core/src/tests.rs", "src/oem_lab.rs", "src/archive/corpus.rs"):
             continue
         excluded = test_lines(path)
         counts = {int(n):int(c) for n,c in re.findall(r"^DA:(\d+),(\d+)", block, re.M)
@@ -82,7 +95,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--core-only", action="store_true")
     parser.add_argument("--enforce", action="store_true")
+    parser.add_argument("--apk-corpus", action="store_true", help="Include local signed APK fixtures")
     args = parser.parse_args()
+    if args.core_only and args.apk_corpus:
+        parser.error("APK corpus requires the desktop test binary")
     host = re.search(r"^host: (.+)$", run("rustc","-vV"), re.M)[1]
     llvm = Path(run("rustc","--print","sysroot").strip())/"lib"/"rustlib"/host/"bin"
     OUT.mkdir(parents=True,exist_ok=True)
@@ -90,12 +106,12 @@ def main():
         tmp = Path(directory)
         files = measure("trim-core", ["--lib"], "core", llvm, tmp)
         if not args.core_only:
-            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp))
+            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus))
     core = {p.relative_to(ROOT).as_posix() for p in (ROOT/"core"/"src").rglob("*.rs") if p.name!="tests.rs"}
     groups = {"core":(core,80)}
     if not args.core_only:
         groups["critical"] = (CRITICAL,90)
-    report = {"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
+    report = {"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
     for group,(paths,minimum) in groups.items():
         missing = paths-files.keys()
         if missing:

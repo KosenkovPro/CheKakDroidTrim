@@ -63,6 +63,15 @@ jobs:
           npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund
           $env:NODE_PATH="$pwd/target/tools/node_modules"
           node docs/test.cjs
+      - name: Test signed APK corpus and split recovery with simulated PackageManager
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python docs/build-apk-corpus.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats
       - run: cargo test --workspace --locked --release --target ${{ matrix.target }}
       - run: npx --yes @tauri-apps/cli@2 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
       - shell: bash

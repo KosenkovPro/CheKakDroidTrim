@@ -1087,6 +1087,77 @@ function analysisPanel(data, raw) {
       detail
     );
   }
+  if (
+    data?.archiveId &&
+    data.approvalDigest &&
+    Array.isArray(data.splitNames)
+  ) {
+    const installed = data.verifiedInstalledFiles !== undefined;
+    const checks = [
+      [T("Пакет", "Package"), data.packageMatches],
+      [T("Сборка Android", "Android build"), data.sameBuild],
+      ["SDK", data.sdkSupported],
+      ["ABI", data.abiSupported],
+      ...(installed
+        ? [
+            [
+              T("Пути APK сверены повторно", "APK paths rechecked"),
+              data.pathsRechecked,
+            ],
+            [
+              T("SHA-256 установленных частей", "Installed part SHA-256"),
+              data.verifiedInstalledFiles === data.verifiedFiles &&
+                data.verifiedFiles > 0,
+            ],
+          ]
+        : []),
+    ];
+    const passed = checks.every(([, value]) => value === true);
+    return (
+      "<h3>" +
+      (passed
+        ? installed
+          ? T("Установка проверена", "Installation verified")
+          : T("Архив совместим", "Compatible archive")
+        : T("Требуется проверка", "Review required")) +
+      " · " +
+      esc(data.package) +
+      "</h3><p>ID " +
+      esc(data.archiveId) +
+      " · " +
+      T("Код версии", "Version code") +
+      " " +
+      esc(data.versionCode) +
+      (data.versionCodeMajor
+        ? " · versionCodeMajor " + esc(data.versionCodeMajor)
+        : "") +
+      " · " +
+      esc(data.verifiedFiles) +
+      " APK</p>" +
+      checks
+        .map(
+          ([key, value]) =>
+            "<p" +
+            (value === true ? "" : ' class="warn"') +
+            ">" +
+            key +
+            " · " +
+            (value === true
+              ? T("Да", "Yes")
+              : value === false
+                ? T("Нет", "No")
+                : T("Неизвестно", "Unknown")) +
+            "</p>",
+        )
+        .join("") +
+      "<details><summary>" +
+      T("Части и сертификаты", "Parts and certificates") +
+      "</summary><pre>" +
+      esc(["base", ...data.splitNames, ...data.signers].join("\n")) +
+      "</pre></details>" +
+      detail
+    );
+  }
   if (data?.mode === "archive_versions") {
     const restore = user?.rows?.[data.package] === "Uninstalled";
     return (

@@ -8,6 +8,15 @@ const adb = (...args) =>
     encoding: "utf8",
   }).trim();
 function guard() {
+  assert.deepEqual(
+    execFileSync("adb", ["devices"], { encoding: "utf8" })
+      .trim()
+      .split(/\r?\n/)
+      .slice(1),
+    [serial + "\tdevice"],
+  );
+  assert.equal(adb("getprop", "sys.boot_completed"), "1");
+  assert.equal(adb("getprop", "ro.build.version.sdk"), "36");
   assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   assert.equal((adb("pm", "list", "users").match(/UserInfo/g) || []).length, 1);
@@ -42,7 +51,16 @@ function call(method, params) {
   });
 }
 async function tool(name, args = {}) {
-  if (["apply", "reboot", "snapshot", "policy"].includes(name)) {
+  if (
+    [
+      "apply",
+      "reboot",
+      "snapshot",
+      "policy",
+      "install_apk",
+      "backup_apk",
+    ].includes(name)
+  ) {
     guard();
     assert.equal(args.serial, serial);
   }
@@ -84,6 +102,18 @@ async function main() {
       .split("\n")
       .filter((x) => x.startsWith("package:"));
   assert(get().length > 1);
+  const hashes = () => {
+    guard();
+    return get()
+      .map((entry) => {
+        const path = entry.slice("package:".length).trim();
+        assert.match(path, /^\/[a-zA-Z0-9._+=~@/-]+\.apk$/);
+        const digest = adb("sha256sum", path).split(/\s+/)[0];
+        assert.match(digest, /^[0-9a-f]{64}$/);
+        return digest;
+      })
+      .sort();
+  };
   const backup = async () => {
     const [r] = await tool("backup_apk", { serial, user: 0, packages: [pkg] });
     assert(!r.error, r.error);
@@ -105,6 +135,7 @@ async function main() {
   assert(files.some((x) => x.externalMemberOwners.length > 0));
   const original = await backup();
   assert.equal(original.length, get().length);
+  assert.deepEqual(hashes(), original);
   const verified = await tool("verify_apk", target);
   assert(
     verified.packageMatches &&
@@ -133,6 +164,8 @@ async function main() {
     const result = await tool("install_apk", target);
     assert(result.installed.includes("Success"));
     assert.equal(result.verifiedInstalledFiles, original.length);
+    assert.equal(result.pathsRechecked, true);
+    assert.deepEqual(hashes(), original);
     assert.equal(get().length, original.length);
     assert(
       adb("pm", "list", "packages", "-e", "--user", "0", pkg).includes(
@@ -142,7 +175,7 @@ async function main() {
     assert.deepEqual(await backup(), original);
     console.log("PASS split APK", original.length, "identical SHA-256");
   } finally {
-    await tool("policy", { mode: "read", serial });
+    assert.equal((await tool("policy", { mode: "read", serial })).mode, "read");
   }
 }
 main()

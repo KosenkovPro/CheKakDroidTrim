@@ -103,7 +103,6 @@ impl Set<'_> {
         let mut base = None;
         let mut package = String::new();
         let mut splits = BTreeSet::new();
-        let mut required = BTreeSet::new();
         for (i, file) in self.files.iter_mut().enumerate() {
             if stopped() {
                 return Err("cancelled".into());
@@ -123,23 +122,9 @@ impl Set<'_> {
             } else if !splits.insert(split.clone()) {
                 return Err("Duplicate split".into());
             }
-            for node in root.children.iter().filter(|n| n.tag == "uses-split") {
-                required.insert(
-                    node.attrs
-                        .get("android:name")
-                        .ok_or("Unnamed uses-split")?
-                        .clone(),
-                );
-            }
-            if let Some(target) = root.attrs.get("configForSplit").filter(|s| !s.is_empty()) {
-                required.insert(target.clone());
-            }
             file["split"] = json!(split);
         }
         let base = base.ok_or("Missing base APK")?;
-        if let Some(missing) = required.difference(&splits).next() {
-            return Err(format!("Missing required split: {missing}"));
-        }
         self.files.swap(0, base);
         for i in 0..self.files.len() {
             let src = if i == 0 {
@@ -155,7 +140,6 @@ impl Set<'_> {
             )
             .map_err(err)?;
         }
-        apk_manifest::inspect(self.dir, self.files.clone(), &package, 0, "apk_identity")?;
         let checked = archive::check_parts(self.dir, &package, self.files.len())?;
         Ok(
             json!({"mode":"inspect_archive","format":format,"package":package,"files":self.files,"bytes":self.bytes,"skipped":self.skipped,"verification":checked}),
@@ -216,6 +200,56 @@ mod tests {
             zip.write_all(data).unwrap();
         }
         zip.finish().unwrap();
+    }
+    #[test]
+    #[ignore = "Run python docs/build-apk-corpus.py first"]
+    fn signed_corpus_formats() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let apk = |name: &str| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("target/apk-corpus")
+                .join(format!("{name}.apk"))
+        };
+        let base = apk("sample0");
+        let files = [apk("split2"), apk("split1"), base.clone()];
+        let single = inspect(dir, &[base]).unwrap();
+        assert_eq!(single["format"], "APK");
+        let reference = inspect(dir, &files).unwrap();
+        assert_eq!(reference["format"], "split");
+        assert_eq!(
+            reference["verification"]["splitNames"],
+            json!(["config.en", "config.fr"])
+        );
+        let parts = files.map(|p| fs::read(p).unwrap());
+        for (format, meta) in [
+            ("APKS", "toc.pb"),
+            ("APKM", "info.json"),
+            ("XAPK", "manifest.json"),
+        ] {
+            let input = dir.join(format!("fixture.{format}"));
+            write_zip(
+                &input,
+                &[
+                    (meta, b"{}"),
+                    ("fr.apk", &parts[0]),
+                    ("en.apk", &parts[1]),
+                    ("base.apk", &parts[2]),
+                ],
+            );
+            let result = inspect(dir, &[input]).unwrap();
+            assert_eq!(result["format"], format);
+            assert_eq!(result["skipped"], 1);
+            assert_eq!(result["verification"], reference["verification"]);
+            for i in 0..3 {
+                assert_eq!(
+                    result["files"][i]["sha256"],
+                    reference["files"][i]["sha256"]
+                );
+            }
+        }
+        let incomplete = inspect(dir, &[apk("sample0"), apk("missing-feature")]).unwrap_err();
+        assert!(incomplete.contains("Missing required split"));
     }
     #[test]
     fn rejects_broken_inputs() {

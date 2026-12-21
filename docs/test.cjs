@@ -1016,6 +1016,40 @@ const { chromium } = require("playwright-core"),
     assert(profilePanel[1].includes("несколько владельцев"));
     assert(profilePanel[1].includes("&#60;denied&#62;"));
     assert(!profilePanel[1].includes("<demo>"));
+    const archiveReports = await page.evaluate(() => {
+      const report = {
+        package: "<pkg>",
+        archiveId: "123",
+        approvalDigest: "abc",
+        versionCode: "42",
+        versionCodeMajor: "2",
+        verifiedFiles: 2,
+        splitNames: ["<split>"],
+        signers: ["<signer>"],
+        packageMatches: true,
+        abiSupported: true,
+        sdkSupported: true,
+        sameBuild: true,
+      };
+      const installed = {
+        ...report,
+        verifiedInstalledFiles: 2,
+        pathsRechecked: true,
+      };
+      return [
+        report,
+        installed,
+        { ...installed, pathsRechecked: false },
+        { ...installed, verifiedInstalledFiles: 1 },
+        { ...report, sdkSupported: null },
+      ].map((r) => analysisPanel(r, ""));
+    });
+    assert(archiveReports[0].includes("Архив совместим"));
+    assert(archiveReports[1].includes("Установка проверена"));
+    assert(
+      archiveReports.slice(2).every((x) => x.includes("Требуется проверка")),
+    );
+    assert(archiveReports.every((x) => !/<(pkg|split|signer)>/.test(x)));
     const safePanels = await page.evaluate(() => [
       analysisPanel(
         {

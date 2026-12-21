@@ -284,11 +284,16 @@ fn adaptive(path: &Path, name: &str) -> R<Vec<String>> {
 
 pub fn apk_paths(t: &mut impl Transport, s: &str, user: u32, p: &str) -> R<Vec<String>> {
     let paths = shell(t, s, &format!("pm path --user {user} {p}"))?;
+    let mut seen = std::collections::BTreeSet::new();
     let paths: Vec<_> = paths
         .lines()
-        .filter_map(|l| l.strip_prefix("package:"))
-        .collect();
-    if paths.is_empty() || paths.iter().any(|x| !valid_apk_path(x)) {
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            l.strip_prefix("package:")
+                .ok_or("Malformed APK path response")
+        })
+        .collect::<Result<_, _>>()?;
+    if paths.is_empty() || paths.iter().any(|x| !valid_apk_path(x) || !seen.insert(*x)) {
         return Err("APK path unavailable".into());
     }
     Ok(paths.into_iter().map(String::from).collect())
@@ -301,7 +306,7 @@ fn valid_apk_path(x: &str) -> bool {
         && x.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"/._-+=~@".contains(&b))
 }
-fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Path) -> R<()> {
+pub(super) fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Path) -> R<()> {
     if !valid_apk_path(remote) {
         return Err("Invalid APK path".into());
     }
