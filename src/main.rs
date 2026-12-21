@@ -759,7 +759,9 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
             "init" => {
                 let v = fs::read_to_string(dir.join("adb.txt")).unwrap_or_default();
                 *ADB.lock().unwrap() = v;
-                return Ok(json!({"path":path(),"cats":catalogs(&dir)}));
+                let knowledge: Value =
+                    serde_json::from_str(include_str!("../knowledge/catalog.json")).map_err(err)?;
+                return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge}));
             }
             "adb" | "reset" => {
                 let _guard = BUSY.try_lock().map_err(|_| "busy")?;

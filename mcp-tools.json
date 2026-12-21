@@ -1039,7 +1039,7 @@
   },
   {
     "name": "knowledge",
-    "description": "Search local knowledge base",
+    "description": "Search bundled RU/EN names and impacts. Set detailed=true for dated sources. Evidence guard means a source-code rule, never a firmware test.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1048,6 +1048,13 @@
         },
         "user": {
           "type": "integer"
+        },
+        "detailed": {
+          "type": "boolean"
+        },
+        "evidence": {
+          "type": "string",
+          "enum": ["all", "guard", "editorial"]
         },
         "query": {
           "type": "string"

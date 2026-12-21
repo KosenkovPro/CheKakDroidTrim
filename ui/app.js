@@ -684,7 +684,9 @@ function details() {
     `<h3>${esc(r.p)}</h3><p>${esc(r.risk)} · ${stateName(r.s)}</p>` +
     "<p>" +
     esc(assess(r).flags.join(" · ")) +
-    '</p><div class="row">' +
+    "</p>" +
+    knowledgeNote(r.p) +
+    '<div class="row">' +
     btn("x:decompile_dex", T("DEX → Java", "DEX → Java"), "accent") +
     btn(
       "x:decompile_dex:quality",
@@ -1424,6 +1426,7 @@ async function start() {
   let init = await file("init");
   adb = init.path;
   cats = init.cats;
+  loadKnowledge(init.knowledge);
   await window.__TAURI__.event.listen(
     "safe-confirm",
     async ({ payload: v }) => {

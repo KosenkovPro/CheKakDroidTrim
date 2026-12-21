@@ -817,3 +817,11 @@ main {
   overflow: auto;
   user-select: text;
 }
+
+#knowledgeResults,
+.knowledgeNote {
+  overflow-wrap: anywhere;
+}
+#knowledgeResults article {
+  padding-block: 0.5rem;
+}

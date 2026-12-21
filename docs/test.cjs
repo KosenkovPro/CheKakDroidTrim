@@ -98,7 +98,7 @@ const { chromium } = require("playwright-core"),
             : ["status", "knowledge"],
       };
     });
-    await page.addInitScript(() => {
+    await page.addInitScript((knowledge) => {
       const rows = {},
         data = {};
       for (let i = 0; i < 5000; i++) {
@@ -425,6 +425,7 @@ const { chromium } = require("playwright-core"),
             }
             if (cmd === "files")
               return {
+                knowledge,
                 path: "adb",
                 cats: [{ data, format: "NG", rejected: [] }],
               };
@@ -463,7 +464,7 @@ const { chromium } = require("playwright-core"),
           },
         },
       };
-    });
+    }, require("../knowledge/catalog.json"));
     await page.goto(
       require("url").pathToFileURL(process.cwd() + "/ui/index.html").href,
     );
@@ -769,6 +770,28 @@ const { chromium } = require("playwright-core"),
       });
     });
     await page.click("[data-do=tab5]");
+    await page.fill("#zsearch", "SYSTEMUI");
+    await page.selectOption("#zevidence", "guard");
+    await page.click('[data-do="x:knowledge"]');
+    await page.waitForSelector("#knowledgeResults article");
+    assert.equal(await page.locator("#knowledgeResults article").count(), 1);
+    assert.equal(await page.inputValue("#zevidence"), "guard");
+    assert.equal(await page.inputValue("#zsearch"), "SYSTEMUI");
+    await page.click("#knowledgeResults summary");
+    assert.match(
+      await page.innerText("#knowledgeResults"),
+      /Интерфейс системы/,
+    );
+    assert.match(await page.innerText("#knowledgeResults"), /System UI/);
+    assert.match(await page.innerText("#knowledgeResults"), /src\/guard\.rs/);
+    await page.fill("#zsearch", "<img>");
+    await page.click('[data-do="x:knowledge"]');
+    await page.waitForSelector("#knowledgeResults [role=status]");
+    assert.equal(await page.locator("#knowledgeResults img").count(), 0);
+    await page.fill("#zsearch", "");
+    await page.selectOption("#zevidence", "all");
+    await page.click('[data-do="x:knowledge"]');
+    await page.waitForSelector("#knowledgeResults article");
     await page.check("#zdiffOnly");
     await page.click('[data-do="x:compare_packages"]');
     await page.waitForSelector("#pkgComparison");

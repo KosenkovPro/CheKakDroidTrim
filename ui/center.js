@@ -2,129 +2,6 @@
 const activity = [],
   media = new Map();
 let report = "";
-const database = {
-  "com.android.egg": [
-    "Пасхальное яйцо Android",
-    "Android Easter Egg",
-    "Скрытая мини-игра",
-    "Hidden mini-game",
-  ],
-  "com.google.android.youtube": [
-    "YouTube",
-    "YouTube",
-    "Просмотр видео и открытие ссылок",
-    "Video playback and link handling",
-  ],
-  "com.android.chrome": [
-    "Chrome",
-    "Chrome",
-    "Браузер, возможный поставщик WebView",
-    "Browser and possible WebView provider",
-  ],
-  "com.google.android.gms": [
-    "Сервисы Google Play",
-    "Google Play services",
-    "Вход, геолокация, уведомления",
-    "Sign-in, location and push notifications",
-  ],
-  "com.android.vending": [
-    "Google Play",
-    "Google Play",
-    "Установка и обновление приложений",
-    "App installation and updates",
-  ],
-  "com.huawei.hwid": [
-    "HMS Core",
-    "HMS Core",
-    "Вход Huawei ID и сервисы Huawei",
-    "Huawei ID and Huawei services",
-  ],
-  "com.huawei.appmarket": [
-    "AppGallery",
-    "AppGallery",
-    "Обновления приложений Huawei",
-    "Huawei application updates",
-  ],
-  "com.huawei.android.launcher": [
-    "Рабочий стол Huawei",
-    "Huawei Home",
-    "Домашний экран и жесты",
-    "Home screen and gestures",
-  ],
-  "com.huawei.systemmanager": [
-    "Диспетчер телефона",
-    "Phone Manager",
-    "Управление питанием и запуском приложений EMUI",
-    "EMUI power and startup management",
-  ],
-  "com.huawei.hms": [
-    "Мобильные службы Huawei",
-    "Huawei Mobile Services",
-    "Интеграция приложений Huawei",
-    "Huawei app integration",
-  ],
-  "com.huawei.health": [
-    "Здоровье Huawei",
-    "Huawei Health",
-    "Сопряжение часов и синхронизация активности",
-    "Watch pairing and activity sync",
-  ],
-  "com.hihonor.appmarket": [
-    "Магазин Honor",
-    "Honor Store",
-    "Обновления приложений Honor",
-    "Honor app updates",
-  ],
-  "com.android.nfc": [
-    "NFC",
-    "NFC",
-    "Бесконтактная оплата и чтение меток",
-    "Contactless payments and tag reading",
-  ],
-  "com.android.systemui": [
-    "Интерфейс системы",
-    "System UI",
-    "Строка состояния и навигация",
-    "Status bar and navigation",
-  ],
-  "com.android.settings": [
-    "Настройки",
-    "Settings",
-    "Настройки системы и отладки",
-    "System and debugging settings",
-  ],
-  "com.android.phone": [
-    "Телефония",
-    "Telephony",
-    "Мобильная связь",
-    "Cellular service",
-  ],
-  "com.google.android.inputmethod.latin": [
-    "Клавиатура Gboard",
-    "Gboard",
-    "Ввод текста",
-    "Text input",
-  ],
-  "com.android.bluetooth": [
-    "Bluetooth",
-    "Bluetooth",
-    "Беспроводные аксессуары",
-    "Wireless accessories",
-  ],
-  "com.miui.securitycenter": [
-    "Безопасность MIUI",
-    "MIUI Security",
-    "Системные функции Xiaomi",
-    "Xiaomi system services",
-  ],
-  "com.sec.android.app.launcher": [
-    "Главный экран One UI",
-    "One UI Home",
-    "Домашний экран Samsung",
-    "Samsung home screen",
-  ],
-};
-const localInfo = (p) => (Object.hasOwn(database, p) ? database[p] : []);
 const mediaKey = (p) =>
   JSON.stringify([
     2,
@@ -395,13 +272,7 @@ async function extra(name, a = {}) {
   if (name === "jadx_setup")
     return invoke("update", { kind: "jadx", install: "" });
   if (name === "activity") return activity.slice();
-  if (name === "knowledge")
-    return Object.entries(database).filter((x) =>
-      x
-        .join(" ")
-        .toLowerCase()
-        .includes((a.query || "").toLowerCase()),
-    );
+  if (name === "knowledge") return searchKnowledge(a);
   if (name === "wireless") {
     const known = pref.endpoints || [];
     if (a.action === "list") return known;
@@ -600,6 +471,7 @@ async function extra(name, a = {}) {
       return {
         ...assess(resolve(a.package)),
         knowledge: localInfo(a.package),
+        knowledgeRecord: knowledgeRecord(a.package),
         catalogs: resolve(a.package).a,
         note: localStorage["note:" + a.package],
       };
@@ -1150,6 +1022,7 @@ async function extra(name, a = {}) {
 }
 function resultView() {
   let data = JSON.parse(report);
+  if (data?.mode === "knowledge") return knowledgePanel(data);
   if (data?.mode === "clientAccess") return clientAccessPanel(data);
   if (data?.mode === "reference") return referencePanel(data);
   const items = Array.isArray(data)
@@ -1488,7 +1361,7 @@ function center(card) {
     ) +
     pane(
       "CheKak · MCP",
-      input("search", T("Поиск по базе", "Search knowledge")),
+      knowledgeFilter(),
       b(
         "dex_engines_setup",
         T(
@@ -1760,6 +1633,13 @@ async function centerAction(k) {
   }
   if (name === "decompile_dex" && action && report && tab === 5)
     a.package = JSON.parse(report).package || focus;
+  if (name === "knowledge") {
+    a.detailed = true;
+    a.evidence = field("evidence") || "all";
+    knowledgeQuery = a.query;
+    knowledgeEvidence = a.evidence;
+    delete a.package;
+  }
   if (name === "view") {
     if (action === "star") a.favorite = focus;
     else {

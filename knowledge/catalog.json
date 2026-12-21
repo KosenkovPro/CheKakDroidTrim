@@ -1,0 +1,627 @@
+{
+  "schema": 1,
+  "version": "2026.12.21.1",
+  "sources": {
+    "original": "https://github.com/KosenkovPro/CheKakDroidTrim/blob/0f2938bbecf1b1ccd1386c09c1d8c8369d7902b2/ui/center.js",
+    "project": "knowledge/catalog.json",
+    "guard": "https://github.com/KosenkovPro/CheKakDroidTrim/blob/a705104ae6134bc9b1d9a090e5fb6caf67f78f24/src/guard.rs#L126-L165"
+  },
+  "entries": [
+    {
+      "package": "com.android.egg",
+      "ru": {
+        "name": "Пасхальное яйцо Android",
+        "impact": "Скрытая мини-игра"
+      },
+      "en": {
+        "name": "Android Easter Egg",
+        "impact": "Hidden mini-game"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.youtube",
+      "ru": {
+        "name": "YouTube",
+        "impact": "Просмотр видео и открытие ссылок"
+      },
+      "en": {
+        "name": "YouTube",
+        "impact": "Video playback and link handling"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.chrome",
+      "ru": {
+        "name": "Chrome",
+        "impact": "Браузер, возможный поставщик WebView"
+      },
+      "en": {
+        "name": "Chrome",
+        "impact": "Browser and possible WebView provider"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.gms",
+      "ru": {
+        "name": "Сервисы Google Play",
+        "impact": "Вход, геолокация, уведомления"
+      },
+      "en": {
+        "name": "Google Play services",
+        "impact": "Sign-in, location and push notifications"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.vending",
+      "ru": {
+        "name": "Google Play",
+        "impact": "Установка и обновление приложений"
+      },
+      "en": {
+        "name": "Google Play",
+        "impact": "App installation and updates"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.huawei.hwid",
+      "ru": {
+        "name": "HMS Core",
+        "impact": "Вход Huawei ID и сервисы Huawei"
+      },
+      "en": {
+        "name": "HMS Core",
+        "impact": "Huawei ID and Huawei services"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.huawei.appmarket",
+      "ru": {
+        "name": "AppGallery",
+        "impact": "Обновления приложений Huawei"
+      },
+      "en": {
+        "name": "AppGallery",
+        "impact": "Huawei application updates"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.huawei.android.launcher",
+      "ru": {
+        "name": "Рабочий стол Huawei",
+        "impact": "Домашний экран и жесты"
+      },
+      "en": {
+        "name": "Huawei Home",
+        "impact": "Home screen and gestures"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.huawei.systemmanager",
+      "ru": {
+        "name": "Диспетчер телефона",
+        "impact": "Управление питанием и запуском приложений EMUI"
+      },
+      "en": {
+        "name": "Phone Manager",
+        "impact": "EMUI power and startup management"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.huawei.hms",
+      "ru": {
+        "name": "Мобильные службы Huawei",
+        "impact": "Интеграция приложений Huawei"
+      },
+      "en": {
+        "name": "Huawei Mobile Services",
+        "impact": "Huawei app integration"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.huawei.health",
+      "ru": {
+        "name": "Здоровье Huawei",
+        "impact": "Сопряжение часов и синхронизация активности"
+      },
+      "en": {
+        "name": "Huawei Health",
+        "impact": "Watch pairing and activity sync"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.hihonor.appmarket",
+      "ru": {
+        "name": "Магазин Honor",
+        "impact": "Обновления приложений Honor"
+      },
+      "en": {
+        "name": "Honor Store",
+        "impact": "Honor app updates"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.nfc",
+      "ru": {
+        "name": "NFC",
+        "impact": "Бесконтактная оплата и чтение меток"
+      },
+      "en": {
+        "name": "NFC",
+        "impact": "Contactless payments and tag reading"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.systemui",
+      "ru": {
+        "name": "Интерфейс системы",
+        "impact": "Строка состояния и навигация"
+      },
+      "en": {
+        "name": "System UI",
+        "impact": "Status bar and navigation"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.settings",
+      "ru": {
+        "name": "Настройки",
+        "impact": "Настройки системы и отладки"
+      },
+      "en": {
+        "name": "Settings",
+        "impact": "System and debugging settings"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.phone",
+      "ru": {
+        "name": "Телефония",
+        "impact": "Мобильная связь"
+      },
+      "en": {
+        "name": "Telephony",
+        "impact": "Cellular service"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.google.android.inputmethod.latin",
+      "ru": {
+        "name": "Клавиатура Gboard",
+        "impact": "Ввод текста"
+      },
+      "en": {
+        "name": "Gboard",
+        "impact": "Text input"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.bluetooth",
+      "ru": {
+        "name": "Bluetooth",
+        "impact": "Беспроводные аксессуары"
+      },
+      "en": {
+        "name": "Bluetooth",
+        "impact": "Wireless accessories"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.miui.securitycenter",
+      "ru": {
+        "name": "Безопасность MIUI",
+        "impact": "Системные функции Xiaomi"
+      },
+      "en": {
+        "name": "MIUI Security",
+        "impact": "Xiaomi system services"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.sec.android.app.launcher",
+      "ru": {
+        "name": "Главный экран One UI",
+        "impact": "Домашний экран Samsung"
+      },
+      "en": {
+        "name": "One UI Home",
+        "impact": "Samsung home screen"
+      },
+      "updated": "2026-12-20",
+      "source": "original",
+      "evidence": "guard"
+    },
+    {
+      "package": "android",
+      "ru": {
+        "name": "Платформа Android",
+        "impact": "Системные ресурсы и службы"
+      },
+      "en": {
+        "name": "Android platform",
+        "impact": "System resources and services"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.providers.settings",
+      "ru": {
+        "name": "Хранилище настроек",
+        "impact": "Системные настройки и параметры профиля"
+      },
+      "en": {
+        "name": "Settings storage",
+        "impact": "System and profile settings"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.providers.telephony",
+      "ru": {
+        "name": "Данные телефонии",
+        "impact": "Хранилище данных мобильной связи"
+      },
+      "en": {
+        "name": "Telephony provider",
+        "impact": "Mobile telephony data storage"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.providers.media",
+      "ru": {
+        "name": "Медиатека",
+        "impact": "Доступ к индексированным медиафайлам"
+      },
+      "en": {
+        "name": "Media provider",
+        "impact": "Access to indexed media files"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.inputmethod.latin",
+      "ru": {
+        "name": "Клавиатура Android",
+        "impact": "Ввод текста"
+      },
+      "en": {
+        "name": "Android keyboard",
+        "impact": "Text input"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.samsung.android.honeyboard",
+      "ru": {
+        "name": "Клавиатура Samsung",
+        "impact": "Ввод текста"
+      },
+      "en": {
+        "name": "Samsung keyboard",
+        "impact": "Text input"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.networkstack",
+      "ru": {
+        "name": "Сетевой стек",
+        "impact": "Сетевые подключения"
+      },
+      "en": {
+        "name": "Network stack",
+        "impact": "Network connectivity"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.shell",
+      "ru": {
+        "name": "Оболочка Android",
+        "impact": "Управление через ADB"
+      },
+      "en": {
+        "name": "Android shell",
+        "impact": "Device management over ADB"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.google.android.packageinstaller",
+      "ru": {
+        "name": "Установщик пакетов",
+        "impact": "Установка приложений"
+      },
+      "en": {
+        "name": "Package installer",
+        "impact": "App installation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.google.android.permissioncontroller",
+      "ru": {
+        "name": "Управление разрешениями",
+        "impact": "Запрос и управление доступом приложений"
+      },
+      "en": {
+        "name": "Permission controller",
+        "impact": "App permission prompts and controls"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.packageinstaller",
+      "ru": {
+        "name": "Установщик пакетов",
+        "impact": "Установка приложений"
+      },
+      "en": {
+        "name": "Package installer",
+        "impact": "App installation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.permissioncontroller",
+      "ru": {
+        "name": "Управление разрешениями",
+        "impact": "Запрос и управление доступом приложений"
+      },
+      "en": {
+        "name": "Permission controller",
+        "impact": "App permission prompts and controls"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.android.launcher3",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.google.android.apps.nexuslauncher",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.miui.home",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.oppo.launcher",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.coloros.launcher",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.bbk.launcher2",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.hihonor.android.launcher",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.oneplus.launcher",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.transsion.XOSLauncher",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.asus.launcher",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.motorola.launcher3",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    },
+    {
+      "package": "com.sonyericsson.home",
+      "ru": {
+        "name": "Домашний экран",
+        "impact": "Запуск приложений и навигация"
+      },
+      "en": {
+        "name": "Home launcher",
+        "impact": "App launching and navigation"
+      },
+      "updated": "2026-12-21",
+      "source": "project",
+      "evidence": "guard"
+    }
+  ]
+}

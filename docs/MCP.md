@@ -83,7 +83,7 @@ CLI использует начальное устройство и выбран
 | view | sort, secondary, width, compact, favorite с ID пакета, favorites, hideCategory, hideRisk |
 | trash | Системные пакеты в Disabled и Uninstalled. Для возврата используйте preview и apply с Enabled |
 | activity | Последние 100 вызовов текущего сеанса без аргументов |
-| knowledge | Поиск query по локальным двуязычным записям |
+| knowledge | Поиск query по двуязычным записям, фильтр evidence, подробный ответ detailed со ссылками на источники |
 
 navigate поддерживает center. settings с ключом archive запрашивает копирование APK перед удалением. При отказе копирования удаление прерывается. Параметр expert управляет режимом через локальное подтверждение. status может вернуть ota при изменении прошивки. Идентификаторы, пути, журнал, сведения о ПО и значки могут попасть в контекст модели. Не передавайте эти сведения недоверенному клиенту.
 
@@ -565,3 +565,15 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 ```powershell
 .\CheKakDroidTrim.exe --task system_health '{"serial":"emulator-5584","user":0}' --access inspect
 ```
+
+### База знаний / Knowledge base
+
+В центре приложения откройте «База знаний». Поиск по идентификатору, имени и описанию работает на обоих языках. Фильтр позволяет выбрать записи с явным правилом защиты в ядре или редакционным описанием. В карточке пакета можно раскрыть источник и перевод. В MCP и CLI доступен тот же поиск.
+
+```powershell
+.\CheKakDroidTrim.exe --call knowledge '{"query":"systemui","evidence":"guard","detailed":true}' --access inspect
+```
+
+По умолчанию сохраняется ответ в виде массива пар `[package, [nameRu, nameEn, impactRu, impactEn]]`. С `detailed=true` результат содержит версию, общее число записей до фильтрации, запрос, фильтр и массив entries. В каждой записи есть дата редакции updated, источник текста source и при наличии правило ruleSource. Для `explain_package` поле knowledgeRecord содержит ту же запись или null. Поле knowledge сохраняет прежний формат.
+
+In the Center, use Knowledge to search package IDs, names and descriptions in either language. Set `evidence` to `all` (default), `guard` (explicit package rule in the application source) or `editorial` (description only). With `detailed=true`, the result includes the catalog version, total before filtering, query, evidence filter and matching entries with both translations, revision dates and sources. The default response keeps the original array of pairs. `explain_package` includes a knowledgeRecord or null. Entries cannot override device policy. A source rule does not establish that the package is installed, that removal is safe or that a firmware was tested. See the [catalog maintenance guide](../knowledge/README.md).
