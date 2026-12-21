@@ -1,3 +1,11 @@
+# Испытания 1.6.0
+
+[Приёмка](ACCEPTANCE-1.6.md) охватывает восстановление WebView2, CLI, MCP и проверки Android только на эмуляторах. [Сборка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/50766074577) для шести платформ завершилась успешно.
+
+Дополнительно проверили разрыв канала ответа MCP после сохранения зашифрованного архива split APK com.android.vending с эмулятора. При запуске `docs/check-transfer.py 1797801667672 --split --disconnect` первый процесс завершился с кодом 3. Повтор в новом процессе использовал уже сохранённые 72 498 058 байт. За оба запуска появился один архив.
+
+После публикации [v1.6.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v1.6.0) скачали SHA256SUMS.txt и 27 файлов. Для всех 27 совпали SHA-256 и прошла проверка аттестаций GitHub для коммита `dbc1348`. Скачанная переносимая сборка Windows x64 прошла проверку CLI и справочного режима MCP (101 ответ, 82 схемы). Для WinGet, Scoop и Homebrew сверили шесть хешей с файлами релиза. Команда `winget validate` успешно проверила манифесты. Приёмку во внешние каталоги не проверяли.
+
 # Испытания 1.5.0
 
 - Все семь интеграционных тестов trim-core прошли на API 26, 36 и 37. [Сборки GitHub Actions](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/50691345900) прошли на шести платформах. Проверены SHA-256 и аттестации GitHub для девяти файлов [релиза](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v1.5.0).
