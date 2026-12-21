@@ -1586,6 +1586,18 @@ const { chromium } = require("playwright-core"),
     assert(inspected.includes("<img src=abi>"));
     assert.equal(inspected.match(/(?:Variant|Вариант) 0/g)?.length, 2);
     assert.equal(await page.locator("#archiveCheck img").count(), 0);
+    const expansion = await page.evaluate(() => {
+      const area = document.createElement("section");
+      area.innerHTML = analysisPanel({
+        mode: "inspect_archive", package: "org.test", files: [], verification: { versionCode: "1" },
+        format: "XAPK", skipped: 0,
+        xapk: { expansions: [{name:"<img src=obb>",target:"<img src=target>",bytes:123,sha256:"<img src=sha>"}] },
+      }, "{}");
+      return [area.textContent, area.querySelectorAll("img").length];
+    });
+    assert.match(expansion[0], /подлинность OBB|authenticate OBB/);
+    assert(expansion[0].includes("<img src=obb>") && expansion[0].includes("SHA-256"));
+    assert.equal(expansion[1],0);
     await page.click('[data-do="x:close"]');
     await page.fill("#ztransferPackage", "org.example.app0002");
     await page.fill("#zgeneration", "123");

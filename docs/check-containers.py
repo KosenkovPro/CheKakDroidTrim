@@ -101,6 +101,15 @@ assert [v["count"] for v in report["variants"]] == [1,3,3,3]
 print("PASS bundletool CLI and MCP", flush=True)
 if "--bundle-only" in sys.argv:
     sys.exit(0)
+from hashlib import sha256
+xapk = bundle.with_name("lab.xapk")
+report = run(xapk, False)
+assert report == run(xapk, True)
+assert report["skipped"] == 1 and report["xapk"]["declaredSplits"] == 3
+obb, = report["xapk"]["expansions"]
+assert obb["sha256"] == sha256(b"droidtrim expansion fixture").hexdigest()
+assert not report["xapk"]["expansionsAuthenticated"]
+print("PASS XAPK index and OBB via CLI and MCP", flush=True)
 root = Path(os.environ["LOCALAPPDATA"]) / "store.chekak.droidtrim.lab" / "apk"
 source, = root.glob("*/*/*/1797801667672")
 manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))

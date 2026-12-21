@@ -191,7 +191,7 @@ The checker identifies the base from the binary manifest, checks split names, us
 
 Limits across the entire archive are 1024 APKs, 16 GiB and 8192 ZIP entries. An APKS with a root toc.pb up to 512 KiB can contain up to 128 variants. Each variant contains one standalone APK or one set with a single base. Each path must occur in exactly one variant. Packages and split IDs are cross-checked against manifests. Versions and signer sets must match across variants. Unsupported or malformed indexes fail verification. Unindexed APKS, APKM and XAPK accept one set only.
 
-The variants array contains number, standalone, count and verification. Each indexed file has variant and declaredSplit. With multiple variants the top-level verification includes only shared version and signer information. Other entries such as OBB count as skipped and remain unchecked. The index is a grouping aid. The checker does not authenticate the index, establish publisher trust, choose device targeting or verify completeness for a particular device.
+The variants array contains number, standalone, count and verification. Each indexed file has variant and declaredSplit. With multiple variants the top-level verification includes only shared version and signer information. Unverified attachments count as skipped. Indexed XAPK expansions are handled separately. The index is a grouping aid. The checker does not authenticate the index, establish publisher trust, choose device targeting or verify completeness for a particular device.
 
 ## Privacy report
 
@@ -357,3 +357,7 @@ The desktop-backed --mcp, --call and --task processes have a 60-second deadline 
 ### Interrupted backup transfers
 
 archive_transfer publishes a .tar.age export after encryption and file synchronization. Linux uses unnamed temporary storage when supported. A fallback .trim-export-*.partial file may remain after a forced exit on other filesystems or platforms. Do not rename or rely on it as a valid backup. After freeing space, retry the export. For import retries, select the same encrypted file so that the app can recognize a completed import.
+
+### XAPK inspection
+
+With a root manifest.json of up to 512 KiB, inspect_archive checks package_name, version_code and split_apks paths and IDs against the signed APKs. Expansions must match the declared files and target `Android/obb/<package>/` on EXTERNAL_STORAGE. Up to 1024 OBB files and 16 GiB combined with APKs are accepted. The xapk field includes declaredSplits, expansionBytes and entries in expansions with name, target, bytes and a locally computed sha256. The APK signature does not establish OBB authenticity. The checker never installs the expansions. Unindexed XAPKs retain the APK-only check. Icons and other attachments remain unchecked.

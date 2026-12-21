@@ -1095,6 +1095,22 @@ function analysisPanel(data, raw) {
       " · " +
       data.skipped +
       "</p>" +
+      (data.xapk
+        ? "<p>" +
+          T("Манифест XAPK сверен с APK", "XAPK manifest cross-checked against APKs") +
+          " · OBB " + esc(data.xapk.expansions.length) +
+          "</p>" +
+          (data.xapk.expansions.length
+            ? "<p>" + T(
+                "Хеши OBB рассчитаны локально. Подпись APK не подтверждает подлинность OBB.",
+                "OBB hashes were calculated locally. APK signatures do not authenticate OBB files.",
+              ) + "</p>"
+            : "") +
+          data.xapk.expansions.map((item) =>
+            "<p><b>" + esc(item.name) + "</b> · " + esc(item.bytes) + " B<br>" +
+            esc(item.target) + "<br>SHA-256 · <code>" + esc(item.sha256) + "</code></p>"
+          ).join("")
+        : "") +
       (data.variants || []).map((v) =>
         "<p>" + T("Вариант", "Variant") + " " + esc(v.number) + " · " +
         (v.standalone ? T("Самостоятельный APK", "Standalone APK") : esc(v.count) + " APK") +
