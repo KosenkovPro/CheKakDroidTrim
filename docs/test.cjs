@@ -125,6 +125,13 @@ const { chromium } = require("playwright-core"),
                   ? a.job.kind + (a.job.digest ? ":write" : "")
                   : cmd,
               );
+            if (cmd === "update" && a.kind === "app") {
+              if (a.install) {
+                window.installerRequest = a;
+                return { installerLaunched: true };
+              }
+              return window.releaseFixtures?.[a.channel] ?? null;
+            }
             if (cmd === "safe_decision") {
               window.decisions.push(a);
               return;
@@ -1702,7 +1709,24 @@ const { chromium } = require("playwright-core"),
       ]);
     }
     await page.evaluate(() => {
-      window.savedUpdate = [latest, pref.manual];
+      window.savedUpdate = [latest, pref.manual, releasePlan, tab];
+      window.releaseFixtures = {
+        rollback: {
+          tag: "v1.4.0",
+          channel: "rollback",
+          name: "old.exe",
+          digest: "a".repeat(64),
+          sha256: "c".repeat(64),
+        },
+        preview: {
+          tag: "v2.0.0-rc.2",
+          channel: "preview",
+          name: "rc.exe",
+          digest: "b".repeat(64),
+          sha256: "d".repeat(64),
+        },
+      };
+      releasePlan = { tag: "2.0.1", channel: "stable", digest: "e".repeat(64) };
       pref.manual = false;
       latest = "2.0.1";
       window.remote = window.clientRequest({
@@ -1717,7 +1741,6 @@ const { chromium } = require("playwright-core"),
     await page.click("dialog [data-do=yes]");
     await page.evaluate(async () => {
       await window.remote;
-      [latest, pref.manual] = window.savedUpdate;
     });
     assert.deepEqual(await page.evaluate(() => window.auditCalls), []);
     assert.deepEqual(await page.evaluate(() => window.lastReply), {
@@ -1725,6 +1748,78 @@ const { chromium } = require("playwright-core"),
       failed: true,
       output: "Version changed. Check for updates again.",
     });
+    await page.evaluate(() => {
+      tab = 3;
+      render();
+    });
+    await page.click('[data-do="release:preview"]');
+    await page.waitForFunction(() => releasePlan?.channel === "preview");
+    assert.match(await page.innerText("body"), /v2\.0\.0-rc\.2/);
+    await page.click('[data-do="install"]');
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"), /unstable/);
+    await page.click("dialog [data-do=no]");
+    await page.waitForFunction(() => !document.querySelector("dialog").onclose);
+    await page.evaluate(async () => {
+      await window.clientRequest({
+        payload: {
+          id: 504,
+          name: "update",
+          args: { target: "check", channel: "rollback" },
+        },
+      });
+    });
+    assert.equal(
+      await page.evaluate(() => window.lastReply.output.release.tag),
+      "v1.4.0",
+    );
+    await page.evaluate(async () => {
+      await window.clientRequest({
+        payload: {
+          id: 505,
+          name: "update",
+          args: {
+            target: "install",
+            channel: "rollback",
+            expectedDigest: "f".repeat(64),
+          },
+        },
+      });
+    });
+    assert.equal(await page.evaluate(() => window.lastReply.failed), true);
+    assert.equal(await page.evaluate(() => window.installerRequest), undefined);
+    await page.evaluate(() => {
+      window.remote = window.clientRequest({
+        payload: {
+          id: 506,
+          name: "update",
+          args: {
+            target: "install",
+            channel: "rollback",
+            expectedDigest: "a".repeat(64),
+          },
+        },
+      });
+    });
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"), /Downgrading/);
+    assert.match(await page.innerText("dialog"), /c{64}/);
+    await page.click("dialog [data-do=yes]");
+    await page.evaluate(async () => {
+      await window.remote;
+      [latest, pref.manual, releasePlan, tab] = window.savedUpdate;
+      render();
+    });
+    assert.deepEqual(await page.evaluate(() => window.installerRequest), {
+      kind: "app",
+      channel: "rollback",
+      install: "a".repeat(64),
+      clientId: 506,
+    });
+    assert.equal(
+      await page.evaluate(() => window.lastReply.output.installerLaunched),
+      true,
+    );
     const target = { serial: "TEST-A", user: 10 };
     const pkg = "org.example.app0002";
     const batch = { ...target, packages: [pkg] };

@@ -40,7 +40,7 @@ def test_lines(path):
     return excluded
 
 
-def measure(package, target, label, llvm, tmp, corpus=False):
+def measure(package, target, label, llvm, tmp, corpus=False, public_release=False):
     output = run("cargo", "rustc", "--locked", "-p", package, *target,
                  "--profile", "test", "--message-format=json-render-diagnostics",
                  "--", "-C", "instrument-coverage")
@@ -68,6 +68,18 @@ def measure(package, target, label, llvm, tmp, corpus=False):
             raise RuntimeError("Missing APK corpus tests")
         print(log.strip().splitlines()[-1])
         profiles.append(extra)
+    if public_release:
+        installer = tmp / "installer.profraw"
+        try:
+            log = run(binary, "--ignored", "--exact", "updates::tests::verify_published_installer_without_launch",
+                      env={**os.environ, "LLVM_PROFILE_FILE":str(installer)})
+        except subprocess.CalledProcessError as exc:
+            print(exc.output)
+            raise
+        if "test result: ok. 1 passed" not in log:
+            raise RuntimeError("Missing installer verification test")
+        print(log.strip().splitlines()[-1])
+        profiles.append(installer)
     run(llvm/"llvm-profdata", "merge", "-sparse", *profiles, "-o", profile)
     data = run(llvm/"llvm-cov", "export", binary, f"-instr-profile={profile}", "-format=lcov")
     (OUT / (label+".lcov")).write_text(data, encoding="utf-8")
@@ -96,9 +108,10 @@ def main():
     parser.add_argument("--core-only", action="store_true")
     parser.add_argument("--enforce", action="store_true")
     parser.add_argument("--apk-corpus", action="store_true", help="Include local signed APK fixtures")
+    parser.add_argument("--public-release", action="store_true", help="Check a published installer with gh without launching it")
     args = parser.parse_args()
-    if args.core_only and args.apk_corpus:
-        parser.error("APK corpus requires the desktop test binary")
+    if args.core_only and (args.apk_corpus or args.public_release):
+        parser.error("Extra tests require the desktop test binary")
     host = re.search(r"^host: (.+)$", run("rustc","-vV"), re.M)[1]
     llvm = Path(run("rustc","--print","sysroot").strip())/"lib"/"rustlib"/host/"bin"
     OUT.mkdir(parents=True,exist_ok=True)
@@ -106,12 +119,12 @@ def main():
         tmp = Path(directory)
         files = measure("trim-core", ["--lib"], "core", llvm, tmp)
         if not args.core_only:
-            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus))
+            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release))
     core = {p.relative_to(ROOT).as_posix() for p in (ROOT/"core"/"src").rglob("*.rs") if p.name!="tests.rs"}
     groups = {"core":(core,80)}
     if not args.core_only:
         groups["critical"] = (CRITICAL,90)
-    report = {"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
+    report = {"publicRelease":args.public_release,"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
     for group,(paths,minimum) in groups.items():
         missing = paths-files.keys()
         if missing:

@@ -388,7 +388,7 @@
   },
   {
     "name": "update",
-    "description": "Check application, install with approval, or refresh a catalog",
+    "description": "Check stable, preview or previous stable release. Install a checked release with local approval. NG and UAD refresh catalogs.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -400,6 +400,14 @@
             "UAD",
             "NG"
           ]
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["stable", "preview", "rollback"]
+        },
+        "expectedDigest": {
+          "type": "string",
+          "description": "release.digest from check. Required for a fresh CLI session and non-stable installs."
         }
       },
       "required": [

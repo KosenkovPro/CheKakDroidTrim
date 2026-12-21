@@ -31,7 +31,7 @@ tool_timeout_sec = 300
 | settings | Изменить ключ настройки. manual отключает самообновление, en включает английский язык |
 | navigate | Вкладки и фиксированные внешние ссылки |
 | files | Выбор ADB, PATH, TXT, каталог, отчёт, открытие папок |
-| update | check, install, NG, UAD |
+| update | check и install для stable, preview или rollback. NG и UAD обновляют каталоги |
 
 Сначала вызовите status, затем packages. Для preview и apply нужны текущие serial, user и to (Enabled, Disabled или Uninstalled). Передайте packages массивом ID или используйте выделение. У MCP параметры all, stop и clear по умолчанию выключены для каждого запроса. Для всех доступных профилей явно передайте all=true. Операции записи требуют подтверждения в окне. Для стирания данных показывается второе предупреждение. При восстановлении снимка сопоставляются все доступные профили по ID. У MCP нет инструмента согласия, произвольных команд ADB или доступа к произвольному пути.
 
@@ -617,3 +617,27 @@ For safe_apply rollback and emergency_restore, recovery.items[].stepVerified is 
 Инструменты verify_apk, install_apk, archive_transfer и inspect_archive сверяют пакет, версию, включая versionCodeMajor, имена частей, обязательные связи uses-split и configForSplit, а также набор подписантов. Базовый APK должен быть единственным. Перед установкой повторно читаются состояние профиля, SDK и отпечаток сборки. После установки каждый файл считывается отдельно. Поле verifiedInstalledFiles показывает число проверенных файлов, pathsRechecked=true подтверждает повторное совпадение списка путей. Итоговый профиль должен быть доступным, а пакет включённым или отключённым. При ошибке после отправки команды установка могла состояться. Выполните sync и проверьте состояние до повтора. Возврат APK не восстанавливает данные приложений.
 
 Archive checks compare manifest identity, version including versionCodeMajor, split names, required split references and signer sets. Installation checks the profile and build before writing. Each installed part is copied separately and checked against the archive. verifiedInstalledFiles counts verified parts. pathsRechecked confirms that Android reported the same paths after the copies. The final profile must be readable and show the package as enabled or disabled. A failed verification can follow a successful install. Sync before retrying. Application data is outside this check.
+
+## Версии приложения
+
+В настройках доступны три варианта проверки. В MCP и CLI им соответствует инструмент `update`. В режиме inspect он недоступен. При отключённом самообновлении запуск проверки и установки запрещён. Автоматический поиск выполняется только в обычном настольном режиме для стабильного канала. Выбор предварительного выпуска или отката действует в текущем сеансе.
+
+| channel | Как выбирается версия |
+|---|---|
+| stable | Последняя стабильная версия GitHub новее установленной. Используется по умолчанию |
+| preview | Самая высокая из новых предварительных версий SemVer с отметкой prerelease |
+| rollback | Самая высокая стабильная версия ниже установленной |
+
+Для preview и rollback проверяются до 100 недавних выпусков. Установщик выбирается по ОС и архитектуре. Для AppImage используйте ручное обновление. Сохраните настройки, снимки и архивы до отката. Ранее выпущенное приложение может не прочитать новые данные. Откат приложения не восстанавливает настройки, архивы или состояние Android.
+
+~~~powershell
+CheKakDroidTrim.exe --call update '{"target":"check","channel":"rollback"}'
+~~~
+
+Проверьте `release.tag`, `release.name`, `release.size` и `release.sha256`. Если `release` равно null, подходящего выпуска нет. Для установки передайте тот же канал и значение `release.digest` в `expectedDigest`. Это идентификатор всего плана. В новом процессе CLI и для нестабильного канала или возврата он обязателен. Для стабильного обновления в том же сеансе MCP достаточно ранее проверенного плана.
+
+~~~json
+{"target":"install","channel":"rollback","expectedDigest":"<release.digest>"}
+~~~
+
+После локального подтверждения приложение повторно запрашивает метаданные. При изменении плана операция прекращается. Для установки нужен GitHub CLI в PATH. Программа получает публичную аттестацию и проверяет её через gh для репозитория KosenkovPro/CheKakDroidTrim и .github/workflows/release.yml. При ошибке проверки файл не запускается. Программа повторно проверяет размер и SHA-256 после аттестации. Ответ `installerLaunched` означает, что приложение передало установщик операционной системе. Процесс CheKakDroidTrim завершится. ОС может отказать в понижении версии. После установки проверьте номер версии при запуске.

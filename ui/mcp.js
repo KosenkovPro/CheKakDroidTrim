@@ -34,6 +34,7 @@ const overview = () => ({
   category,
   risk,
   latest,
+  release: releasePlan,
   catalogs: cats.map(({ data, ...meta }) => ({
     ...meta,
     size: Object.keys(data).length,
@@ -42,6 +43,8 @@ const overview = () => ({
 async function mcpTool(name, a) {
   if (name === "status") return overview();
   if (name === "cancel") {
+    if (installing) throw "Installer launch already approved";
+    releaseRequest++;
     if ($("dialog").open) $("dialog").close("no");
     if (busy) await action("cancel");
     return { stopRequested: stop };
@@ -231,10 +234,15 @@ async function mcpTool(name, a) {
       await action(a.action);
       break;
     case "update":
-      if (a.target === "install" && !latest) throw "Check for updates first";
-      await action(
-        { check: "version", install: "install" }[a.target] || a.target,
-      );
+      if (a.target === "install")
+        return installRelease(a.channel ?? "stable", a.expectedDigest);
+      if (a.expectedDigest !== undefined) throw "Unexpected digest";
+      if (a.target === "check") await update(true, a.channel ?? "stable");
+      else {
+        if (a.channel !== undefined || !["NG", "UAD"].includes(a.target))
+          throw "Invalid catalog request";
+        await action(a.target);
+      }
       break;
     default:
       throw "Unknown tool";

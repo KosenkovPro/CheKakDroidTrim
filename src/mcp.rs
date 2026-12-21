@@ -21,6 +21,10 @@ pub fn mcp_access() -> Value {
     }
 }
 const TOOLS: &str = include_str!("../mcp-tools.json");
+static EXIT_AFTER: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
+pub(super) fn exit_after_reply(id: Value) {
+    *EXIT_AFTER.lock().unwrap() = Some(id);
+}
 static STARTED: AtomicBool = AtomicBool::new(false);
 #[tauri::command]
 pub fn mcp_permissions(mode: String, allow: Option<String>) -> Result<Value, String> {
@@ -337,13 +341,16 @@ pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
         return;
     }
     if STARTED.load(Ordering::SeqCst) {
-        send(
+        let sent = send(
             &app,
             response(
                 &id,
                 json!({"content":[{"type":"text","text":output.to_string()}],"isError":failed}),
             ),
         );
+        if sent && EXIT_AFTER.lock().unwrap().as_ref() == Some(&id) {
+            app.exit(0);
+        }
     }
 }
 #[test]

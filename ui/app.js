@@ -38,6 +38,9 @@ let serial = "",
   state = "",
   timer,
   latest = "",
+  releasePlan = null,
+  releaseRequest = 0,
+  installing = false,
   stop = false,
   offset = 0,
   cursor = 0,
@@ -108,7 +111,7 @@ function run(kind, extra = {}) {
   return invoke("run", { id: ++op, serial, job: { kind, ...extra } });
 }
 async function task(fn) {
-  if (busy) return;
+  if (busy || installing) return;
   busy = true;
   stop = false;
   phase = T("Чтение…", "Reading…");
@@ -413,7 +416,7 @@ function render() {
       .join("") +
     btn("store", "CheKakStore ↗", "accent push") +
     btn("version", "v1.5.0", "muted") +
-    (latest
+    (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
   $("header").innerHTML =
@@ -814,6 +817,42 @@ function page() {
           ),
       ) +
       card(
+        T("Версии приложения", "Application releases"),
+        '<div class="row">' +
+          ["stable", "preview", "rollback"]
+            .map((c) =>
+              btn(
+                "release:" + c,
+                releaseLabel(c),
+                "outline",
+                "",
+                busy || installing || pref.manual,
+              ),
+            )
+            .join("") +
+          "</div>" +
+          (releasePlan && !pref.manual
+            ? "<p>" +
+              esc(
+                releaseLabel(releasePlan.channel) +
+                  " · " +
+                  releasePlan.tag +
+                  " · " +
+                  releasePlan.name,
+              ) +
+              "</p><pre>SHA-256 " +
+              esc(releasePlan.sha256) +
+              "</pre>" +
+              btn(
+                "install",
+                T("Запустить установщик", "Launch installer"),
+                "primary",
+                "",
+                busy || installing,
+              )
+            : ""),
+      ) +
+      card(
         "Android Debug Bridge",
         `<pre>${esc(adb)}</pre><div class="row">${btn("adb", T("Выбрать ADB", "Choose ADB"), "outline", "", busy) + btn("path", "PATH", "outline", "", busy) + btn("reboot", T("Перезагрузить устройство", "Reboot device"), "warn", "", busy || !d || stale)}</div>`,
       ) +
@@ -1118,23 +1157,114 @@ async function restore(preview = false, id) {
   }
   return perform(goals, notes, preview);
 }
-async function update(manual = false, install = "") {
+function releaseLabel(c) {
+  return {
+    stable: T("Стабильная", "Stable"),
+    preview: T("Предварительная", "Preview"),
+    rollback: T("Предыдущая стабильная", "Previous stable"),
+  }[c];
+}
+async function update(manual = false, channel = "stable") {
+  if (
+    !manual &&
+    (installing ||
+      (releasePlan && releasePlan.channel !== "stable") ||
+      $("dialog").open ||
+      mcpActive !== null)
+  )
+    return;
   if (pref.manual) {
-    if (manual) {
-      if (mcpActive !== null) throw "Self-update disabled";
-      toast(T("Самообновление отключено", "Self-update disabled"));
-    }
+    if (manual) throw T("Самообновление отключено", "Self-update disabled");
     return;
   }
+  if (installing) throw "busy";
+  const id = ++releaseRequest;
+  releasePlan = null;
+  latest = "";
   try {
-    latest = await invoke("update", { kind: "app", install });
-    if (manual && !latest) toast(T("Обновлений нет", "Up to date"));
-    if (latest && !busy) render();
+    const candidate = await invoke("update", {
+      kind: "app",
+      install: "",
+      channel,
+    });
+    if (id !== releaseRequest || pref.manual) throw "Release check superseded";
+    releasePlan = candidate ?? null;
+    latest = releasePlan?.tag ?? "";
+    if (manual && !latest)
+      toast(T("Подходящей версии нет", "No matching release"));
+    return releasePlan;
   } catch (e) {
-    if (manual) {
-      toast(e);
-      if (mcpActive !== null) throw e;
-    }
+    if (manual) throw e;
+  } finally {
+    if (!busy) render();
+  }
+}
+async function installRelease(channel, expectedDigest) {
+  if (busy || installing) throw "busy";
+  if (pref.manual) throw T("Самообновление отключено", "Self-update disabled");
+  if (expectedDigest !== undefined) {
+    if (!/^[a-f0-9]{64}$/.test(expectedDigest)) throw "Invalid release digest";
+    const plan = await update(true, channel);
+    if (plan?.digest !== expectedDigest) throw "Release changed. Check again.";
+  }
+  const plan = releasePlan,
+    version = latest;
+  if (!version || !plan || plan.channel !== channel || !plan.digest)
+    throw "Check for updates first";
+  if (mcpActive !== null && channel !== "stable" && !expectedDigest)
+    throw "Expected digest required";
+  const warning =
+    channel === "rollback"
+      ? T(
+          "Откат может привести к несовместимости настроек. Сохраните резервную копию. Данные не восстанавливаются.",
+          "Downgrading may break settings compatibility. Back up first. Data will not be restored.",
+        )
+      : channel === "preview"
+        ? T(
+            "Предварительная сборка может работать нестабильно.",
+            "Preview builds may be unstable.",
+          )
+        : "";
+  if (
+    !(await confirmPlan(
+      [
+        T("Установить ", "Install ") + version + "?",
+        releaseLabel(channel),
+        plan.name,
+        "SHA-256 " + plan.sha256,
+        warning,
+        T(
+          "После проверки GitHub Attestations откроется установщик. Приложение закроется.",
+          "After GitHub attestation verification the installer will open and this app will close.",
+        ),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ))
+  )
+    return;
+  if (
+    plan !== releasePlan ||
+    version !== latest ||
+    pref.manual ||
+    busy ||
+    installing
+  )
+    throw T(
+      "Версия изменилась. Проверьте обновления ещё раз.",
+      "Version changed. Check for updates again.",
+    );
+  installing = true;
+  toast(T("Проверка установщика…", "Verifying installer…"));
+  try {
+    return await invoke("update", {
+      kind: "app",
+      channel,
+      install: plan.digest,
+      clientId: mcpActive,
+    });
+  } finally {
+    installing = false;
   }
 }
 async function action(k) {
@@ -1166,23 +1296,8 @@ async function action(k) {
     return render();
   }
   if (k === "version") return update(true);
-  if (k === "install") {
-    if (busy)
-      return toast(
-        T("Дождитесь завершения операции", "Wait for the current operation"),
-      );
-    const version = latest;
-    if (!version) throw "Check for updates first";
-    if (await confirmPlan(T("Установить ", "Install ") + version + "?")) {
-      if (version !== latest)
-        throw T(
-          "Версия изменилась. Проверьте обновления ещё раз.",
-          "Version changed. Check for updates again.",
-        );
-      await update(true, version);
-    }
-    return;
-  }
+  if (k.startsWith("release:")) return update(true, k.slice(8));
+  if (k === "install") return installRelease(releasePlan?.channel);
   if (k === "sync" || k === "wait") return task(() => sync(k === "wait"));
   if (k === "inspect")
     return task(async () => {
@@ -1486,10 +1601,13 @@ async function start() {
     taskProgress(phase);
     if ($("#phase")) $("#phase").textContent = phase;
   });
-  update();
-  setInterval(() => update(), 21600000);
+
   const first = task(sync);
   await connectMcp(first);
+  if (!mcpEnabled) {
+    update();
+    setInterval(() => update(), 21600000);
+  }
   await first;
   let tick = Date.now();
   setInterval(() => {

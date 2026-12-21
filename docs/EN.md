@@ -18,7 +18,7 @@ Run with `--mcp` for JSON-RPC over stdio. Call status and sync before previewing
 
 ## Distribution
 
-Windows publisher signing and Apple notarization are unavailable. Verify SHA256SUMS.txt. The built-in installer expects GitHub CLI to verify the release workflow attestation. You can install releases manually. AppImage updates are manual. Test coverage is documented in [testing notes](TESTING.md).
+Windows publisher signing and Apple notarization are unavailable. Verify SHA256SUMS.txt. The built-in installer requires GitHub CLI on PATH to verify the public release workflow attestation. You can install releases manually. AppImage updates are manual. Test coverage is documented in [testing notes](TESTING.md).
 
 ## Version 1.5
 
@@ -313,3 +313,9 @@ Tasks in the desktop footer shows results including up to 12 recent local analys
 ```powershell
 .\CheKakDroidTrim.exe --task system_health '{"serial":"emulator-5584","user":0}' --access inspect
 ```
+
+## Application releases
+
+Settings → Application releases lets you check Stable, Preview or Previous stable. Background checks use Stable. Preview selects the highest newer SemVer prerelease flagged as such by GitHub. Previous stable selects the highest stable version below the running version. These two manual searches inspect up to 100 recent releases. Save settings, snapshots and archives before downgrading. Older versions may be incompatible with newer data. An operating system or installer can refuse a downgrade.
+
+Use the MCP tool `update` with `{"target":"check","channel":"rollback"}` or run the same request with `--call update`. Channels are `stable`, `preview` and `rollback`. A null `release` means there is no candidate. Inspect the file name, version and SHA-256. To proceed, send `target=install` with the same channel and the exact `release.digest` as `expectedDigest`. Local confirmation is required. The plan is checked again against GitHub before downloading. The public attestation bundle is verified by gh against this repository and its release workflow. The app checks the bytes again before opening the installer. A successful response reports `installerLaunched`. Confirm the actual installed version after restarting. Installation does not restore data or change packages on Android.

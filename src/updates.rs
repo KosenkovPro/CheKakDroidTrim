@@ -1,7 +1,17 @@
 use super::*;
 const REPO: &str = "KosenkovPro/CheKakDroidTrim";
 pub(super) async fn get(url: &str, max: usize) -> R<Vec<u8>> {
+    if !allowed(&reqwest::Url::parse(url).map_err(err)?) {
+        return Err("source".into());
+    }
     let mut r = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::custom(|hop| {
+            if hop.previous().len() >= 8 || !allowed(hop.url()) {
+                hop.error("source")
+            } else {
+                hop.follow()
+            }
+        }))
         .https_only(true)
         .user_agent("CheKakDroidTrim")
         .timeout(std::time::Duration::from_secs(90))
@@ -13,18 +23,6 @@ pub(super) async fn get(url: &str, max: usize) -> R<Vec<u8>> {
         .map_err(err)?
         .error_for_status()
         .map_err(err)?;
-    if !matches!(
-        r.url().host_str(),
-        Some(
-            "github.com"
-                | "api.github.com"
-                | "raw.githubusercontent.com"
-                | "release-assets.githubusercontent.com"
-                | "objects.githubusercontent.com"
-        )
-    ) {
-        return Err("source".into());
-    }
     let mut data = vec![];
     while let Some(chunk) = r.chunk().await.map_err(err)? {
         if data.len() + chunk.len() > max {
@@ -35,7 +33,13 @@ pub(super) async fn get(url: &str, max: usize) -> R<Vec<u8>> {
     Ok(data)
 }
 #[tauri::command]
-pub async fn update(app: AppHandle, kind: String, install: String) -> R<Value> {
+pub async fn update(
+    app: AppHandle,
+    kind: String,
+    install: String,
+    channel: Option<String>,
+    client_id: Option<Value>,
+) -> R<Value> {
     let dir = root(&app)?;
     if kind == "dex_engines" {
         return decompile::engines::setup(&dir).await;
@@ -55,38 +59,123 @@ pub async fn update(app: AppHandle, kind: String, install: String) -> R<Value> {
         };
         return cache(&dir, &get(url, 32 << 20).await?, url);
     }
-    let v: Value = serde_json::from_slice(
-        &get(
-            &format!("https://api.github.com/repos/{REPO}/releases/latest"),
-            2 << 20,
-        )
-        .await?,
-    )
-    .map_err(err)?;
-    let Some(Release {
-        tag,
-        name,
-        url,
-        digest,
-        size,
-    }) = release(&v)?
-    else {
-        return Ok(Value::Null);
+    let channel = channel.as_deref().unwrap_or("stable");
+    let url = feed(channel)?;
+    let v: Value = serde_json::from_slice(&get(&url, 12 << 20).await?).map_err(err)?;
+    let Some(asset) = select(&v, channel, platform()?, env!("CARGO_PKG_VERSION"))? else {
+        return if install.is_empty() {
+            Ok(Value::Null)
+        } else {
+            Err("Release unavailable".into())
+        };
     };
+    let plan = asset.plan(channel);
     if install.is_empty() {
-        return Ok(json!(tag));
+        return Ok(plan);
     }
-    if install != tag {
-        return Err("version".into());
+    if plan["digest"] != install {
+        return Err("Release changed. Check again.".into());
     }
-    let b = get(&url, 200 << 20).await?;
-    if !verified(&b, Some(size), digest) {
-        return Err("SHA-256 / size".into());
-    }
+    let (bytes, bundles) = download(&asset).await?;
     let _guard = BUSY.try_lock().map_err(|_| "busy")?;
     let _lease = acquire_device(&dir)?;
-    let p = dir.join(name);
-    save(&p, &b)?;
+    stage(&dir, &asset, &bytes, |p| attest(p, &bundles), launch)?;
+    if let Some(id) = client_id {
+        mcp::exit_after_reply(id);
+    } else {
+        app.exit(0);
+    }
+    Ok(json!({"installerLaunched":true,"release":plan}))
+}
+
+fn allowed(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && matches!(
+            url.host_str(),
+            Some(
+                "github.com"
+                    | "api.github.com"
+                    | "raw.githubusercontent.com"
+                    | "release-assets.githubusercontent.com"
+                    | "objects.githubusercontent.com"
+            )
+        )
+}
+fn feed(channel: &str) -> R<String> {
+    let tail = match channel {
+        "stable" => "/latest",
+        "preview" | "rollback" => "?per_page=100",
+        _ => return Err("Unknown update channel".into()),
+    };
+    Ok(format!(
+        "https://api.github.com/repos/{REPO}/releases{tail}"
+    ))
+}
+fn stage(
+    dir: &Path,
+    asset: &Release<'_>,
+    bytes: &[u8],
+    verify: impl FnOnce(&Path) -> R<()>,
+    open: impl FnOnce(&Path) -> R<()>,
+) -> R<()> {
+    if !verified(bytes, Some(asset.size), asset.digest) {
+        return Err("SHA-256 / size".into());
+    }
+    let folder = tempfile::Builder::new()
+        .prefix("release-")
+        .tempdir_in(dir)
+        .map_err(err)?;
+    let p = folder.path().join(&asset.name);
+    save(&p, bytes)?;
+    verify(&p)?;
+    let meta = fs::symlink_metadata(&p).map_err(err)?;
+    if !meta.is_file()
+        || meta.len() != asset.size
+        || !verified(&fs::read(&p).map_err(err)?, Some(asset.size), asset.digest)
+    {
+        return Err("Installer changed after verification".into());
+    }
+    open(&p)?;
+    // The OS may still need the file after the launcher returns.
+    let _ = folder.keep();
+    Ok(())
+}
+async fn download(asset: &Release<'_>) -> R<(Vec<u8>, Vec<u8>)> {
+    let url = format!(
+        "https://api.github.com/repos/{REPO}/attestations/sha256:{}",
+        asset.digest
+    );
+    let bundles = bundle_lines(&get(&url, 8 << 20).await?)?;
+    let bytes = get(&asset.url, asset.size as usize).await?;
+    Ok((bytes, bundles))
+}
+fn bundle_lines(bytes: &[u8]) -> R<Vec<u8>> {
+    let v: Value = serde_json::from_slice(bytes).map_err(err)?;
+    let entries = v["attestations"]
+        .as_array()
+        .filter(|a| !a.is_empty())
+        .ok_or("Missing GitHub attestation")?;
+    let mut output = vec![];
+    for item in entries {
+        let bundle = item["bundle"]
+            .as_object()
+            .ok_or("Invalid GitHub attestation")?;
+        serde_json::to_writer(&mut output, bundle).map_err(err)?;
+        output.push(b'\n');
+    }
+    Ok(output)
+}
+fn attest(p: &Path, bundles: &[u8]) -> R<()> {
+    let mut tmp = tempfile::Builder::new()
+        .suffix(".jsonl")
+        .tempfile_in(p.parent().ok_or("path")?)
+        .map_err(err)?;
+    tmp.write_all(bundles).map_err(err)?;
+    tmp.flush().map_err(err)?;
+    let tmp = tmp.into_temp_path();
     let mut verify = std::process::Command::new("gh");
     #[cfg(windows)]
     {
@@ -95,7 +184,9 @@ pub async fn update(app: AppHandle, kind: String, install: String) -> R<Value> {
     }
     if !verify
         .args(["attestation", "verify"])
-        .arg(&p)
+        .arg(p)
+        .arg("--bundle")
+        .arg(&tmp)
         .args([
             "--repo",
             REPO,
@@ -106,16 +197,18 @@ pub async fn update(app: AppHandle, kind: String, install: String) -> R<Value> {
         .is_ok_and(|o| o.status.success())
     {
         return Err(
-            "GitHub attestation verification failed. Check gh auth status or use GitHub Releases."
+            "GitHub attestation verification failed. Check GitHub CLI availability or use GitHub Releases."
                 .into(),
         );
     }
+    Ok(())
+}
+fn launch(p: &Path) -> R<()> {
     #[cfg(windows)]
     std::process::Command::new(p).spawn().map_err(err)?;
     #[cfg(not(windows))]
-    open::that(&p).map_err(err)?;
-    app.exit(0);
-    Ok(Value::Null)
+    open::that(p).map_err(err)?;
+    Ok(())
 }
 struct Release<'a> {
     tag: &'a str,
@@ -124,20 +217,24 @@ struct Release<'a> {
     digest: &'a str,
     size: u64,
 }
-fn release(v: &Value) -> R<Option<Release<'_>>> {
-    let tag = v["tag_name"].as_str().ok_or("tag")?;
-    let ver = semver::Version::parse(tag.strip_prefix('v').unwrap_or(tag)).map_err(err)?;
-    if v["draft"] != false
-        || v["prerelease"] != false
-        || !ver.pre.is_empty()
-        || ver <= semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap()
-    {
-        return Ok(None);
+
+impl Release<'_> {
+    fn plan(&self, channel: &str) -> Value {
+        let mut v = json!({"channel":channel,"tag":self.tag,"name":self.name,"sha256":self.digest,"size":self.size,"url":self.url});
+        v["digest"] = json!(hash(v.to_string().as_bytes()));
+        v
     }
+}
+fn platform() -> R<&'static str> {
     let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => "x64-setup.exe",
         ("windows", "aarch64") => "arm64-setup.exe",
-        ("linux", "aarch64") if Path::new("/etc/debian_version").exists() => "arm64.deb",
+        ("linux", "aarch64")
+            if Path::new("/etc/debian_version").exists()
+                && std::env::var_os("APPIMAGE").is_none() =>
+        {
+            "arm64.deb"
+        }
         ("macos", "x86_64") => "x64.dmg",
         ("macos", "aarch64") => "aarch64.dmg",
         ("linux", "x86_64")
@@ -148,11 +245,66 @@ fn release(v: &Value) -> R<Option<Release<'_>>> {
         }
         _ => return Err("Use GitHub Releases for this platform".into()),
     };
+
+    Ok(suffix)
+}
+
+fn select<'a>(
+    feed: &'a Value,
+    channel: &str,
+    suffix: &str,
+    current: &str,
+) -> R<Option<Release<'a>>> {
+    let versions = match channel {
+        "stable" => std::slice::from_ref(feed),
+        "rollback" | "preview" => feed.as_array().ok_or("releases")?.as_slice(),
+        _ => return Err("Unknown update channel".into()),
+    };
+    let current = semver::Version::parse(current).map_err(err)?;
+    let mut candidates = Vec::new();
+    for v in versions {
+        if v["draft"] != false {
+            continue;
+        }
+        let Some(tag) = v["tag_name"].as_str() else {
+            continue;
+        };
+        let Ok(ver) = semver::Version::parse(tag.strip_prefix('v').unwrap_or(tag)) else {
+            continue;
+        };
+        if !ver.build.is_empty() {
+            continue;
+        }
+        let preview = channel == "preview";
+        if v["prerelease"] != preview || ver.pre.is_empty() == preview {
+            continue;
+        }
+        let wanted = if channel == "rollback" {
+            ver < current
+        } else {
+            ver > current
+        };
+        if wanted {
+            candidates.push((ver, tag, v));
+        }
+    }
+    candidates.sort_by(|a, b| b.0.cmp(&a.0));
+    let Some((ver, tag, v)) = candidates.first().cloned() else {
+        return Ok(None);
+    };
+    if candidates.get(1).is_some_and(|next| next.0 == ver) {
+        return Err("Ambiguous release".into());
+    }
     let name = format!("CheKakDroidTrim_{ver}_{suffix}");
-    let a = v["assets"]
+    let mut assets = v["assets"]
         .as_array()
-        .and_then(|a| a.iter().find(|f| f["name"] == name))
-        .ok_or("Missing platform asset")?;
+        .ok_or("assets")?
+        .iter()
+        .filter(|a| a["name"] == name);
+    let a = assets.next().ok_or("Missing platform asset")?;
+    if assets.next().is_some() {
+        return Err("Ambiguous platform asset".into());
+    }
     let url = format!("https://github.com/{REPO}/releases/download/{tag}/{name}");
     if a["browser_download_url"] != url {
         return Err("URL".into());
@@ -174,13 +326,16 @@ fn release(v: &Value) -> R<Option<Release<'_>>> {
         size,
     }))
 }
-#[cfg(all(test, windows, target_arch = "x86_64"))]
 #[test]
 fn stable_asset() {
+    let release = |v: &Value| {
+        select(v, "stable", "x64-setup.exe", "1.5.0")
+            .map(|r| r.map(|asset| (asset.size, asset.digest.to_string())))
+    };
     let name = "CheKakDroidTrim_9.0.0_x64-setup.exe";
     let v = json!({"tag_name":"v9.0.0","draft":false,"prerelease":false,"assets":[{"name":name,"browser_download_url":format!("https://github.com/{REPO}/releases/download/v9.0.0/{name}"),"size":4,"digest":format!("sha256:{}",hash(b"test"))}]});
     let r = release(&v).unwrap().unwrap();
-    assert!(verified(b"test", Some(r.size), r.digest));
+    assert!(verified(b"test", Some(r.0), &r.1));
     for key in ["name", "size", "digest", "browser_download_url"] {
         let mut broken = v.clone();
         broken["assets"][0][key] = json!("bad");
@@ -205,4 +360,160 @@ fn mismatched_release() {
     assert!(!verified(b"test", None, &digest));
     assert!(!verified(b"test", Some(3), &digest));
     assert!(!verified(b"fake", Some(4), &digest));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture(version: &str) -> Value {
+        let name = format!("CheKakDroidTrim_{version}_amd64.deb");
+        json!({"tag_name":format!("v{version}"),"draft":false,"prerelease":version.contains('-'),"assets":[{"name":name,"browser_download_url":format!("https://github.com/{REPO}/releases/download/v{version}/{name}"),"size":4,"digest":format!("sha256:{}",hash(b"test"))}]})
+    }
+    #[test]
+    fn channels_ignore_drafts_and_sort_semantically() {
+        let mut hidden = fixture("5.0.0-rc.3");
+        hidden["draft"] = json!(true);
+        let mut mixed = fixture("1.11.0");
+        mixed["prerelease"] = json!(true);
+        let list = json!([fixture("1.9.0"),fixture("2.0.0-rc.2"),hidden,fixture("2.0.0-rc.10"),mixed,fixture("1.10.0"),fixture("8.0.0"),fixture("4.0.0+build"),{"draft":false,"tag_name":"nightly"}]);
+        let choose = |channel| {
+            select(&list, channel, "amd64.deb", "1.12.0")
+                .unwrap()
+                .unwrap()
+                .plan(channel)
+        };
+        assert_eq!(choose("preview")["tag"], "v2.0.0-rc.10");
+        assert_eq!(choose("rollback")["tag"], "v1.10.0");
+        assert!(
+            select(&list, "rollback", "amd64.deb", "1.0.0")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            select(&list, "preview", "amd64.deb", "2.0.0")
+                .unwrap()
+                .is_none()
+        );
+        assert!(select(&list, "invalid", "amd64.deb", "1.0.0").is_err());
+        assert!(
+            select(
+                &json!([fixture("1.0.0"), fixture("1.0.0")]),
+                "rollback",
+                "amd64.deb",
+                "2.0.0"
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn metadata_is_bound_to_confirmation() {
+        let mut v = fixture("3.0.0");
+        let plan = |v: &Value| {
+            select(v, "stable", "amd64.deb", "1.0.0")
+                .unwrap()
+                .unwrap()
+                .plan("stable")
+        };
+        let original = plan(&v);
+        v["assets"][0]["digest"] = json!(format!("sha256:{}", hash(b"else")));
+        assert_ne!(plan(&v)["digest"], original["digest"]);
+        let asset = v["assets"][0].clone();
+        v["assets"].as_array_mut().unwrap().push(asset);
+        assert!(select(&v, "stable", "amd64.deb", "1.0.0").is_err());
+        for kind in ["stable", "preview", "rollback"] {
+            assert!(allowed(&reqwest::Url::parse(&feed(kind).unwrap()).unwrap()));
+        }
+        assert!(feed("nightly").is_err());
+        for url in [
+            "http://github.com/",
+            "https://github.com.bad.example/",
+            "https://github.com:8000/",
+            "https://name@github.com/",
+        ] {
+            assert!(!allowed(&reqwest::Url::parse(url).unwrap()));
+        }
+    }
+    #[test]
+    fn failed_verification_or_launch_cleans_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let v = fixture("3.0.0");
+        let a = select(&v, "stable", "amd64.deb", "1.0.0").unwrap().unwrap();
+        assert!(stage(dir, &a, b"fake", |_| panic!(), |_| panic!()).is_err());
+        assert!(stage(dir, &a, b"test", |_| Err("untrusted".into()), |_| panic!()).is_err());
+        assert!(
+            stage(
+                dir,
+                &a,
+                b"test",
+                |p| fs::write(p, b"fake").map_err(err),
+                |_| panic!()
+            )
+            .is_err()
+        );
+        assert!(stage(dir, &a, b"test", |_| Ok(()), |_| Err("launch".into())).is_err());
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
+        stage(
+            dir,
+            &a,
+            b"test",
+            |p| {
+                assert_eq!(fs::read(p).unwrap(), b"test");
+                Ok(())
+            },
+            |p| {
+                assert!(p.ends_with(&a.name));
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn public_bundles_are_required() {
+        assert_eq!(
+            bundle_lines(br#"{"attestations":[{"bundle":{"x":1}},{"bundle":{"x":2}}]}"#).unwrap(),
+            b"{\"x\":1}\n{\"x\":2}\n"
+        );
+        for bad in [
+            "{}",
+            "not json",
+            r#"{"attestations":[]}"#,
+            r#"{"attestations":[{"bundle":null}]}"#,
+        ] {
+            assert!(bundle_lines(bad.as_bytes()).is_err());
+        }
+    }
+
+    #[test]
+    #[ignore = "Uses public GitHub releases and gh. Does not launch installers."]
+    fn verify_published_installer_without_launch() {
+        tauri::async_runtime::block_on(async {
+            let url = format!("https://api.github.com/repos/{REPO}/releases/tags/v1.4.0");
+            let info: Value = serde_json::from_slice(&get(&url, 2 << 20).await.unwrap()).unwrap();
+            let asset = select(&info, "stable", "x64-setup.exe", "1.3.0")
+                .unwrap()
+                .unwrap();
+            assert_eq!(asset.tag, "v1.4.0");
+            let (bytes, bundles) = download(&asset).await.unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            stage(
+                dir.path(),
+                &asset,
+                &bytes,
+                |p| attest(p, &bundles),
+                |p| {
+                    assert_eq!(fs::metadata(p).unwrap().len(), asset.size);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            let mut altered = bytes;
+            altered[0] ^= 1;
+            let file = dir.path().join("altered.bin");
+            fs::write(&file, altered).unwrap();
+            assert!(attest(&file, &bundles).is_err());
+        });
+    }
 }
