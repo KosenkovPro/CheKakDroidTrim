@@ -1,0 +1,177 @@
+{
+  "serial": "emulator-5584",
+  "api": 36,
+  "results": [
+    {
+      "name": "system_health",
+      "ms": 1730,
+      "evidence": {
+        "checks": 13,
+        "verdict": "ok"
+      }
+    },
+    {
+      "name": "oem_audit",
+      "ms": 2266,
+      "evidence": {
+        "family": "Google",
+        "patch": "2025-07-05"
+      }
+    },
+    {
+      "name": "performance",
+      "ms": 2756,
+      "evidence": {
+        "metrics": 14
+      }
+    },
+    {
+      "name": "package_links",
+      "ms": 1048,
+      "evidence": {
+        "scanned": 249
+      }
+    },
+    {
+      "name": "graph",
+      "ms": 1028,
+      "evidence": {
+        "nodes": 1
+      }
+    },
+    {
+      "name": "dependency_tree",
+      "ms": 1022,
+      "evidence": {
+        "nodes": 2
+      }
+    },
+    {
+      "name": "dependency_paths",
+      "ms": 998,
+      "evidence": {
+        "nodes": 45
+      }
+    },
+    {
+      "name": "predict_impact",
+      "ms": 3019,
+      "evidence": {
+        "targets": 1,
+        "verdict": "blocked"
+      }
+    },
+    {
+      "name": "simulate_removal",
+      "ms": 3937,
+      "evidence": {
+        "targets": 2,
+        "verdict": "blocked"
+      }
+    },
+    {
+      "name": "validate_plan",
+      "ms": 3913,
+      "evidence": {
+        "targets": 2,
+        "verdict": "blocked"
+      }
+    },
+    {
+      "name": "apk_manifest",
+      "ms": 2492,
+      "evidence": {
+        "parts": 7
+      }
+    },
+    {
+      "name": "apk_components",
+      "ms": 2420,
+      "evidence": {
+        "components": 300
+      }
+    },
+    {
+      "name": "compare_packages",
+      "ms": 3521,
+      "evidence": {
+        "rows": 359
+      }
+    },
+    {
+      "name": "privacy_report",
+      "ms": 2851,
+      "evidence": {
+        "modes": 42
+      }
+    },
+    {
+      "name": "profile_dependencies",
+      "ms": 4192,
+      "evidence": {
+        "inspected": 3,
+        "issues": 0
+      }
+    },
+    {
+      "name": "apk_certificates",
+      "ms": 2457,
+      "evidence": {
+        "signers": 1
+      }
+    },
+    {
+      "name": "apk_resources",
+      "ms": 2658,
+      "evidence": {
+        "strings": 582
+      }
+    },
+    {
+      "name": "dex_scan",
+      "ms": 1239,
+      "evidence": {
+        "dex": 1,
+        "classes": 2885
+      }
+    },
+    {
+      "name": "dex_classes",
+      "ms": 2433,
+      "evidence": {
+        "methods": 3
+      }
+    },
+    {
+      "name": "dex_methods",
+      "ms": 2680,
+      "evidence": {
+        "descriptor": "Landroidx/core/app/RemoteActionCompatParcelizer;->read(Landroidx/versionedparcelable/VersionedParcel;)Landroidx/core/app/RemoteActionCompat;"
+      }
+    },
+    {
+      "name": "dex_compare",
+      "ms": 3763,
+      "evidence": {
+        "java": 1829,
+        "smali": 6840
+      }
+    },
+    {
+      "name": "dex_references",
+      "ms": 2640,
+      "evidence": {
+        "references": 13
+      }
+    },
+    {
+      "name": "decompile_dex",
+      "ms": 7457,
+      "evidence": {
+        "javaFiles": 1865,
+        "partial": true,
+        "issueFiles": 23
+      }
+    }
+  ]
+}

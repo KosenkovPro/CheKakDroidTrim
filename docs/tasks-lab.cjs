@@ -21,16 +21,26 @@ function guard() {
     assert.equal(adb("-s", serial, "shell", "getprop", prop), value);
 }
 
-async function main() {
+async function main(matrix) {
   guard();
   const proc = spawn(
     exe,
-    ["--mcp", "--allow-tools", "performance,status,system_health"],
+    [
+      "--mcp",
+      "--allow-tools",
+      matrix
+        ? ["status", ...matrix.names].join(",")
+        : "performance,status,system_health",
+    ],
     { stdio: ["pipe", "pipe", "inherit"] },
   );
   const finished = once(proc, "exit");
-  const timer = setTimeout(() => proc.kill(), 90000);
+  const timer = setTimeout(() => proc.kill(), matrix ? 600000 : 90000);
   const pending = new Map();
+  proc.once("exit", () => {
+    for (const r of pending.values()) r.reject(Error("Server exited"));
+    pending.clear();
+  });
   let seq = 0;
   createInterface({ input: proc.stdout }).on("line", (line) => {
     const msg = JSON.parse(line);
@@ -66,6 +76,58 @@ async function main() {
       JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
         "\n",
     );
+    if (matrix) {
+      const initial = await status();
+      assert.equal(initial.serial, serial);
+      assert.equal(initial.profile, 0);
+      assert(!initial.stale);
+      const list = (await rpc("tools/list")).tools;
+      assert.deepEqual(
+        list
+          .filter((t) => t.execution?.taskSupport === "optional")
+          .map((t) => t.name)
+          .sort(),
+        [...matrix.names].sort(),
+      );
+      await matrix.run(async (name, args) => {
+        guard();
+        const started = Date.now();
+        console.log("START", name);
+        const { task } = await rpc("tools/call", {
+          name,
+          arguments: args,
+          task: { ttl: 600000 },
+        });
+        assert.equal(task.status, "working");
+        const key = { taskId: task.taskId };
+        const result = await rpc("tasks/result", key);
+        assert.equal(
+          result._meta["io.modelcontextprotocol/related-task"].taskId,
+          key.taskId,
+        );
+        assert.equal(
+          result.isError,
+          false,
+          name + " " + result.content[0].text.slice(0, 200),
+        );
+        const final = await rpc("tasks/get", key);
+        assert.equal(final.status, "completed");
+        assert.equal(final.createdAt, task.createdAt);
+        assert(Date.parse(final.lastUpdatedAt) >= Date.parse(task.createdAt));
+        assert(
+          (await rpc("tasks/list")).tasks.some(
+            (t) => t.taskId === key.taskId && t.status === "completed",
+          ),
+        );
+        assert(!(await status()).busy);
+        return {
+          value: JSON.parse(result.content[0].text),
+          ms: Date.now() - started,
+        };
+      });
+      assert.deepEqual((await status()).selected, initial.selected);
+      return;
+    }
     assert.equal((await status()).serial, serial);
     await assert.rejects(
       rpc("tools/call", { name: "status", task: {} }),
@@ -151,7 +213,9 @@ async function main() {
   assert(JSON.parse(rows[1].content[0].text).checks.length > 0);
   console.log("PASS CLI task in inspect mode");
 }
-main().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+module.exports = { main, guard, serial };
+if (require.main === module)
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
