@@ -93,6 +93,14 @@ def run(path, mcp):
 
 if subprocess.check_output(["adb", "devices"]).decode().strip().splitlines()[1:]:
     sys.exit("Offline lab only")
+bundle = Path("target/apk-corpus/lab19-default.apks").resolve()
+report = run(bundle, False)
+assert report == run(bundle, True)
+assert len(report["variants"]) == 4 and len(report["files"]) == 10 and report["skipped"] == 0
+assert [v["count"] for v in report["variants"]] == [1,3,3,3]
+print("PASS bundletool CLI and MCP", flush=True)
+if "--bundle-only" in sys.argv:
+    sys.exit(0)
 root = Path(os.environ["LOCALAPPDATA"]) / "store.chekak.droidtrim.lab" / "apk"
 source, = root.glob("*/*/*/1797801667672")
 manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
@@ -101,7 +109,7 @@ with tempfile.TemporaryDirectory() as work:
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
         for i in reversed(range(7)):
             archive.write(source / f"{i}.apk", f"splits/file{i}.apk")
-        archive.writestr("toc.pb", b"fixture")
+        archive.writestr("note.txt", b"fixture")
     cli = run(package, False)
     assert cli["mode"] == "inspect_archive" and cli["package"] == "com.android.vending", cli
     assert sorted(f["sha256"] for f in cli["files"]) == sorted(f["sha256"] for f in manifest["files"])

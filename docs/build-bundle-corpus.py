@@ -1,0 +1,70 @@
+"""Generate signed bundletool fixture sets. No ADB or device access."""
+import hashlib
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import urllib.request
+from zipfile import ZipFile
+
+helpers = runpy.run_path(str(Path(__file__).with_name("build-apk-corpus.py")))
+OUT, ANDROID, AAPT, PASSWORD = (helpers[k] for k in ("OUT", "ANDROID", "AAPT", "PASSWORD"))
+JAR = "bundletool-all-1.18.3.jar"
+SHA = "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
+
+
+def build(tmp):
+    jar = OUT.parent/JAR
+    if not jar.exists():
+        url = "https://github.com/google/bundletool/releases/download/1.18.3/" + JAR
+        local = tmp/JAR
+        urllib.request.urlretrieve(url, local)
+        jar = local
+    if hashlib.sha256(jar.read_bytes()).hexdigest() != SHA:
+        raise ValueError("Invalid bundletool SHA-256")
+
+    def run(*cmd):
+        subprocess.run(cmd, check=True, cwd=tmp, timeout=120)
+
+    def bundle(*cmd):
+        run("java", "-jar", jar, *cmd)
+
+    run("keytool", "-genkeypair", "-alias", "fixture", "-keyalg", "RSA",
+        "-keystore", "normal", "-storepass", PASSWORD, "-keypass", PASSWORD,
+        "-dname", "CN=Disposable Trim Fixture", "-validity", "30")
+    for lang in ("", "-fr", "-ru"):
+        folder = tmp/"res"/("values"+lang)
+        folder.mkdir(parents=True)
+        (folder/"strings.xml").write_text(
+            f'<resources><string name="app_name">Test{lang}</string></resources>', encoding="utf-8")
+    run(AAPT, "compile", "--dir", "res", "-o", "compiled.zip")
+    for api in (19, 26):
+        (tmp/"AndroidManifest.xml").write_text(
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+            'package="org.trim.lab0" android:versionCode="100">'
+            f'<uses-sdk android:minSdkVersion="{api}" android:targetSdkVersion="35"/>'
+            '<application android:hasCode="true" android:label="@string/app_name"/></manifest>',
+            encoding="utf-8")
+        run(AAPT, "link", "-I", ANDROID, "--manifest", "AndroidManifest.xml",
+            "--proto-format", "-o", "base.apk", "compiled.zip")
+        with ZipFile(tmp/"base.zip", "w") as out, ZipFile(tmp/"base.apk") as proto:
+            for name in proto.namelist():
+                dest = "manifest/" + name if name == "AndroidManifest.xml" else name
+                out.writestr(dest, proto.read(name))
+            with ZipFile(OUT/"sample0.apk") as apk:
+                out.writestr("dex/classes.dex", apk.read("classes.dex"))
+        bundle("build-bundle", "--modules=base.zip", f"--output=lab{api}.aab")
+        for mode in (["default", "universal"] if api == 19 else ["default"]):
+            name = f"lab{api}-{mode}.apks"
+            bundle("build-apks", f"--bundle=lab{api}.aab", f"--mode={mode}",
+                   "--ks=normal", "--ks-key-alias=fixture", "--ks-pass=pass:"+PASSWORD,
+                   "--key-pass=pass:"+PASSWORD, "--output="+name)
+            with ZipFile(tmp/name) as result:
+                print(name, result.namelist())
+            os.replace(tmp/name, OUT/name)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=OUT.parent) as temp:
+        build(Path(temp))

@@ -1,4 +1,5 @@
 //! Verify a locally selected APK set without enrolling it as a device backup.
+mod toc;
 use super::*;
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -69,7 +70,8 @@ impl Set<'_> {
             .push(json!({"name":name,"bytes":size,"sha256":format!("{:x}",hash.finalize())}));
         Ok(())
     }
-    fn container(&mut self, path: &Path) -> R<()> {
+    fn container(&mut self, path: &Path, apks: bool) -> R<Option<Vec<u8>>> {
+        let mut toc = None;
         let mut zip = zip::ZipArchive::new(regular(path)?).map_err(err)?;
         if zip.len() > 8192 || zip.has_overlapping_files().map_err(err)? {
             return Err("Oversized or overlapping ZIP index".into());
@@ -93,11 +95,24 @@ impl Set<'_> {
             }
             if name.to_ascii_lowercase().ends_with(".apk") {
                 self.add(&name, entry.size(), entry)?;
+            } else if apks && name == "toc.pb" {
+                if toc.is_some() || entry.size() > 512 * 1024 {
+                    return Err("Repeated or oversized APKS index".into());
+                }
+                let mut buf = Vec::new();
+                entry
+                    .take(512 * 1024 + 1)
+                    .read_to_end(&mut buf)
+                    .map_err(err)?;
+                if buf.len() > 512 * 1024 {
+                    return Err("Oversized APKS index".into());
+                }
+                toc = Some(buf);
             } else {
                 self.skipped += 1;
             }
         }
-        Ok(())
+        Ok(toc)
     }
     fn verify(mut self, format: &str) -> R<Value> {
         let mut base = None;
@@ -182,7 +197,9 @@ fn inspect(dir: &Path, paths: &[PathBuf]) -> R<Value> {
             set.verify(if paths.len() > 1 { "split" } else { "APK" })
         }
         "APKS" | "APKM" | "XAPK" if paths.len() == 1 => {
-            set.container(&paths[0])?;
+            if let Some(index) = set.container(&paths[0], format == "APKS")? {
+                return toc::verify(set, &index);
+            }
             set.verify(&format)
         }
         _ => Err("Select APK files or one APKS, APKM or XAPK".into()),
@@ -193,7 +210,7 @@ fn inspect(dir: &Path, paths: &[PathBuf]) -> R<Value> {
 mod tests {
     use super::*;
     use zip::{ZipWriter, write::SimpleFileOptions};
-    fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
+    pub(super) fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
         let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
         for (name, data) in entries {
             zip.start_file(*name, SimpleFileOptions::default()).unwrap();
@@ -223,7 +240,7 @@ mod tests {
         );
         let parts = files.map(|p| fs::read(p).unwrap());
         for (format, meta) in [
-            ("APKS", "toc.pb"),
+            ("APKS", "note.txt"),
             ("APKM", "info.json"),
             ("XAPK", "manifest.json"),
         ] {
@@ -341,7 +358,7 @@ mod tests {
             6
         );
         for (format, extra) in [
-            ("APKS", "toc.pb"),
+            ("APKS", "note.txt"),
             ("APKM", "info.json"),
             ("XAPK", "manifest.json"),
         ] {

@@ -167,11 +167,12 @@ B05FFD903D2AE5AAF829D42B34CF1EAEBB8D814989F029CB36F7E05008EB5339
 
 ~~~sh
 python docs/build-apk-corpus.py
-cargo test --locked --release --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats
+python -I docs/build-bundle-corpus.py
+cargo test --locked --release --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats containers::toc::tests::signed_bundletool
 python docs/measure-coverage.py --apk-corpus
 ~~~
 
-Генератор создаёт временные ключи, подписывает 50 базовых APK, две части split и четыре отрицательных образца, затем удаляет временные ключи. Файлы в target/apk-corpus перезаписываются. Хеши меняются при повторной генерации. Образцы предназначены для статического разбора. Компоненты манифеста служат для проверки структуры, их исполнение на Android не тестируется. Симулятор транспорта работает только с этими файлами и не запускает ADB. Для APKS, APKM и XAPK собираются ZIP с реальными подписанными частями и имитацией метаданных. Тест сравнивает хеши и результат проверки с исходным набором split.
+Генератор создаёт временные ключи, подписывает 50 основных APK и девять дополнительных образцов для проверки split, версий и подписей, затем удаляет временные ключи. Файлы в target/apk-corpus перезаписываются. Хеши меняются при повторной генерации. Образцы предназначены для статического разбора. Компоненты манифеста служат для проверки структуры, их исполнение на Android не тестируется. Симулятор транспорта работает только с этими файлами и не запускает ADB. Для APKS, APKM и XAPK собираются ZIP с реальными подписанными частями и имитацией метаданных. Тест сравнивает хеши и результат проверки с исходным набором split.
 
 Отдельно node docs/split-lab.cjs на одноразовом Api36 с портом 5588 сверяет SHA-256 через Android до удаления и после установки, проверяет pathsRechecked и повторную резервную копию. Подключать другие устройства нельзя. Нужен один профиль и обновлённый пакет com.android.vending. Этот сценарий требует локальных подтверждений и изменяет состояние эмулятора.
 
@@ -225,11 +226,11 @@ bash packaging/flatpak/stage.sh inputs/CheKakDroidTrim_1.5.0_amd64.deb stage
 
 Для полной сборки требуется нативная архитектура DEB, GNOME Platform 50 + GNOME SDK 50, Flatpak и desktop-file-utils. Команда `bash packaging/flatpak/build.sh <путь-к-deb> <папка-для-пакета>` создаёт пакет для локальной установки. Для интерфейса нужны Wayland или X11. Доступ ограничен сетью, IPC, графикой и каталогом приложения. Установка Flatpak сама по себе не предоставляет Android SDK. Поместите platform-tools с adb в `~/.var/app/store.chekak.droidtrim/data/android-sdk/`, при необходимости рядом установите build-tools. Папка для JDK — `~/.var/app/store.chekak.droidtrim/data/jdk/`. Используйте сервер ADB на компьютере с тестовым эмулятором. Для CLI запускайте `flatpak run store.chekak.droidtrim --permissions --access inspect`. Для MCP используйте `--mcp`.
 
-Набор `python docs/build-apk-corpus.py` теперь создаёт 58 APK. Для проверок форматов apksigner указывайте ANDROID_HOME с отдельным каталогом build-tools для каждой версии. В CI проверяются 36.0.0 и 37.0.0. Два подписанта должны совпасть в полном составе во всех частях.
+Набор `python docs/build-apk-corpus.py` теперь создаёт 59 APK. Для проверок форматов apksigner указывайте ANDROID_HOME с отдельным каталогом build-tools для каждой версии. В CI проверяются 36.0.0 и 37.0.0. Два подписанта должны совпасть в полном составе во всех частях.
 
 ### Полный замер с эмулятором
 
-Для Windows x64 установите компонент llvm-tools-preview, подготовьте подписанные APK и добавьте gh в PATH. Запустите только одноразовый Api36 на порту 5584. До начала проверьте готовность профиля 0, наличие com.android.vending с несколькими частями и включённый com.android.egg. Для воспроизведения локальной проверки выключите мобильные данные и Wi-Fi внутри эмулятора. Для проверки опубликованного установщика нужен доступ к GitHub на компьютере.
+Для Windows x64 установите компонент llvm-tools-preview, подготовьте подписанные APK и APKS по инструкции выше и добавьте gh в PATH. Запустите только одноразовый Api36 на порту 5584. До начала проверьте готовность профиля 0, наличие com.android.vending с несколькими частями и включённый com.android.egg. Для воспроизведения локальной проверки выключите мобильные данные и Wi-Fi внутри эмулятора. Для проверки опубликованного установщика нужен доступ к GitHub на компьютере.
 
 ~~~powershell
 python docs/measure-coverage.py --apk-corpus --public-release --avd --recovery --enforce
@@ -258,3 +259,13 @@ cargo test --locked --release --bin CheKakDroidTrim decompile::engines::tests::g
 Должен пройти ровно один тест. [Генератор](dex-behavior.py) создаёт 18 собственных классов, D8 распределяет их по трём DEX. [Адаптер](CorpusView.java) вызывает штатные движки. Для каждой из 54 версий проверяются компиляция и 400 пар аргументов с граничными значениями int. Сравнивается возвращаемое значение или класс исключения. Затем приложение индексирует три DEX в двух тестовых ZIP с расширением apk, проверяет два метода, кэш и отказ при смене хеша части. Это модель контейнера без установки. В тесте выполняется только код собственных примеров. Код из пользовательских пакетов сюда передавать нельзя.
 
 The test runs 21,600 comparisons on generated examples in separate JVM processes per candidate. It checks outputs and exception classes over a finite domain. It does not cover arbitrary APKs, side effects, exception messages or execution on ART.
+
+## APKS от bundletool
+
+После python docs/build-apk-corpus.py выполните python -I docs/build-bundle-corpus.py. Генератор использует [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) из target или загружает его во временный каталог, сверяет SHA-256 и создаёт одноразовый ключ. Требуется JDK 21. Используется [часть полей commands.proto](https://github.com/google/bundletool/blob/1.18.3/src/main/proto/commands.proto) для самостоятельных APK и split. Модули с дополнительными типами APK, включая instant, и несколько самостоятельных APK в одном варианте не поддерживаются.
+
+```sh
+cargo test --locked --release --bin CheKakDroidTrim containers::toc::tests::signed_bundletool -- --ignored --exact
+```
+
+Тест проверяет APKS для minSdk 19 и 26, а также универсальный вариант. Локальная проверка Windows через python docs/check-containers.py --bundle-only требует отдельной сборки target/lab.exe, интерактивного сеанса без подключённых устройств и настроенных инструментов Build Tools. Скрипт выбирает сгенерированный архив только в диалоге запущенного процесса и сравнивает отчёты CLI и MCP.

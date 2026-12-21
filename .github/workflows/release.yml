@@ -80,6 +80,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python docs/build-apk-corpus.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I docs/build-bundle-corpus.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim decompile::engines::tests::generated_method_behavior -- --ignored --exact --nocapture | Tee-Object -Variable behavior
           if ($LASTEXITCODE -ne 0 -or -not ($behavior -match 'test result: ok\. 1 passed')) { throw 'DEX behavior test failed or skipped' }
           $sdk = $env:ANDROID_HOME
@@ -87,7 +89,7 @@ jobs:
             $env:ANDROID_HOME = Join-Path $env:RUNNER_TEMP "sdk-$tools"
             $null = New-Item -ItemType Directory -Path "$env:ANDROID_HOME/build-tools"
             New-Item -ItemType Junction -Path "$env:ANDROID_HOME/build-tools/$tools" -Target "$sdk/build-tools/$tools"
-            cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats
+            cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats containers::toc::tests::signed_bundletool
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - run: cargo test --workspace --locked --release --target ${{ matrix.target }}

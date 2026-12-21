@@ -85,6 +85,7 @@ def build(tmp):
         ("split1", 0, "config.en", 100, "normal"),
         ("split2", 0, "config.fr", 100, "normal"),
         ("missing-feature", 0, "dependent", 100, "normal"),
+        ("new-base", 0, "", 101, "normal"),
         ("different-version", 0, "config.en", 101, "normal"),
         ("different-signer", 0, "config.en", 100, "other"),
         ("different-package", 1, "config.en", 100, "normal"),

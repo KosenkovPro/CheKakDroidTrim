@@ -222,9 +222,10 @@ const { chromium } = require("playwright-core"),
                 format: "APKS",
                 package: "org.example.external",
                 skipped: 2,
+                variants: [{number: 0, standalone: true, count: 1, verification: {abis: ["<img src=abi>"]}}],
                 verification: { versionCode: "543" },
                 files: [
-                  { name: "<img src=bad>.apk", split: "", sha256: "123abc" },
+                  { variant: 0, name: "<img src=bad>.apk", split: "", sha256: "123abc" },
                 ],
               };
             if (cmd === "run" && a.job.kind === "ProfileLinks") {
@@ -1582,6 +1583,8 @@ const { chromium } = require("playwright-core"),
         inspected.includes("123abc"),
     );
     assert(inspected.includes("<img src=bad>.apk"));
+    assert(inspected.includes("<img src=abi>"));
+    assert.equal(inspected.match(/(?:Variant|Вариант) 0/g)?.length, 2);
     assert.equal(await page.locator("#archiveCheck img").count(), 0);
     await page.click('[data-do="x:close"]');
     await page.fill("#ztransferPackage", "org.example.app0002");

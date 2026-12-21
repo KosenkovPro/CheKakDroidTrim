@@ -1095,10 +1095,16 @@ function analysisPanel(data, raw) {
       " · " +
       data.skipped +
       "</p>" +
+      (data.variants || []).map((v) =>
+        "<p>" + T("Вариант", "Variant") + " " + esc(v.number) + " · " +
+        (v.standalone ? T("Самостоятельный APK", "Standalone APK") : esc(v.count) + " APK") +
+        " · " + esc(v.verification.abis?.join(", ") || "—") + "</p>"
+      ).join("") +
       data.files
         .map(
           (file) =>
             "<p><b>" +
+            (file.variant == null ? "" : T("Вариант", "Variant") + " " + esc(file.variant) + " · ") +
             esc(file.split || "base") +
             "</b> · " +
             esc(file.name) +
