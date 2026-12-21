@@ -1757,6 +1757,23 @@
         "user": {
           "type": "integer"
         },
+        "declaredOnly": {
+          "type": "boolean",
+          "description": "Exclude catalog claims before traversal. Defaults to false."
+        },
+        "node": {
+          "type": "string",
+          "description": "Explore a reachable package. Defaults to the root."
+        },
+        "query": {
+          "type": "string",
+          "description": "Search reachable IDs instead of listing neighbors. Edges remain relative to node."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Zero-based explorer page of eight results."
+        },
         "package": {
           "type": "string"
         }
@@ -1778,6 +1795,23 @@
         },
         "user": {
           "type": "integer"
+        },
+        "declaredOnly": {
+          "type": "boolean",
+          "description": "Exclude catalog claims before traversal. Defaults to false."
+        },
+        "node": {
+          "type": "string",
+          "description": "Explore a reachable package. Defaults to the root."
+        },
+        "query": {
+          "type": "string",
+          "description": "Search reachable IDs instead of listing neighbors. Edges remain relative to node."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Zero-based explorer page of eight results."
         },
         "package": {
           "type": "string"

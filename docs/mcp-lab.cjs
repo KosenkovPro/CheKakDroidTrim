@@ -1496,6 +1496,43 @@ async function main() {
       if (expected)
         assert(result.nodes.some((x) => x.id === expected && x.distance === 1));
       else assert(result.related.some((x) => x.kind === "sharedUid"));
+      assert.equal(result.explorer.node, root);
+      const args = {
+        serial,
+        user: 0,
+        package: root,
+        node: expected,
+        declaredOnly: true,
+        query: root,
+        page: 0,
+      };
+      const next = await tool(mode, args);
+      assert(next.declaredOnly);
+      assert(next.dependencies.every((e) => e.confidence === "declared"));
+      assert.deepEqual(next.explorer.path, [pair.from, pair.to]);
+      assert(
+        next.explorer.items.some(
+          (n) =>
+            n.id === root &&
+            n.edges.some(
+              (e) =>
+                e.kind === "overlay" &&
+                e.from === pair.from &&
+                e.to === pair.to,
+            ),
+        ),
+      );
+      if (mode === "dependency_tree") {
+        guard();
+        const cli = JSON.parse(
+          execFileSync(
+            "target/lab.exe",
+            ["--call", mode, JSON.stringify(args)],
+            { encoding: "utf8", timeout: 90000, maxBuffer: 16 * 1024 * 1024 },
+          ),
+        );
+        assert.deepEqual(cli.explorer, next.explorer);
+      }
       console.log(
         mode,
         result.root,
@@ -1513,6 +1550,54 @@ async function main() {
       tool("dependency_tree", { serial, user: 0 }),
       /Invalid arguments/,
     );
+    await assert.rejects(
+      tool("dependency_tree", {
+        serial,
+        user: 0,
+        package: pair.from,
+        node: "no.such.package.zzzz",
+      }),
+      /outside traversal/,
+    );
+    await assert.rejects(
+      tool("dependency_paths", {
+        serial,
+        user: 0,
+        package: pair.to,
+        page: 999999,
+      }),
+      /out of range/,
+    );
+    const g = await tool("graph", { serial, user: 0, package: pair.from });
+    assert.equal(g.mode, "graph");
+    assert.equal(g.root, pair.from);
+    const firstPage = await tool("dependency_paths", {
+      serial,
+      user: 0,
+      package: pair.to,
+      declaredOnly: true,
+    });
+    assert(firstPage.explorer.pages > 1);
+    const nextPage = await tool("dependency_paths", {
+      serial,
+      user: 0,
+      package: pair.to,
+      declaredOnly: true,
+      page: 1,
+    });
+    assert.equal(nextPage.explorer.page, 1);
+    assert(nextPage.explorer.items.length > 0);
+    assert(
+      !nextPage.explorer.items.some((n) =>
+        firstPage.explorer.items.some((x) => x.id === n.id),
+      ),
+    );
+    console.log(
+      "PASS pages",
+      firstPage.explorer.total,
+      firstPage.explorer.pages,
+    );
+    console.log("PASS interactive graph MCP and CLI");
     console.log("PASS directed links");
     return;
   }

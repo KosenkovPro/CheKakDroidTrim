@@ -28,6 +28,15 @@ Windows publisher signing and Apple notarization are unavailable. Verify SHA256S
 
 Choose Dependencies or Dependents on the package card. The read-only MCP tools and CLI commands `dependency_tree` and `dependency_paths` take a required `package` and optional `serial` and `user` matching the active profile. Each node has a distance and a parent pointing back toward the root along one shortest path. Evidence always points from consumer to provider. Cycles are strongly connected groups. The scope includes system packages in the profile, APK libraries, declared overlay targets and unverified catalog claims. Shared UIDs, optional libraries, permission requests and visibility are associations only. External APK library providers are listed separately. Missing links do not establish removal safety.
 
+Open Dependency graph in Center or Graph on a package card. Pick a root and direction. Click a neighbor to explore the current traversal and expand the link label to inspect the evidence. Search covers all reachable IDs. Start here and the direction switch rerun the analysis from the selected node. The source switch reruns it from the original root.
+
+For `dependency_tree` and `dependency_paths`, pass `node` to explore a reachable package, `query` to search IDs case-insensitively and `page` for a zero-based page. Set `declaredOnly` to true to exclude catalog claims before computing reachability and cycles. The `explorer.items` array contains up to eight neighbors or search matches. Each result includes direct evidence relative to the selected node in `edges`. The shortest `explorer.path` always runs from consumer to provider. The UI shows the first and last 40 entries of long paths and cycles. JSON retains all entries.
+
+```powershell
+CheKakDroidTrim --call dependency_paths '{"serial":"emulator-5584","user":0,"package":"android","declaredOnly":true,"query":"rro","page":0}'
+```
+
+
 ### APK manifests and components
 
 Open Manifest or Components on a package card, or call `apk_manifest` and `apk_components` through MCP or CLI with `package` and optional `serial` and `user`. Both read all APKs reported by PackageManager for the profile using temporary local copies. The native parser requires no aapt. Each entry in `parts` identifies its split (empty for base) and file SHA-256. The first command returns element trees with string attributes and unresolved resource IDs. The second returns component classes, intent filters, provider authorities and declarations including permissions, queries and libraries. Declared permissions and components may differ from actual grants and active states. The reader rejects inconsistent package names, versions, duplicate splits and changed path lists. Limits include 8 MiB per binary manifest, depth 64 and 16 MiB of compact JSON across parts. Signature verification is a separate archive operation.

@@ -493,6 +493,53 @@ const { chromium } = require("playwright-core"),
       assert(result[1].includes("&#60;demo&#62;"));
       assert(!result[1].includes("<demo>"));
     }
+    await page.evaluate(async () => {
+      await mcpTool("details", { package: "org.example.app0002" });
+    });
+    await page.click('[data-do="x:graph:one"]');
+    await page.waitForSelector("#zgraphRoot");
+    assert.equal(await page.inputValue("#zgraphRoot"), "org.example.app0002");
+    await page.click('[data-do="x:dependency_tree:graph"]');
+    await page.waitForSelector("#depExplorer");
+    assert.equal(await page.locator(".depArrow").innerText(), "→");
+    await page.click(".depNode summary");
+    assert((await page.textContent(".depNode details")).includes("<demo>"));
+    assert.equal(await page.locator("#depExplorer demo").count(), 0);
+    await page.fill("#zdepQuery", "0003");
+    await key("Enter");
+    await page.waitForSelector(".depMap.searching");
+    await page.click(".depNode button");
+    assert.equal(
+      await page.locator(".depHub strong").innerText(),
+      "org.example.app0003",
+    );
+    assert.equal(await page.locator(".depArrow").innerText(), "←");
+    assert.equal(await page.locator(".depPath button").count(), 2);
+    await page.click('[data-do="x:explore:reverse"]');
+    await page.waitForFunction(
+      () => !busy && JSON.parse(report).mode === "dependency_paths",
+    );
+    await page.click('[data-do="x:explore:source"]');
+    await page.waitForFunction(() => !busy && JSON.parse(report).declaredOnly);
+    await page.setViewportSize({ width: 512, height: 380 });
+    assert(
+      await page
+        .locator("#depExplorer")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.click(".depNode button");
+    await page.click('[data-do="x:explore:root"]');
+    await page.waitForFunction(
+      () => !busy && JSON.parse(report).root === "org.example.app0002",
+    );
+    await page.click(".depHub button.accent");
+    assert.equal(await page.inputValue("#query"), "org.example.app0002");
+    await page.click('[data-do="close"]');
+    await page.click('[data-do="reset"]');
+    await page.evaluate(() => {
+      report = "";
+    });
     const privacyPlan = await page.evaluate(async () => {
       const args = {
         serial,

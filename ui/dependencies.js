@@ -1,7 +1,14 @@
 "use strict";
 // Edges point from a consumer to its provider. Only traverse evidence of
 // dependencies. Package visibility alone can connect most of a device.
-function dependencyReport(root, mode, states, catalogs, live) {
+function dependencyReport(
+  root,
+  mode,
+  states,
+  catalogs,
+  live,
+  declaredOnly = false,
+) {
   if (!Object.hasOwn(states, root)) throw Error("Unknown package");
   const out = new Map(),
     incoming = new Map(),
@@ -36,7 +43,7 @@ function dependencyReport(root, mode, states, catalogs, live) {
       x.evidence,
       ["library", "overlay"].includes(x.kind) ? "declared" : "association",
     );
-  for (const { data, format } of catalogs)
+  for (const { data, format } of declaredOnly ? [] : catalogs)
     for (const [id, entry] of Object.entries(data)) {
       for (const target of entry.dependencies || [])
         add(id, target, "catalog", format, "dependencies", "unverified");
@@ -87,6 +94,7 @@ function dependencyReport(root, mode, states, catalogs, live) {
   }
   return {
     mode,
+    declaredOnly,
     root,
     nodes,
     cycles,
@@ -98,8 +106,53 @@ function dependencyReport(root, mode, states, catalogs, live) {
     scanned: live.scanned,
     profilePackages: Object.keys(states).length,
     libraryIssue: live.libraryIssue ?? null,
-    scope:
-      "Profile inventory, PackageManager libraries, overlay targets and unverified catalog claims. Missing links do not establish safety.",
+    scope: declaredOnly
+      ? "Profile inventory, PackageManager libraries and overlay targets only. Missing links do not establish safety."
+      : "Profile inventory, PackageManager libraries, overlay targets and unverified catalog claims. Missing links do not establish safety.",
   };
 }
-if (typeof module !== "undefined") module.exports = dependencyReport;
+
+// Use one page of distinct adjacent packages. Parallel evidence and each
+// direction survive grouping, including self-loops and reciprocal links.
+function dependencyView(data, { node = data.root, query = "", page = 0 } = {}) {
+  const index = new Map(data.nodes.map((n) => [n.id, n]));
+  if (!index.has(node)) throw Error("Node outside traversal");
+  if (typeof query !== "string" || !Number.isSafeInteger(page) || page < 0)
+    throw Error("Invalid graph page or search");
+  const path = [];
+  for (let n = index.get(node); n; n = index.get(n.parent)) path.push(n.id);
+  if (data.mode === "dependency_tree") path.reverse();
+  const neighbors = new Map();
+  for (const edge of data.dependencies) {
+    if (edge.from !== node && edge.to !== node) continue;
+    const id = edge.from === node ? edge.to : edge.from;
+    if (!neighbors.has(id)) neighbors.set(id, []);
+    neighbors.get(id).push(edge);
+  }
+  query = query.trim().toLowerCase();
+  const ids = query
+    ? data.nodes
+        .filter((n) => n.id.toLowerCase().includes(query))
+        .map((n) => n.id)
+    : [...neighbors.keys()].sort();
+  const size = 8;
+  const pages = Math.max(1, Math.ceil(ids.length / size));
+  if (page >= pages) throw Error("Graph page out of range");
+  return {
+    node,
+    query,
+    page,
+    pages,
+    total: ids.length,
+    path,
+    cycle: data.cycles.find((c) => c.includes(node)) || [],
+    items: ids.slice(page * size, (page + 1) * size).map((id) => ({
+      ...index.get(id),
+      edges: neighbors.get(id) || [],
+    })),
+  };
+}
+if (typeof module !== "undefined") {
+  module.exports = dependencyReport;
+  module.exports.view = dependencyView;
+}

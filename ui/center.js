@@ -697,7 +697,17 @@ async function extra(name, a = {}) {
       resolve(a.package);
       if (user.issues.length || user.cached) throw "Incomplete profile";
       const live = await run("Links", { user: profile });
-      return dependencyReport(a.package, name, user.rows, cats, live);
+      if (stop) throw "cancelled";
+      const result = dependencyReport(
+        a.package,
+        name,
+        user.rows,
+        cats,
+        live,
+        a.declaredOnly,
+      );
+      result.explorer = dependencyView(result, a);
+      return result;
     }
     case "profile_dependencies": {
       if (user.issues.length || user.cached) throw "Incomplete profile";
@@ -1426,6 +1436,7 @@ function center(card) {
 async function centerAction(k) {
   const [, name, action] = k.split(":"),
     field = (x) => $("#z" + x)?.value || "";
+  if (name === "explore") return exploreAction(action, k.split(":")[3]);
   if (name === "open") {
     focus = decodeURIComponent(action);
     reset();
@@ -1457,6 +1468,10 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (["dependency_tree", "dependency_paths"].includes(name)) {
+    if (action === "graph") a.package = field("graphRoot");
+    a.query = "";
+  }
   if (name === "reactivation_history" && action === "ack") {
     const prev = JSON.parse(report);
     if (prev.mode !== "reactivation_history") throw "History required";
@@ -1759,4 +1774,53 @@ async function centerAction(k) {
       "";
     tab = 5;
   });
+}
+
+async function exploreAction(action, arg) {
+  const data = JSON.parse(report);
+  if (
+    !["dependency_tree", "dependency_paths"].includes(data.mode) ||
+    !data.explorer
+  )
+    return;
+  const { node, query, page } = data.explorer;
+  if (["reverse", "root", "source"].includes(action)) {
+    const mode =
+      action !== "reverse"
+        ? data.mode
+        : data.mode === "dependency_tree"
+          ? "dependency_paths"
+          : "dependency_tree";
+    await task(async () => {
+      const next = await extra(mode, {
+        package: action === "source" ? data.root : node,
+        declaredOnly:
+          action === "source" ? !data.declaredOnly : data.declaredOnly,
+      });
+      report = JSON.stringify(next, null, 2);
+    });
+  } else {
+    const options = { node, query, page };
+    if (action === "node")
+      Object.assign(options, {
+        node: decodeURIComponent(arg),
+        query: "",
+        page: 0,
+      });
+    else if (action === "find" || action === "clear")
+      Object.assign(options, {
+        query: action === "find" ? $("#zdepQuery").value : "",
+        page: 0,
+      });
+    else if (action === "next" || action === "prev")
+      options.page += action === "next" ? 1 : -1;
+    else return;
+    data.explorer = dependencyView(data, options);
+    report = JSON.stringify(data, null, 2);
+    $("#depExplorer").outerHTML = dependencyExplorer(data);
+    $("#result").textContent = report;
+  }
+  const panel = $("#depExplorer");
+  panel?.focus({ preventScroll: true });
+  panel?.scrollIntoView({ block: "start" });
 }

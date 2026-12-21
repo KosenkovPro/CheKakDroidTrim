@@ -177,6 +177,8 @@ function graph(p, live = { items: [] }) {
   let seen = new Set(p ? [p] : Object.keys(user.rows));
   for (let id of seen) for (let v of adj.get(id) || []) seen.add(v);
   return {
+    mode: "graph",
+    root: p || null,
     nodes: [...seen].map((id) => ({ id, state: user.rows[id] ?? null })),
     edges: [...edges.values()].filter((x) => seen.has(x.from)),
     scope: "catalog + Android libraries",
@@ -655,6 +657,235 @@ function performancePanel(data) {
       )
       .join("") +
     history
+  );
+}
+function graphOverview(data, detail) {
+  const counts = new Map();
+  for (const { from, to } of data.edges) {
+    for (const id of new Set([from, to]))
+      counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  const packages = data.nodes
+    .filter((n) => n.state !== null)
+    .sort(
+      (a, b) =>
+        (counts.get(b.id) || 0) - (counts.get(a.id) || 0) ||
+        a.id.localeCompare(b.id),
+    );
+  const options = packages.map((n) => [
+    n.id,
+    n.id + " · " + (counts.get(n.id) || 0),
+  ]);
+  return (
+    "<h3>" +
+    T("Граф зависимостей", "Dependency graph") +
+    "</h3><p>" +
+    T("Пакеты профиля", "Profile packages") +
+    " · " +
+    packages.length +
+    " / " +
+    data.nodes.length +
+    " · " +
+    T("Связи", "Links") +
+    " · " +
+    data.edges.length +
+    "</p>" +
+    (data.androidIssue
+      ? '<p class="warn">' + esc(data.androidIssue) + "</p>"
+      : "") +
+    "<p>" +
+    T(
+      "Число рядом с пакетом учитывает связи каталогов и библиотек, включая необязательные. Выберите пакет для направленного обхода. Он исключает необязательные библиотеки и учитывает оверлеи.",
+      "Counts include catalog and library links, including optional libraries. Choose a package for directed traversal, which excludes optional libraries and includes overlays.",
+    ) +
+    "</p>" +
+    (packages.length
+      ? '<div class="row"><label>' +
+        T("Начальный пакет", "Starting package") +
+        " " +
+        select("zgraphRoot", options, data.root || packages[0].id) +
+        "</label>" +
+        btn(
+          "x:dependency_tree:graph",
+          T("От чего зависит", "Dependencies"),
+          "outline",
+          "",
+          busy,
+        ) +
+        btn(
+          "x:dependency_paths:graph",
+          T("Кто зависит", "Dependents"),
+          "outline",
+          "",
+          busy,
+        ) +
+        "</div>"
+      : "") +
+    detail
+  );
+}
+function dependencyExplorer(data) {
+  const view = data.explorer;
+  if (!view) return "";
+  const { node, query, page, pages, total, items, path, cycle } = view;
+  const jump = (id) =>
+    btn("x:explore:node:" + encodeURIComponent(id), id, "outline", "", busy);
+  const trail = (ids, separator) =>
+    ids.length <= 80
+      ? ids.map(jump).join(separator)
+      : ids.slice(0, 40).map(jump).join(separator) +
+        " … " +
+        T("Пропущено", "Omitted") +
+        " " +
+        (ids.length - 80) +
+        " … " +
+        ids.slice(-40).map(jump).join(separator);
+  const control = (key, label, disabled = false) =>
+    btn("x:explore:" + key, label, "outline", "", busy || disabled);
+  const backward = data.mode === "dependency_paths";
+  const label = T("Найти пакет в графе", "Find package in graph");
+  const card = (n) => {
+    const incoming = n.edges.some((e) => e.to === node);
+    const outgoing = n.edges.some((e) => e.from === node);
+    const arrow =
+      n.id === node ? "↻" : incoming && outgoing ? "↔" : incoming ? "←" : "→";
+    const direction =
+      n.id === node
+        ? T("Петля", "Self-loop")
+        : incoming && outgoing
+          ? T("Взаимная связь", "Reciprocal")
+          : incoming
+            ? T("Потребитель", "Consumer")
+            : T("Поставщик", "Provider");
+    const declared = n.edges.some((e) => e.confidence === "declared");
+    const evidence = n.edges
+      .map(
+        (e) =>
+          "<p>" +
+          esc(e.from + " → " + e.to) +
+          "<br>" +
+          esc([e.kind, e.source, e.detail].filter(Boolean).join(" · ")) +
+          " · " +
+          (e.confidence === "declared"
+            ? T("Объявлено", "Declared")
+            : T("Не проверено", "Unverified")) +
+          "</p>",
+      )
+      .join("");
+    return (
+      '<div class="depBranch">' +
+      (query
+        ? ""
+        : '<span aria-hidden="true" class="depArrow">' + arrow + "</span>") +
+      '<div class="depNode">' +
+      jump(n.id) +
+      "<small>" +
+      esc(stateName(n.state)) +
+      " · " +
+      T("Глубина", "Depth") +
+      " " +
+      n.distance +
+      "</small>" +
+      (evidence
+        ? '<details><summary class="' +
+          (declared ? "" : "warn") +
+          '">' +
+          direction +
+          " · " +
+          (declared
+            ? T("Объявлено", "Declared")
+            : T("Только каталог", "Catalog only")) +
+          " (" +
+          n.edges.length +
+          ")</summary>" +
+          evidence +
+          "</details>"
+        : "") +
+      "</div></div>"
+    );
+  };
+  return (
+    '<section id="depExplorer" tabindex="-1" aria-labelledby="depTitle"><h4 id="depTitle">' +
+    T("Интерактивный граф", "Interactive graph") +
+    "</h4>" +
+    '<div class="row">' +
+    control(
+      "reverse",
+      backward
+        ? T("К поставщикам", "Show providers")
+        : T("К потребителям", "Show consumers"),
+    ) +
+    control(
+      "source",
+      data.declaredOnly
+        ? T("Включить каталоги", "Include catalogs")
+        : T("Только объявленные", "Declared only"),
+    ) +
+    "</div>" +
+    "<p>" +
+    (data.declaredOnly
+      ? T("Источники Android", "Android sources")
+      : T("Android и каталоги", "Android and catalogs")) +
+    " · " +
+    T(
+      "Кратчайший путь от потребителя к поставщику",
+      "Shortest path from consumer to provider",
+    ) +
+    "</p>" +
+    '<div class="depPath">' +
+    trail(path, " → ") +
+    "</div>" +
+    (cycle.length
+      ? '<details class="warn"><summary>' +
+        T("Входит в цикл", "In a cycle") +
+        " · " +
+        cycle.length +
+        '</summary><div class="depPath">' +
+        trail(cycle, "") +
+        "</div></details>"
+      : "") +
+    '<form class="row" id="depSearch"><input type="search" id="zdepQuery" class="grow" aria-label="' +
+    label +
+    '" placeholder="' +
+    label +
+    '" value="' +
+    esc(query) +
+    '"><button type="submit" class="outline">' +
+    T("Найти", "Search") +
+    "</button></form>" +
+    '<div class="row">' +
+    (query ? control("clear", T("К соседям", "Back to neighbors")) : "") +
+    '<strong role="status">' +
+    (query
+      ? T("Совпадения", "Matches")
+      : T("Соседи в этом обходе", "Neighbors in traversal")) +
+    " · " +
+    total +
+    "</strong>" +
+    (pages > 1
+      ? control("prev", T("Назад", "Previous"), page === 0) +
+        (page + 1) +
+        " / " +
+        pages +
+        control("next", T("Далее", "Next"), page + 1 === pages)
+      : "") +
+    "</div>" +
+    '<div class="depMap ' +
+    (query ? "searching" : "") +
+    '"><div class="depHub"><strong>' +
+    esc(node) +
+    "</strong><small>" +
+    esc(stateName(data.nodes.find((n) => n.id === node).state)) +
+    "</small>" +
+    btn(
+      "x:open:" + encodeURIComponent(node),
+      T("Карточка", "Details"),
+      "accent",
+    ) +
+    control("root", T("Начать отсюда", "Start here"), node === data.root) +
+    '</div><div class="depLeaves">' +
+    items.map(card).join("") +
+    "</div></div></section>"
   );
 }
 function analysisPanel(data, raw) {
@@ -1651,6 +1882,7 @@ function analysisPanel(data, raw) {
       detail
     );
   }
+  if (data?.mode === "graph") return graphOverview(data, detail);
   if (["dependency_tree", "dependency_paths"].includes(data?.mode)) {
     const reverse = data.mode === "dependency_paths";
     const item = (id) => btn("x:open:" + encodeURIComponent(id), id, "accent");
@@ -1689,6 +1921,7 @@ function analysisPanel(data, raw) {
       data.scanned +
       " / " +
       data.profilePackages +
+      dependencyExplorer(data) +
       (data.externalLibraries.length
         ? "<h4>" +
           T(

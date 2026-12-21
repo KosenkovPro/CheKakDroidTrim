@@ -1233,6 +1233,11 @@ async function action(k) {
   } else return file(k);
   render();
 }
+document.addEventListener("submit", (e) => {
+  if (e.target.id !== "depSearch") return;
+  e.preventDefault();
+  if (!busy) exploreAction("find").catch(toast);
+});
 document.addEventListener("click", (e) => {
   let k = e.target.closest("button")?.dataset.do;
   if (k) return action(k).catch(toast);

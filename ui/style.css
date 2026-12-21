@@ -580,3 +580,143 @@ main {
     width: 100%;
   }
 }
+
+#depExplorer {
+  container-type: inline-size;
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+#depExplorer button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#depExplorer summary {
+  cursor: pointer;
+}
+.depPath {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-height: 160px;
+  overflow: auto;
+  padding: 5px;
+  margin-bottom: 12px;
+  color: var(--blue);
+}
+.depMap {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+}
+.depHub,
+.depNode {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 12px;
+}
+.depHub {
+  border: 1px solid var(--blue);
+  background: var(--tint);
+}
+.depHub strong {
+  color: var(--blue);
+}
+.depBranch {
+  display: flex;
+  align-items: center;
+  padding: 5px 0;
+  position: relative;
+}
+.depBranch:before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  height: 100%;
+  border-left: 1px solid var(--blue);
+}
+.depBranch:first-child:before {
+  top: 50%;
+  height: 50%;
+}
+.depBranch:last-child:before {
+  bottom: 50%;
+  height: 50%;
+}
+.depBranch:only-child:before,
+.searching .depBranch:before {
+  display: none;
+}
+.depArrow {
+  flex: 0 0 52px;
+  font-size: 23px;
+  text-align: right;
+  color: var(--blue);
+  padding-right: 4px;
+}
+.depArrow:before {
+  content: "";
+  display: block;
+  width: 14px;
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  border-top: 1px solid var(--blue);
+}
+.depLeaves {
+  position: relative;
+}
+.depLeaves:not(:empty):before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  border-top: 1px solid var(--blue);
+}
+.searching .depLeaves:before {
+  display: none;
+}
+.searching .depLeaves {
+  padding-left: 12px;
+}
+.depNode {
+  flex: 1;
+}
+@container (max-width: 530px) {
+  .depMap {
+    display: block;
+  }
+  .depLeaves:not(:empty):before {
+    display: none;
+  }
+  .depArrow {
+    flex-basis: 36px;
+  }
+  .depArrow:before {
+    display: none;
+  }
+  .depBranch:before {
+    left: 4px;
+  }
+  .depBranch:first-child:before {
+    top: 0;
+    height: 100%;
+  }
+  .depBranch:only-child:before {
+    display: block;
+    bottom: 50%;
+    height: 50%;
+    top: auto;
+  }
+  .searching .depBranch:before {
+    display: none;
+  }
+}
