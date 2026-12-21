@@ -20,8 +20,11 @@ async function route(action, previous) {
       assert.equal(kind, "Probe");
       assert.equal(args.package, "demo");
       assert.equal(args.user, 10);
-      assert(args.op.startsWith("decompile:methods:"));
-      return JSON.parse(args.op.slice("decompile:methods:".length));
+      const prefix = action.startsWith("apk_")
+        ? "apk_view:"
+        : "decompile:methods:";
+      assert(args.op.startsWith(prefix));
+      return JSON.parse(args.op.slice(prefix.length));
     },
     previous: JSON.stringify({ package: "demo", run: "pin", ...previous }),
   });
@@ -74,4 +77,21 @@ test("exact definition filter survives pagination", async () => {
     query: "run",
     offset: 80,
   });
+});
+
+test("APK resource pagination keeps the package, type, query and fingerprint", async () => {
+  assert.deepEqual(
+    await route("apk_resources:next", {
+      next: 160,
+      kind: "string",
+      query: "apple",
+    }),
+    {
+      mode: "apk_resources",
+      kind: "string",
+      query: "apple",
+      offset: 160,
+      run: "pin",
+    },
+  );
 });

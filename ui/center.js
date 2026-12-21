@@ -231,6 +231,8 @@ const toolsExtra = new Set([
   "validate_plan",
   "dependency_tree",
   "dependency_paths",
+  "apk_certificates",
+  "apk_resources",
   "apk_manifest",
   "apk_components",
   "dex_scan",
@@ -624,6 +626,20 @@ async function extra(name, a = {}) {
       await sync();
       return result;
     }
+    case "apk_certificates":
+      return probe(a.package, "apk_view:" + JSON.stringify({ mode: name }));
+    case "apk_resources":
+      return probe(
+        a.package,
+        "apk_view:" +
+          JSON.stringify({
+            mode: name,
+            query: a.query,
+            kind: a.kind,
+            offset: a.offset,
+            run: a.run,
+          }),
+      );
     case "apk_manifest":
     case "apk_components":
     case "dex_scan":
@@ -1049,6 +1065,23 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "apk_resources") {
+    a.query = "";
+    if (action) {
+      const prev = JSON.parse(report);
+      a.package = prev.package;
+      a.run = prev.run;
+      if (action === "search") {
+        a.query = field("resource");
+        a.kind = field("resourceType");
+      } else {
+        a.query = prev.query;
+        a.kind = prev.kind;
+        a.offset =
+          action === "next" ? prev.next : Math.max(0, prev.offset - 80);
+      }
+    }
+  }
   if (methodTools.includes(name)) {
     a.query = "";
     if (action) {

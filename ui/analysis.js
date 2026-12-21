@@ -204,6 +204,157 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "apk_resources" || data?.mode === "apk_certificates") {
+    const label = (i) =>
+      "APK " + i + " · " + esc(data.parts[i].split || "base");
+    let html =
+      "<h3>" +
+      esc(data.package) +
+      "</h3>" +
+      (data.complete
+        ? ""
+        : "<p>" + T("Неполные данные", "Partial results") + "</p>");
+    if (data.mode === "apk_certificates") {
+      const cert = (c) =>
+        "<p>" +
+        esc(c.subject) +
+        "<br>" +
+        esc(c.keyAlgorithm) +
+        " · " +
+        esc(c.certificateAlgorithm) +
+        "<br>" +
+        esc(c.notBefore) +
+        " — " +
+        esc(c.notAfter) +
+        "<br>SHA-256 · <code>" +
+        esc(c.sha256) +
+        "</code></p>";
+      html +=
+        "<h4>" +
+        (!data.allVerified
+          ? T(
+              "Не все подписи подтверждены",
+              "Some signatures could not be verified",
+            )
+          : data.sameSigners
+            ? T(
+                "Подписи проверены, подписанты совпадают",
+                "Signatures verified, signer sets match",
+              )
+            : T("Подписанты различаются", "Signer sets differ")) +
+        "</h4><p>" +
+        T(
+          "Проверка подписи не подтверждает личность издателя. Отдельная подпись v4 не проверялась.",
+          "Signature verification does not establish publisher identity. Detached v4 was not checked.",
+        ) +
+        "</p>";
+      return (
+        html +
+        data.parts
+          .map(
+            (part, i) =>
+              "<details " +
+              (i === 0 || !part.verified ? "open" : "") +
+              "><summary>" +
+              label(i) +
+              " · " +
+              (part.verified
+                ? T("Проверено", "Verified")
+                : T("Нет подтверждения", "Unverified")) +
+              "</summary>" +
+              "<p>" +
+              esc(
+                part.failure ||
+                  Object.keys(part.schemes || {})
+                    .filter((k) => part.schemes[k])
+                    .join(", "),
+              ) +
+              "</p>" +
+              (part.signers || []).map(cert).join("") +
+              (part.lineage?.length
+                ? "<h4>" +
+                  T("История ключей", "Signing lineage") +
+                  "</h4>" +
+                  part.lineage.map(cert).join("")
+                : "") +
+              (part.sourceStamp
+                ? "<h4>" +
+                  T("Метка источника", "Source stamp") +
+                  "</h4>" +
+                  cert(part.sourceStamp)
+                : "") +
+              "<p>" +
+              esc(
+                [...(part.errors || []), ...(part.warnings || [])].join(", "),
+              ) +
+              "</p></details>",
+          )
+          .join("") +
+        detail
+      );
+    }
+    const b = (key, title) =>
+      btn("x:apk_resources:" + key, title, "outline", "", busy);
+    const nav =
+      (data.offset ? b("back", "←") : "") + (data.next ? b("next", "→") : "");
+    html +=
+      '<input id="zresource" aria-label="' +
+      T("Поиск ресурсов", "Search resources") +
+      '" value="' +
+      esc(data.query) +
+      '">' +
+      select(
+        "zresourceType",
+        [
+          ["", T("Все типы", "All types")],
+          ...Object.entries(data.kinds).map(([k, n]) => [k, k + " · " + n]),
+        ],
+        data.kind,
+      ) +
+      b("search", T("Найти", "Search")) +
+      " " +
+      data.matches +
+      " " +
+      nav;
+    return (
+      html +
+      "<details><summary>" +
+      T("Части APK", "APK parts") +
+      "</summary>" +
+      data.parts
+        .map(
+          (v, i) =>
+            "<p>" +
+            label(i) +
+            " · " +
+            esc(v.failure || v.entries || 0) +
+            "</p>",
+        )
+        .join("") +
+      "</details>" +
+      "<div class='reportList'>" +
+      data.rows
+        .map(
+          (r) =>
+            "<p>" +
+            label(r.part) +
+            " · " +
+            esc(r.id) +
+            " · " +
+            esc(r.config || "default") +
+            "<br><b>" +
+            esc(r.type + "/" + r.name) +
+            "</b><br>" +
+            esc(r.value) +
+            (r.truncated ? "…" : "") +
+            "</p>",
+        )
+        .join("") +
+      "</div>" +
+      nav +
+      detail
+    );
+  }
   if (typeof methodTools !== "undefined" && methodTools.includes(data?.mode)) {
     const b = (key, label) => btn("x:" + key, label, "outline", "", busy);
     const part = (i) =>

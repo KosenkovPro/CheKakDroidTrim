@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--apk-view-only") ||
     process.argv.includes("--dex-index-only") ||
     process.argv.includes("--profile-links-only") ||
     safeOnly ||
@@ -124,6 +125,79 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (
+    process.argv.includes("--apk-view-only") ||
+    !process.argv.some((x) => x.endsWith("-only"))
+  ) {
+    const base = { serial, user: 0, package: pkg };
+    const c = await tool("apk_certificates", base);
+    assert(c.complete && c.allVerified && c.sameSigners);
+    assert.equal(c.parts.length, 1);
+    assert.match(c.parts[0].signers[0].sha256, /^[a-f0-9]{64}$/);
+    const first = await tool("apk_resources", { ...base, kind: "string" });
+    assert(first.complete);
+    assert.equal(first.matches, first.kinds.string);
+    assert.equal(first.next, 80);
+    const page = await tool("apk_resources", {
+      ...base,
+      kind: "string",
+      run: first.run,
+      offset: first.next,
+    });
+    assert.equal(page.offset, 80);
+    assert.equal(
+      new Set([...page.rows, ...first.rows].map((r) => r.id + " " + r.config))
+        .size,
+      160,
+    );
+    const query = first.rows[0].id;
+    const search = await tool("apk_resources", {
+      ...base,
+      query,
+      run: first.run,
+    });
+    assert(search.matches > 0 && search.rows.some((r) => r.id === query));
+    console.log(
+      "resources",
+      first.parts[0].entries,
+      "strings",
+      first.matches,
+      "scheme",
+      c.parts[0].schemes,
+    );
+    const split = { ...base, package: "com.android.vending" };
+    const signed = await tool("apk_certificates", split);
+    console.log(
+      "signatures",
+      signed.parts.length,
+      signed.allVerified,
+      signed.sameSigners,
+      signed.parts.map((p) => p.failure || p.errors),
+    );
+    assert(
+      signed.parts.length > 1 &&
+        signed.complete &&
+        signed.allVerified &&
+        signed.sameSigners,
+    );
+    const tables = await tool("apk_resources", split);
+    console.log(
+      "split tables",
+      tables.parts.map((p) => p.failure || p.entries || 0),
+      tables.matches,
+    );
+    assert(tables.complete && tables.parts.length === signed.parts.length);
+    assert.equal(
+      tables.matches,
+      tables.parts.reduce((n, x) => n + (x.entries || 0), 0),
+    );
+    await assert.rejects(
+      tool("apk_resources", { ...split, offset: 80, run: first.run }),
+      /stale APK/,
+    );
+    await tool("sync", { serial });
+    if (process.argv.includes("--apk-view-only")) return;
+  }
   if (
     process.argv.includes("--dex-index-only") ||
     !process.argv.some((x) => x.endsWith("-only"))

@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 const JAR: &str = "jadx-1.5.7-all.jar";
 const DIGEST: &str = "31d8d8add65e5c7fcc130c9acc006a45466a1345155d722fb6577e0975136ecf";
-fn checked(dir: &Path) -> R<PathBuf> {
+pub(crate) fn checked(dir: &Path) -> R<PathBuf> {
     let jar = dir.join(JAR);
     let mut h = Sha256::new();
     std::io::copy(
@@ -229,6 +229,50 @@ fn method_request(request: &str, pin: &str, count: usize) -> R<MethodRequest> {
     Ok(q)
 }
 
+pub(crate) enum Reader {
+    Method,
+    Apk,
+}
+pub(crate) fn run_helper(
+    input: &Path,
+    jar: &Path,
+    log: &Path,
+    request: &impl serde::Serialize,
+    count: usize,
+    reader: Reader,
+) -> R<Value> {
+    let (name, source) = match reader {
+        Reader::Method => ("MethodView.java", include_str!("MethodView.java")),
+        Reader::Apk => ("ApkView.java", include_str!("ApkView.java")),
+    };
+    fs::write(input.join(name), source).map_err(err)?;
+    fs::write(
+        input.join("request.json"),
+        serde_json::to_vec(request).map_err(err)?,
+    )
+    .map_err(err)?;
+    let mut command = java_command(input, jar);
+    command.arg(name).arg(count.to_string());
+    if !execute(command, log)?.success() {
+        let mut msg = vec![];
+        fs::File::open(log)
+            .map_err(err)?
+            .take(2048)
+            .read_to_end(&mut msg)
+            .map_err(err)?;
+        return Err(format!(
+            "APK reader (JDK 17+ required): {}",
+            String::from_utf8_lossy(&msg).replace(input.to_string_lossy().as_ref(), "<input>")
+        ));
+    }
+    serde_json::from_reader(
+        fs::File::open(input.join("result.json"))
+            .map_err(err)?
+            .take(8 << 20),
+    )
+    .map_err(err)
+}
+
 fn method_view(
     input: &Path,
     jar: &Path,
@@ -238,36 +282,7 @@ fn method_view(
     count: usize,
 ) -> R<Value> {
     let q = method_request(request, pin, count)?;
-    fs::write(
-        input.join("MethodView.java"),
-        include_str!("MethodView.java"),
-    )
-    .map_err(err)?;
-    fs::write(
-        input.join("request.json"),
-        serde_json::to_vec(&q).map_err(err)?,
-    )
-    .map_err(err)?;
-    let mut command = java_command(input, jar);
-    command.arg("MethodView.java").arg(count.to_string());
-    if !execute(command, log)?.success() {
-        let mut msg = vec![];
-        fs::File::open(log)
-            .map_err(err)?
-            .take(2048)
-            .read_to_end(&mut msg)
-            .map_err(err)?;
-        return Err(format!(
-            "DEX reader (JDK 17+ required): {}",
-            String::from_utf8_lossy(&msg).replace(input.to_string_lossy().as_ref(), "<input>")
-        ));
-    }
-    let mut out: Value = serde_json::from_reader(
-        fs::File::open(input.join("result.json"))
-            .map_err(err)?
-            .take(8 << 20),
-    )
-    .map_err(err)?;
+    let mut out = run_helper(input, jar, log, &q, count, Reader::Method)?;
     if q.mode == "dex_compare" && !out["smali"].is_string() {
         return Err("Unknown method".into());
     }

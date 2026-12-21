@@ -1396,6 +1396,62 @@
     }
   },
   {
+    "name": "apk_certificates",
+    "description": "Verify embedded APK signatures, compare signer SHA-256 sets across splits and inspect X.509, signing lineage and source stamp. Does not establish publisher trust or check detached v4 signatures. Requires jadx_setup and JDK 17+.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "apk_resources",
+    "description": "Search resources.arsc by ID, name, configuration or value across all APK parts. Optional kind filters exact resource type. Supply run with offset for the next page. Requires jadx_setup and JDK 17+.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "run": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "apk_components",
     "description": "List Android components, intent filters, provider authorities, permissions and queries by APK",
     "inputSchema": {

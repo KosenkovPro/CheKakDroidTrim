@@ -578,6 +578,8 @@ function details() {
     ) +
     btn("x:dex_classes", T("Классы DEX", "DEX classes"), "outline") +
     btn("x:dex_sources", T("Исходники", "Sources"), "outline") +
+    btn("x:apk_certificates", T("Подписи APK", "APK signatures"), "outline") +
+    btn("x:apk_resources", T("Ресурсы APK", "APK resources"), "outline") +
     btn("x:apk_manifest", T("Манифест", "Manifest"), "outline") +
     btn("x:apk_components", T("Компоненты", "Components"), "outline") +
     btn("x:dex_scan", T("DEX и место", "DEX and space"), "outline") +

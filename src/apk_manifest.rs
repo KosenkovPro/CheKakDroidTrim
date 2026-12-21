@@ -94,7 +94,9 @@ pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R
             ));
         }
         version = Some(v);
-        let mut part = if op == "apk_manifest" {
+        let mut part = if op == "apk_identity" {
+            json!({"version":version})
+        } else if op == "apk_manifest" {
             json!({"manifest":root})
         } else {
             summarize(p, &root)

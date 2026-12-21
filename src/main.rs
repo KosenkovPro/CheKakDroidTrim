@@ -15,6 +15,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use trim_core::{actions::*, data::*, *};
 mod apk_manifest;
+mod apk_view;
 mod archive;
 mod decompile;
 mod dex;

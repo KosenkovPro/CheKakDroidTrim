@@ -383,7 +383,30 @@ const { chromium } = require("playwright-core"),
         { ...x, mode: "dex_compare", java: "<script>", smali: "<bad>" },
         "",
       );
+      const resources = analysisPanel(
+        {
+          ...x,
+          mode: "apk_resources",
+          query: '"><bad>',
+          kinds: { "<script>": 2 },
+          next: 80,
+          rows: [{ part: 0, value: "<bad>" }],
+        },
+        "",
+      );
+      const signatures = analysisPanel(
+        {
+          ...x,
+          mode: "apk_certificates",
+          parts: [{ split: "<bad>", signers: [{ subject: "<script>" }] }],
+        },
+        "",
+      );
       return [
+        ![resources, signatures].some((v) => /<bad>|<script>/.test(v)),
+        signatures.includes("Не все подписи подтверждены"),
+        resources.includes("x:apk_resources:next"),
+        resources.includes("x:apk_resources:search"),
         index.includes("x:dex_compare:method:0"),
         index.includes("x:dex_methods:next"),
         compare.includes("x:dex_references:selected"),

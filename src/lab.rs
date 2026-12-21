@@ -128,7 +128,8 @@ pub fn inspect_indexed(
         return Err("Unknown target".into());
     }
     let s = &d.serial;
-    let manifests = matches!(op, "apk_manifest" | "apk_components");
+    let view = op.strip_prefix("apk_view:");
+    let manifests = view.is_some() || matches!(op, "apk_manifest" | "apk_components");
     let dump = if manifests {
         String::new()
     } else {
@@ -202,6 +203,9 @@ pub fn inspect_indexed(
     if manifests {
         if apk_paths(t, s, user, p)? != paths {
             return Err("APK set changed during inspection".into());
+        }
+        if let Some(request) = view {
+            return apk_view::inspect(dir, temp.path(), files, s, user, p, request);
         }
         let n = files.len();
         let mut report = apk_manifest::inspect(temp.path(), files, p, user, op)?;
@@ -372,13 +376,79 @@ fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Path) -> R<()>
         }
         fs::write(path, bytes).map_err(err)?;
     } else {
-        t.run(&["-s", s, "pull", remote, path.to_str().ok_or("path")?])?;
+        let args = ["-s", s, "pull", remote, path.to_str().ok_or("path")?];
+        if let Err(e) = t.run(&args) {
+            if e != "exit 1" || stopped() {
+                return Err(e);
+            }
+            // Some ADB transfers terminate after writing only a prefix. Never
+            // accept a retry unless the shell independently confirms its hash.
+            let expected = shell(t, s, &format!("sha256sum {remote}"))?;
+            fs::File::create(path).map_err(err)?;
+            t.run(&args)?;
+            let mut h = Sha256::new();
+            let size =
+                std::io::copy(&mut fs::File::open(path).map_err(err)?, &mut h).map_err(err)?;
+            if size == 0
+                || expected.split_whitespace().next()
+                    != Some(format!("{:x}", h.finalize()).as_str())
+            {
+                return Err("APK retry checksum mismatch".into());
+            }
+        }
     }
     Ok(())
 }
 #[cfg(test)]
 mod apk_tests {
     use super::*;
+    #[test]
+    fn partial_pull_retries_once_and_checks_hash() {
+        struct Partial {
+            calls: usize,
+            expected: String,
+        }
+        impl Transport for Partial {
+            fn run(&mut self, a: &[&str]) -> R<String> {
+                self.calls += 1;
+                match self.calls {
+                    1 => {
+                        fs::write(a[4], b"partial transfer").unwrap();
+                        Err("exit 1".into())
+                    }
+                    2 => {
+                        assert_eq!(&a[3..], &["sha256sum", "/system/base.apk"]);
+                        Ok(self.expected.clone())
+                    }
+                    3 => {
+                        assert_eq!(fs::metadata(a[4]).unwrap().len(), 0);
+                        fs::write(a[4], b"complete").unwrap();
+                        Ok(String::new())
+                    }
+                    _ => panic!("too many attempts"),
+                }
+            }
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        for ok in [true, false] {
+            let mut t = Partial {
+                calls: 0,
+                expected: hash(if ok { b"complete" } else { b"different" }),
+            };
+            assert_eq!(
+                copy_apk(
+                    &mut t,
+                    "emulator-test",
+                    "/system/base.apk",
+                    &tmp.path().join("0.apk")
+                )
+                .is_ok(),
+                ok
+            );
+            assert_eq!(t.calls, 3);
+        }
+    }
+
     #[test]
     fn apex_versions_and_unsafe_paths() {
         assert!(valid_apk_path(
