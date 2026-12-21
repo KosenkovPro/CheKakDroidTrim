@@ -32,6 +32,7 @@ function guard() {
   if (
     process.argv.includes("--privacy-profiles-only") ||
     process.argv.includes("--reactivation-only") ||
+    process.argv.includes("--list-only") ||
     process.argv.includes("--performance-only") ||
     process.argv.includes("--privacy-only") ||
     process.argv.includes("--kit-only") ||
@@ -180,6 +181,45 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--list-only")) {
+    const first = await tool("packages", {
+      query: "",
+      category: "",
+      state: "",
+      risk: "",
+      limit: 1,
+    });
+    assert(first.total > 1);
+    assert.deepEqual(first.cursor, { offset: 0, package: first.items[0].p });
+    const last = await tool("packages", { offset: first.total - 1, limit: 1 });
+    assert.deepEqual(last.cursor, {
+      offset: first.total - 1,
+      package: last.items[0].p,
+    });
+    assert.deepEqual((await tool("status", {})).cursor, last.cursor);
+    const opened = await tool("details", { package: first.cursor.package });
+    assert.deepEqual(opened.cursor, first.cursor);
+    const closed = await tool("details", { package: "" });
+    assert.deepEqual(closed.cursor, first.cursor);
+    const empty = await tool("packages", { query: "no.such.package.zzzz" });
+    assert.equal(empty.cursor, null);
+    assert.deepEqual((await tool("status", {})).selected, s.selected);
+    guard();
+    const cli = JSON.parse(
+      execFileSync(
+        "target/lab.exe",
+        [
+          "--call",
+          "packages",
+          JSON.stringify({ offset: first.total - 1, limit: 1 }),
+        ],
+        { encoding: "utf8", timeout: 90000 },
+      ),
+    );
+    assert.deepEqual(cli.cursor, last.cursor);
+    console.log("PASS MCP + CLI cursor", last.cursor);
+    return;
+  }
   if (process.argv.includes("--reactivation-only")) {
     const watch = () => tool("reactivation_history", { serial });
     const sync = async () => {

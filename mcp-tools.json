@@ -52,7 +52,7 @@
   },
   {
     "name": "packages",
-    "description": "Filter packages in the UI and return a page. Defaults to current filters. Use empty strings to clear filters.",
+    "description": "Filter packages in the UI and return a page. An in-range offset positions the list cursor without selecting a package. Defaults to current filters. Use empty strings to clear filters.",
     "inputSchema": {
       "type": "object",
       "properties": {

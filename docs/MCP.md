@@ -19,7 +19,7 @@ tool_timeout_sec = 300
 | status | Устройства, профили, ограничения, область, состояние UI и прогресс |
 | sync | Поиск, выбор serial, ожидание wait, перечитывание |
 | profile | serial, user и при необходимости retry для выбранного профиля |
-| packages | Фильтры query, state, category, risk и страница offset, limit до 500. Для сброса передайте пустые строки. Для режима UAD используйте Enabled и Recommended |
+| packages | Фильтры query, state, category, risk и страница offset, limit до 500. При допустимом offset курсор переходит на соответствующую строку без изменения выбора. В packages, details и status поле cursor содержит offset с нуля и package либо null при отсутствии активной строки. Для сброса передайте пустые строки. Для режима UAD используйте Enabled и Recommended |
 | details | Открыть package, изменить note. Пустой package закрывает карточку |
 | select | add, remove, replace, allFiltered, clearFiltered или clear |
 | preview | Построить план без исполнения |

@@ -319,6 +319,133 @@ const { chromium } = require("playwright-core"),
     );
     await page.waitForSelector(".item", { timeout: 4000 });
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
+    const key = (name) => page.keyboard.press(name);
+    const activeOption = () =>
+      page.evaluate(() => {
+        const list = document.querySelector("#scroll");
+        const item = document.getElementById(
+          list.getAttribute("aria-activedescendant"),
+        );
+        if (!item || document.activeElement !== list) return null;
+        const rect = item.getBoundingClientRect();
+        const bounds = list.getBoundingClientRect();
+        return {
+          id: item.id,
+          selected: item.getAttribute("aria-selected"),
+          size: item.getAttribute("aria-setsize"),
+          visible:
+            rect.top >= bounds.top - 1 &&
+            rect.bottom <= bounds.bottom + 1 &&
+            rect.top >= -1 &&
+            rect.bottom <= innerHeight + 1,
+        };
+      });
+    for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5]) {
+      await page.setViewportSize({
+        width: Math.floor(1280 / scale),
+        height: Math.floor(720 / scale),
+      });
+      await key("Control+f");
+      await key("ArrowDown");
+      await key("Home");
+      await key("ArrowDown");
+      assert.equal((await activeOption()).id, "pkg1");
+      await key("PageDown");
+      assert.notEqual((await activeOption()).id, "pkg1");
+      await key("PageUp");
+      await key("End");
+      const tail = await activeOption();
+      assert.deepEqual(
+        tail,
+        { id: "pkg4999", selected: "false", size: "5000", visible: true },
+        "End at " + scale + " " + JSON.stringify(tail),
+      );
+      await key("Space");
+      assert.equal((await activeOption()).selected, "true");
+      await key("Enter");
+      assert(
+        await page
+          .locator("aside [data-do=close]")
+          .evaluate((el) => el === document.activeElement),
+      );
+      assert(await page.isVisible("#query"));
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        "Overflow " + scale,
+      );
+      await key("Escape");
+      assert.deepEqual(await activeOption(), { ...tail, selected: "true" });
+      await key("Space");
+      await key("Home");
+      assert.equal((await activeOption()).id, "pkg0");
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => {
+      (opts().view ??= {}).compact = true;
+      render();
+    });
+    await key("Control+f");
+    await key("ArrowDown");
+    await key("End");
+    assert.equal((await activeOption()).visible, true);
+    await page.evaluate(
+      () => (document.querySelector("#scroll").scrollTop = 36000),
+    );
+    await page.waitForFunction(
+      () => document.querySelector(".cursor")?.dataset.i < 2000,
+    );
+    assert.equal((await activeOption()).visible, true);
+    await key("Home");
+    await key("Enter");
+    await key("Space");
+    assert.equal((await activeOption()).id, "pkg0");
+    await page.evaluate(() => {
+      opts().view.compact = false;
+      render();
+    });
+    await page.evaluate(() => {
+      window.confirmKeys = confirmPlan("test");
+    });
+    await key("Control+f");
+    assert(
+      await page
+        .locator("dialog [data-do=no]")
+        .evaluate((el) => el === document.activeElement),
+    );
+    await key("Escape");
+    assert.equal(await page.evaluate(() => window.confirmKeys), false);
+    await page.fill("#query", "no.such.package.zzzz");
+    assert.equal(
+      await page.getAttribute("#scroll", "aria-activedescendant"),
+      null,
+    );
+    await page.fill("#query", "");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const paging = await page.evaluate(async () => {
+      const last = await mcpTool("packages", { offset: 4999, limit: 1 });
+      const status = await mcpTool("status", {});
+      const first = await mcpTool("packages", { offset: 0, limit: 1 });
+      const detail = await mcpTool("details", { package: last.items[0].p });
+      const closed = await mcpTool("details", { package: "" });
+      await mcpTool("packages", { offset: 0, limit: 1 });
+      return [
+        last.cursor,
+        status.cursor,
+        first.cursor,
+        detail.cursor,
+        closed.cursor,
+        status.selected,
+      ];
+    });
+    assert.deepEqual(paging[0], {
+      offset: 4999,
+      package: "org.example.app4999",
+    });
+    for (const i of [1, 3, 4]) assert.deepEqual(paging[i], paging[0]);
+    assert.equal(paging[2].offset, 0);
+    assert.deepEqual(paging[5], []);
     const analysis = await page.evaluate(() => {
       const sample = {
         name: "classes.dex",

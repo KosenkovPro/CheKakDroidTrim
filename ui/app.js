@@ -40,6 +40,7 @@ let serial = "",
   latest = "",
   stop = false,
   offset = 0,
+  cursor = 0,
   events = [],
   historyRows = [],
   waiting = false;
@@ -71,6 +72,9 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
   $("#actions").innerHTML =
     btn("no", T("Отмена", "Cancel"), "outline") + btn("yes", ok, "primary");
   m.returnValue = "";
+  m.setAttribute("aria-label", T("Подтверждение действия", "Confirm action"));
+  m.setAttribute("aria-describedby", "confirmText");
+  m.querySelector("pre").id = "confirmText";
   m.showModal();
   m.querySelector("button").focus();
   return new Promise(
@@ -158,7 +162,7 @@ function refresh() {
 }
 function reset() {
   query = category = risk = state = "";
-  offset = 0;
+  offset = cursor = 0;
 }
 function changeDevice(v) {
   report = "";
@@ -488,7 +492,7 @@ function footer() {
   let a = rows.filter((r) => selected.has(r.p)),
     hidden = a.length - filtered.filter((r) => selected.has(r.p)).length;
   $("footer").innerHTML = busy
-    ? `<span id="phase">${esc(phase)}</span>` +
+    ? `<span id="phase" role="status">${esc(phase)}</span>` +
       btn("cancel", T("Остановить", "Stop"), "outline push")
     : (stale || user?.cached
         ? `<b class="warn">${T("Данные устарели", "Stale data")} · ${esc(status() || "offline")}</b>`
@@ -496,7 +500,13 @@ function footer() {
       (tab || !d
         ? esc(adb.split("\n")[0] || phase)
         : `<span>${T("Выбрано", "Selected")} ${a.length} · ${T("скрыто", "hidden")} ${hidden}</span>` +
-          btn("clear", "×", "muted", "", !a.length) +
+          btn(
+            "clear",
+            T("Снять выбор", "Clear selection"),
+            "muted",
+            "",
+            !a.length,
+          ) +
           btn("txt", T("Импорт TXT", "Import TXT"), "push") +
           btn("export", T("Экспорт", "Export"), "", "", !a.length) +
           buttons(a, "batch"));
@@ -526,18 +536,32 @@ function table() {
       .sort()
       .map((v) => [v, k === "s" ? stateName(v) : v]);
   $("main").innerHTML =
-    `<div class="work"><div class="list"><div class="tools"><input type="search" class="grow" id="query" placeholder="${T("Поиск по ID или имени", "Find ID or name")}" value="${esc(query)}">
+    `<div class="work"><div class="list"><div class="tools"><input type="search" class="grow" id="query" aria-label="${T("Поиск по ID или имени", "Find ID or name")}" placeholder="${T("Поиск по ID или имени", "Find ID or name")}" value="${esc(query)}">
 ${select("state", [["", T("Состояние", "State")], ...values("s")], state)}
 ${select("category", [["", T("Категория", "Category")], ...values("cat")], category)}
 ${select("risk", [["", T("Оценка", "Rating")], ...values("risk"), ...(!rows.some((r) => r.risk === "Recommended") ? [["Recommended", "Recommended"]] : [])], risk)}
 ${btn("uad", T("Как в UAD", "UAD filter"), "outline") + btn("reset", T("Сброс", "Reset"), "accent")}</div>
-<div class="row"><strong id="count"></strong><small>${T("С описанием", "Described")} ${rows.filter((r) => r.a.some((x) => x.description)).length} · ${T("Без каталога", "Unlisted")} ${rows.filter((r) => !r.a.length).length}</small><small class="push" title="${T("Все / установлены / активны / отключены", "Known / installed / enabled / disabled")}">${user.counts.join(" / ")}</small>${btn("retry", T("Перечитать профиль", "Retry profile"), "accent", "", busy || user.id === null)}</div>
+<div class="row"><strong id="count" role="status"></strong><small>${T("С описанием", "Described")} ${rows.filter((r) => r.a.some((x) => x.description)).length} · ${T("Без каталога", "Unlisted")} ${rows.filter((r) => !r.a.length).length}</small><small class="push" title="${T("Все / установлены / активны / отключены", "Known / installed / enabled / disabled")}">${user.counts.join(" / ")}</small>${btn("retry", T("Перечитать профиль", "Retry profile"), "accent", "", busy || user.id === null)}</div>
 ${restrictions()}${user.work ? T("⚠ Рабочий профиль", "⚠ Work profile") : ""}${user.issues.length ? '<p class="warn">' + esc(user.issues.join(" · ")) + "</p>" : ""}
-<div class="grid head"><input type="checkbox" id="check"><span>${T("Системное приложение", "System app")}</span><span>${T("Состояние", "State")}</span><span>${T("Категория", "Category")}</span><span>${T("Оценка", "Rating")}</span></div>
-<div id="scroll"><div id="space"></div></div></div><aside hidden></aside></div>`;
+<div class="grid head"><input type="checkbox" id="check" aria-label="${T("Выбрать доступные строки по фильтру", "Select eligible filtered rows")}"><span>${T("Системное приложение", "System app")}</span><span>${T("Состояние", "State")}</span><span>${T("Категория", "Category")}</span><span>${T("Оценка", "Rating")}</span></div>
+<div id="scroll" tabindex="0" role="listbox" aria-label="${T("Приложения", "Applications")}" aria-multiselectable="true" aria-describedby="listKeys"><div id="space"></div></div>
+<small id="listKeys">${T("↑ ↓ Перейти · Пробел Выбрать · Enter Карточка · Esc Закрыть · Ctrl+F Поиск", "↑ ↓ Move · Space Select · Enter Details · Esc Close · Ctrl+F Search")}</small></div><aside hidden></aside></div>`;
+  for (const [id, label] of [
+    ["device", T("Устройство", "Device")],
+    ["profile", T("Профиль", "Profile")],
+    ["state", T("Состояние", "State")],
+    ["category", T("Категория", "Category")],
+    ["risk", T("Оценка", "Rating")],
+  ]) {
+    $("#" + id)?.setAttribute("aria-label", label);
+  }
+  const savedOffset = offset,
+    savedCursor = cursor;
   $("#scroll").onscroll = paint;
   filter();
-  $("#scroll").scrollTop = offset;
+  $("#scroll").scrollTop = savedOffset;
+  cursor = savedCursor;
+  paint();
   details();
 }
 function filter() {
@@ -557,22 +581,52 @@ function filter() {
   paint();
   footer();
 }
+function moveCursor(index, keyboard = true) {
+  const list = $("#scroll");
+  if (!list || !filtered.length) return;
+  cursor = Math.max(0, Math.min(filtered.length - 1, index));
+  const h = opts().view?.compact ? 36 : 50;
+  if (cursor * h < list.scrollTop) list.scrollTop = cursor * h;
+  else if ((cursor + 1) * h > list.scrollTop + list.clientHeight)
+    list.scrollTop = (cursor + 1) * h - list.clientHeight;
+  paint();
+  if (!keyboard) return;
+  list.focus({ preventScroll: true });
+  $("#pkg" + cursor)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function closeDetails() {
+  focus = "";
+  details();
+  if (filtered.length) moveCursor(cursor);
+  else $("#query").focus();
+}
 function paint() {
   let el = $("#scroll");
-  if (!el) return;
+  if (!el || !el.clientHeight) return;
   offset = el.scrollTop;
+  $(".grid.head").style.marginRight = el.offsetWidth - el.clientWidth + "px";
   let height = opts().view?.compact ? 36 : 50;
   let first = Math.max(0, Math.floor(offset / height) - 3),
     end = first + Math.ceil(el.clientHeight / height) + 7;
+  if (filtered.length) {
+    const top = Math.ceil(offset / height);
+    const bottom = Math.floor((offset + el.clientHeight) / height) - 1;
+    cursor = Math.min(
+      filtered.length - 1,
+      Math.max(top, Math.min(cursor, bottom)),
+    );
+  } else cursor = 0;
   $("#space").innerHTML = filtered.length
     ? filtered
         .slice(first, end)
         .map(
           (r, i) =>
-            `<div tabindex="0" data-i="${first + i}" class="grid item ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input aria-label="${esc(r.p)}" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${cachedMedia(r.p)?.icon ? '<img class="apk" src="' + esc(cachedMedia(r.p).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
+            `<div role="option" aria-selected="${selected.has(r.p)}" aria-posinset="${first + i + 1}" aria-setsize="${filtered.length}" aria-label="${esc([r.name, r.p, stateName(r.s), r.cat, r.risk].filter(Boolean).join(" · "))}" id="pkg${first + i}" data-i="${first + i}" class="grid item ${cursor === first + i ? "cursor" : ""} ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input tabindex="-1" aria-hidden="true" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${cachedMedia(r.p)?.icon ? '<img class="apk" src="' + esc(cachedMedia(r.p).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
         )
         .join("")
     : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
+  if (filtered.length) el.setAttribute("aria-activedescendant", "pkg" + cursor);
+  else el.removeAttribute("aria-activedescendant");
   let n = filtered.filter((r) => selected.has(r.p)).length;
   $("#check").checked = !!n && n === filtered.length;
   $("#check").indeterminate = !!n && n < filtered.length;
@@ -581,9 +635,10 @@ function details() {
   let r = rows.find((x) => x.p === focus),
     el = $("aside");
   el.hidden = !r;
+  el.setAttribute("aria-label", focus);
   if (!r) return;
   el.innerHTML =
-    btn("close", "×", "push") +
+    btn("close", T("Закрыть", "Close"), "push") +
     btn(
       "x:archive_versions",
       T("Версии APK", "APK versions"),
@@ -1157,7 +1212,7 @@ async function action(k) {
   if (k === "txt") importTxt(await file("txt", serial));
   else if (k === "export") return file("export", exportedSelection());
   else if (k === "clear") selected.clear();
-  else if (k === "close") focus = "";
+  else if (k === "close") return closeDetails();
   else if (k === "reset" || k === "uad") {
     reset();
     if (k === "uad") {
@@ -1183,42 +1238,90 @@ document.addEventListener("click", (e) => {
   if (k) return action(k).catch(toast);
   let el = e.target.closest(".item");
   if (!el) return;
-  let p = filtered[el.dataset.i].p;
+  cursor = Number(el.dataset.i);
+  let p = filtered[cursor].p;
   if (e.target.type === "checkbox") {
     if (selected.has(p)) selected.delete(p);
     else selected.add(p);
     footer();
+    moveCursor(cursor);
   } else {
     focus = p;
     details();
+    paint();
+    $("aside [data-do=close]").focus();
   }
-  paint();
 });
 document.oncontextmenu = (e) => {
   let el = e.target.closest(".item");
   if (!el || busy) return;
   e.preventDefault();
-  focus = filtered[el.dataset.i].p;
+  cursor = Number(el.dataset.i);
+  focus = filtered[cursor].p;
   details();
+  paint();
+  $("aside [data-do=close]").focus();
 };
 document.onkeydown = (e) => {
   if (!$("dialog").open && e.ctrlKey && e.key === "f" && $("#query")) {
     e.preventDefault();
     $("#query").focus();
+    $("#query").select();
   }
   if (!$("dialog").open && e.key === "F5") {
     e.preventDefault();
     if (!busy) task(sync);
   }
-  if (e.key === "Enter" && e.target.matches(".item")) e.target.click();
-  if (e.key === "Escape" && $("aside") && !$("dialog").open) {
-    focus = "";
-    details();
+  if (
+    $("dialog").open ||
+    e.isComposing ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    e.shiftKey
+  )
+    return;
+  if (
+    e.key === "Escape" &&
+    $("aside:not([hidden])") &&
+    !e.target.matches("#query")
+  ) {
+    e.preventDefault();
+    closeDetails();
+    return;
+  }
+  if (!filtered.length) return;
+  if (e.target.id === "query" && e.key === "ArrowDown") {
+    e.preventDefault();
+    moveCursor(cursor);
+    return;
+  }
+  if (e.target.id !== "scroll") return;
+  const pageSize = Math.max(
+    1,
+    Math.floor(e.target.clientHeight / (opts().view?.compact ? 36 : 50)),
+  );
+  const keys = {
+    ArrowUp: cursor - 1,
+    ArrowDown: cursor + 1,
+    Home: 0,
+    End: filtered.length - 1,
+    PageUp: cursor - pageSize,
+    PageDown: cursor + pageSize,
+  };
+  if (Object.hasOwn(keys, e.key)) {
+    e.preventDefault();
+    moveCursor(keys[e.key]);
+  } else if (e.key === " " || e.key === "Enter") {
+    e.preventDefault();
+    if (!e.repeat)
+      $("#pkg" + cursor + (e.key === " " ? " input" : ""))?.click();
   }
 };
 document.oninput = (e) => {
   if (e.target.id === "query") {
     query = e.target.value;
+    cursor = 0;
     $("#scroll").scrollTop = 0;
     filter();
   }
@@ -1227,6 +1330,7 @@ document.oninput = (e) => {
 document.onchange = (e) => {
   let { id, value, checked } = e.target;
   if (!id || id.startsWith("z") || ["query", "note"].includes(id)) return;
+  if (id === "en") $("#toast").hidden = true;
   if (id === "device") {
     changeDevice(value);
     return task(sync);
@@ -1250,7 +1354,9 @@ document.onchange = (e) => {
   else if (["en", "manual", "light"].includes(id)) pref[id] = checked;
   else opts()[id] = checked;
   save();
+  if (["state", "category", "risk"].includes(id)) offset = cursor = 0;
   render();
+  document.getElementById(id)?.focus({ preventScroll: true });
 };
 window.onresize = paint;
 async function start() {

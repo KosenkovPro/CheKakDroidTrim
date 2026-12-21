@@ -1,6 +1,10 @@
 "use strict";
 let mcpActive = null,
   mcpEnabled = false;
+const listCursor = () =>
+  $("#scroll") && filtered[cursor]
+    ? { offset: cursor, package: filtered[cursor].p }
+    : null;
 const overview = () => ({
   devices,
   ota: d?.ota,
@@ -24,6 +28,7 @@ const overview = () => ({
   },
   selected: [...selected],
   focus,
+  cursor: listCursor(),
   query,
   state,
   category,
@@ -94,9 +99,16 @@ async function mcpTool(name, a) {
       category = a.category ?? category;
       risk = a.risk ?? risk;
       state = a.state ?? state;
-      offset = 0;
+      offset = cursor = 0;
       render();
+      if (
+        Number.isSafeInteger(a.offset) &&
+        a.offset > 0 &&
+        a.offset < filtered.length
+      )
+        moveCursor(a.offset, false);
       return {
+        cursor: listCursor(),
         total: filtered.length,
         items: filtered
           .slice(a.offset || 0, (a.offset || 0) + Math.min(a.limit ?? 100, 500))
@@ -109,7 +121,12 @@ async function mcpTool(name, a) {
       focus = a.package;
       if (focus && a.note !== undefined) localStorage["note:" + focus] = a.note;
       render();
+      if (focus) {
+        const index = filtered.findIndex((r) => r.p === focus);
+        if (index >= 0) moveCursor(index, false);
+      }
       return {
+        cursor: listCursor(),
         details: rows.find((x) => x.p === focus),
         note: localStorage["note:" + focus],
         flags:

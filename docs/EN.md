@@ -239,3 +239,9 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 - The first scan establishes a baseline. Each profile is identified by its Android user ID and serialNo. A reused ID with a different serialNo starts a new baseline. Incomplete inventories and concurrent writes leave the previous baseline intact. See watch.skipped and watch.issue for gaps.
 - Each event groups one profile’s changes across two observations. It includes Disabled or Uninstalled → Enabled transitions and changes between known build fingerprints. Observation times do not identify the precise activation time. Manual changes, restorations and updates can produce events. No packages are automatically disabled.
 - Pass one event ID as acknowledge to mark it read locally. A per-device reactivation-*.json file in app data stores the latest disabled and uninstalled sets, profile identifiers, build fingerprints, timestamps and the 100 most recent events. dropped counts evicted records. Manual snapshots and ota_report remain separate.
+
+## Keyboard navigation in Apps
+
+Ctrl+F selects the search text. Down enters the results. Use Up, Down, Page Up, Page Down, Home and End to move. Space toggles selection. Enter opens details. Escape returns to the list from details. F5 synchronizes. Inside a confirmation dialog, Escape cancels the request.
+
+In MCP and CLI, packages with an in-range offset moves the list cursor without selecting a package. The cursor field in packages, details and status contains the zero-based offset and package, or null without an active row. Use select to change the selection separately. Opening details moves to the package if it matches the current filters.

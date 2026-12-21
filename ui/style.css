@@ -261,7 +261,11 @@ select {
   cursor: pointer;
   font-size: 13px;
 }
-.item:focus-visible {
+#scroll:focus-visible {
+  outline: none;
+}
+#scroll:focus-visible .cursor {
+  outline: 2px solid var(--blue);
   outline-offset: -2px;
 }
 .item b {
@@ -430,10 +434,12 @@ body.compact .item small {
   display: none;
 }
 .grid {
-  grid-template-columns: var(--checkWidth) var(--nameWidth) var(--status) var(
+  grid-template-columns:
+    var(--checkWidth) var(--nameWidth) var(--status) var(
       --group,
       var(--groupWidth)
-    ) var(--rating, var(--riskWidth));
+    )
+    var(--rating, var(--riskWidth));
 }
 .hideCategory {
   --group: 0px;
@@ -479,4 +485,98 @@ body.compact .item small {
 }
 .perfGraph circle {
   fill: currentColor;
+}
+
+#listKeys {
+  padding: 6px 0;
+}
+#scroll {
+  min-height: 110px;
+}
+#scroll:focus-visible:not([aria-activedescendant]) {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+nav,
+header,
+footer {
+  flex-shrink: 0;
+}
+main {
+  min-height: 220px;
+}
+.work {
+  min-height: 100%;
+}
+.list {
+  overflow: auto;
+}
+@media (max-width: 950px) {
+  .work {
+    flex-direction: column;
+  }
+  .work aside {
+    position: static;
+    width: 100%;
+    padding: 14px;
+  }
+}
+@media (max-height: 580px), (max-width: 950px) {
+  body {
+    min-height: 100dvh;
+    height: auto;
+  }
+  main {
+    flex: none;
+    overflow: visible;
+  }
+  .list {
+    overflow: visible;
+  }
+  #scroll {
+    flex: none;
+    height: clamp(160px, 52dvh, 500px);
+  }
+  .work aside {
+    max-height: 90dvh;
+    height: auto;
+  }
+  button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  header,
+  footer,
+  .row,
+  #actions {
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  .grid {
+    grid-template-columns: 24px minmax(0, 1fr) min(105px, 30vw);
+    padding: 0 4px;
+  }
+  .grid {
+    grid-template-rows: 1fr 1fr;
+    row-gap: 0;
+  }
+  .grid > :nth-child(-n + 2) {
+    grid-row: 1 / 3;
+  }
+  .grid > :nth-child(4),
+  .hideRisk .grid > :nth-child(5) {
+    display: none;
+  }
+  .grid > :nth-child(5) {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .hideRisk .grid > :nth-child(3) {
+    grid-row: 1 / 3;
+  }
+  .brand {
+    width: 100%;
+  }
 }
