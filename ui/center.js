@@ -206,7 +206,9 @@ const methodTools = [
   "dex_compare",
   "dex_references",
 ];
+const libraryTools = ["dex_export", "dex_search", "dex_quality_report"];
 const toolsExtra = new Set([
+  ...libraryTools,
   "jadx_setup",
   "decompile_dex",
   ...methodTools,
@@ -312,6 +314,20 @@ async function extra(name, a = {}) {
   };
   const probe = (p, op) =>
     run("Probe", { user: profile, package: resolve(p).p, op });
+  if (libraryTools.includes(name)) {
+    return run("SourceLibrary", {
+      request: {
+        package: resolve(a.package).p,
+        user: profile,
+        run: a.run,
+        action: name,
+        query: name === "dex_search" ? a.query : undefined,
+        offset: a.offset,
+        variant: a.variant,
+        index: a.index,
+      },
+    });
+  }
   if (methodTools.includes(name)) {
     const { query, owner, descriptor, dex, offset, run } = a;
     return probe(
@@ -1117,12 +1133,37 @@ async function centerAction(k) {
       }
     }
   }
+  if (libraryTools.includes(name)) {
+    const prev = JSON.parse(report);
+    a.package = prev.package;
+    a.run = prev.run;
+    if (action === "next") a.offset = prev.next;
+    if (name === "dex_search") {
+      a.query = action === "next" ? prev.query : field("java");
+      a.variant = action === "next" ? prev.variant : action;
+    }
+    if (name === "dex_export") {
+      a.variant = action === "file" ? prev.variant : action;
+      if (action === "file" || action === "fileAll") {
+        a.index = prev.index;
+        if (action === "fileAll") a.variant = "all";
+      }
+    }
+  }
   if (name === "dex_sources" && action) {
     const previous = JSON.parse(report);
     a.package = previous.package;
     a.run = previous.run;
     a.remaining =
       action === "remaining" || (action === "next" && previous.remaining);
+    if (action === "hit" || action === "unresolved") {
+      const row = (action === "hit" ? previous.hits : previous.unresolved)[
+        Number(k.split(":")[3])
+      ];
+      a.index = row.index;
+      a.variant = action === "hit" ? row.variant : "best";
+      a.offset = row.offset || 0;
+    }
     if (action === "jump") {
       a.index = previous.index;
       a.variant = previous.variant;

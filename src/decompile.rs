@@ -1,5 +1,6 @@
 //! Only DEX streams with generated names reach the pinned local Java process.
 use super::*;
+pub mod library;
 use std::io::{Read, Seek, SeekFrom};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -606,51 +607,22 @@ pub fn browse(dir: &Path, s: &str, b: Browse) -> R<Value> {
         Some(v) => v,
         None => fs::read_to_string(base.join("latest")).map_err(|_| "Decompile first")?,
     };
-    if id.len() != 64 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err("Invalid run".into());
-    }
-    let folder = base.join(id);
-    let mut v: Value = serde_json::from_slice(&fs::read(folder.join("summary.json")).map_err(err)?)
-        .map_err(err)?;
-    let paths: Vec<String> =
-        serde_json::from_slice(&fs::read(folder.join("index.json")).map_err(err)?).map_err(err)?;
+    let folder = library::folder(dir, s, b.user, &b.package, &id)?;
+    let mut v: Value = library::load(&folder, "summary.json")?;
+    let paths: Vec<String> = library::load(&folder, "index.json")?;
     let offset = b.offset.unwrap_or_default();
     v["offset"] = json!(offset);
     if let Some(i) = b.index {
         let name = paths.get(i).ok_or("Source index")?;
-        let mut variant = b.variant.as_deref().unwrap_or("original");
+        let variant = b.variant.as_deref().unwrap_or("original");
         if v["mode"] == "quality" {
-            let entries: Vec<Value> =
-                serde_json::from_slice(&fs::read(folder.join("issues.json")).map_err(err)?)
-                    .map_err(err)?;
+            let entries: Vec<Value> = library::load(&folder, "issues.json")?;
             if let Some(entry) = entries.iter().find(|e| e["index"] == i) {
                 v["comparison"] = entry.clone();
             }
         }
-        let best = v["comparison"]["best"]
-            .as_str()
-            .unwrap_or("auto")
-            .to_owned();
-        if variant == "best" {
-            variant = if best == "auto" { "original" } else { &best };
-        }
-        let sub = match variant {
-            "original" => "java",
-            "structured" | "simple" | "inference" | "fallback"
-                if v["comparison"]["alternatives"]
-                    .as_array()
-                    .is_some_and(|a| a.iter().any(|x| x["mode"] == variant)) =>
-            {
-                variant
-            }
-            _ => return Err("Variant unavailable".into()),
-        };
+        let (variant, path) = library::source(&folder, name, variant, &v["comparison"])?;
         v["variant"] = json!(variant);
-        let root = folder.join(sub).canonicalize().map_err(err)?;
-        let path = root.join(name).canonicalize().map_err(err)?;
-        if !path.starts_with(&root) || path.extension().is_none_or(|v| v != "java") {
-            return Err("Source path".into());
-        }
         if v["comparison"].is_object() || v["issueFiles"].as_u64().unwrap_or_default() > 0 {
             let (errors, stubs, points) = markers(&path)?;
             v["diagnosticLines"] = json!(points);
@@ -685,9 +657,7 @@ pub fn browse(dir: &Path, s: &str, b: Browse) -> R<Value> {
         let remaining = b.remaining.unwrap_or_default();
         v["remaining"] = json!(remaining);
         let filter = if remaining || b.issues.unwrap_or_default() {
-            let entries: Vec<Value> =
-                serde_json::from_slice(&fs::read(folder.join("issues.json")).map_err(err)?)
-                    .map_err(err)?;
+            let entries: Vec<Value> = library::load(&folder, "issues.json")?;
             Some(
                 entries
                     .iter()

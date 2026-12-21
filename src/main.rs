@@ -163,6 +163,9 @@ enum Job {
     SystemHealth {
         user: u32,
     },
+    SourceLibrary {
+        request: decompile::library::Request,
+    },
     Sources {
         browse: decompile::Browse,
     },
@@ -275,6 +278,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     STOP.store(false, Ordering::Relaxed);
     let dir = root(&app)?;
     let s = &serial;
+    if let Job::SourceLibrary { request } = job {
+        return decompile::library::run(&dir, s, request);
+    }
     if let Job::Sources { browse } = job {
         return decompile::browse(&dir, s, browse);
     }
@@ -348,7 +354,10 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         }
     }
     match job {
-        Job::Sources { .. } | Job::Wireless { .. } | Job::SystemHealth { .. } => unreachable!(),
+        Job::SourceLibrary { .. }
+        | Job::Sources { .. }
+        | Job::Wireless { .. }
+        | Job::SystemHealth { .. } => unreachable!(),
         Job::Guarded { request } => {
             let user = request.user;
             let ids = request.packages.clone();

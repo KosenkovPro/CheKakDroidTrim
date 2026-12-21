@@ -949,6 +949,124 @@ function analysisPanel(data, raw) {
       detail
     );
   }
+  if (["dex_search", "dex_export", "dex_quality_report"].includes(data?.mode)) {
+    const b = (key, title) => btn("x:" + key, title, "outline", "", busy);
+    let html =
+      "<h3>" +
+      esc(data.package) +
+      "</h3>" +
+      b("dex_sources:list", T("Исходники", "Sources"));
+    if (data.mode === "dex_export") {
+      return (
+        html +
+        "<h4>" +
+        T("ZIP сохранён", "ZIP saved") +
+        "</h4><p>" +
+        esc(data.path) +
+        "</p><p>" +
+        esc(data.selection) +
+        " · " +
+        data.entries +
+        " " +
+        T("файлов", "files") +
+        " · " +
+        data.bytes +
+        " B</p><p>SHA-256 · <code>" +
+        esc(data.sha256) +
+        "</code></p>" +
+        detail
+      );
+    }
+    if (data.mode === "dex_search") {
+      html +=
+        '<input id="zjava" aria-label="Java" value="' +
+        esc(data.query) +
+        '">' +
+        b("dex_search:best", T("В лучших вариантах", "Search best")) +
+        b("dex_search:original", T("В оригиналах", "Search originals")) +
+        "<p>" +
+        T("Первое совпадение в каждом файле", "First match per file") +
+        " · " +
+        esc(data.variant) +
+        "</p>" +
+        (data.hits.length
+          ? ""
+          : T("Больше совпадений нет", "No more matches")) +
+        "<div class='reportList'>" +
+        data.hits
+          .map(
+            (h, i) =>
+              "<p>" +
+              b(
+                "dex_sources:hit:" + i,
+                h.path + " · L" + h.line + " · " + h.variant,
+              ) +
+              "<br><code>" +
+              esc(h.snippet) +
+              "</code></p>",
+          )
+          .join("") +
+        "</div>";
+    } else {
+      html +=
+        "<p>" +
+        esc(data.engine) +
+        " · " +
+        esc(data.primary) +
+        " · " +
+        data.javaFiles +
+        " " +
+        T("файлов", "files") +
+        "</p>" +
+        "<p>" +
+        T("Файлы с отметками ошибок", "Files with markers") +
+        " " +
+        data.initialIssues +
+        " → " +
+        data.total +
+        "</p>" +
+        "<p>" +
+        T(
+          "Количество отметок не доказывает правильность кода. Наборы файлов в проходах различаются.",
+          "Marker counts cannot establish correctness. Passes may cover different files.",
+        ) +
+        "</p>" +
+        data.alternatives
+          .map(
+            (v) =>
+              "<p>" +
+              esc(v.variant) +
+              " · " +
+              v.files +
+              " " +
+              T("файлов", "files") +
+              " · " +
+              (v.instructionsOnly
+                ? T("Инструкции DEX", "DEX instructions")
+                : v.markers +
+                  " " +
+                  T("отметок", "markers") +
+                  " · " +
+                  v.stubs +
+                  " " +
+                  T("заглушек", "stubs")) +
+              "</p>",
+          )
+          .join("") +
+        "<div class='reportList'>" +
+        data.unresolved
+          .map((u, i) =>
+            b(
+              "dex_sources:unresolved:" + i,
+              u.path + " · " + u.best + " · " + u.markers,
+            ),
+          )
+          .join("") +
+        "</div>";
+    }
+    if (data.next != null) html += b(data.mode + ":next", T("Далее", "Next"));
+    return html + detail;
+  }
   if (data?.engine && data.javaFiles) {
     const action = (key, title) =>
       btn("x:dex_sources:" + key, title, "outline", "", busy);
@@ -1055,6 +1173,27 @@ function analysisPanel(data, raw) {
       esc(data.query) +
       '">' +
       action("search", T("Найти по пути", "Find by path")) +
+      btn(
+        "x:dex_search:best",
+        T("Поиск по коду", "Search code"),
+        "outline",
+        "",
+        busy,
+      ) +
+      btn(
+        "x:dex_search:original",
+        T("Поиск в оригиналах", "Search originals"),
+        "outline",
+        "",
+        busy,
+      ) +
+      btn(
+        "x:dex_quality_report:show",
+        T("Отчёт о качестве", "Quality report"),
+        "outline",
+        "",
+        busy,
+      ) +
       (data.issueFiles
         ? action(
             "issues",
@@ -1065,6 +1204,20 @@ function analysisPanel(data, raw) {
       btn("x:decompile_dex:simple", "Simple", "outline") +
       btn("x:decompile_dex:fallback", "Fallback", "outline") +
       "</div>";
+    const zip = (key, title) =>
+      btn("x:dex_export:" + key, "ZIP · " + title, "outline", "", busy);
+    html +=
+      "<details><summary>" +
+      T("Экспорт", "Export") +
+      "</summary>" +
+      zip("best", T("Лучшие варианты", "Best variants")) +
+      zip("original", T("Оригиналы", "Originals")) +
+      zip("all", T("Все варианты", "All variants")) +
+      (data.source !== undefined
+        ? zip("file", T("Текущий файл", "Current file")) +
+          zip("fileAll", T("Все варианты файла", "All versions of file"))
+        : "") +
+      "</details>";
     if (data.source !== undefined)
       html +=
         "<h4>" +

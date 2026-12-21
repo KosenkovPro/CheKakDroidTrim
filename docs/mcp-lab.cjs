@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--library-only") ||
     process.argv.includes("--apk-view-only") ||
     process.argv.includes("--dex-index-only") ||
     process.argv.includes("--profile-links-only") ||
@@ -108,6 +109,49 @@ app.on("exit", () => {
   clearTimeout(watchdog);
   if (pending.size) process.exitCode = 1;
 });
+async function checkLibrary(run) {
+  const base = { serial, user: 0, package: pkg, run };
+  const report = await tool("dex_quality_report", base);
+  const list = await tool("dex_sources", { ...base, remaining: true });
+  assert.equal(report.total, list.quality.remainingFiles);
+  assert.equal(report.initialIssues, list.issueFiles);
+  const first = await tool("dex_search", { ...base, query: "package " });
+  assert.equal(first.hits.length, 50);
+  const second = await tool("dex_search", {
+    ...base,
+    query: "package ",
+    offset: first.next,
+  });
+  assert(second.hits.length && first.hits.at(-1).index < second.hits[0].index);
+  const { index, offset, variant } = first.hits[0];
+  const file = await tool("dex_sources", { ...base, index, offset, variant });
+  assert(file.source.startsWith("package "));
+  const zip = await tool("dex_export", { ...base, index, variant });
+  assert.equal(zip.entries, 1);
+  assert.equal(zip.sourceBytes, file.bytes);
+  const all = await tool("dex_export", { ...base, variant: "all" });
+  assert(all.entries >= report.javaFiles);
+  const hash = require("node:crypto")
+    .createHash("sha256")
+    .update(require("node:fs").readFileSync(all.path))
+    .digest("hex");
+  assert.equal(all.sha256, hash);
+  await assert.rejects(
+    tool("dex_export", { ...base, run: "../" }),
+    /Invalid run/,
+  );
+  await assert.rejects(
+    tool("dex_export", { ...base, path: "outside.zip" }),
+    /Invalid arguments/,
+  );
+  console.log(
+    "PASS library",
+    report.javaFiles,
+    report.total,
+    all.entries,
+    all.bytes,
+  );
+}
 async function main() {
   const init = await call("initialize", {
     protocolVersion: "2025-11-25",
@@ -125,6 +169,29 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--library-only")) {
+    const last = await tool("dex_sources", { serial, user: 0, package: pkg });
+    await checkLibrary(last.run);
+    const folder = require("node:path").join(
+      process.env.LOCALAPPDATA,
+      "store.chekak.droidtrim.lab",
+      "exports",
+    );
+    const files = () => require("node:fs").readdirSync(folder).sort();
+    const before = files();
+    const cancelled = assert.rejects(
+      tool("dex_export", { package: pkg, run: last.run, variant: "all" }),
+      /cancelled/i,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const status = await tool("status");
+    assert(status.busy);
+    await tool("cancel");
+    await cancelled;
+    assert.deepEqual(files(), before);
+    console.log("PASS export cancellation");
+    return;
+  }
   if (
     process.argv.includes("--apk-view-only") ||
     !process.argv.some((x) => x.endsWith("-only"))
@@ -890,6 +957,7 @@ async function main() {
   console.log("JADX", dec.javaFiles, "files, partial:", dec.partial);
   assert(dec.javaFiles > 0);
   console.log(JSON.stringify(dec.quality));
+  await checkLibrary(dec.run);
   const pendingFiles = await tool("dex_sources", {
     package: pkg,
     run: dec.run,

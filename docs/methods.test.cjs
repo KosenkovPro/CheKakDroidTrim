@@ -17,6 +17,12 @@ async function route(action, previous) {
     task: (fn) => fn(),
     $: () => null,
     run(kind, args) {
+      if (kind === "SourceLibrary" || kind === "Sources") {
+        const params = args.request || args.browse;
+        assert.equal(params.package, "demo");
+        assert.equal(params.user, 10);
+        return params;
+      }
       assert.equal(kind, "Probe");
       assert.equal(args.package, "demo");
       assert.equal(args.user, 10);
@@ -94,4 +100,39 @@ test("APK resource pagination keeps the package, type, query and fingerprint", a
       run: "pin",
     },
   );
+});
+
+test("source search jumps to UTF-8 byte position in the matching variant", async () => {
+  const hit = { index: 12, variant: "simple", offset: 91 };
+  const args = await route("dex_sources:hit:0", { hits: [hit] });
+  assert.equal(args.offset, 91);
+  assert.equal(args.variant, "simple");
+  assert.equal(args.index, 12);
+  assert.equal(args.run, "pin");
+});
+test("source exports retain index zero and ignore viewing offset", async () => {
+  for (const [action, variant] of [
+    ["file", "inference"],
+    ["fileAll", "all"],
+  ]) {
+    const args = await route("dex_export:" + action, {
+      index: 0,
+      variant: "inference",
+      offset: 32768,
+    });
+    assert.equal(args.index, 0);
+    assert.equal(args.variant, variant);
+    assert.equal(args.offset, undefined);
+    assert.equal(args.run, "pin");
+  }
+});
+test("quality report pagination remains pinned and selects best on open", async () => {
+  const args = await route("dex_quality_report:next", { next: 50 });
+  assert.equal(args.offset, 50);
+  assert.equal(args.run, "pin");
+  const open = await route("dex_sources:unresolved:0", {
+    unresolved: [{ index: 3 }],
+  });
+  assert.equal(open.index, 3);
+  assert.equal(open.variant, "best");
 });

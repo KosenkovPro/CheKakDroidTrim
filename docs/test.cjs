@@ -402,8 +402,34 @@ const { chromium } = require("playwright-core"),
         },
         "",
       );
+      const hit = analysisPanel(
+        {
+          mode: "dex_search",
+          query: '"><bad>',
+          hits: [{ path: "<bad>", snippet: "<script>" }],
+          next: 101,
+        },
+        "",
+      );
+      const quality = analysisPanel(
+        {
+          mode: "dex_quality_report",
+          alternatives: [],
+          unresolved: [{ path: "<bad>" }],
+        },
+        "",
+      );
+      const exported = analysisPanel({ mode: "dex_export", path: "<bad>" }, "");
       return [
-        ![resources, signatures].some((v) => /<bad>|<script>/.test(v)),
+        hit.includes("x:dex_sources:hit:0"),
+        hit.includes("x:dex_search:next"),
+        quality.includes("x:dex_sources:unresolved:0"),
+        java.includes("x:dex_export:file"),
+        java.includes("x:dex_search:best"),
+        java.includes("x:dex_quality_report:show"),
+        ![resources, signatures, hit, quality, exported].some((v) =>
+          /<bad>|<script>/.test(v),
+        ),
         signatures.includes("Не все подписи подтверждены"),
         resources.includes("x:apk_resources:next"),
         resources.includes("x:apk_resources:search"),
