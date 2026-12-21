@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/roadmap-2]
-    paths: [.github/workflows/android.yml, docs/avd-ci.sh, core/tests/avd.rs]
+    paths: [.github/workflows/android.yml, docs/avd-ci.sh, core/tests/avd.rs, tauri.conf.json]
 concurrency:
   group: android-matrix-${{ github.ref }}
   cancel-in-progress: true
