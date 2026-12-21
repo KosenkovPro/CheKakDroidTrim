@@ -13,10 +13,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-            bundles: deb,appimage
+            bundles: deb,rpm,appimage
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-22.04-arm
-            bundles: deb
+            bundles: deb,rpm,appimage
             target: aarch64-unknown-linux-gnu
           - os: windows-11-arm
             bundles: nsis,msi
@@ -41,7 +41,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 libgtk-3-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 libgtk-3-dev rpm cpio
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -52,6 +52,9 @@ jobs:
         run: |
           rustup component add llvm-tools-preview
           python docs/measure-coverage.py --core-only --enforce
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -63,6 +66,11 @@ jobs:
           npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund
           $env:NODE_PATH="$pwd/target/tools/node_modules"
           node docs/test.cjs
+      - uses: actions/setup-java@v5
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Test signed APK corpus and split recovery with simulated PackageManager
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: pwsh
@@ -94,8 +102,12 @@ jobs:
             x86_64-unknown-linux-gnu)
               cp "$root"/deb/*.deb "${base}_amd64.deb"
               cp "$root"/appimage/*.AppImage "${base}_amd64.AppImage"
+              cp "$root"/rpm/*.rpm "${base}_x86_64.rpm"
               dpkg-deb --info "${base}_amd64.deb" ;;
-            aarch64-unknown-linux-gnu) cp "$root"/deb/*.deb "${base}_arm64.deb" ;;
+            aarch64-unknown-linux-gnu)
+              cp "$root"/deb/*.deb "${base}_arm64.deb"
+              cp "$root"/appimage/*.AppImage "${base}_arm64.AppImage"
+              cp "$root"/rpm/*.rpm "${base}_aarch64.rpm" ;;
             x86_64-apple-darwin) cp "$root"/dmg/*.dmg "${base}_x64.dmg" ;;
             aarch64-apple-darwin) cp "$root"/dmg/*.dmg "${base}_aarch64.dmg" ;;
           esac
@@ -155,11 +167,22 @@ jobs:
           name=$(dpkg-deb -f dist/*.deb Package)
           test "$(dpkg-query -W -f='${Version}' "$name")" = 1.5.0
           test -x "$(dpkg -L "$name" | grep '^/usr/bin/.' | head -1)"
-          if [[ "$TARGET" == x86_64-* ]]; then
-            chmod +x dist/*.AppImage
-            dist/*.AppImage --appimage-extract >/dev/null
-            test -x squashfs-root/AppRun
-          fi
+          chmod +x dist/*.AppImage
+          dist/*.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          test "$(rpm -qp --qf '%{VERSION}' dist/*.rpm)" = "$(jq -r .version tauri.conf.json)"
+          test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = "${TARGET%%-*}"
+          rpm -K --nosignature dist/*.rpm
+          rpm2cpio dist/*.rpm > "$RUNNER_TEMP/trim.cpio"
+          mkdir "$RUNNER_TEMP/trim-rpm"
+          cd "$RUNNER_TEMP/trim-rpm"
+          cpio --extract --make-directories --no-absolute-filenames < "$RUNNER_TEMP/trim.cpio"
+          binary=$(find usr/bin -maxdepth 1 -type f -executable -print -quit)
+          test -n "$binary"
+          "$binary" --permissions --access inspect | jq -e '.mode == "inspect"'
+      - name: Inventory the locked Rust dependencies for this target
+        shell: bash
+        run: python packaging/cargo-sbom.py "$TARGET" dist
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.target }}

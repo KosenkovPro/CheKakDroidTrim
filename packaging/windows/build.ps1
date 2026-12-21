@@ -39,12 +39,14 @@ foreach ($language in @('en-US','ru-RU')) {
     $lcid = [Globalization.CultureInfo]::GetCultureInfo($language).LCID
     if ($metadata.Language -ne "$lcid" -or $metadata.Version -ne $version -or
         $metadata.Name -ne $config.productName -or $metadata.Manufacturer -ne $config.bundle.publisher -or
-        $metadata.Package.Platform -ne $Architecture -or
         [guid]$metadata.UpgradeCode -ne [guid]$config.bundle.windows.wix.upgradeCode -or $ids -contains $metadata.Id) {
         throw "Unexpected Windows Installer metadata for $file"
     }
     $ids += $metadata.Id
     $db = $installer.OpenDatabase((Resolve-Path $msi).Path, 0)
+    # dark.exe omits the platform attribute from decompiled ARM64 packages.
+    $template = $db.SummaryInformation(0).Property(7)
+    if ($template.Split(';')[0] -ne $Architecture) { throw "Wrong MSI platform in $file ($template)" }
     $view = $db.OpenView('SELECT `Value` FROM `Property` WHERE `Property` = ''WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT''')
     $view.Execute()
     $row = $view.Fetch()

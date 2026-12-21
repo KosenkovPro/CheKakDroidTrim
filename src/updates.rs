@@ -270,27 +270,35 @@ fn platform_for_update(locale: Option<&str>) -> R<&'static str> {
         locale,
     )
 }
+#[cfg(any(not(windows), test))]
+fn unix_asset(
+    os: &str,
+    arch: &str,
+    bundle: Option<tauri::utils::config::BundleType>,
+    debian: bool,
+    appimage: bool,
+) -> R<&'static str> {
+    use tauri::utils::config::BundleType;
+    match (os, arch, bundle) {
+        ("macos", "x86_64", _) => Ok("x64.dmg"),
+        ("macos", "aarch64", _) => Ok("aarch64.dmg"),
+        ("linux", _, _) if appimage => Err("Use GitHub Releases for AppImage".into()),
+        ("linux", "aarch64", Some(BundleType::Rpm)) => Ok("aarch64.rpm"),
+        ("linux", "x86_64", Some(BundleType::Rpm)) => Ok("x86_64.rpm"),
+        ("linux", "aarch64", Some(BundleType::Deb) | None) if debian => Ok("arm64.deb"),
+        ("linux", "x86_64", Some(BundleType::Deb) | None) if debian => Ok("amd64.deb"),
+        _ => Err("Use GitHub Releases for this platform".into()),
+    }
+}
 #[cfg(not(windows))]
 fn platform_for_update(_: Option<&str>) -> R<&'static str> {
-    let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("linux", "aarch64")
-            if Path::new("/etc/debian_version").exists()
-                && std::env::var_os("APPIMAGE").is_none() =>
-        {
-            "arm64.deb"
-        }
-        ("macos", "x86_64") => "x64.dmg",
-        ("macos", "aarch64") => "aarch64.dmg",
-        ("linux", "x86_64")
-            if Path::new("/etc/debian_version").exists()
-                && std::env::var_os("APPIMAGE").is_none() =>
-        {
-            "amd64.deb"
-        }
-        _ => return Err("Use GitHub Releases for this platform".into()),
-    };
-
-    Ok(suffix)
+    unix_asset(
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        tauri::utils::platform::bundle_type(),
+        Path::new("/etc/debian_version").exists(),
+        std::env::var_os("APPIMAGE").is_some(),
+    )
 }
 
 fn select<'a>(
@@ -425,6 +433,25 @@ mod tests {
             }
         }
         assert!(windows_asset("x86", false, true, None).is_err());
+    }
+    #[test]
+    fn linux_installers_keep_their_format() {
+        use tauri::utils::config::BundleType::*;
+        for (cpu, deb, rpm) in [
+            ("x86_64", "amd64.deb", "x86_64.rpm"),
+            ("aarch64", "arm64.deb", "aarch64.rpm"),
+        ] {
+            assert_eq!(
+                unix_asset("linux", cpu, Some(Deb), true, false).unwrap(),
+                deb
+            );
+            assert_eq!(
+                unix_asset("linux", cpu, Some(Rpm), false, false).unwrap(),
+                rpm
+            );
+            assert!(unix_asset("linux", cpu, Some(AppImage), true, false).is_err());
+            assert!(unix_asset("linux", cpu, None, true, true).is_err());
+        }
     }
     fn fixture(version: &str) -> Value {
         let name = format!("CheKakDroidTrim_{version}_amd64.deb");

@@ -7,8 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SUFFIXES = {
     "windows-x64": ["x64-setup.exe", "x64-portable.exe", "x64_en-US.msi", "x64_ru-RU.msi", "x64-unsigned.msix"],
     "windows-arm64": ["arm64-setup.exe", "arm64-portable.exe", "arm64_en-US.msi", "arm64_ru-RU.msi", "arm64-unsigned.msix"],
-    "linux-x64": ["amd64.deb", "amd64.AppImage"],
-    "linux-arm64": ["arm64.deb"],
+    "linux-x64": ["amd64.deb", "amd64.AppImage", "x86_64.rpm"],
+    "linux-arm64": ["arm64.deb", "arm64.AppImage", "aarch64.rpm"],
     "macos-x64": ["x64.dmg"],
     "macos-arm64": ["aarch64.dmg"],
 }
@@ -19,12 +19,29 @@ def verify(directory, platform=None):
     prefix = f"{config['productName']}_{config['version']}_"
     expected = {prefix + suffix for key, items in SUFFIXES.items()
                 if not platform or platform == key for suffix in items}
+    if not platform:
+        for triple in ("pc-windows-msvc", "apple-darwin", "unknown-linux-gnu"):
+            for cpu in ("x86_64", "aarch64"):
+                expected.add(f"{prefix}{cpu}-{triple}.cdx.json")
     actual = {file.name for file in directory.iterdir()}
     if expected != actual:
         raise ValueError(f"Missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}")
     for file in directory.iterdir():
         if file.is_symlink() or not file.is_file() or file.stat().st_size == 0:
             raise ValueError(f"Invalid asset {file}")
+        if file.name.endswith(".cdx.json"):
+            document = json.loads(file.read_bytes())
+            app = document["metadata"]["component"]
+            properties = {p["name"]: p["value"] for p in document["metadata"]["properties"]}
+            refs = {app["bom-ref"]} | {c["bom-ref"] for c in document["components"]}
+            edges = document["dependencies"]
+            if (document["bomFormat"] != "CycloneDX" or document["specVersion"] != "1.6"
+                    or app["name"] != config["productName"] or app["version"] != config["version"]
+                    or file.name != prefix + properties["cargo:target"] + ".cdx.json"
+                    or len(refs) != 1 + len(document["components"]) or len(refs) < 2
+                    or len(edges) != len(refs) or refs != {e["ref"] for e in edges}
+                    or any(set(edge["dependsOn"]) - refs for edge in edges)):
+                raise ValueError(f"Inconsistent SBOM {file}")
     print(f"Verified {len(expected)} distribution names and non-empty files")
 
 

@@ -22,7 +22,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis","msi","deb","appimage","dmg"],
+    "targets": ["nsis","msi","deb","rpm","appimage","dmg"],
     "category":"Utility",
     "publisher": "Kosenkov Ivan",
     "icon": [
