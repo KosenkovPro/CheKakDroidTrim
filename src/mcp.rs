@@ -11,10 +11,7 @@ fn access() -> &'static Access {
 }
 #[tauri::command]
 pub fn mcp_access() -> Value {
-    if matches!(
-        std::env::args().nth(1).as_deref(),
-        Some("--call" | "--task" | "--mcp")
-    ) {
+    if ACCESS.get().is_some() {
         access().summary()
     } else {
         json!({"mode":"off","allowList":false,"tools":[]})
@@ -196,101 +193,120 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
 pub fn mcp_reference(method: String, params: Value) -> Result<Value, String> {
     reference::query(&method, &params).map_err(|(_, msg)| msg.to_owned())
 }
-pub fn configure() {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
+struct Call {
+    request: Value,
+    task: bool,
+}
+static CALL: std::sync::OnceLock<Call> = std::sync::OnceLock::new();
+enum Startup {
+    Desktop,
+    Reply(Value, i32),
+    Serve(Access, Option<Call>),
+}
+fn startup(args: &[String]) -> Startup {
     let flags = match args.first().map(String::as_str) {
+        Some("--reference") => {
+            let p = match args.get(2) {
+                Some(raw) if args.len() == 3 => serde_json::from_str(raw).unwrap_or(Value::Null),
+                None => json!({}),
+                _ => Value::Null,
+            };
+            let (output, code) = match reference::query(args.get(1).map_or("", String::as_str), &p)
+            {
+                Ok(v) => (v, 0),
+                Err((code, message)) => (json!({"error":{"code":code,"message":message}}), 2),
+            };
+
+            return Startup::Reply(output, code);
+        }
         Some("--permissions" | "--mcp") => &args[1..],
         Some("--call" | "--task") => args.get(3..).unwrap_or_default(),
-        _ => return,
+        _ => return Startup::Desktop,
     };
-    let finish = |v: Value, code: i32| -> ! {
-        if write_reply(io::stdout().lock(), &v).is_err() {
-            std::process::exit(3);
-        }
-        std::process::exit(code)
+    let policy = match Access::parse(flags) {
+        Ok(p) => p,
+        Err(e) => return Startup::Reply(error(&Value::Null, -32602, e), 2),
     };
-    let policy = Access::parse(flags).unwrap_or_else(|e| finish(error(&Value::Null, -32602, e), 2));
     if args[0] == "--permissions" {
-        finish(policy.summary(), 0)
+        return Startup::Reply(policy.summary(), 0);
     }
-    if matches!(args[0].as_str(), "--call" | "--task") {
-        if args[0] == "--task"
-            && !policy.tools.iter().any(|t| {
-                t["name"] == json!(args.get(1)) && t["execution"]["taskSupport"] == "optional"
-            })
-        {
-            finish(error(&json!(1), -32601, "Task execution unavailable"), 2)
-        }
-        let params = args
-            .get(2)
-            .map(|p| serde_json::from_str(p).unwrap_or(Value::Null))
-            .unwrap_or(json!({}));
-        if let Err(e) = policy.validate(&json!(args.get(1)), &params) {
-            finish(error(&json!(1), -32602, e), 2)
-        }
+    if args[0] == "--mcp" {
+        return Startup::Serve(policy, None);
     }
-    if policy.mode == "reference" {
-        let mut out = io::stdout().lock();
-        for line in io::stdin().lock().lines().map_while(Result::ok) {
-            let reply = match serde_json::from_str(&line) {
-                Ok(v) => dispatch(v, &policy, |_| false),
-                Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
-            };
-            if let Some(v) = reply
-                && write_reply(&mut out, &v).is_err()
-            {
-                std::process::exit(3)
-            }
-        }
-        std::process::exit(0);
+    let task = args[0] == "--task";
+    let name = json!(args.get(1));
+    if task
+        && !policy
+            .tools
+            .iter()
+            .any(|t| t["name"] == name && t["execution"]["taskSupport"] == "optional")
+    {
+        return Startup::Reply(error(&json!(1), -32601, "Task execution unavailable"), 2);
     }
-    assert!(ACCESS.set(policy).is_ok());
+    let params = args
+        .get(2)
+        .map(|p| serde_json::from_str(p).unwrap_or(Value::Null))
+        .unwrap_or(json!({}));
+    if let Err(e) = policy.validate(&name, &params) {
+        return Startup::Reply(error(&json!(1), -32602, e), 2);
+    }
+    let mut request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":params}});
+    if task {
+        request["params"]["task"] = json!({});
+    }
+    Startup::Serve(policy, Some(Call { request, task }))
 }
-pub fn reference_cli() {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if args.first().map(String::as_str) != Some("--reference") {
-        return;
+fn serve_reference(policy: &Access, input: impl BufRead, mut out: impl Write) -> io::Result<()> {
+    for line in input.lines() {
+        let reply = match serde_json::from_str(&line?) {
+            Ok(v) => dispatch(v, policy, |_| false),
+            Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
+        };
+        if let Some(v) = reply {
+            write_reply(&mut out, &v)?;
+        }
     }
-    let p = match args.get(2) {
-        Some(raw) if args.len() == 3 => serde_json::from_str(raw).unwrap_or(Value::Null),
-        None => json!({}),
-        _ => Value::Null,
-    };
-    let (output, code) = match reference::query(args.get(1).map_or("", String::as_str), &p) {
-        Ok(v) => (v, 0),
-        Err((code, message)) => (json!({"error":{"code":code,"message":message}}), 2),
-    };
-    if write_reply(io::stdout().lock(), &output).is_err() {
-        std::process::exit(3)
+    Ok(())
+}
+pub fn configure() {
+    match startup(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        Startup::Desktop => (),
+        Startup::Reply(output, code) => {
+            std::process::exit(if write_reply(io::stdout().lock(), &output).is_ok() {
+                code
+            } else {
+                3
+            })
+        }
+        Startup::Serve(policy, call) => {
+            if policy.mode == "reference" {
+                let result = serve_reference(&policy, io::stdin().lock(), io::stdout().lock());
+                std::process::exit(if result.is_ok() { 0 } else { 3 })
+            }
+            if let Some(c) = call {
+                assert!(CALL.set(c).is_ok());
+            }
+            assert!(ACCESS.set(policy).is_ok());
+        }
     }
-    std::process::exit(code)
 }
 #[tauri::command]
 pub fn mcp_ready(app: AppHandle) -> bool {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if matches!(args.first().map(String::as_str), Some("--call" | "--task")) {
-        if !STARTED.swap(true, Ordering::SeqCst) {
-            let input = args
-                .get(2)
-                .map(|s| serde_json::from_str::<Value>(s).unwrap_or(Value::Null))
-                .unwrap_or(json!({}));
-            let mut req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":args.get(1),"arguments":input}});
-            if args[0] == "--task" {
-                req["params"]["task"] = json!({});
-            }
-            if let Some(reply) = session_request(req, access(), &mut true, |p| {
+    if ACCESS.get().is_none() {
+        return false;
+    }
+    if let Some(call) = CALL.get() {
+        if !STARTED.swap(true, Ordering::SeqCst)
+            && let Some(reply) = session_request(call.request.clone(), access(), &mut true, |p| {
                 let mut event = p.clone();
-                event["cliTask"] = json!(args[0] == "--task");
+                event["cliTask"] = json!(call.task);
                 app.emit_to("main", "mcp-request", event).is_ok()
-            }) && send(&app, reply)
-            {
-                app.exit(2);
-            }
+            })
+            && send(&app, reply)
+        {
+            app.exit(2);
         }
         return true;
-    }
-    if args.first().map(String::as_str) != Some("--mcp") {
-        return false;
     }
     if !STARTED.swap(true, Ordering::SeqCst) {
         std::thread::spawn(move || {
@@ -325,16 +341,13 @@ pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32
         response(&id, result)
     };
     let failed = code.is_some() || message["result"]["isError"] == true;
-    if send(&app, message)
-        && std::env::args().nth(1).as_deref() == Some("--task")
-        && (terminal || code.is_some())
-    {
+    if send(&app, message) && CALL.get().is_some_and(|c| c.task) && (terminal || code.is_some()) {
         app.exit(if failed { 1 } else { 0 });
     }
 }
 #[tauri::command]
 pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
-    if std::env::args().nth(1).as_deref() == Some("--call") {
+    if CALL.get().is_some_and(|c| !c.task) {
         if send(&app, output) {
             app.exit(if failed { 1 } else { 0 });
         }
@@ -596,5 +609,97 @@ mod task_tests {
         let mut event = Value::Null;
         assert!(session_request(json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"performance","arguments":{"serial":"test","action":"history"},"task":{"ttl":1234}}}),&limited,&mut enabled,|p|{event=p.clone();true}).is_none());
         assert_eq!(event["task"]["ttl"], 1234);
+    }
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    fn parse(line: &str) -> Startup {
+        startup(
+            &line
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+        )
+    }
+    fn reply(line: &str, expected: i32) -> Value {
+        let Startup::Reply(value, code) = parse(line) else {
+            panic!("Unexpected launch: {line}")
+        };
+        assert_eq!(code, expected, "{line}");
+        value
+    }
+    #[test]
+    fn offline_commands() {
+        assert!(matches!(parse(""), Startup::Desktop));
+        assert!(matches!(parse("--desktop"), Startup::Desktop));
+        assert_eq!(
+            reply("--permissions --access inspect --allow-tools status", 0),
+            mcp_permissions("inspect".into(), Some("status".into())).unwrap()
+        );
+        assert!(mcp_permissions("inspect".into(), Some("apply".into())).is_err());
+        assert!(reply("--reference resources/list", 0)["resources"].is_array());
+        assert!(reply("--reference prompts/list {}", 0)["prompts"].is_array());
+        for line in [
+            "--reference",
+            "--reference resources/read {",
+            "--reference prompts/list {} extra",
+            "--permissions --access unknown",
+            "--mcp --access inspect --access full",
+            "--call",
+            "--call status null",
+            "--call status {",
+            "--call status {} extra",
+            "--call status {} --access reference",
+            "--call status {} --allow-tools sync",
+            "--task status {}",
+            "--task system_health {",
+        ] {
+            assert!(reply(line, 2)["error"]["code"].is_number(), "{line}");
+        }
+    }
+    #[test]
+    fn checked_requests() {
+        let Startup::Serve(_, Some(call)) = parse("--call status") else {
+            panic!()
+        };
+        assert!(!call.task);
+        assert_eq!(
+            call.request["params"],
+            json!({"name":"status","arguments":{}})
+        );
+        let Startup::Serve(policy, Some(call)) = parse(
+            r#"--task system_health {"serial":"emulator-5584","user":0} --access inspect --allow-tools system_health"#,
+        ) else {
+            panic!()
+        };
+        assert!(call.task);
+        assert_eq!(call.request["params"]["task"], json!({}));
+        assert_eq!(call.request["params"]["arguments"]["user"], 0);
+        assert_eq!(policy.summary()["tools"], json!(["system_health"]));
+    }
+    #[test]
+    fn reference_stream_recovers() {
+        let Startup::Serve(policy, None) = parse("--mcp --access reference") else {
+            panic!()
+        };
+        let input = br#"invalid
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":9,"method":"tools/list"}
+{"jsonrpc":"2.0","id":10,"method":"resources/list"}
+"#;
+        let mut bytes = Vec::new();
+        serve_reference(&policy, &input[..], &mut bytes).unwrap();
+        let replies: Vec<Value> = bytes
+            .lines()
+            .map(|line| serde_json::from_str(&line.unwrap()).unwrap())
+            .collect();
+        assert_eq!(replies.len(), 3);
+        assert_eq!(replies[0]["error"]["code"], -32700);
+        assert_eq!(replies[1]["result"]["tools"], json!([]));
+        assert!(replies[2]["result"]["resources"].is_array());
+        assert!(serve_reference(&policy, &input[..], &mut [0u8; 1][..]).is_err());
+        assert!(serve_reference(&policy, &[255][..], io::sink()).is_err());
     }
 }

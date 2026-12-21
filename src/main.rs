@@ -409,7 +409,6 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
 }
 fn main() {
     mcp::configure();
-    mcp::reference_cli();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             files,

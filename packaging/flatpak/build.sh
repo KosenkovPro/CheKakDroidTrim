@@ -2,7 +2,7 @@
 # Build the native Flatpak from the validated DEB without running maintainer scripts.
 set -euo pipefail
 id=store.chekak.droidtrim
-runtime=49
+runtime=50
 deb=$(realpath "$1")
 out=$(realpath "$2")
 version=$(dpkg-deb -f "$deb" Version)

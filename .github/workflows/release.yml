@@ -198,7 +198,7 @@ jobs:
           set -euo pipefail
           sudo apt-get install -y flatpak desktop-file-utils dbus-x11
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user --noninteractive --no-related flathub org.gnome.Platform//49
+          flatpak install --user --noninteractive --no-related flathub org.gnome.Platform//50 org.gnome.Sdk//50
           bash packaging/flatpak/build.sh dist/*.deb dist
           flatpak install --user --noninteractive --no-deps --bundle dist/*.flatpak
           dbus-run-session -- flatpak run --user store.chekak.droidtrim --permissions --access inspect | jq -e '.mode == "inspect"'
