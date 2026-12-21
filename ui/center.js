@@ -225,6 +225,7 @@ const toolsExtra = new Set([
   "recommend",
   "compare_devices",
   "permissions",
+  "performance",
   "storage",
   "backup_apk",
   "install_apk",
@@ -872,6 +873,12 @@ async function extra(name, a = {}) {
       }
       return results;
     }
+    case "performance": {
+      const { action, samples, intervalMs, id, before } = a;
+      return run("Performance", {
+        request: { action, samples, intervalMs, id, before },
+      });
+    }
     case "storage":
       return run("Storage");
     case "health_check":
@@ -1165,6 +1172,32 @@ function center(card) {
           T("Справка", "Reference"),
           b("oem_catalog", T("Каталог OEM", "OEM catalog")),
         )) +
+    (d
+      ? pane(
+          T("Производительность устройства", "Device performance"),
+          input(
+            "perfSamples",
+            T("Замеры · 2–30 (5)", "Samples · 2–30 (5)"),
+            "number",
+          ),
+          input(
+            "perfInterval",
+            T(
+              "Интервал, мс · 1000–30000 (2000)",
+              "Interval, ms · 1000–30000 (2000)",
+            ),
+            "number",
+          ),
+          b("performance:record", T("Записать серию", "Record series")),
+          b("performance:history", T("История замеров", "Measurement history")),
+          "<small>" +
+            T(
+              "Имена процессов сохраняются локально. Замеры охватывают все профили.",
+              "Process names are saved locally. Measurements cover all profiles.",
+            ) +
+            "</small>",
+        )
+      : "") +
     (!d
       ? pane(
           T("Аварийный комплект из снимка", "Offline recovery kit"),
@@ -1382,6 +1415,19 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "performance") {
+    a.id = undefined;
+    if (action === "record") {
+      a.samples = Number(field("perfSamples") || 5);
+      a.intervalMs = Number(field("perfInterval") || 2000);
+    }
+    if (["show", "compare"].includes(action)) {
+      const previous = JSON.parse(report);
+      if (previous.mode !== "performance_history") throw "History required";
+      a.id = previous.series[Number(k.split(":")[3])]?.id;
+      if (action === "compare") a.before = field("perfBefore");
+    }
+  }
   if (name === "archive_transfer") {
     const generation = k.split(":")[3];
     if (generation !== undefined) {

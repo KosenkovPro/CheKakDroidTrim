@@ -75,6 +75,56 @@ const { chromium } = require("playwright-core"),
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
             if (cmd === "files" && a.op === "batches") return [];
+            if (cmd === "run" && a.job.kind === "Performance") {
+              const r = a.job.request;
+              const base = {
+                count: 3,
+                intervalMs: 1100,
+                startedAt: 1000,
+                build: "<test>",
+              };
+              if (r.action === "history")
+                return {
+                  mode: "performance_history",
+                  series: [
+                    { ...base, id: "last" },
+                    { ...base, id: "first" },
+                  ],
+                };
+              if (r.action === "compare") {
+                if (r.before !== "first" || r.id !== "last")
+                  throw "Wrong measurement order";
+                return {
+                  mode: "performance_comparison",
+                  sameBoot: false,
+                  delta: {
+                    cpuPct: {
+                      before: 30,
+                      after: 10,
+                      change: -20,
+                      beforeCount: 3,
+                      afterCount: 2,
+                    },
+                  },
+                };
+              }
+              if (
+                r.action === "record" &&
+                (r.samples !== 3 || r.intervalMs !== 1100)
+              )
+                throw "Wrong sampling settings";
+              return {
+                ...base,
+                mode: "performance_series",
+                summary: { cpuPct: { min: 10, max: 30, median: 20, count: 2 } },
+                samples: [30, null, 10].map((n, i) => ({
+                  at: 1000 + i * 1100,
+                  elapsedMs: 1100,
+                  metrics: { cpuPct: n },
+                  topRss: [{ name: "<test>", pid: 1, rssKiB: 1024 }],
+                })),
+              };
+            }
             if (cmd === "run" && a.job.kind === "PrivacyProfile") {
               if (a.job.digest) window.privacyWrite = a.job.digest;
               const { package: pkg, user, preset, rollback } = a.job.request;
@@ -723,6 +773,20 @@ const { chromium } = require("playwright-core"),
     assert(pixels[1][0] > 200 && pixels[2][2] > 200);
     assert.deepEqual(analysis, [true, true, true]);
     await page.click("[data-do=tab5]");
+    await page.fill("#zperfSamples", "3");
+    await page.fill("#zperfInterval", "1100");
+    await page.click('[data-do="x:performance:record"]');
+    await page.waitForSelector(".perfGrid");
+    assert.equal(await page.locator(".perfGraph circle").count(), 2);
+    assert.equal(await page.locator(".perfGraph line").count(), 0);
+    assert.equal(await page.locator("main test").count(), 0);
+    await page.locator('[data-do="x:performance:history"]').last().click();
+    await page.waitForSelector("#zperfBefore");
+    assert.equal(await page.inputValue("#zperfBefore"), "first");
+    await page.click('[data-do="x:performance:compare:0"]');
+    await page.waitForFunction(() => !busy);
+    assert((await page.innerText("main")).includes("Δ -20"));
+    await page.click('[data-do="x:close"]');
     const privacy = await page.evaluate(() =>
       analysisPanel(
         {

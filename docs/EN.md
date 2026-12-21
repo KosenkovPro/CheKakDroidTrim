@@ -209,3 +209,19 @@ Presets are background (RUN_ANY_IN_BACKGROUND), camera (CAMERA), microphone (REC
 - Use preview then apply to restrict a single setting. Use preview_rollback then rollback to restore saved access. Supply the corresponding preview digest with either write to pin that plan. Writes require advanced or expert access and local confirmation in a graphical session. The app checks the plan again after confirmation and verifies the resulting value.
 - Restrictions require an enabled package with an unshared UID and confirmed version and state. Critical packages, protected roles, fixed grants and ambiguous modes are excluded. Background rollback sets allow explicitly even if the original allow was implicit. The restriction cannot prevent every kind of background work.
 - The app saves the original value locally before writing. Restoration checks the build, UID, version, update time, flags and expected state. A successful rollback removes the saved entry. After interruption or disconnection check the live state and preview rollback before acting. An interrupted attempt can leave a baseline on disk. Confirm that restoring access is appropriate. Revocation can stop the app. A rollback cannot recover missed notifications, tasks or process state.
+
+## Device performance
+
+After sync, choose the sample count and minimum interval in the control center and select Record series. Repeat under comparable load after your change. In Measurement history select the baseline and choose Compare as after on the later run. Open a single run to view graphs.
+
+MCP and CLI use performance with the active device serial. PowerShell 7 examples
+
+```powershell
+CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"record","samples":5,"intervalMs":2000}'
+CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"history"}'
+```
+
+- record accepts 2–30 samples and 1000–30000 ms, defaulting to 5 and 2000. Actual elapsedMs includes ADB overhead. Cancelling during collection discards the partial series.
+- history lists saved runs. show takes id. compare takes before and the later id. Runs must share the device, Android build, sample count and requested interval. Results include medians, after minus before, valid sample counts and sameBoot. Warm-up after a reboot can affect readings.
+- Device-wide readings include CPU utilization excluding idle and iowait, available RAM, free /data space, battery level and temperature, process count, active services, registered jobs and receive/transmit rates. Registered jobs may be waiting. Network rates sum non-loopback interfaces and may count virtual traffic twice. Missing readings are listed in missing and excluded from medians. Charts use independent scales.
+- Local performance files contain the serial, build, timestamps and 12 highest-RSS process names per sample. RSS may include shared pages. Sampling itself adds load. Median changes cannot establish the cause of a performance difference.

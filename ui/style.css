@@ -430,8 +430,10 @@ body.compact .item small {
   display: none;
 }
 .grid {
-  grid-template-columns:
-    var(--checkWidth) var(--nameWidth) var(--status) var(--group,var(--groupWidth)) var(--rating,var(--riskWidth));
+  grid-template-columns: var(--checkWidth) var(--nameWidth) var(--status) var(
+      --group,
+      var(--groupWidth)
+    ) var(--rating, var(--riskWidth));
 }
 .hideCategory {
   --group: 0px;
@@ -457,4 +459,24 @@ body.compact .item small {
 .reportList button {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.perfGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 12px;
+}
+.perfGraph {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.perfGraph svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  color: var(--blue);
+}
+.perfGraph circle {
+  fill: currentColor;
 }

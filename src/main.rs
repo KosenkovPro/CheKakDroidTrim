@@ -28,6 +28,7 @@ mod mcp;
 mod oem;
 #[cfg(test)]
 mod oem_lab;
+mod performance;
 mod privacy;
 mod privacy_profile;
 mod profile_links;
@@ -168,6 +169,9 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    Performance {
+        request: performance::Request,
+    },
     PrivacyProfile {
         request: privacy_profile::Request,
         digest: Option<String>,
@@ -364,6 +368,13 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     if t.path.is_empty() {
         return Err("ADB ?".into());
     }
+    if let Job::Performance { request } = job {
+        return performance::run(&mut t, &dir, s, request, |index, total| {
+            event(
+                json!({"stage":format!("Performance {index}/{total}"),"status":"sample","ms":0,"lines":0}),
+            )
+        });
+    }
     if let Job::Wireless { op, addr, pin } = job {
         return lab::wireless(&mut t, &op, &addr, &pin);
     }
@@ -407,7 +418,8 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         }
     }
     match job {
-        Job::SourceLibrary { .. }
+        Job::Performance { .. }
+        | Job::SourceLibrary { .. }
         | Job::Sources { .. }
         | Job::Wireless { .. }
         | Job::SystemHealth { .. } => unreachable!(),

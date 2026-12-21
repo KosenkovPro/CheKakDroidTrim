@@ -580,6 +580,44 @@
     }
   },
   {
+    "name": "performance",
+    "description": "Record read-only device-wide performance samples, list local history, show a series by id or compare median values of before and id. Record accepts samples (2\u201330, default 5) and intervalMs (1000\u201330000, default 2000). Saved locally including top process names.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "record",
+            "history",
+            "show",
+            "compare"
+          ]
+        },
+        "samples": {
+          "type": "integer"
+        },
+        "intervalMs": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "storage",
     "description": "Data volume, battery and boot state",
     "inputSchema": {

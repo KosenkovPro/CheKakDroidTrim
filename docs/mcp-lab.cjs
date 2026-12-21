@@ -31,6 +31,7 @@ function guard() {
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
     process.argv.includes("--privacy-profiles-only") ||
+    process.argv.includes("--performance-only") ||
     process.argv.includes("--privacy-only") ||
     process.argv.includes("--kit-only") ||
     process.argv.includes("--restore-only") ||
@@ -178,6 +179,73 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--performance-only")) {
+    const perf = (action, options = {}) =>
+      tool("performance", { action, serial, ...options });
+    const options = { samples: 3, intervalMs: 1000 };
+    await assert.rejects(perf("record", { samples: 1 }));
+    await assert.rejects(perf("record", { intervalMs: 999 }));
+    await assert.rejects(perf("show", { id: "../bad" }));
+    const prior = await perf("history");
+    const interrupted = assert.rejects(
+      perf("record", { samples: 20, intervalMs: 2000 }),
+      /cancelled/i,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    await tool("cancel", {});
+    await interrupted;
+    assert.deepEqual((await perf("history")).series, prior.series);
+    const first = await perf("record", options);
+    guard();
+    adb("am", "start", "-a", "android.settings.SETTINGS");
+    let second;
+    try {
+      second = await perf("record", options);
+    } finally {
+      guard();
+      adb("input", "keyevent", "KEYCODE_HOME");
+    }
+    const history = await perf("history");
+    assert.equal(history.series.length, prior.series.length + 2);
+    assert.deepEqual(
+      history.series.slice(0, 2).map((r) => r.id),
+      [second.id, first.id],
+    );
+    const shown = await perf("show", { id: first.id });
+    assert.equal(shown.id, first.id);
+    for (const run of [first, second, shown]) {
+      assert.equal(run.samples.length, 3);
+      for (const row of run.samples) {
+        assert.deepEqual(row.missing, []);
+        assert.equal(Object.keys(row.metrics).length, 10);
+        assert(row.metrics.cpuPct >= 0 && row.metrics.cpuPct <= 100);
+        assert(row.metrics.availableMiB > 0 && row.metrics.dataFreeMiB > 0);
+        assert(row.elapsedMs >= 1000);
+        assert(
+          row.topRss.length === 12 &&
+            row.topRss[0].rssKiB >= row.topRss[1].rssKiB,
+        );
+      }
+    }
+    const comparison = await perf("compare", {
+      before: first.id,
+      id: second.id,
+    });
+    assert.equal(Object.keys(comparison.delta).length, 10);
+    for (const [key, row] of Object.entries(comparison.delta)) {
+      const med = (run) =>
+        run.samples.map((s) => s.metrics[key]).sort((a, b) => a - b)[1];
+      assert(Math.abs(row.change - (med(second) - med(first))) < 1e-6);
+    }
+    await assert.rejects(perf("compare", { before: second.id, id: first.id }));
+    await assert.rejects(perf("compare", { before: first.id, id: first.id }));
+    console.log(
+      "PASS cancelled without publication, 2 series, 10 median deltas",
+      first.id,
+      second.id,
+    );
+    return;
+  }
   if (process.argv.includes("--privacy-profiles-only")) {
     const common = { serial, user: 0, package: pkg, preset: "background" };
     const run = (a, action, digest) =>
@@ -1492,6 +1560,13 @@ async function main() {
     index: list.sources[0].index,
   });
   assert(source.source.length);
+  const measurements = await tool("performance", {
+    action: "record",
+    samples: 2,
+    intervalMs: 1000,
+    serial,
+  });
+  assert.equal(measurements.samples.length, 2);
   const pp = await tool("privacy_profile", {
     serial,
     user: 0,

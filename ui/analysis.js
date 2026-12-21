@@ -356,8 +356,277 @@ function privacyPanel(data) {
     "</div>"
   );
 }
+function performancePanel(data) {
+  const metric = {
+    cpuPct: "CPU · %",
+    availableMiB: T("Доступная ОЗУ · МиБ", "Available RAM · MiB"),
+    dataFreeMiB: T("Свободно /data · МиБ", "Free /data · MiB"),
+    batteryPct: T("Заряд · %", "Battery · %"),
+    batteryC: T("Температура батареи · °C", "Battery temperature · °C"),
+    processes: T("Процессы", "Processes"),
+    services: T("Активные службы", "Active services"),
+    registeredJobs: T("Зарегистрированные задания", "Registered jobs"),
+    rxKiBs: T("Приём · КиБ/с", "Receive · KiB/s"),
+    txKiBs: T("Передача · КиБ/с", "Transmit · KiB/s"),
+  };
+  const fmt = (n) =>
+    Number.isFinite(n)
+      ? n.toLocaleString(pref.en ? "en-US" : "ru-RU", {
+          maximumFractionDigits: 2,
+        })
+      : "—";
+  const stamp = (ms) =>
+    esc(new Date(ms).toLocaleString(pref.en ? "en-US" : "ru-RU"));
+  const heading = (row) =>
+    stamp(row.startedAt) +
+    " · " +
+    fmt(row.count) +
+    " × " +
+    fmt(row.intervalMs) +
+    " ms";
+  const history = btn(
+    "x:performance:history",
+    T("История замеров", "Measurement history"),
+    "outline",
+    "",
+    busy,
+  );
+  if (data.mode === "performance_history") {
+    const rows = data.series;
+    const warning = data.unreadable
+      ? "<p>" +
+        T("Пропущено повреждённых серий", "Unreadable series skipped") +
+        " · " +
+        fmt(data.unreadable) +
+        "</p>"
+      : "";
+    if (!rows.length)
+      return (
+        warning +
+        "<p>" +
+        T("Сохранённых серий пока нет", "No saved series yet") +
+        "</p>"
+      );
+    return (
+      warning +
+      "<h3>" +
+      T("История замеров", "Measurement history") +
+      "</h3>" +
+      "<label>" +
+      T("До изменения", "Before change") +
+      ' <select id="zperfBefore">' +
+      rows
+        .map(
+          (r, i) =>
+            '<option value="' +
+            esc(r.id) +
+            '" ' +
+            (i === 1 ? "selected" : "") +
+            ">" +
+            heading(r) +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>" +
+      rows
+        .map(
+          (r, i) =>
+            '<div class="row"><strong>' +
+            heading(r) +
+            "</strong>" +
+            btn(
+              "x:performance:show:" + i,
+              T("Открыть", "Open"),
+              "outline",
+              "",
+              busy,
+            ) +
+            (rows.length > 1
+              ? btn(
+                  "x:performance:compare:" + i,
+                  T("Сравнить как «после»", "Compare as after"),
+                  "outline",
+                  "",
+                  busy,
+                )
+              : "") +
+            "</div><small>" +
+            esc(r.build) +
+            "</small>",
+        )
+        .join("")
+    );
+  }
+  if (data.mode === "performance_comparison")
+    return (
+      "<h3>" +
+      T("Медианы до и после", "Before and after medians") +
+      "</h3><p>" +
+      T(
+        "Разница не доказывает причину изменения.",
+        "A difference does not establish a cause.",
+      ) +
+      " " +
+      (data.sameBoot
+        ? ""
+        : T(
+            "Между сериями была перезагрузка.",
+            "Device restarted between runs.",
+          )) +
+      "</p>" +
+      Object.entries(metric)
+        .map(([k, label]) => {
+          const row = data.delta[k];
+          return (
+            "<p><strong>" +
+            label +
+            "</strong> · " +
+            (row
+              ? fmt(row.before) +
+                " → " +
+                fmt(row.after) +
+                " · Δ " +
+                (row.change > 0 ? "+" : "") +
+                fmt(row.change) +
+                " (" +
+                fmt(row.beforeCount) +
+                "/" +
+                fmt(row.afterCount) +
+                ")"
+              : "—") +
+            "</p>"
+          );
+        })
+        .join("") +
+      history
+    );
+  const graph = (key, label) => {
+    const stats = data.summary[key];
+    if (!stats)
+      return (
+        '<div class="perfGraph">' +
+        label +
+        " · " +
+        T("Нет данных", "Unavailable") +
+        "</div>"
+      );
+    let last = null;
+    const times = [];
+    let total = 0;
+    for (const row of data.samples) {
+      total += Number(row.elapsedMs);
+      times.push(total);
+    }
+    const points = data.samples
+      .map((row, i) => {
+        const n = row.metrics[key];
+        if (!Number.isFinite(n)) {
+          last = null;
+          return "";
+        }
+        const x = 5 + (290 * (times[i] - times[0])) / (total - times[0] || 1);
+        const y =
+          stats.max === stats.min
+            ? 36
+            : 66 - (60 * (n - stats.min)) / (stats.max - stats.min);
+        const line = last
+          ? '<line x1="' +
+            last.x +
+            '" y1="' +
+            last.y +
+            '" x2="' +
+            x +
+            '" y2="' +
+            y +
+            '"/>'
+          : "";
+        last = { x, y };
+        return (
+          line +
+          '<circle cx="' +
+          x +
+          '" cy="' +
+          y +
+          '" r="2.5"><title>' +
+          stamp(row.at) +
+          " · " +
+          fmt(n) +
+          "</title></circle>"
+        );
+      })
+      .join("");
+    return (
+      '<div class="perfGraph"><strong>' +
+      label +
+      "</strong><p>" +
+      T("Медиана", "Median") +
+      " " +
+      fmt(stats.median) +
+      " · " +
+      fmt(stats.count) +
+      "/" +
+      fmt(data.count) +
+      '</p><svg role="img" aria-label="' +
+      label +
+      '" viewBox="0 0 300 72">' +
+      points +
+      "</svg><small>min " +
+      fmt(stats.min) +
+      " · max " +
+      fmt(stats.max) +
+      "</small></div>"
+    );
+  };
+  return (
+    "<h3>" +
+    heading(data) +
+    "</h3><p>" +
+    esc(data.build) +
+    "</p>" +
+    '<div class="perfGrid">' +
+    Object.entries(metric)
+      .map(([k, v]) => graph(k, v))
+      .join("") +
+    "</div>" +
+    "<h4>" +
+    T("Процессы по резидентной памяти", "Processes by resident memory") +
+    "</h4>" +
+    data.samples
+      .map(
+        (row) =>
+          "<details><summary>" +
+          stamp(row.at) +
+          " · " +
+          fmt(row.elapsedMs) +
+          " ms</summary>" +
+          (row.topRss || [])
+            .map(
+              (p) =>
+                "<p>" +
+                esc(p.name) +
+                " · PID " +
+                fmt(p.pid) +
+                " · " +
+                fmt(p.rssKiB) +
+                " KiB</p>",
+            )
+            .join("") +
+          "</details>",
+      )
+      .join("") +
+    history
+  );
+}
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (
+    [
+      "performance_history",
+      "performance_series",
+      "performance_comparison",
+    ].includes(data?.mode)
+  )
+    return performancePanel(data) + detail;
   if (data?.mode === "privacy_report")
     return privacyPanel(data) + privacyControls(data) + detail;
   if (data?.mode === "privacy_profile") {
