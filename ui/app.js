@@ -90,10 +90,12 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
   m.setAttribute("aria-describedby", "confirmText");
   m.querySelector("pre").id = "confirmText";
   m.showModal();
+  m.confirmOwner = owner;
   m.querySelector("button").focus();
   return new Promise((resolve, reject) => {
     m.onclose = () => {
       m.onclose = null;
+      delete m.confirmOwner;
       const accepted =
         m.returnValue === "yes" &&
         owner === mcpActive &&

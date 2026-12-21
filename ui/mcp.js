@@ -5,6 +5,11 @@ const listCursor = () =>
   $("#scroll") && filtered[cursor]
     ? { offset: cursor, package: filtered[cursor].p }
     : null;
+function clientConfirmation() {
+  const dialog = $("dialog");
+  return mcpActive !== null && dialog?.confirmOwner === mcpActive &&
+    !!dialog.onclose;
+}
 const overview = () => ({
   devices,
   ota: d?.ota,
@@ -17,7 +22,8 @@ const overview = () => ({
   issues: d?.issues,
   profiles: d?.users.map(({ rows, ...meta }) => meta),
   stale,
-  busy,
+  busy: busy || clientConfirmation(),
+  awaitingConfirmation: clientConfirmation() && $("dialog").open,
   phase,
   tab,
   settings: {
@@ -45,9 +51,16 @@ async function mcpTool(name, a) {
   if (name === "cancel") {
     if (installing) throw "Installer launch already approved";
     releaseRequest++;
-    if ($("dialog").open) $("dialog").close("no");
-    if (busy) await action("cancel");
-    return { stopRequested: stop };
+    const pending = clientConfirmation();
+    if (pending) {
+      // close() and onclose run in separate turns. Cancel a pending Yes too.
+      const dialog = $("dialog");
+      if (dialog.open) dialog.close("no");
+      else dialog.returnValue = "no";
+    }
+    const running = busy;
+    if (running) await action("cancel");
+    return { stopRequested: pending || (running && stop) };
   }
   if (name === "history")
     return (await file("history"))

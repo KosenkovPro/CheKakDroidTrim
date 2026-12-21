@@ -22,7 +22,27 @@ static EXIT_AFTER: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None)
 pub(super) fn exit_after_reply(id: Value) {
     *EXIT_AFTER.lock().unwrap() = Some(id);
 }
-static STARTED: AtomicBool = AtomicBool::new(false);
+// The timeout competes only with the first mcp_ready. It must never
+// interrupt a dispatched operation, including a pending local confirmation.
+#[derive(Debug, PartialEq, Eq)]
+enum Bridge {
+    Ready,
+    Expired,
+}
+static BRIDGE: std::sync::OnceLock<Bridge> = std::sync::OnceLock::new();
+
+fn monitor_startup(
+    gate: &'static std::sync::OnceLock<Bridge>,
+    timeout: std::time::Duration,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        std::thread::sleep(timeout);
+        if gate.set(Bridge::Expired).is_ok() {
+            eprintln!("Desktop bridge startup timed out before request dispatch");
+            finish_cli(4);
+        }
+    })
+}
 #[tauri::command]
 pub fn mcp_permissions(mode: String, allow: Option<String>) -> Result<Value, String> {
     let mut flags = vec!["--access".to_owned(), mode];
@@ -336,6 +356,7 @@ pub fn configure() {
                 assert!(CALL.set(c).is_ok());
             }
             assert!(ACCESS.set(policy).is_ok());
+            drop(monitor_startup(&BRIDGE, std::time::Duration::from_secs(60)));
         }
     }
 }
@@ -344,44 +365,43 @@ pub fn mcp_ready(app: AppHandle) -> bool {
     if ACCESS.get().is_none() {
         return false;
     }
+    if BRIDGE.set(Bridge::Ready).is_err() {
+        return BRIDGE.get() == Some(&Bridge::Ready);
+    }
     if let Some(call) = CALL.get() {
-        if !STARTED.swap(true, Ordering::SeqCst)
-            && let Some(reply) = session_request(call.request.clone(), access(), &mut true, |p| {
-                let mut event = p.clone();
-                event["cliTask"] = json!(call.task);
-                app.emit_to("main", "mcp-request", event).is_ok()
-            })
-            && send(&app, reply)
+        if let Some(reply) = session_request(call.request.clone(), access(), &mut true, |p| {
+            let mut event = p.clone();
+            event["cliTask"] = json!(call.task);
+            app.emit_to("main", "mcp-request", event).is_ok()
+        }) && send(&app, reply)
         {
             finish_app(&app, 2);
         }
         return true;
     }
-    if !STARTED.swap(true, Ordering::SeqCst) {
-        std::thread::spawn(move || {
-            let mut tasks = false;
-            for line in io::stdin().lock().lines().map_while(Result::ok) {
-                let reply = match serde_json::from_str(&line) {
-                    Ok(v) => session_request(v, access(), &mut tasks, |p| {
-                        app.emit_to("main", "mcp-request", p).is_ok()
-                    }),
-                    Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
-                };
-                if let Some(value) = reply
-                    && !send(&app, value)
-                {
-                    return;
-                }
+    std::thread::spawn(move || {
+        let mut tasks = false;
+        for line in io::stdin().lock().lines().map_while(Result::ok) {
+            let reply = match serde_json::from_str(&line) {
+                Ok(v) => session_request(v, access(), &mut tasks, |p| {
+                    app.emit_to("main", "mcp-request", p).is_ok()
+                }),
+                Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
+            };
+            if let Some(value) = reply
+                && !send(&app, value)
+            {
+                return;
             }
-            cancel();
-            finish_app(&app, 0);
-        });
-    }
+        }
+        cancel();
+        finish_app(&app, 0);
+    });
     true
 }
 #[tauri::command]
 pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, terminal: bool) {
-    if !STARTED.load(Ordering::SeqCst) {
+    if BRIDGE.get() != Some(&Bridge::Ready) {
         return;
     }
     let message = if let Some(c) = code {
@@ -402,7 +422,7 @@ pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
         }
         return;
     }
-    if STARTED.load(Ordering::SeqCst) {
+    if BRIDGE.get() == Some(&Bridge::Ready) {
         let sent = send(
             &app,
             response(
@@ -415,6 +435,31 @@ pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
         }
     }
 }
+#[test]
+fn bridge_deadline() {
+    use std::{sync::OnceLock, time::Duration};
+    // Run the hard exit in a child test process, with no GUI or device.
+    if std::env::var_os("TRIM_BRIDGE_TIMEOUT_CHILD").is_some() {
+        monitor_startup(&BRIDGE, Duration::from_millis(5))
+            .join()
+            .unwrap();
+        panic!("stalled bridge did not exit");
+    }
+    static ACTIVE: OnceLock<Bridge> = OnceLock::new();
+    ACTIVE.set(Bridge::Ready).unwrap();
+    monitor_startup(&ACTIVE, Duration::ZERO).join().unwrap();
+    assert_eq!(ACTIVE.get(), Some(&Bridge::Ready));
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "mcp::bridge_deadline", "--nocapture"])
+        .env("TRIM_BRIDGE_TIMEOUT_CHILD", "1")
+        .env_remove("LLVM_PROFILE_FILE")
+        .current_dir(tempfile::tempdir().unwrap().path())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("before request dispatch"));
+}
+
 #[test]
 fn response_framing_and_flush_errors() {
     let mut buffer = Vec::new();

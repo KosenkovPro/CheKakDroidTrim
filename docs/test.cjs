@@ -1852,6 +1852,8 @@ const { chromium } = require("playwright-core"),
     for (const [name, args, allowed = []] of [
       ["policy", { serial: target.serial, mode: "expert" }],
       ["settings", { key: "manual", value: true }],
+      ["files", { action: "path" }],
+      ["archive_transfer", { ...target, package: pkg, action: "import" }],
       ["wireless", { action: "connect", addr: "localhost:5555" }],
       ["backup_apk", batch],
       [
@@ -1884,6 +1886,7 @@ const { chromium } = require("playwright-core"),
           JSON.stringify(await page.evaluate(() => window.lastReply)),
       );
       assert.match(await page.innerText("dialog"), /External client request/);
+      assert(await page.evaluate(() => overview().busy && overview().awaitingConfirmation));
       await page.click("dialog [data-do=no]");
       await page.evaluate(() => window.remote);
       assert.deepEqual(
@@ -1900,6 +1903,24 @@ const { chromium } = require("playwright-core"),
         allowed,
         name,
       );
+    }
+    for (const closing of [false, true]) {
+      const stopped = await page.evaluate(async (closing) => {
+        const previous = !!pref.manual;
+        const remote = window.clientRequest({
+          payload: { id: 700, name: "settings", args: { key: "manual", value: !previous } },
+        });
+        await Promise.resolve();
+        const dialog = $("dialog");
+        if (!dialog.open || !overview().awaitingConfirmation) throw Error("missing settings dialog");
+        if (closing) dialog.close("yes");
+        const response = await mcpTool("cancel", {});
+        await remote;
+        return [response.stopRequested, previous === !!pref.manual,
+          overview().busy, overview().awaitingConfirmation, window.lastReply];
+      }, closing);
+      assert.deepEqual(stopped, [true, true, false, false,
+        { id: 700, failed: true, output: "cancelled" }]);
     }
     for (const [kind, name, args] of [
       ["Preview", "apply", { ...batch, to: "Disabled" }],

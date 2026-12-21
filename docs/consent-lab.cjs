@@ -19,8 +19,22 @@ function inventory() {
         .split(/\r?\n/)
         .sort(),
     ),
+    shell(
+      "cmd",
+      "appops",
+      "get",
+      "--user",
+      "0",
+      pkg,
+      "RUN_ANY_IN_BACKGROUND",
+    ).split(";")[0],
   ];
 }
+const mode = process.argv.includes("--advanced")
+  ? "advanced"
+  : process.argv.includes("--safe")
+    ? "safe"
+    : "read";
 const cases = [
   ["reboot", { serial }],
   ["backup_apk", batch],
@@ -28,15 +42,37 @@ const cases = [
     "archive_transfer",
     { ...target, package: pkg, action: "export", archiveId: "123" },
   ],
+  ["archive_transfer", { ...target, package: pkg, action: "import" }],
+  ["settings", { key: "manual", value: true }],
+  ["settings", { key: "archive", value: false }],
+  ["files", { action: "path" }],
   ["policy", null],
+  ...(mode !== "read"
+    ? [
+        ["safe_apply", { ...batch, to: "Disabled" }],
+        ["emergency_restore", { ...batch, snapshot: "123-test.json" }],
+        ["apply", { ...batch, to: "Disabled" }],
+      ]
+    : []),
+  ...(mode === "advanced"
+    ? [
+        ["safe_apply", { ...batch, to: "Uninstalled" }],
+        [
+          "privacy_profile",
+          { ...target, package: pkg, preset: "background", action: "apply" },
+        ],
+        ["apply", { ...batch, to: "Disabled", clear: true }],
+      ]
+    : []),
 ];
 main({
-  names: ["cancel", ...cases.map(([name]) => name)],
+  names: ["cancel", ...new Set(cases.map(([name]) => name))],
   async session({ rpc, status, pause, notifyCancel, lastId }) {
     const initial = await status();
     assert.equal(initial.serial, serial);
     assert.equal(initial.profile, 0);
     assert(!initial.busy && !initial.stale);
+    assert.equal(initial.policy, mode);
     const before = inventory();
     assert(before[1].includes("package:" + pkg));
     for (const [name, args] of cases) {
@@ -49,11 +85,28 @@ main({
         },
       });
       const id = lastId();
-      await pause(350);
-      assert((await status()).busy, name + " did not wait for consent");
+      const deadline = Date.now() + 15000;
+      let waiting;
+      do {
+        await pause(100);
+        waiting = await status();
+        if (!waiting.busy && !waiting.awaitingConfirmation)
+          assert.fail(
+            name +
+              " ended before consent " +
+              JSON.stringify(await request).slice(0, 250),
+          );
+      } while (!waiting.awaitingConfirmation && Date.now() < deadline);
+      assert(
+        waiting.busy && waiting.awaitingConfirmation,
+        name + " did not wait for consent",
+      );
       notifyCancel(id + 100);
       await pause(150);
-      assert((await status()).busy, name + " cancelled by a different ID");
+      assert(
+        (await status()).awaitingConfirmation,
+        name + " cancelled by a different ID",
+      );
       if (name === "reboot" || name === "archive_transfer") notifyCancel(id);
       else {
         const cancel = await rpc("tools/call", {
@@ -68,12 +121,21 @@ main({
       const after = await status();
       assert.equal(after.policy, initial.policy);
       assert.equal(after.busy, false);
+      assert.equal(after.awaitingConfirmation, false);
+      assert.deepEqual(after.settings, initial.settings);
       assert.equal(after.serial, serial);
       assert.equal(after.profile, 0);
-      console.log("PASS", name);
+      console.log(
+        "PASS",
+        name,
+        args?.key || args?.action || args?.to || "",
+        args?.clear ? "clear" : "",
+      );
     }
     assert.deepEqual(inventory(), before);
-    console.log("PASS unchanged boot ID, access mode and system package lists");
+    console.log(
+      "PASS unchanged boot ID, settings, access mode, background AppOp and system package lists",
+    );
   },
 }).catch((error) => {
   console.error(error);

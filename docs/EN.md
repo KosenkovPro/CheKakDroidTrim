@@ -347,3 +347,9 @@ The [Android 26–37 matrix](ANDROID-MATRIX.md) checks system package inventory,
 For difficult DEX methods, enable engines in dex_compare or use Compare with CFR and Vineflower in the UI. [Vineflower retry](DEX-ENGINES.md) shows a second rendering when possible and labels pseudo instructions. The original engine output and Smali remain available. The [MCP lab report](MCP-82.md) lists the tools exercised on the two disposable emulators.
 
 The DEX comparison view exposes exception-handler counts and the original CFR output when catch order was restored. The same information is available through dex_compare with engines=true in MCP and the CLI. [Interpret results](DEX-ENGINES.md#exception-handlers).
+
+### MCP confirmation and cancellation
+
+During a client confirmation, status reports busy and awaitingConfirmation. To cancel, send notifications/cancelled with the original requestId or call cancel in that session. An unrelated ID leaves the dialog open. A stopRequested response only acknowledges the request. Wait for the original result. A refusal before applying returns cancelled. If safe_apply already disabled a package, inspect applied, recovery.complete, recovery.verified and recovery.items, then call sync to refresh device state.
+
+The desktop-backed --mcp, --call and --task processes have a 60-second deadline for the WebView handler to signal readiness. An exit code of 4 and a startup timeout on stderr indicate that no client request was dispatched. This deadline cannot interrupt an operation or confirmation after the handler is ready. Reference-only sessions and --permissions do not start a WebView.
