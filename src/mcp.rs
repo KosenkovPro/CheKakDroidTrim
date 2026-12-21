@@ -4,8 +4,19 @@ use std::io::{self, BufRead};
 
 const TOOLS: &str = include_str!("../mcp-tools.json");
 static STARTED: AtomicBool = AtomicBool::new(false);
-fn send(v: Value) {
-    let _ = writeln!(io::stdout().lock(), "{v}");
+fn write_reply(mut out: impl Write, value: &Value) -> io::Result<()> {
+    writeln!(out, "{value}")?;
+    out.flush()
+}
+fn send(app: &AppHandle, v: Value) -> bool {
+    if write_reply(io::stdout().lock(), &v).is_err() {
+        // The client may have disconnected after an operation committed.
+        // Do not continue serving requests on a channel with no replies.
+        cancel();
+        app.exit(3);
+        return false;
+    }
+    true
 }
 fn error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
@@ -94,8 +105,9 @@ pub fn mcp_ready(app: AppHandle) -> bool {
                 .map(|s| serde_json::from_str::<Value>(s).unwrap_or(Value::Null))
                 .unwrap_or(json!({}));
             let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":args.get(1),"arguments":input}});
-            if let Some(reply) = request(req, |p| app.emit_to("main", "mcp-request", p).is_ok()) {
-                send(reply);
+            if let Some(reply) = request(req, |p| app.emit_to("main", "mcp-request", p).is_ok())
+                && send(&app, reply)
+            {
                 app.exit(2);
             }
         }
@@ -107,15 +119,14 @@ pub fn mcp_ready(app: AppHandle) -> bool {
     if !STARTED.swap(true, Ordering::SeqCst) {
         std::thread::spawn(move || {
             for line in io::stdin().lock().lines().map_while(Result::ok) {
-                match serde_json::from_str(&line) {
-                    Ok(v) => {
-                        if let Some(reply) =
-                            request(v, |p| app.emit_to("main", "mcp-request", p).is_ok())
-                        {
-                            send(reply)
-                        }
-                    }
-                    Err(_) => send(error(&Value::Null, -32700, "Parse error")),
+                let reply = match serde_json::from_str(&line) {
+                    Ok(v) => request(v, |p| app.emit_to("main", "mcp-request", p).is_ok()),
+                    Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
+                };
+                if let Some(value) = reply
+                    && !send(&app, value)
+                {
+                    return;
                 }
             }
             cancel();
@@ -127,16 +138,40 @@ pub fn mcp_ready(app: AppHandle) -> bool {
 #[tauri::command]
 pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
     if std::env::args().nth(1).as_deref() == Some("--call") {
-        send(output);
-        app.exit(if failed { 1 } else { 0 });
+        if send(&app, output) {
+            app.exit(if failed { 1 } else { 0 });
+        }
         return;
     }
     if STARTED.load(Ordering::SeqCst) {
-        send(response(
-            &id,
-            json!({"content":[{"type":"text","text":output.to_string()}],"isError":failed}),
-        ))
+        send(
+            &app,
+            response(
+                &id,
+                json!({"content":[{"type":"text","text":output.to_string()}],"isError":failed}),
+            ),
+        );
     }
+}
+#[test]
+fn response_framing_and_flush_errors() {
+    let mut buffer = Vec::new();
+    let v = json!({"field":"one\ntwo"});
+    write_reply(&mut buffer, &v).unwrap();
+    assert_eq!(buffer, format!("{v}\n").as_bytes());
+    struct Broken;
+    impl Write for Broken {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+    }
+    assert_eq!(
+        write_reply(Broken, &v).unwrap_err().kind(),
+        io::ErrorKind::BrokenPipe
+    );
 }
 #[test]
 fn protocol() {

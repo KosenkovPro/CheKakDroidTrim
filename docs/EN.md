@@ -168,7 +168,11 @@ CheKakDroidTrim --call archive_transfer '{"serial":"emulator-5584","user":0,"pac
 
 Export returns path and transferId. Copy the .tar.age file from transfers to another computer and select it locally on import, or supply transferId to reuse a local export. Both commands require a graphical session for the passphrase. Confirm it twice on export and keep it separately. The app cannot recover it. The tool rejects passwords and arbitrary paths in arguments.
 
-Only the exported file is encrypted. Local storage and temporary verification files contain plaintext APKs. Backups exclude app data. Verification requires aapt, Java and apksigner.jar. CheKakDroidTrim-1 supports a manifest up to 1 MiB and up to 1024 APKs totaling 16 GiB. Import checks the original device, profile, package, part list, SHA-256, versions and signatures before creating a local generation. Installation and Android compatibility checks are separate. If the reply is lost, check archive_versions after reconnecting the original emulator before retrying.
+Only the exported file is encrypted. Local storage and temporary verification files contain plaintext APKs. Backups exclude app data. Verification requires aapt, Java and apksigner.jar. CheKakDroidTrim-1 supports a manifest up to 1 MiB and up to 1024 APKs totaling 16 GiB. Import checks the original device, profile, package, part list, SHA-256, versions and signatures before creating a local generation. Installation and Android compatibility checks are separate.
+
+The first import records the encrypted file’s SHA-256 alongside the new generation. If a reply is lost, retry the same file with the same target and passphrase. Renaming it is fine. After verifying the passphrase, signatures and stored parts, the app returns the original archiveId, replayed=true and transferSha256. Damaged parts cause an error. A new export has a different hash and creates another generation when imported. Older imports without import.sha256 cannot be identified as retries.
+
+If writing to stdout fails, the MCP or CLI process requests cancellation and exits with code 3. Changes may already have been committed. Check the result before retrying any other operation that changes state.
 
 ## Checking external APKs
 

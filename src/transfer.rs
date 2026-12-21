@@ -20,6 +20,16 @@ pub struct Request {
     passphrase: String,
 }
 
+// Hash the encrypted stream actually consumed by the authenticated reader.
+// A renamed file retains its identity. A fresh export has a new identity.
+struct Hashed<R>(R, Sha256);
+impl<R: Read> Read for Hashed<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.0.read(buf)?;
+        self.1.update(&buf[..n]);
+        Ok(n)
+    }
+}
 struct Cancellable<R>(R);
 impl<R: Read> Read for Cancellable<R> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -229,20 +239,16 @@ pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
             if !fs::symlink_metadata(&path).map_err(err)?.is_file() {
                 return Err("Expected regular input file".into());
             }
-            let m = open(
-                fs::File::open(&path).map_err(err)?,
-                stage,
-                serial,
-                user,
-                p,
-                secret,
-            )?;
+            let mut input = Hashed(fs::File::open(&path).map_err(err)?, Sha256::new());
+            let m = open(&mut input, stage, serial, user, p, secret)?;
             let checked = archive::check_parts(stage, p, parts(&m)?.len())?;
             let meta = lab::metadata(&stage.join("0.apk"))?;
             let mut v = json!({"package":p,"profile":user,"files":m["files"],"fingerprint":m["fingerprint"],"metadata":meta});
-            vault::store(&vault::root(dir, serial, user, p), stage, &mut v)?;
+            let key = format!("{:x}", input.1.finalize());
+            let replayed =
+                vault::import_once(&vault::root(dir, serial, user, p), stage, &mut v, &key)?;
             Ok(
-                json!({"mode":"archive_transfer","action":"import","archiveId":v["archiveId"],"package":p,"files":v["files"],"reusedBytes":v["reusedBytes"],"verification":checked}),
+                json!({"mode":"archive_transfer","action":"import","replayed":replayed,"transferSha256":key,"archiveId":v["archiveId"],"package":p,"files":v["files"],"reusedBytes":v["reusedBytes"],"verification":checked}),
             )
         }
         _ => Err("Invalid transfer arguments".into()),

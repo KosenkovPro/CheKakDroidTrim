@@ -313,7 +313,9 @@ function analysisPanel(data, raw) {
       "<h3>" +
       (data.action === "export"
         ? T("Создан зашифрованный архив", "Encrypted backup created")
-        : T("Копия добавлена в хранилище", "Backup imported")) +
+        : data.replayed
+          ? T("Копия уже импортирована и проверена", "Existing import verified")
+          : T("Копия добавлена в хранилище", "Backup imported")) +
       "</h3><p>" +
       esc(data.package) +
       " · ID " +

@@ -680,6 +680,21 @@ const { chromium } = require("playwright-core"),
     assert(pixels[1][0] > 200 && pixels[2][2] > 200);
     assert.deepEqual(analysis, [true, true, true]);
     await page.click("[data-do=tab5]");
+    const replay = await page.evaluate(() => {
+      const fixture = {
+        mode: "archive_transfer",
+        action: "import",
+        archiveId: "12345",
+        package: "org.example.app",
+        files: [{}],
+      };
+      return [false, true].map((replayed) =>
+        analysisPanel({ ...fixture, replayed }, ""),
+      );
+    });
+    assert.match(replay[0], /Копия добавлена|Backup imported/);
+    assert.match(replay[1], /Копия уже импортирована|Existing import verified/);
+    assert(replay.every((panel) => panel.includes("12345")));
     await page.click('[data-do="x:inspect_archive"]');
     await page.waitForSelector("#archiveCheck");
     const inspected = await page.locator("#archiveCheck").innerText();

@@ -91,6 +91,59 @@ fn check_copy(path: &Path, item: &Value, mut output: impl Write) -> R<()> {
     Ok(())
 }
 
+// The device lease serializes lookup and publication across app processes.
+// A receipt is published with its generation, so even a lost RPC reply cannot
+// leave an interval between committing the generation and recording its key.
+pub(super) fn import_once(
+    root: &Path,
+    stage: &Path,
+    result: &mut Value,
+    transfer: &str,
+) -> R<bool> {
+    let p = result["package"].as_str().ok_or("Missing package")?;
+    let user = result["profile"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or("Missing profile")?;
+    for id in generations(root)? {
+        if stopped() {
+            return Err("cancelled".into());
+        }
+        let receipt = root.join(&id).join("import.sha256");
+        if !receipt.try_exists().map_err(err)? {
+            continue;
+        }
+        let mut stored = String::new();
+        regular(&receipt)?
+            .take(65)
+            .read_to_string(&mut stored)
+            .map_err(err)?;
+        if stored.len() != 64 || !stored.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err("Invalid import receipt".into());
+        }
+        if stored != transfer {
+            continue;
+        }
+        let g = read(root, &id, user, p)?;
+        if g.manifest["transferSha256"] != transfer
+            || g.manifest["files"] != result["files"]
+            || g.manifest["fingerprint"] != result["fingerprint"]
+            || g.manifest["archiveId"] != id
+        {
+            return Err("Import receipt mismatch".into());
+        }
+        for (i, path) in g.parts.iter().enumerate() {
+            check_copy(path, &g.manifest["files"][i], std::io::sink())?;
+        }
+        *result = g.manifest;
+        result["reusedBytes"] = json!(g.bytes);
+        return Ok(true);
+    }
+    result["transferSha256"] = json!(transfer);
+    store(root, stage, result)?;
+    Ok(false)
+}
+
 // Publish the manifest only after every immutable object has passed verification.
 pub fn store(root: &Path, stage: &Path, result: &mut Value) -> R<()> {
     fs::create_dir_all(root.join("objects")).map_err(err)?;
@@ -129,6 +182,9 @@ pub fn store(root: &Path, stage: &Path, result: &mut Value) -> R<()> {
         &temp.path().join("manifest.json"),
         result.to_string().as_bytes(),
     )?;
+    if let Some(key) = result["transferSha256"].as_str() {
+        save(&temp.path().join("import.sha256"), key.as_bytes())?;
+    }
     if stopped() {
         return Err("cancelled".into());
     }
@@ -289,6 +345,36 @@ mod tests {
         json!({"files":files,"package":P,"profile":0})
     }
 
+    #[test]
+    fn import_retry_rechecks_objects_and_finds_older_generation() {
+        let dir = tempfile::tempdir().unwrap();
+        let stage = dir.path();
+        let root = stage.join("vault");
+        let input = fixture(stage, b"part");
+        let key = hash(b"first export");
+        let mut first = input.clone();
+        assert!(!import_once(&root, stage, &mut first, &key).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        let mut second = input.clone();
+        assert!(!import_once(&root, stage, &mut second, &hash(b"another export")).unwrap());
+        assert_ne!(first["archiveId"], second["archiveId"]);
+        let mut retry = input.clone();
+        assert!(import_once(&root, stage, &mut retry, &key).unwrap());
+        assert_eq!(first["archiveId"], retry["archiveId"]);
+        assert_eq!(retry["reusedBytes"], 8);
+        let mut wrong = input.clone();
+        wrong["fingerprint"] = json!("different");
+        assert!(import_once(&root, stage, &mut wrong, &key).is_err());
+        let g = read(&root, first["archiveId"].as_str().unwrap(), 0, P).unwrap();
+        fs::write(&g.parts[0], b"oops").unwrap();
+        assert_eq!(
+            import_once(&root, stage, &mut input.clone(), &key).unwrap_err(),
+            "APK checksum mismatch"
+        );
+        fs::remove_file(&g.parts[0]).unwrap();
+        assert!(import_once(&root, stage, &mut input.clone(), &key).is_err());
+        assert_eq!(generations(&root).unwrap().len(), 2);
+    }
     #[test]
     fn long_object_paths_are_supported() {
         let dir = tempfile::tempdir().unwrap();

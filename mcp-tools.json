@@ -989,7 +989,7 @@
   },
   {
     "name": "archive_transfer",
-    "description": "Export an APK generation as encrypted .tar.age or import a portable copy for the same device, profile and package. Local password prompt only. No Android changes. Export requires archiveId. Import with transferId or a local file dialog.",
+    "description": "Export an APK generation as encrypted .tar.age or import a portable copy for the same device, profile and package. Local password prompt only. No Android changes. Export requires archiveId. Import with transferId or a local file dialog. Retrying the identical encrypted file verifies the existing generation and returns its archiveId with replayed=true.",
     "inputSchema": {
       "type": "object",
       "properties": {
