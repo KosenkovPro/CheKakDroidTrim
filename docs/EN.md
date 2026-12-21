@@ -353,3 +353,7 @@ The DEX comparison view exposes exception-handler counts and the original CFR ou
 During a client confirmation, status reports busy and awaitingConfirmation. To cancel, send notifications/cancelled with the original requestId or call cancel in that session. An unrelated ID leaves the dialog open. A stopRequested response only acknowledges the request. Wait for the original result. A refusal before applying returns cancelled. If safe_apply already disabled a package, inspect applied, recovery.complete, recovery.verified and recovery.items, then call sync to refresh device state.
 
 The desktop-backed --mcp, --call and --task processes have a 60-second deadline for the WebView handler to signal readiness. An exit code of 4 and a startup timeout on stderr indicate that no client request was dispatched. This deadline cannot interrupt an operation or confirmation after the handler is ready. Reference-only sessions and --permissions do not start a WebView.
+
+### Interrupted backup transfers
+
+archive_transfer publishes a .tar.age export after encryption and file synchronization. Linux uses unnamed temporary storage when supported. A fallback .trim-export-*.partial file may remain after a forced exit on other filesystems or platforms. Do not rename or rely on it as a valid backup. After freeing space, retry the export. For import retries, select the same encrypted file so that the app can recognize a completed import.

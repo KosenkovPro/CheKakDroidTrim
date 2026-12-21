@@ -193,6 +193,86 @@ fn filename(id: &str) -> R<String> {
     Ok(format!("{id}.tar.age"))
 }
 
+fn publish(exports: &Path, write: impl FnOnce(&mut fs::File) -> R<()>) -> R<(String, PathBuf)> {
+    fs::create_dir_all(exports).map_err(err)?;
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{AtFlags, CWD, Mode, OFlags, linkat, openat};
+        use std::os::fd::AsRawFd;
+        // An unnamed inode disappears even on SIGKILL. Some filesystems (notably
+        // network shares) lack O_TMPFILE, so retain the portable path below.
+        if let Ok(fd) = openat(
+            CWD,
+            exports,
+            OFlags::TMPFILE | OFlags::RDWR | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        ) {
+            let mut file = fs::File::from(fd);
+            let mut random = [0u8; 16];
+            getrandom::fill(&mut random).map_err(err)?;
+            let token = format!("{:032x}", u128::from_be_bytes(random));
+            let path = exports.join(filename(&token)?);
+            write(&mut file)?;
+            file.sync_all().map_err(err)?;
+            if stopped() {
+                return Err("cancelled".into());
+            }
+            // Both link operations fail if the intended destination exists.
+            let linked = linkat(&file, "", CWD, &path, AtFlags::EMPTY_PATH).or_else(|_| {
+                linkat(
+                    CWD,
+                    format!("/proc/self/fd/{}", file.as_raw_fd()),
+                    CWD,
+                    &path,
+                    AtFlags::SYMLINK_FOLLOW,
+                )
+            });
+            match linked {
+                Ok(()) => return Ok((token, path)),
+                Err(
+                    rustix::io::Errno::NOENT | rustix::io::Errno::PERM | rustix::io::Errno::ACCESS,
+                ) => {
+                    // Sandboxes can deny both publication mechanisms. Copy only
+                    // the completed ciphertext, never rerun the supplied closure.
+                    use std::io::Seek;
+                    file.rewind().map_err(err)?;
+                    return publish_named(exports, |out| {
+                        std::io::copy(&mut Cancellable(file), out)
+                            .map(|_| ())
+                            .map_err(err)
+                    });
+                }
+                Err(e) => return Err(err(e)),
+            }
+        }
+    }
+    publish_named(exports, write)
+}
+
+fn publish_named(
+    exports: &Path,
+    write: impl FnOnce(&mut fs::File) -> R<()>,
+) -> R<(String, PathBuf)> {
+    fs::create_dir_all(exports).map_err(err)?;
+    let mut file = tempfile::Builder::new()
+        .prefix(".trim-export-")
+        .suffix(".partial")
+        .rand_bytes(24)
+        .tempfile_in(exports)
+        .map_err(err)?;
+    let token = hash(file.path().to_string_lossy().as_bytes())[..32].to_owned();
+    let name = filename(&token)?;
+    write(file.as_file_mut())?;
+    file.as_file().sync_all().map_err(err)?;
+    if stopped() {
+        return Err("cancelled".into());
+    }
+    let path = exports.join(&name);
+    file.persist_noclobber(fs::canonicalize(exports).map_err(err)?.join(&name))
+        .map_err(err)?;
+    Ok((token, path))
+}
+
 pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
     let secret = SecretString::from(r.passphrase);
     let user = r.user;
@@ -209,21 +289,7 @@ pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
             let saved = vault::portable_stage(dir, serial, user, p, id, stage)?;
             let checked = archive::check_parts(stage, p, parts(&saved)?.len())?;
             let m = json!({"format":FORMAT,"device":hash(serial.as_bytes()),"profile":user,"package":p,"fingerprint":saved["fingerprint"],"source":id,"files":saved["files"]});
-            fs::create_dir_all(&exports).map_err(err)?;
-            let mut file = tempfile::Builder::new()
-                .rand_bytes(24)
-                .tempfile_in(&exports)
-                .map_err(err)?;
-            let token = hash(file.path().to_string_lossy().as_bytes())[..32].to_owned();
-            let name = filename(&token)?;
-            seal(&mut file, stage, &m, secret)?;
-            file.as_file().sync_all().map_err(err)?;
-            if stopped() {
-                return Err("cancelled".into());
-            }
-            let path = exports.join(&name);
-            file.persist_noclobber(fs::canonicalize(&exports).map_err(err)?.join(&name))
-                .map_err(err)?;
+            let (token, path) = publish(&exports, |file| seal(file, stage, &m, secret))?;
             Ok(
                 json!({"mode":"archive_transfer","action":"export","archiveId":id,"transferId":token,"path":path,"package":p,"files":m["files"],"verification":checked}),
             )
@@ -333,6 +399,23 @@ mod tests {
         assert!(check(&ciphertext, pass()).is_err());
     }
     #[test]
+    fn named_export_only_publishes_completed_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let (id, original) =
+            publish_named(root, |f| f.write_all(b"complete").map_err(err)).unwrap();
+        assert_eq!(original, root.join(filename(&id).unwrap()));
+        assert!(
+            publish_named(root, |f| {
+                f.write_all(b"interrupted").map_err(err)?;
+                Err("cancelled".into())
+            })
+            .is_err()
+        );
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+        assert_eq!(fs::read(original).unwrap(), b"complete");
+    }
+    #[test]
     fn writer_error_propagates() {
         struct Full;
         impl Write for Full {
@@ -347,3 +430,6 @@ mod tests {
         assert!(append(&mut writer, "0.apk", 4, b"base".as_slice()).is_err());
     }
 }
+
+#[cfg(test)]
+mod faults;

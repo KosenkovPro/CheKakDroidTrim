@@ -8,10 +8,12 @@ version = "1.5.0"
 dependencies = [
  "age",
  "base64 0.22.1",
+ "getrandom 0.4.4",
  "open",
  "prost",
  "reqwest 0.12.28",
  "rfd",
+ "rustix",
  "semver",
  "serde",
  "serde_json",

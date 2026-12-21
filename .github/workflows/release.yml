@@ -93,6 +93,20 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - run: cargo test --workspace --locked --release --target ${{ matrix.target }}
+      - name: Interrupt a named encrypted export and verify recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "$TARGET" --bin CheKakDroidTrim transfer::faults::interrupted_named_export -- --ignored --exact --nocapture | tee target/storage-named.log
+          grep -Fq 'test result: ok. 1 passed' target/storage-named.log
+      - name: Test full disk and abrupt writer exit on private tmpfs
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --no-run --release --locked --target "$TARGET" --bin CheKakDroidTrim --message-format=json-render-diagnostics > target/storage-build.jsonl
+          binary=$(jq -er -s '[.[] | select(.executable and .profile.test) | .executable] | if length == 1 then .[0] else error("Expected one test binary") end' target/storage-build.jsonl)
+          bash packaging/linux/test-storage.sh "$binary"
       - run: npx --yes @tauri-apps/cli@2 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
       - name: Assemble Windows packages and verify embedded files
         if: runner.os == 'Windows'
