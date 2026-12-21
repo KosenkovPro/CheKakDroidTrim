@@ -1359,5 +1359,71 @@
       "required": [],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "safe_apply",
+    "description": "Verify health and APK backups, trial disable and optionally remove enabled system packages. Requires local confirmation. Partial changes trigger attempted rollback. Allow several minutes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "to": {
+          "type": "string",
+          "enum": [
+            "Disabled",
+            "Uninstalled"
+          ]
+        }
+      },
+      "required": [
+        "serial",
+        "user",
+        "packages",
+        "to"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "emergency_restore",
+    "description": "Return selected packages enabled before a safe_apply snapshot to enabled state via PackageManager. Requires local confirmation. Cannot restore deleted data.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "snapshot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "user",
+        "packages",
+        "snapshot"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

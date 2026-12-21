@@ -204,6 +204,50 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (["safe_apply", "emergency_restore"].includes(data?.mode)) {
+    const recovery = data.recovery;
+    const title = data.applied
+      ? T("Изменения проверены", "Changes verified")
+      : recovery?.verified
+        ? T("Состояния восстановлены", "States restored")
+        : T("Операция не завершена", "Operation incomplete");
+    return (
+      "<h3>" +
+      title +
+      " · #" +
+      esc(data.profile) +
+      "</h3><p>" +
+      T("Снимок", "Snapshot") +
+      " · <code>" +
+      esc(data.snapshot) +
+      "</code></p>" +
+      (data.error ? '<p class="warn">' + esc(data.error) + "</p>" : "") +
+      (data.steps || [])
+        .map(
+          (x) =>
+            "<p>" +
+            esc(x.package + " → " + x.to + " · " + x.health.verdict) +
+            "</p>",
+        )
+        .join("") +
+      (recovery?.items || [])
+        .map(
+          (x) =>
+            "<p>" +
+            esc(x.package + " · " + (x.verified ? "Enabled" : x.error)) +
+            "</p>",
+        )
+        .join("") +
+      (recovery
+        ? "<p>" +
+          T("Состояние системы", "System health") +
+          " · " +
+          esc(recovery.health.Ok?.verdict || recovery.health.Err) +
+          "</p>"
+        : "") +
+      detail
+    );
+  }
   if (data?.mode === "system_health") {
     const labels = {
       adb: "ADB",

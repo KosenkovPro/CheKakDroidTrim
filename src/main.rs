@@ -25,6 +25,7 @@ mod mcp;
 mod oem;
 #[cfg(test)]
 mod oem_lab;
+mod safe;
 mod updates;
 static BUSY: Mutex<()> = Mutex::new(());
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -117,6 +118,7 @@ fn backup(dir: &Path, d: &Scan, meta: Value) -> R<String> {
         .tempfile_in(p)
         .map_err(err)?;
     f.write_all(v.to_string().as_bytes()).map_err(err)?;
+    f.as_file().sync_all().map_err(err)?;
     Ok(f.keep().map_err(err)?.1.display().to_string())
 }
 fn snapshots(dir: &Path, serial: &str) -> R<Vec<String>> {
@@ -153,6 +155,9 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[serde(tag = "kind")]
 enum Job {
     OemAudit,
+    Guarded {
+        request: safe::Request,
+    },
     SystemHealth {
         user: u32,
     },
@@ -268,8 +273,10 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         return decompile::browse(&dir, s, browse);
     }
     // Independent MCP and desktop instances must not interleave writes.
-    let _lease = if matches!(job, Job::Apply { .. } | Job::Reboot | Job::Policy { .. })
-        || matches!(&job,Job::Probe{op,..} if op=="install_apk")
+    let _lease = if matches!(
+        job,
+        Job::Apply { .. } | Job::Reboot | Job::Policy { .. } | Job::Guarded { .. }
+    ) || matches!(&job,Job::Probe{op,..} if op=="install_apk")
     {
         Some(acquire_device(&dir)?)
     } else {
@@ -336,6 +343,13 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     }
     match job {
         Job::Sources { .. } | Job::Wireless { .. } | Job::SystemHealth { .. } => unreachable!(),
+        Job::Guarded { request } => {
+            let user = request.user;
+            let ids = request.packages.clone();
+            safe::run(&mut t, &d, &dir, request, |point| {
+                safe::ask(&app, id, s, user, &ids, point)
+            })
+        }
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
         Job::Links { user } => links::read(&mut t, &d, user),
         Job::Policy { mode } => guard::change(&dir, s, &mode),
@@ -709,6 +723,7 @@ fn main() {
             files,
             run,
             cancel,
+            safe::safe_decision,
             mcp::mcp_ready,
             mcp::mcp_reply,
             updates::update

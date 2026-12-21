@@ -1,6 +1,7 @@
 // Launch only against the disposable Api36 instance prepared as described in TESTING.md.
 const { spawn, execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
+const safeOnly = process.argv.includes("--safe-only");
 const healthOnly = process.argv.includes("--health-only");
 const serial = healthOnly
     ? process.env.TRIM_HEALTH_SERIAL || "emulator-5584"
@@ -29,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    safeOnly ||
     healthOnly ||
     process.argv.includes("--impact-only") ||
     process.argv.includes("--links-only") ||
@@ -76,7 +78,16 @@ function call(method, params) {
   });
 }
 async function tool(name, args = {}) {
-  if (["apply", "reboot", "snapshot", "policy"].includes(name)) {
+  if (
+    [
+      "apply",
+      "reboot",
+      "snapshot",
+      "policy",
+      "safe_apply",
+      "emergency_restore",
+    ].includes(name)
+  ) {
     guard();
     assert.equal(args.serial, serial);
   }
@@ -106,9 +117,170 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 56);
+  assert.equal(names.length, 58);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (safeOnly) {
+    const args = { serial, user: 0, packages: [pkg] };
+    const enabled = () =>
+      adb("pm", "list", "packages", "-e", "--user", "0", pkg) ===
+      "package:" + pkg;
+    assert(enabled());
+    await tool("policy", { mode: "read", serial });
+    await assert.rejects(
+      tool("safe_apply", { ...args, to: "Disabled" }),
+      /Read only/,
+    );
+    await tool("policy", { mode: "advanced", serial });
+    if (process.argv.includes("--outage")) {
+      const control = (...args) =>
+        execFileSync("adb", ["-s", serial, ...args], {
+          encoding: "utf8",
+          timeout: 10000,
+        });
+      const delay = () => new Promise((resolve) => setTimeout(resolve, 300));
+      const pending = tool("safe_apply", { ...args, to: "Disabled" });
+      let done = false;
+      pending.then(
+        () => {
+          done = true;
+        },
+        () => {
+          done = true;
+        },
+      );
+      for (let i = 0; i < 240 && !done; i++) {
+        await delay();
+        if (
+          adb("pm", "list", "packages", "-d", "--user", "0", pkg) ===
+          "package:" + pkg
+        )
+          break;
+      }
+      assert(!done && !enabled());
+      let result;
+      try {
+        console.log("pausing Api36 after disable");
+        control("emu", "avd", "stop");
+        control("reconnect");
+        await tool("cancel");
+        result = await pending;
+        console.log(
+          "offline recovery",
+          result.applied,
+          result.recovery?.verified,
+          result.recovery?.items,
+        );
+        assert.equal(result.applied, false);
+        assert.equal(result.recovery.verified, false);
+        assert(result.snapshot);
+      } finally {
+        console.log("resuming Api36");
+        control("emu", "avd", "start");
+      }
+      for (let i = 0; i < 90; i++) {
+        await delay();
+        if (
+          execFileSync("adb", ["devices"], { encoding: "utf8" }).includes(
+            serial + "\tdevice",
+          )
+        )
+          break;
+      }
+      guard();
+      assert(!enabled());
+      await tool("sync", { serial });
+      const restored = await tool("emergency_restore", {
+        ...args,
+        snapshot: result.snapshot,
+      });
+      assert(restored.recovery.verified && enabled());
+      console.log(
+        "PASS emergency restore after lost ADB",
+        restored.recovery.health.Ok?.verdict,
+      );
+      await tool("policy", { mode: "read", serial });
+      return;
+    }
+    let declined = false;
+    const second = "com.android.dreams.basic";
+    const secondEnabled = () =>
+      adb("pm", "list", "packages", "-e", "--user", "0", second) ===
+      "package:" + second;
+    assert(secondEnabled());
+    let finished = false;
+    const batch = tool("safe_apply", {
+      ...args,
+      to: "Disabled",
+      packages: [pkg, second],
+    }).finally(() => {
+      finished = true;
+    });
+    batch.catch(() => {});
+    for (let i = 0; i < 240 && !finished; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (
+        adb("pm", "list", "packages", "-d", "--user", "0", pkg) ===
+        "package:" + pkg
+      ) {
+        await tool("cancel");
+        break;
+      }
+    }
+    const interrupted = await batch;
+    console.log(
+      "batch cancellation",
+      interrupted.error,
+      interrupted.recovery?.items,
+    );
+    assert.equal(interrupted.applied, false);
+    assert.equal(interrupted.recovery.verified, true);
+    assert.deepEqual(
+      interrupted.recovery.items.map((x) => x.package),
+      [pkg],
+    );
+    assert(enabled() && secondEnabled());
+    await tool("sync", { serial });
+    for (const to of ["Disabled", "Uninstalled", "Uninstalled"]) {
+      const v = await tool("safe_apply", { ...args, to });
+      console.log(
+        "result",
+        to,
+        v.applied,
+        v.error,
+        v.recovery?.verified,
+        v.steps.map((x) => x.to),
+      );
+      assert(v.archives[0].digest && v.snapshot);
+      assert(v.steps.every((x) => x.health.verdict === "ok"));
+      if (!v.applied) {
+        assert.match(v.error, /cancelled/);
+        assert.equal(v.recovery.verified, true);
+        assert(enabled());
+        assert(!declined);
+        declined = true;
+        continue;
+      }
+      assert.equal(v.steps.at(-1).to, to);
+      assert(!enabled());
+      if (to === "Uninstalled")
+        assert(
+          !adb("pm", "list", "packages", "--user", "0", pkg).includes(pkg),
+        );
+      const r = await tool("emergency_restore", {
+        ...args,
+        snapshot: v.snapshot,
+      });
+      assert.equal(r.recovery.verified, true);
+      assert.equal(r.recovery.health.Ok.verdict, "ok");
+      assert(enabled());
+      console.log("PASS restored", to);
+    }
+    assert(declined);
+    await tool("policy", { mode: "read", serial });
+    console.log("PASS safe batch, cancel and emergency restore");
+    return;
+  }
   if (healthOnly || !process.argv.some((x) => x.endsWith("-only"))) {
     const args = { serial, user: 0 };
     const health = await tool("system_health", args);
@@ -569,6 +741,23 @@ async function main() {
     ),
   );
   guard();
+  const guarded = await tool("safe_apply", {
+    serial,
+    user: 0,
+    packages: [pkg],
+    to: "Disabled",
+  });
+  assert(guarded.applied);
+  assert(
+    (
+      await tool("emergency_restore", {
+        serial,
+        user: 0,
+        packages: [pkg],
+        snapshot: guarded.snapshot,
+      })
+    ).recovery.verified,
+  );
   await tool("policy", { mode: "advanced", serial });
   assert.equal(
     (await tool("apply", { ...target, all: false, to: "Uninstalled" })).counts

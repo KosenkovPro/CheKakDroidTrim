@@ -1,0 +1,537 @@
+//! Locked, recoverable operations for enabled system packages in one profile.
+use super::*;
+use Status::{Disabled, Enabled, Uninstalled};
+use std::collections::BTreeSet;
+use std::sync::mpsc::{self, Sender};
+use std::time::{Duration, Instant};
+
+static PENDING: Mutex<Option<(u64, Sender<bool>)>> = Mutex::new(None);
+
+#[tauri::command]
+pub fn safe_decision(id: u64, accept: bool) {
+    if let Ok(mut pending) = PENDING.lock()
+        && pending.as_ref().is_some_and(|(key, _)| *key == id)
+        && let Some((_, tx)) = pending.take()
+    {
+        let _ = tx.send(accept);
+    }
+}
+pub fn ask(
+    app: &AppHandle,
+    id: u64,
+    serial: &str,
+    user: u32,
+    packages: &[String],
+    point: &str,
+) -> R<()> {
+    let (tx, rx) = mpsc::channel();
+    *PENDING.lock().map_err(err)? = Some((id, tx));
+    let start = Instant::now();
+    let sent = app
+        .emit_to(
+            "main",
+            "safe-confirm",
+            json!({"id":id,"serial":serial,"user":user,"packages":packages,"point":point}),
+        )
+        .is_ok();
+    let mut approved = false;
+    while sent && !stopped() && start.elapsed() < Duration::from_secs(180) {
+        match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(v) => {
+                approved = v;
+                break;
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+    *PENDING.lock().map_err(err)? = None;
+    if approved && !stopped() {
+        Ok(())
+    } else {
+        Err("Removal cancelled or timed out".into())
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Request {
+    pub user: u32,
+    pub packages: Vec<String>,
+    pub to: Status,
+    pub snapshot: Option<String>,
+}
+fn profile(d: &Scan, user: u32) -> R<&Profile> {
+    d.users
+        .iter()
+        .find(|u| u.id == Some(user) && u.issues.is_empty())
+        .ok_or_else(|| "Profile unavailable".into())
+}
+fn build(d: &Scan) -> R<&str> {
+    d.props
+        .get("ro.build.fingerprint")
+        .map(String::as_str)
+        .filter(|x| !x.is_empty())
+        .ok_or_else(|| "Build unavailable".into())
+}
+fn check_scope(d: &Scan, req: &Request) -> R<()> {
+    let mut seen = BTreeSet::new();
+    if req.packages.is_empty() || req.packages.iter().any(|id| !valid(id) || !seen.insert(id)) {
+        return Err("Select distinct packages".into());
+    }
+    let rows = &profile(d, req.user)?.rows;
+    build(d)?;
+    if req.snapshot.is_some() {
+        if req.to != Enabled {
+            return Err("Restore can only enable".into());
+        }
+    } else if !matches!(req.to, Disabled | Uninstalled)
+        || req.packages.iter().any(|p| rows.get(p) != Some(&Enabled))
+    {
+        return Err("Safe changes require enabled packages".into());
+    }
+    Ok(())
+}
+fn goal(user: u32, id: &str, from: Status, to: Status) -> Goal {
+    Goal {
+        user,
+        package: id.into(),
+        from,
+        to,
+        stop: false,
+        clear: false,
+    }
+}
+fn original(d: &Scan, req: &Request, point: &Value) -> R<()> {
+    if point["device_id"] != d.serial
+        || point["props"]["ro.build.fingerprint"] != build(d)?
+        || point["meta"]["safe"]["user"] != req.user
+    {
+        return Err("Device, build or profile mismatch".into());
+    }
+    let saved = point["users"]
+        .as_array()
+        .and_then(|u| u.iter().find(|x| x["id"] == req.user))
+        .ok_or("Missing saved profile")?;
+    let targets = point["meta"]["safe"]["packages"]
+        .as_array()
+        .ok_or("Not a safe snapshot")?;
+    let rows = saved["packages"].as_array().ok_or("Missing saved states")?;
+    if saved["issues"] != json!([])
+        || req.packages.iter().any(|p| {
+            !targets.iter().any(|x| x == p)
+                || !rows
+                    .iter()
+                    .any(|x| x["name"] == *p && x["state"] == "Enabled")
+        })
+    {
+        return Err("Package not enabled in safe snapshot or outside plan".into());
+    }
+    Ok(())
+}
+fn refresh(t: &mut impl Transport, d: &Scan, user: u32) -> R<Scan> {
+    let fresh = scan(t, &d.serial)?;
+    if build(&fresh)? != build(d)? {
+        return Err("Build changed".into());
+    }
+    profile(&fresh, user)?;
+    Ok(fresh)
+}
+fn restore_one(t: &mut impl Transport, d: &Scan, user: u32, id: &str, caps: &Caps) -> R<()> {
+    let mut state = refresh(t, d, user)?;
+    for _ in 0..2 {
+        let from = *profile(&state, user)?
+            .rows
+            .get(id)
+            .ok_or("System APK unavailable")?;
+        if from == Enabled {
+            return Ok(());
+        }
+        let g = goal(user, id, from, Enabled);
+        let result = execute(t, &state, &g, caps);
+        state = refresh(t, d, user)?;
+        let observed = profile(&state, user)?.rows.get(id).copied();
+        if observed == Some(Enabled) {
+            return Ok(());
+        }
+        // install-existing can preserve the disabled state from the trial.
+        if from != Uninstalled || observed != Some(Disabled) {
+            return Err(result
+                .err()
+                .unwrap_or_else(|| "Restore not verified".into()));
+        }
+    }
+    Err("Restore not verified".into())
+}
+fn restore(t: &mut impl Transport, d: &Scan, user: u32, packages: &[String]) -> Value {
+    let caps = Caps::read(t, &d.serial);
+    let mut rows = vec![];
+    for id in packages.iter().rev() {
+        let result = restore_one(t, d, user, id, &caps);
+        rows.push(json!({"package":id,"verified":result.is_ok(),"error":result.err()}));
+    }
+    let health = refresh(t, d, user).map(|fresh| health::inspect(t, &fresh, user));
+    let verified = rows.iter().all(|x| x["verified"] == true);
+    json!({"verified":verified,"items":rows,"health":health})
+}
+fn healthy(t: &mut impl Transport, d: &Scan, user: u32) -> R<health::Report> {
+    let h = health::inspect(t, d, user);
+    if stopped() {
+        return Err("cancelled".into());
+    }
+    if h.verdict != health::State::Ok {
+        let keys: Vec<_> = h
+            .checks
+            .iter()
+            .filter(|x| matches!(x.state, health::State::Failed | health::State::Unknown))
+            .map(|x| x.key)
+            .collect();
+        return Err(format!("System health: {}", keys.join(", ")));
+    }
+    Ok(h)
+}
+fn permitted(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    packages: &[String],
+    to: Status,
+    dir: &Path,
+    caps: &Caps,
+) -> R<()> {
+    let (roles, missing) = guard::role_report(t, &d.serial, user);
+    if !missing.is_empty() {
+        return Err(format!("Unavailable roles: {}", missing.join(", ")));
+    }
+    let cats = catalogs(dir);
+    let mode = guard::mode(dir, &d.serial);
+    for id in packages {
+        let from = *profile(d, user)?.rows.get(id).ok_or("Missing package")?;
+        let g = goal(user, id, from, to);
+        guard::check(&mode, &g, &cats, &roles)?;
+        plan(d, &g, caps)?;
+    }
+    Ok(())
+}
+
+fn check_apks(current: &Value, archive: &Value) -> R<()> {
+    let files = current["parts"]
+        .as_array()
+        .ok_or("Missing APKs")?
+        .iter()
+        .map(|x| &x["file"])
+        .collect::<Vec<_>>();
+    if files.is_empty() || archive["digest"] != hash(json!(files).to_string().as_bytes()) {
+        return Err("Installed APK set changed since backup".into());
+    }
+    Ok(())
+}
+
+pub fn run(
+    t: &mut impl Transport,
+    d: &Scan,
+    dir: &Path,
+    req: Request,
+    confirm: impl Fn(&str) -> R<()>,
+) -> R<Value> {
+    check_scope(d, &req)?;
+    let user = req.user;
+    let ids = &req.packages;
+    if guard::mode(dir, &d.serial) == "read" {
+        return Err("Read only".into());
+    }
+    if let Some(point) = &req.snapshot {
+        original(d, &req, &load_snapshot(dir, &d.serial, point)?)?;
+        let recovery = restore(t, d, user, ids);
+        let _ = log(
+            dir,
+            &json!({"time":now(),"serial":d.serial,"entry":{"emergency":point,"user":user,"recovery":recovery}}),
+        );
+        return Ok(
+            json!({"mode":"emergency_restore","snapshot":point,"recovery":recovery,"profile":user}),
+        );
+    }
+    let caps = Caps::read(t, &d.serial);
+    permitted(t, d, user, ids, req.to, dir, &caps)?;
+    let before = healthy(t, d, user)?;
+    let mut meta = inventory_meta(t, d, dir);
+    meta["safe"] = json!({"user":user,"packages":ids,"to":req.to});
+    let path = backup(dir, d, meta)?;
+    let point = Path::new(&path)
+        .file_name()
+        .and_then(|x| x.to_str())
+        .ok_or("Snapshot id")?;
+    original(d, &req, &load_snapshot(dir, &d.serial, point)?)?;
+    let mut archives = vec![];
+    for id in ids {
+        // Prove both trial and recovery commands exist before the first write.
+        plan(d, &goal(user, id, Enabled, Disabled), &caps)?;
+        let mut simulated = d.clone();
+        for from in [Disabled, req.to] {
+            let u = simulated
+                .users
+                .iter_mut()
+                .find(|x| x.id == Some(user))
+                .ok_or("Missing profile")?;
+            *u.rows.get_mut(id).ok_or("Missing package")? = from;
+            plan(&simulated, &goal(user, id, from, Enabled), &caps)?;
+        }
+        let saved = lab::inspect(t, d, user, id, dir, "backup_apk")?;
+        let checked = archive::verify(t, dir, d, user, id, None)?;
+        if checked["folder"] != saved["folder"]
+            || checked["archiveDigest"] != hash(saved["files"].to_string().as_bytes())
+            || [
+                "packageMatches",
+                "sameBuild",
+                "sdkSupported",
+                "abiSupported",
+            ]
+            .iter()
+            .any(|k| checked[*k] != true)
+        {
+            return Err(format!("Archive verification failed: {id}"));
+        }
+        archives.push(json!({"package":id,"digest":checked["archiveDigest"],"files":checked["verifiedFiles"]}));
+    }
+    let mut touched = vec![];
+    let mut steps = vec![];
+    let result = (|| -> R<()> {
+        for to in [Disabled, Uninstalled] {
+            if to == Uninstalled {
+                if req.to == Disabled {
+                    break;
+                }
+                confirm(point)?;
+            }
+            let from = if to == Disabled { Enabled } else { Disabled };
+            for (id, archive) in ids.iter().zip(&archives) {
+                if stopped() {
+                    return Err("cancelled".into());
+                }
+                let state = refresh(t, d, user)?;
+                if state.current != d.current {
+                    return Err("Foreground profile changed".into());
+                }
+                let current = lab::inspect(t, &state, user, id, dir, "apk_manifest")?;
+                check_apks(&current, archive)?;
+                healthy(t, &state, user)?;
+                permitted(t, &state, user, std::slice::from_ref(id), to, dir, &caps)?;
+                let g = goal(user, id, from, to);
+                plan(&state, &g, &caps)?;
+                if stopped() {
+                    return Err("cancelled".into());
+                }
+                log(
+                    dir,
+                    &json!({"time":now(),"serial":d.serial,"entry":{"start":g,"safePoint":point}}),
+                )?;
+                if to == Disabled {
+                    touched.push(id.clone())
+                }
+                execute(t, &state, &g, &caps)?;
+                std::thread::sleep(Duration::from_secs(2));
+                let next = refresh(t, d, user)?;
+                let rows = &profile(&next, user)?.rows;
+                let done = steps.len() % ids.len() + 1;
+                if next.current != d.current
+                    || ids.iter().take(done).any(|p| rows.get(p) != Some(&to))
+                {
+                    return Err("State changed after verification".into());
+                }
+                let health = healthy(t, &next, user)?;
+                steps.push(json!({"package":id,"to":to,"health":health}));
+            }
+        }
+        Ok(())
+    })();
+    let mut report = json!({"mode":"safe_apply","snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
+    if report["applied"] == false && !touched.is_empty() {
+        // Cancellation must not cancel the compensating commands.
+        let mut rollback = Adb {
+            path: super::path(),
+            cancelled: || false,
+            report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
+        };
+        report["recovery"] = restore(&mut rollback, d, user, &touched);
+    }
+    let _ = log(
+        dir,
+        &json!({"time":now(),"serial":d.serial,"entry":{"safe":report}}),
+    );
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> (Scan, Request, Value) {
+        let d = Scan {
+            serial: "emulator-5584".into(),
+            props: [("ro.build.fingerprint".into(), "lab".into())].into(),
+            users: vec![Profile {
+                id: Some(10),
+                rows: [
+                    ("one".into(), Enabled),
+                    ("two".into(), Enabled),
+                    ("off".into(), Disabled),
+                ]
+                .into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut v = snapshot(&d, 0);
+        v["meta"] = json!({"safe":{"user":10,"packages":["one","off"]}});
+        let req = Request {
+            user: 10,
+            packages: vec!["one".into()],
+            to: Enabled,
+            snapshot: Some("point".into()),
+        };
+        (d, req, v)
+    }
+    #[test]
+    fn updated_or_missing_split_stops_operation() {
+        let mut current = json!({"parts":[{"file":{"sha256":"one"}},{"file":{"sha256":"two"}}]});
+        let archive = json!({"digest":hash(json!([{"sha256":"one"},{"sha256":"two"}]).to_string().as_bytes())});
+        check_apks(&current, &archive).unwrap();
+        current["parts"][1]["file"]["sha256"] = json!("changed");
+        assert!(check_apks(&current, &archive).is_err());
+        current["parts"].as_array_mut().unwrap().pop();
+        assert!(check_apks(&current, &archive).is_err());
+    }
+    #[test]
+    fn restoration_is_scoped_to_previously_enabled_targets() {
+        let (d, mut req, v) = fixture();
+        assert!(original(&d, &req, &v).is_ok());
+        for id in ["two", "off", "missing"] {
+            req.packages = vec![id.into()];
+            assert!(original(&d, &req, &v).is_err());
+        }
+        let (d, req, v) = fixture();
+        for path in [
+            "/device_id",
+            "/meta/safe/user",
+            "/props/ro.build.fingerprint",
+            "/users/0/issues",
+            "/meta/safe/packages",
+        ] {
+            let mut changed = v.clone();
+            *changed.pointer_mut(path).unwrap() = Value::Null;
+            assert!(original(&d, &req, &changed).is_err(), "{path}");
+        }
+    }
+    #[test]
+    fn reject_invalid_or_cross_profile_batches() {
+        let (d, mut req, _) = fixture();
+        assert!(check_scope(&d, &req).is_ok());
+        req.to = Disabled;
+        assert!(check_scope(&d, &req).is_err());
+        req.snapshot = None;
+        assert!(check_scope(&d, &req).is_ok());
+        req.user = 0;
+        assert!(check_scope(&d, &req).is_err());
+        req.user = 10;
+        for names in [
+            vec![],
+            vec!["one", "one"],
+            vec!["one", "off"],
+            vec!["unknown"],
+            vec!["bad package"],
+        ] {
+            req.packages = names.into_iter().map(String::from).collect();
+            assert!(check_scope(&d, &req).is_err());
+        }
+    }
+    struct RecoveryDevice {
+        state: Status,
+        online: bool,
+        writes: Vec<String>,
+    }
+    impl Transport for RecoveryDevice {
+        fn run(&mut self, a: &[&str]) -> R<String> {
+            if a == ["devices", "-l"] {
+                return Ok(if self.online {
+                    "emulator-5584 device"
+                } else {
+                    "emulator-5584 offline"
+                }
+                .into());
+            }
+            assert_eq!(a[..3], ["-s", "emulator-5584", "shell"]);
+            let cmd = a[3..].join(" ");
+            Ok(match cmd.as_str() {
+                "pm help" => "install-existing --user USER PACKAGE\nenable --user USER PACKAGE",
+                "cmd package help" | "cmd activity help" => "",
+                "am get-current-user" => "10",
+                "getprop ro.build.version.sdk" => "36",
+                "getprop ro.build.fingerprint" => "lab",
+                s if s.starts_with("getprop ") => "test",
+                "pm list users" => "UserInfo{10:Lab:10}",
+                "pm list packages -s -u --user 10" => "package:android\npackage:one",
+                "pm list packages -s --user 10" if self.state != Uninstalled => {
+                    "package:android\npackage:one"
+                }
+                "pm list packages -s -e --user 10" if self.state == Enabled => {
+                    "package:android\npackage:one"
+                }
+                "pm list packages -s --user 10" | "pm list packages -s -e --user 10" => {
+                    "package:android"
+                }
+                "pm list packages -s -d --user 10" => {
+                    if self.state == Disabled {
+                        "package:one"
+                    } else {
+                        ""
+                    }
+                }
+                "pm install-existing --user 10 one" => {
+                    self.writes.push(cmd);
+                    self.state = Disabled;
+                    "Success"
+                }
+                "pm enable --user 10 one" => {
+                    self.writes.push(cmd);
+                    self.state = Enabled;
+                    "Success"
+                }
+                _ => panic!("Unexpected command {cmd}"),
+            }
+            .into())
+        }
+    }
+    #[test]
+    fn offline_recovery_is_not_verified_and_disabled_install_is_reenabled() {
+        let (d, _, _) = fixture();
+        let mut t = RecoveryDevice {
+            state: Uninstalled,
+            online: false,
+            writes: vec![],
+        };
+        let caps = Caps::read(&mut t, &d.serial);
+        assert!(restore_one(&mut t, &d, 10, "one", &caps).is_err());
+        assert!(t.writes.is_empty());
+        t.online = true;
+        restore_one(&mut t, &d, 10, "one", &caps).unwrap();
+        assert_eq!(t.state, Enabled);
+        assert_eq!(
+            t.writes,
+            [
+                "pm install-existing --user 10 one",
+                "pm enable --user 10 one"
+            ]
+        );
+        restore_one(&mut t, &d, 10, "one", &caps).unwrap();
+        assert_eq!(t.writes.len(), 2);
+    }
+    #[test]
+    fn confirmation_matches_one_operation_only() {
+        let (tx, rx) = mpsc::channel();
+        *PENDING.lock().unwrap() = Some((17, tx));
+        safe_decision(16, true);
+        assert!(rx.try_recv().is_err());
+        safe_decision(17, false);
+        safe_decision(17, true);
+        assert!(!rx.recv().unwrap());
+        assert!(rx.try_recv().is_err());
+    }
+}

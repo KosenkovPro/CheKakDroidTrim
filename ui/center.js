@@ -234,6 +234,8 @@ const toolsExtra = new Set([
   "presets",
   "health_check",
   "system_health",
+  "safe_apply",
+  "emergency_restore",
   "wireless",
   "changes",
   "metadata",
@@ -419,6 +421,65 @@ async function extra(name, a = {}) {
         return { matched: true, selected: [...selected] };
       }
       return { matched: true, packages: ids };
+    }
+    case "safe_apply":
+    case "emergency_restore": {
+      const restore = name === "emergency_restore";
+      if (
+        a.serial !== serial ||
+        a.user !== profile ||
+        user.cached ||
+        user.issues.length
+      )
+        throw "Explicit live target required";
+      if (access() === "read") throw "Read only";
+      if (!ids.length || new Set(ids).size !== ids.length)
+        throw "Select distinct packages";
+      const packages = ids.map((id) => resolve(id).p);
+      const to = restore
+        ? "Enabled"
+        : a.to || (a.action === "remove" ? "Uninstalled" : "Disabled");
+      const snapshot = restore ? a.snapshot : null;
+      if (restore && !snapshot) throw "Safe snapshot ID required";
+      if (!restore && ids.some((id) => user.rows[id] !== "Enabled"))
+        throw "Select enabled packages";
+      if (to === "Uninstalled" && !["advanced", "expert"].includes(access()))
+        throw "Requires advanced mode";
+      const message = restore
+        ? T(
+            "Вернуть выбранные пакеты в состояние «Включено»? Данные приложений не восстанавливаются.",
+            "Return selected packages to enabled? App data cannot be restored.",
+          )
+        : T(
+            "Сохранить снимок и APK, затем отключить выбранные пакеты? При сбое приложение попытается вернуть их. Удаление требует второго подтверждения.",
+            "Save a snapshot and APKs, then disable these packages? On failure the app will attempt rollback. Removal needs a second confirmation.",
+          );
+      if (
+        !(await confirmPlan(
+          [
+            serial + " · #" + profile + " → " + to,
+            snapshot,
+            ...packages,
+            message,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        ))
+      )
+        throw "cancelled";
+      stale = true;
+      try {
+        return await run("Guarded", {
+          request: { user: profile, packages, to, snapshot },
+        });
+      } finally {
+        if (!stop)
+          try {
+            await sync();
+          } catch {
+            stale = true;
+          }
+      }
     }
     case "predict_impact":
     case "simulate_removal":
@@ -773,6 +834,15 @@ function center(card) {
               b("analyze_device", T("Диагностика", "Inventory")),
               b("health_check", T("Проверить систему", "Health check")),
               b("system_health", T("Системные службы", "System services")),
+              b(
+                "safe_apply:disable",
+                T("Отключить с проверкой", "Verified disable"),
+              ),
+              b(
+                "safe_apply:remove",
+                T("Удалить с проверкой", "Verified removal"),
+                "warn",
+              ),
               b("storage", T("Память и заряд", "Storage and battery")),
               b("recommend", T("К изучению", "Review")),
               b("assess_risk", T("Риски выделения", "Selection risks")),
@@ -801,6 +871,15 @@ function center(card) {
       ? pane(
           T("Восстановление", "Recovery"),
           b("trash", T("Корзина", "Trash")),
+          input(
+            "safePoint",
+            T("ID снимка безопасной операции", "Safe snapshot ID"),
+          ),
+          b(
+            "emergency_restore",
+            T("Аварийный возврат выделенных", "Emergency restore selection"),
+            "warn",
+          ),
           b("rollback:list", T("Список партий", "Batches")),
           input("batch", T("ID или последняя", "ID or latest")),
           b("rollback:preview", T("План", "Preview")),
@@ -916,6 +995,7 @@ async function centerAction(k) {
     addr: field("addr") || field("known"),
     pin: field("pin"),
     batch: field("batch"),
+    snapshot: field("safePoint"),
     id: field("id"),
     other: field(name === "changes" ? "other" : "device"),
     query: field("search"),

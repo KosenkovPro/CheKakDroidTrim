@@ -1193,6 +1193,44 @@ async function start() {
   let init = await file("init");
   adb = init.path;
   cats = init.cats;
+  await window.__TAURI__.event.listen(
+    "safe-confirm",
+    async ({ payload: v }) => {
+      if (
+        v.id !== op ||
+        v.serial !== serial ||
+        v.user !== user?.id ||
+        !busy ||
+        stop
+      )
+        return;
+      const timeout = setTimeout(() => {
+        if (op === v.id && $("dialog").open) $("dialog").close("no");
+      }, 175000);
+      let accept = false;
+      try {
+        accept = await confirmPlan(
+          [
+            v.serial + " · #" + v.user,
+            v.point,
+            ...v.packages,
+            T(
+              "Проверка после отключения пройдена. Удалить пакеты для профиля? Данные могут быть потеряны. Отмена запускает возврат.",
+              "Checks after disabling passed. Remove for this profile? Data may be lost. Cancel to roll back.",
+            ),
+          ].join("\n"),
+        );
+      } catch {
+        accept = false;
+      } finally {
+        clearTimeout(timeout);
+        await invoke("safe_decision", {
+          id: v.id,
+          accept: accept && !stop && op === v.id,
+        });
+      }
+    },
+  );
   await window.__TAURI__.event.listen("progress", ({ payload: v }) => {
     if (v.id !== op || v.serial !== serial) return;
     if (v.entry.goal && v.entry.result.Ok) {

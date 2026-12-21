@@ -250,6 +250,36 @@ const { chromium } = require("playwright-core"),
     assert(
       !health.includes("<private>") && health.includes("&#60;private&#62;"),
     );
+    const safePanels = await page.evaluate(() => [
+      analysisPanel(
+        {
+          mode: "safe_apply",
+          profile: 10,
+          snapshot: "<id>",
+          applied: true,
+          steps: [
+            { package: "<pkg>", to: "Disabled", health: { verdict: "ok" } },
+          ],
+        },
+        "",
+      ),
+      analysisPanel(
+        {
+          mode: "emergency_restore",
+          profile: 10,
+          snapshot: "<id>",
+          recovery: {
+            verified: false,
+            items: [{ package: "<pkg>", verified: false, error: "<bad>" }],
+            health: { Err: "<failed>" },
+          },
+        },
+        "",
+      ),
+    ]);
+    assert(safePanels[0].includes("Изменения проверены"));
+    assert(safePanels[1].includes("Операция не завершена"));
+    assert(safePanels.every((x) => !/<(pkg|id|bad|failed)>/.test(x)));
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
       const summary = analysisPanel(o, "");
