@@ -1104,6 +1104,54 @@
     }
   },
   {
+    "name": "privacy_profile",
+    "description": "Preview or apply one privacy restriction for an enabled system package. Use preview_rollback or rollback to restore a saved restriction. Writes require advanced or expert access and local confirmation. Optional digest pins a preview.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "package": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "background",
+            "camera",
+            "microphone",
+            "notifications",
+            "contacts"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "apply",
+            "preview_rollback",
+            "rollback"
+          ]
+        },
+        "digest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "user",
+        "package",
+        "preset",
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "privacy_report",
     "description": "Read-only privacy report for one package and profile. Separate APK SDK, URL host and startup hints from Android permissions, AppOps modes and recorded access or rejection times. No network capture.",
     "inputSchema": {

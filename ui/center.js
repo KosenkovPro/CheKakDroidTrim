@@ -239,6 +239,7 @@ const toolsExtra = new Set([
   "apk_resources",
   "apk_manifest",
   "apk_components",
+  "privacy_profile",
   "privacy_report",
   "dex_scan",
   "graph",
@@ -797,6 +798,47 @@ async function extra(name, a = {}) {
             run: a.run,
           }),
       );
+    case "privacy_profile": {
+      if (
+        a.serial !== serial ||
+        a.user !== profile ||
+        !["preview", "apply", "preview_rollback", "rollback"].includes(a.action)
+      )
+        throw "Invalid privacy target";
+      const request = {
+        package: resolve(a.package).p,
+        user: profile,
+        preset: a.preset,
+        rollback: ["preview_rollback", "rollback"].includes(a.action),
+      };
+      const plan = await run("PrivacyProfile", { request });
+      if (a.digest !== undefined && a.digest !== plan.digest)
+        throw "Privacy plan changed";
+      if (["preview", "preview_rollback"].includes(a.action)) return plan;
+      if (!["advanced", "expert"].includes(access()))
+        throw T("Нужен расширенный режим", "Requires advanced mode");
+      if (
+        !(await confirmPlan(
+          [
+            serial + " · #" + profile + " · " + request.package,
+            plan.setting + " · " + plan.from + " → " + plan.to,
+            request.rollback
+              ? T(
+                  "Вернуть сохранённый доступ? Приложение снова сможет им пользоваться.",
+                  "Restore saved access? The app will be able to use it again.",
+                )
+              : T(
+                  "Ограничить доступ? Android может остановить приложение. Возможны пропуски уведомлений и фоновых задач.",
+                  "Restrict access? Android may stop the app. Notifications and background work may be missed.",
+                ),
+          ].join("\n"),
+        ))
+      )
+        throw "cancelled";
+      if (stop || serial !== a.serial || user?.id !== profile)
+        throw "cancelled";
+      return run("PrivacyProfile", { request, digest: plan.digest });
+    }
     case "apk_manifest":
     case "apk_components":
     case "privacy_report":
@@ -1525,6 +1567,32 @@ async function centerAction(k) {
     }
   }
   await task(async () => {
+    if (name === "privacy_profile") {
+      const prev = JSON.parse(report);
+      if (
+        !["privacy_report", "privacy_profile"].includes(prev.mode) ||
+        prev.profile !== a.user
+      )
+        throw "Privacy report required";
+      a.package = prev.package;
+      a.preset = k.split(":")[3];
+      if (["apply", "rollback"].includes(action)) {
+        if (
+          prev.mode !== "privacy_profile" ||
+          prev.verified ||
+          prev.preset !== a.preset ||
+          prev.rollback !== (action === "rollback")
+        )
+          throw "Privacy preview required";
+        a.digest = prev.digest;
+      }
+    }
+    if (name === "privacy_report" && action === "refresh") {
+      const prev = JSON.parse(report);
+      if (prev.mode !== "privacy_profile" || prev.profile !== a.user)
+        throw "Privacy profile required";
+      a.package = prev.package;
+    }
     if (name === "restore_selected") {
       if (action === "sources") {
         const sources = {

@@ -198,6 +198,48 @@ function scenario() {
     )
     .map((x) => x.package);
 }
+function privacyControls(data) {
+  const options = {
+    background: T("Фоновая работа", "Background work"),
+    camera: T("Камера", "Camera"),
+    microphone: T("Микрофон", "Microphone"),
+    notifications: T("Уведомления", "Notifications"),
+    contacts: T("Чтение контактов", "Read contacts"),
+  };
+  return (
+    "<h4>" +
+    T("Профили ограничений", "Privacy restrictions") +
+    "</h4><p>" +
+    T(
+      "Сначала проверьте план. Для изменения нужен расширенный режим.",
+      "Review the plan first. Changes require advanced access.",
+    ) +
+    "</p>" +
+    Object.entries(options)
+      .map(
+        ([preset, label]) =>
+          '<div class="row"><strong>' +
+          label +
+          "</strong>" +
+          btn(
+            "x:privacy_profile:preview:" + preset,
+            T("План", "Preview"),
+            "outline",
+            "",
+            busy || stale,
+          ) +
+          btn(
+            "x:privacy_profile:preview_rollback:" + preset,
+            T("План возврата", "Preview rollback"),
+            "outline",
+            "",
+            busy || stale,
+          ) +
+          "</div>",
+      )
+      .join("")
+  );
+}
 function privacyPanel(data) {
   const ops = data.android.appOps,
     permissions = data.android.permissions;
@@ -316,7 +358,57 @@ function privacyPanel(data) {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
-  if (data?.mode === "privacy_report") return privacyPanel(data) + detail;
+  if (data?.mode === "privacy_report")
+    return privacyPanel(data) + privacyControls(data) + detail;
+  if (data?.mode === "privacy_profile") {
+    return (
+      "<h3>" +
+      (data.verified
+        ? T("Изменение проверено", "Change verified")
+        : T("План изменения", "Change preview")) +
+      "</h3><p>" +
+      esc(data.package) +
+      " · #" +
+      data.profile +
+      "</p><p>" +
+      esc(data.setting) +
+      " · " +
+      esc(data.from) +
+      " → " +
+      esc(data.to) +
+      "</p>" +
+      (!data.verified
+        ? btn(
+            "x:privacy_profile:" +
+              (data.rollback ? "rollback" : "apply") +
+              ":" +
+              data.preset,
+            data.rollback
+              ? T("Вернуть доступ", "Restore access")
+              : T("Ограничить доступ", "Restrict access"),
+            "warn",
+            "",
+            busy || stale,
+          )
+        : !data.rollback
+          ? btn(
+              "x:privacy_profile:preview_rollback:" + data.preset,
+              T("План возврата", "Preview rollback"),
+              "outline",
+              "",
+              busy || stale,
+            )
+          : "") +
+      btn(
+        "x:privacy_report:refresh",
+        T("Обновить отчёт", "Refresh report"),
+        "outline",
+        "",
+        busy || stale,
+      ) +
+      detail
+    );
+  }
   if (data?.mode === "restore_sources") {
     const group = (title, kind, ids) =>
       "<h4>" +

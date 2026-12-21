@@ -29,6 +29,7 @@ mod oem;
 #[cfg(test)]
 mod oem_lab;
 mod privacy;
+mod privacy_profile;
 mod profile_links;
 mod recovery;
 mod safe;
@@ -167,6 +168,10 @@ fn load_snapshot(dir: &Path, serial: &str, id: &str) -> R<Value> {
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 enum Job {
+    PrivacyProfile {
+        request: privacy_profile::Request,
+        digest: Option<String>,
+    },
     InspectArchive,
     OemAudit,
     OemCatalog,
@@ -331,7 +336,11 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     // Independent MCP and desktop instances must not interleave writes.
     let _lease = if matches!(
         job,
-        Job::Apply { .. } | Job::Reboot | Job::Policy { .. } | Job::Guarded { .. }
+        Job::PrivacyProfile { .. }
+            | Job::Apply { .. }
+            | Job::Reboot
+            | Job::Policy { .. }
+            | Job::Guarded { .. }
     ) || matches!(&job,Job::Probe{op,..} if op=="install_apk" || op=="backup_apk")
     {
         Some(acquire_device(&dir)?)
@@ -402,6 +411,9 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
         | Job::Sources { .. }
         | Job::Wireless { .. }
         | Job::SystemHealth { .. } => unreachable!(),
+        Job::PrivacyProfile { request, digest } => {
+            privacy_profile::run(&mut t, &dir, &d, request, digest)
+        }
         Job::Guarded { request } => {
             let user = request.user;
             let ids = request.packages.clone();

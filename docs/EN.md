@@ -195,3 +195,17 @@ This read-only inspection temporarily copies the APKs, checks the package paths 
 - parts lists per-APK hashes, requested permissions, boot and package replacement filters, manifest intent hosts, SDK namespace hints and HTTP(S) or WS(S) hosts from DEX strings. Only the host is retained from URLs. The limit is 512 hosts per APK. skippedStrings counts oversized strings and entries skipped at the cap. Dynamic URLs, native code and network traffic are outside this scan. Startup filters do not prove execution.
 - android.permissions separates install permissions from runtime grants for the selected profile, excluding the hidden system copy. android.appOps.modes lists policy modes. uidPrefix marks an explicit Uid mode prefix. events lists Android access and rejection records with relative times as reported at observedAt. A recorded access does not establish a data transfer.
 - issues lists unavailable sources. unparsed counts unrecognized AppOps fields. An empty event list cannot rule out access. Review potentially sensitive hosts and activity records before sharing.
+
+## Restricting and restoring access
+
+Open the privacy report and select Preview or Preview rollback. MCP and CLI expose privacy_profile. Specify serial, user, package, preset and action for the active device and profile. PowerShell 7 example
+
+```powershell
+CheKakDroidTrim --call privacy_profile '{"serial":"emulator-5584","user":0,"package":"com.android.egg","preset":"background","action":"preview"}'
+```
+
+Presets are background (RUN_ANY_IN_BACKGROUND), camera (CAMERA), microphone (RECORD_AUDIO), contacts (READ_CONTACTS) and notifications (POST_NOTIFICATIONS).
+
+- Use preview then apply to restrict a single setting. Use preview_rollback then rollback to restore saved access. Supply the corresponding preview digest with either write to pin that plan. Writes require advanced or expert access and local confirmation in a graphical session. The app checks the plan again after confirmation and verifies the resulting value.
+- Restrictions require an enabled package with an unshared UID and confirmed version and state. Critical packages, protected roles, fixed grants and ambiguous modes are excluded. Background rollback sets allow explicitly even if the original allow was implicit. The restriction cannot prevent every kind of background work.
+- The app saves the original value locally before writing. Restoration checks the build, UID, version, update time, flags and expected state. A successful rollback removes the saved entry. After interruption or disconnection check the live state and preview rollback before acting. An interrupted attempt can leave a baseline on disk. Confirm that restoring access is appropriate. Revocation can stop the app. A rollback cannot recover missed notifications, tasks or process state.

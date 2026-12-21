@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--privacy-profiles-only") ||
     process.argv.includes("--privacy-only") ||
     process.argv.includes("--kit-only") ||
     process.argv.includes("--restore-only") ||
@@ -96,6 +97,7 @@ async function tool(name, args = {}) {
       "policy",
       "safe_apply",
       "emergency_restore",
+      "privacy_profile",
       "restore_selected",
     ].includes(name)
   ) {
@@ -176,6 +178,100 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--privacy-profiles-only")) {
+    const common = { serial, user: 0, package: pkg, preset: "background" };
+    const run = (a, action, digest) =>
+      tool("privacy_profile", { ...a, action, digest });
+    await tool("policy", { mode: "read", serial });
+    await assert.rejects(
+      run({ ...common, preset: "notifications" }, "preview"),
+      /Fixed/,
+    );
+    await assert.rejects(
+      run({ ...common, package: "com.android.systemui" }, "preview"),
+      /noncritical/,
+    );
+    await assert.rejects(
+      run({ ...common, user: 10 }, "preview"),
+      /Profile mismatch/,
+    );
+    await assert.rejects(run({ ...common, preset: "INVALID" }, "preview"));
+    await assert.rejects(run(common, "apply"), /advanced|расширенный/i);
+    const targets = [
+      common,
+      { ...common, package: "com.android.camera2", preset: "microphone" },
+      { ...common, package: "com.android.camera2", preset: "camera" },
+      { ...common, package: "com.google.android.gm", preset: "contacts" },
+      {
+        ...common,
+        package: "com.google.android.adservices.api",
+        preset: "notifications",
+      },
+    ];
+    const verify = (a, restricted) => {
+      guard();
+      if (a.preset === "background") {
+        const state = adb(
+          "cmd",
+          "appops",
+          "get",
+          "--user",
+          "0",
+          pkg,
+          "RUN_ANY_IN_BACKGROUND",
+        );
+        assert(
+          state.includes(
+            restricted
+              ? "RUN_ANY_IN_BACKGROUND: ignore"
+              : "RUN_ANY_IN_BACKGROUND: allow",
+          ) ||
+            (!restricted && state.includes("Default mode: allow")),
+          state,
+        );
+      } else {
+        const permission = {
+          camera: "CAMERA",
+          microphone: "RECORD_AUDIO",
+          contacts: "READ_CONTACTS",
+          notifications: "POST_NOTIFICATIONS",
+        }[a.preset];
+        const dump = adb("dumpsys", "package", a.package)
+          .split("\nPackages:")[1]
+          .split("Hidden system packages:")[0]
+          .split("runtime permissions:")[1];
+        assert(
+          dump.includes(
+            "android.permission." + permission + ": granted=" + !restricted,
+          ),
+        );
+      }
+    };
+    for (const a of targets) verify(a, false);
+    console.log("PASS blocked requests");
+    try {
+      await tool("policy", { mode: "advanced", serial });
+      for (const a of targets) {
+        const preview = await run(a, "preview");
+        assert.equal(preview.verified, false);
+        await assert.rejects(run(a, "apply", "invalid"), /plan changed/);
+        verify(a, false);
+        const applied = await run(a, "apply", preview.digest);
+        assert.equal(applied.verified, true);
+        verify(a, true);
+        const reverse = await run(a, "preview_rollback");
+        assert.equal(reverse.to, preview.from);
+        const restored = await run(a, "rollback", reverse.digest);
+        assert.equal(restored.verified, true);
+        verify(a, false);
+        await assert.rejects(run(a, "preview_rollback"), /No saved/);
+        console.log("PASS verified and restored", a.package, a.preset);
+      }
+    } finally {
+      await tool("policy", { mode: "read", serial });
+    }
+    return;
+  }
   if (process.argv.includes("--privacy-only")) {
     for (const packageName of [pkg, "com.android.vending"]) {
       guard();
@@ -1396,6 +1492,14 @@ async function main() {
     index: list.sources[0].index,
   });
   assert(source.source.length);
+  const pp = await tool("privacy_profile", {
+    serial,
+    user: 0,
+    package: pkg,
+    preset: "background",
+    action: "preview",
+  });
+  assert.equal(pp.verified, false);
   const privacy = await tool("privacy_report", {
     serial,
     user: 0,

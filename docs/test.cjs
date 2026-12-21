@@ -75,6 +75,22 @@ const { chromium } = require("playwright-core"),
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
             if (cmd === "files" && a.op === "batches") return [];
+            if (cmd === "run" && a.job.kind === "PrivacyProfile") {
+              if (a.job.digest) window.privacyWrite = a.job.digest;
+              const { package: pkg, user, preset, rollback } = a.job.request;
+              return {
+                mode: "privacy_profile",
+                package: pkg,
+                profile: user,
+                preset,
+                rollback,
+                setting: "RUN_ANY_IN_BACKGROUND",
+                from: rollback ? "ignore" : "allow",
+                to: rollback ? "allow" : "ignore",
+                verified: Boolean(a.job.digest),
+                digest: "profile-1",
+              };
+            }
             if (cmd === "run" && a.job.kind === "RestorePlan") {
               const r = a.job.request;
               if (r.snapshot !== "saved.json") throw "Unexpected snapshot";
@@ -264,6 +280,33 @@ const { chromium } = require("playwright-core"),
       assert(result[1].includes("&#60;demo&#62;"));
       assert(!result[1].includes("<demo>"));
     }
+    const privacyPlan = await page.evaluate(async () => {
+      const args = {
+        serial,
+        user: 10,
+        package: "org.example.app0002",
+        preset: "background",
+      };
+      const preview = await mcpTool("privacy_profile", {
+        ...args,
+        action: "preview",
+      });
+      const rollback = await mcpTool("privacy_profile", {
+        ...args,
+        action: "preview_rollback",
+      });
+      return [
+        analysisPanel(preview, ""),
+        analysisPanel(rollback, ""),
+        analysisPanel({ ...preview, verified: true }, ""),
+      ];
+    });
+    assert(privacyPlan[0].includes("x:privacy_profile:apply:background"));
+    assert(privacyPlan[1].includes("x:privacy_profile:rollback:background"));
+    assert(
+      privacyPlan[2].includes("x:privacy_profile:preview_rollback:background"),
+    );
+    assert(!privacyPlan[2].includes("x:privacy_profile:apply:background"));
     for (const name of ["apk_manifest", "apk_components"]) {
       const html = await page.evaluate(
         async (name) =>
@@ -716,6 +759,40 @@ const { chromium } = require("playwright-core"),
         privacy.includes("example.org") &&
         privacy.includes("1s ago"),
     );
+    await page.evaluate(() => {
+      window.oldPolicy = d.policy;
+      d.policy = "advanced";
+      report = JSON.stringify({
+        mode: "privacy_report",
+        package: "org.example.app0002",
+        profile: 10,
+        observedAt: 1000,
+        parts: [],
+        issues: [],
+        android: {},
+      });
+      render();
+    });
+    await page.click('[data-do="x:privacy_profile:preview:background"]');
+    await page.click('[data-do="x:privacy_profile:apply:background"]');
+    await page.click("dialog [data-do=no]");
+    await page.waitForFunction(() => !busy);
+    assert.equal(await page.evaluate(() => window.privacyWrite), undefined);
+    await page.click('[data-do="x:privacy_profile:apply:background"]');
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !busy);
+    assert.equal(await page.evaluate(() => window.privacyWrite), "profile-1");
+    await page.click(
+      '[data-do="x:privacy_profile:preview_rollback:background"]',
+    );
+    await page.waitForSelector(
+      '[data-do="x:privacy_profile:rollback:background"]',
+    );
+    await page.evaluate(() => {
+      d.policy = window.oldPolicy;
+      report = "";
+      render();
+    });
     const replay = await page.evaluate(() => {
       const fixture = {
         mode: "archive_transfer",
