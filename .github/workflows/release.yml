@@ -103,6 +103,8 @@ jobs:
           $arch = if ($env:TARGET -like 'aarch64-*') { 'arm64' } else { 'x64' }
           ./packaging/windows/build.ps1 -Architecture $arch -ReleaseDirectory "target/$env:TARGET/release" -Destination dist
           python packaging/verify-assets.py dist --platform "windows-$arch"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I packaging/check-reference.py (Get-ChildItem dist/*-portable.exe).FullName
       - shell: bash
         if: runner.os != 'Windows'
         run: |
@@ -144,6 +146,8 @@ jobs:
               if ($LASTEXITCODE) { throw 'Unexpected installed executable' }
               $inventory = & $exe --permissions --access inspect | ConvertFrom-Json
               if ($LASTEXITCODE -or $inventory.mode -ne 'inspect') { throw 'Installed CLI did not start' }
+              python -I packaging/check-reference.py $exe
+              if ($LASTEXITCODE) { throw 'Installed MSI reference mode failed' }
             } finally {
               Invoke-TrimMsi /x $package
             }
@@ -161,6 +165,8 @@ jobs:
           if (!(Test-Path $exe)) { throw "Missing $exe" }
           # Tauri identifies the installer type in the embedded three-byte bundle marker.
           node docs/check-nsis.cjs $exe (Get-ChildItem dist/*-portable.exe).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I packaging/check-reference.py $exe
       - name: Test macOS disk image and application copy
         if: runner.os == 'macOS'
         run: |
@@ -171,6 +177,7 @@ jobs:
           ditto "$mount/CheKakDroidTrim.app" "$RUNNER_TEMP/CheKakDroidTrim.app"
           plutil -lint "$RUNNER_TEMP/CheKakDroidTrim.app/Contents/Info.plist"
           test -x "$RUNNER_TEMP/CheKakDroidTrim.app/Contents/MacOS/CheKakDroidTrim"
+          python -I packaging/check-reference.py "$RUNNER_TEMP/CheKakDroidTrim.app/Contents/MacOS/CheKakDroidTrim"
       - name: Test Debian installation and AppImage extraction
         if: runner.os == 'Linux'
         run: |
@@ -182,6 +189,8 @@ jobs:
           chmod +x dist/*.AppImage
           dist/*.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
+          python -I packaging/check-reference.py /usr/bin/CheKakDroidTrim
+          python -I packaging/check-reference.py ./squashfs-root/AppRun
       - name: Inspect RPM metadata, verify its digest and run the unpacked CLI
         if: runner.os == 'Linux'
         shell: bash
@@ -196,6 +205,7 @@ jobs:
           binary="$RUNNER_TEMP/trim-rpm/usr/bin/CheKakDroidTrim"
           test -x "$binary"
           "$binary" --permissions --access inspect | jq -e '.mode == "inspect"'
+          python -I packaging/check-reference.py "$binary"
       - name: Package and test the native Flatpak in a disposable user installation
         if: runner.os == 'Linux'
         shell: bash
@@ -207,6 +217,7 @@ jobs:
           bash packaging/flatpak/build.sh dist/*.deb dist
           flatpak install --user --noninteractive --no-deps --bundle dist/*.flatpak
           dbus-run-session -- flatpak run --user store.chekak.droidtrim --permissions --access inspect | jq -e '.mode == "inspect"'
+          dbus-run-session -- python -I packaging/check-reference.py flatpak run --user store.chekak.droidtrim
       - name: Inventory the locked Rust dependencies for this target
         shell: bash
         run: python packaging/cargo-sbom.py "$TARGET" dist

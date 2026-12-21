@@ -269,3 +269,7 @@ cargo test --locked --release --bin CheKakDroidTrim containers::toc::tests::sign
 ```
 
 Тест проверяет APKS для minSdk 19 и 26, а также универсальный вариант. Локальная проверка Windows через python docs/check-containers.py --bundle-only требует отдельной сборки target/lab.exe, интерактивного сеанса без подключённых устройств и настроенных инструментов Build Tools. Скрипт выбирает сгенерированный архив только в диалоге запущенного процесса и сравнивает отчёты CLI и MCP.
+
+## Проверка поставляемых CLI и MCP
+
+Из корня той же ревизии запустите `python -I packaging/check-reference.py <путь-к-приложению>`. Для Flatpak команда имеет вид `dbus-run-session -- python -I packaging/check-reference.py flatpak run --user store.chekak.droidtrim`. Сценарий вызывает только справочные команды и открывает MCP с --access reference. Он сверяет метаданные версии, списки полномочий, руководство на двух языках, реестр, схемы инструментов и подсказки. Вызов status должен быть отклонён. Требуется Python с включёнными проверками assert. Графический сеанс, ADB и установленный SDK не нужны.
