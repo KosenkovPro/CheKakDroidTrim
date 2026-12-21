@@ -71,11 +71,29 @@ async function main(matrix) {
       capabilities: {},
       clientInfo: { name: "task-test", version: "1" },
     });
-    assert(init.capabilities.tasks.requests.tools.call);
+    if (!matrix?.session) assert(init.capabilities.tasks.requests.tools.call);
     proc.stdin.write(
       JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
         "\n",
     );
+    if (matrix?.session) {
+      const notifyCancel = (requestId) =>
+        proc.stdin.write(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: "notifications/cancelled",
+            params: { requestId },
+          }) + "\n",
+        );
+      await matrix.session({
+        rpc,
+        status,
+        pause,
+        notifyCancel,
+        lastId: () => seq,
+      });
+      return;
+    }
     if (matrix) {
       const initial = await status();
       assert.equal(initial.serial, serial);

@@ -67,6 +67,10 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
     profile = user?.id,
     operation = op;
   // close() clears open before the browser delivers the close event.
+  if (busy && stop)
+    return owner === null
+      ? Promise.resolve(false)
+      : Promise.reject("cancelled");
   if (m.open || m.onclose)
     return owner === null ? Promise.resolve(false) : Promise.reject("busy");
   if (owner !== null)
@@ -930,7 +934,7 @@ async function perform(
 ) {
   let plans = await run("Preview", { goals }),
     ok = [];
-  if (stop) return;
+  if (stop) throw "cancelled";
   let summary = goals.map((g, i) => {
     let r = row([g.package, g.from]),
       p = plans[i];
@@ -1165,8 +1169,16 @@ async function action(k) {
       return toast(
         T("Дождитесь завершения операции", "Wait for the current operation"),
       );
-    if (await confirmPlan(T("Установить ", "Install ") + latest + "?"))
-      await update(true, latest);
+    const version = latest;
+    if (!version) throw "Check for updates first";
+    if (await confirmPlan(T("Установить ", "Install ") + version + "?")) {
+      if (version !== latest)
+        throw T(
+          "Версия изменилась. Проверьте обновления ещё раз.",
+          "Version changed. Check for updates again.",
+        );
+      await update(true, version);
+    }
     return;
   }
   if (k === "sync" || k === "wait") return task(() => sync(k === "wait"));

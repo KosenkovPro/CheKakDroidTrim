@@ -114,10 +114,23 @@ const { chromium } = require("playwright-core"),
         event: {
           listen: async (name, handler) => {
             if (name === "mcp-request") window.clientRequest = handler;
+            if (name === "safe-confirm") window.safeConfirm = handler;
           },
         },
         core: {
           invoke: async (cmd, a) => {
+            if (window.auditCalls && ["run", "update", "cancel"].includes(cmd))
+              window.auditCalls.push(
+                cmd === "run"
+                  ? a.job.kind + (a.job.digest ? ":write" : "")
+                  : cmd,
+              );
+            if (cmd === "safe_decision") {
+              window.decisions.push(a);
+              return;
+            }
+            if (cmd === "run" && a.job.kind === window.pauseJob)
+              await new Promise((resolve) => (window.resumeJob = resolve));
             if (cmd === "mcp_reply") {
               window.lastReply = a;
               return;
@@ -1479,6 +1492,203 @@ const { chromium } = require("playwright-core"),
     await page.fill("#query", "app4999");
     assert.equal(await page.locator(".item").count(), 1);
     assert.ok((await page.innerText("footer")).includes("3332"));
+    // Hold startup open and deliver cancellation before dispatch.
+    for (const method of ["notification", "tool"]) {
+      const queued = await page.evaluate(async (method) => {
+        const original = window.clientRequest;
+        let release;
+        await connectMcp(new Promise((resolve) => (release = resolve)));
+        window.auditCalls = [];
+        const oldBusy = busy;
+        const oldStop = stop;
+        busy = true;
+        stop = false;
+        const pending = window.clientRequest({
+          payload: { id: 501, name: "navigate", args: { page: "about" } },
+        });
+        await window.clientRequest({
+          payload:
+            method === "notification"
+              ? { cancel: 501 }
+              : { id: 502, name: "cancel", args: {} },
+        });
+        const syncStopped = stop;
+        busy = oldBusy;
+        stop = oldStop;
+        release();
+        await pending;
+        window.clientRequest = original;
+        return [syncStopped, window.auditCalls, window.lastReply, tab];
+      }, method);
+      assert.deepEqual(queued, [
+        false,
+        [],
+        { id: 501, failed: true, output: "cancelled" },
+        0,
+      ]);
+    }
+    await page.evaluate(() => {
+      window.savedUpdate = [latest, pref.manual];
+      pref.manual = false;
+      latest = "2.0.1";
+      window.remote = window.clientRequest({
+        payload: { id: 503, name: "update", args: { target: "install" } },
+      });
+    });
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"), /Install 2\.0\.1/);
+    await page.evaluate(() => {
+      latest = "2.0.2";
+    });
+    await page.click("dialog [data-do=yes]");
+    await page.evaluate(async () => {
+      await window.remote;
+      [latest, pref.manual] = window.savedUpdate;
+    });
+    assert.deepEqual(await page.evaluate(() => window.auditCalls), []);
+    assert.deepEqual(await page.evaluate(() => window.lastReply), {
+      id: 503,
+      failed: true,
+      output: "Version changed. Check for updates again.",
+    });
+    const target = { serial: "TEST-A", user: 10 };
+    const pkg = "org.example.app0002";
+    const batch = { ...target, packages: [pkg] };
+    await page.evaluate(() => {
+      window.savedAccess = d.policy;
+      d.policy = "advanced";
+    });
+    for (const [name, args, allowed = []] of [
+      ["policy", { serial: target.serial, mode: "expert" }],
+      ["settings", { key: "manual", value: true }],
+      ["wireless", { action: "connect", addr: "localhost:5555" }],
+      ["backup_apk", batch],
+      [
+        "archive_transfer",
+        { ...target, package: pkg, action: "export", archiveId: "123" },
+      ],
+      ["safe_apply", { ...batch, to: "Uninstalled" }],
+      ["emergency_restore", { ...batch, snapshot: "saved.json" }],
+      ["apply", { ...batch, to: "Disabled" }, ["Preview"]],
+      ...["apply", "rollback"].map((action) => [
+        "privacy_profile",
+        { ...target, package: pkg, preset: "background", action },
+        ["PrivacyProfile"],
+      ]),
+    ]) {
+      await page.evaluate(
+        ({ name, args }) => {
+          window.auditCalls = [];
+          window.remote = window.clientRequest({
+            payload: { id: 600, name, args },
+          });
+        },
+        { name, args },
+      );
+      await page.waitForFunction(() => $("dialog").open || mcpActive === null);
+      assert(
+        await page.locator("dialog[open]").count(),
+        name +
+          " " +
+          JSON.stringify(await page.evaluate(() => window.lastReply)),
+      );
+      assert.match(await page.innerText("dialog"), /External client request/);
+      await page.click("dialog [data-do=no]");
+      await page.evaluate(() => window.remote);
+      assert.deepEqual(
+        await page.evaluate(() => window.lastReply),
+        {
+          id: 600,
+          failed: true,
+          output: "cancelled",
+        },
+        name,
+      );
+      assert.deepEqual(
+        await page.evaluate(() => window.auditCalls),
+        allowed,
+        name,
+      );
+    }
+    for (const [kind, name, args] of [
+      ["Preview", "apply", { ...batch, to: "Disabled" }],
+      [
+        "PrivacyProfile",
+        "privacy_profile",
+        { ...target, package: pkg, action: "apply", preset: "background" },
+      ],
+    ]) {
+      await page.evaluate(
+        ({ kind, name, args }) => {
+          window.auditCalls = [];
+          window.pauseJob = kind;
+          window.remote = window.clientRequest({
+            payload: { id: 601, name, args },
+          });
+        },
+        { kind, name, args },
+      );
+      await page.waitForFunction(() => !!window.resumeJob);
+      await page.evaluate(async () => {
+        await window.clientRequest({ payload: { cancel: 601 } });
+        window.resumeJob();
+        delete window.resumeJob;
+        delete window.pauseJob;
+      });
+      await page.waitForFunction(() => !busy || $("dialog").open);
+      assert.equal(await page.locator("dialog[open]").count(), 0, name);
+      await page.evaluate(() => window.remote);
+      assert.deepEqual(await page.evaluate(() => window.auditCalls), [
+        kind,
+        "cancel",
+      ]);
+      assert.deepEqual(await page.evaluate(() => window.lastReply), {
+        id: 601,
+        failed: true,
+        output: "cancelled",
+      });
+    }
+    await page.evaluate((batch) => {
+      window.auditCalls = [];
+      window.decisions = [];
+      window.pauseJob = "Guarded";
+      window.remote = window.clientRequest({
+        payload: {
+          id: 602,
+          name: "safe_apply",
+          args: { ...batch, to: "Uninstalled" },
+        },
+      });
+    }, batch);
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !!window.resumeJob);
+    const guardedId = await page.evaluate((batch) => {
+      window.decision = window.safeConfirm({
+        payload: { ...batch, id: op, point: "safe-snapshot" },
+      });
+      return op;
+    }, batch);
+    assert.match(await page.innerText("dialog"), /safe-snapshot/);
+    await page.evaluate(async () => {
+      await window.clientRequest({ payload: { cancel: 602 } });
+      await window.decision;
+      window.resumeJob();
+      await window.remote;
+      delete window.resumeJob;
+      delete window.pauseJob;
+      stale = false;
+    });
+    assert.deepEqual(await page.evaluate(() => window.decisions), [
+      { id: guardedId, accept: false },
+    ]);
+    assert.deepEqual(await page.evaluate(() => window.auditCalls), [
+      "Guarded",
+      "cancel",
+    ]);
+    await page.evaluate(() => {
+      d.policy = window.savedAccess;
+      delete window.auditCalls;
+    });
     for (const cancel of ["Escape", "client"]) {
       await page.evaluate(() => {
         window.remote = window.clientRequest({

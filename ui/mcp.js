@@ -243,10 +243,16 @@ async function mcpTool(name, a) {
   return overview();
 }
 async function connectMcp(first) {
+  // A queued request does not own the initial device sync.
+  let queued = null;
+  const cancelRequest = async () => {
+    if (!queued) return mcpTool("cancel", {});
+    queued.cancelled = true;
+    return { stopRequested: true };
+  };
   await window.__TAURI__.event.listen("mcp-request", async ({ payload: p }) => {
     if (p.cancel !== undefined) {
-      if (mcpActive !== null && mcpActive === p.cancel)
-        await mcpTool("cancel", {});
+      if (mcpActive !== null && mcpActive === p.cancel) await cancelRequest();
       return;
     }
     if (p.taskMethod) return receiveTask(p, first);
@@ -264,14 +270,25 @@ async function connectMcp(first) {
         if (mcpActive !== null) throw "busy";
         mcpActive = p.id;
         owned = true;
+        queued = { cancelled: false };
       }
-      if (p.name !== "cancel") await first;
-      output = await mcpTool(p.name, p.args);
+      if (p.name === "cancel") output = await cancelRequest();
+      else {
+        await first;
+        if (owned) {
+          if (queued.cancelled) throw "cancelled";
+          queued = null;
+        }
+        output = await mcpTool(p.name, p.args);
+      }
     } catch (e) {
       failed = true;
       output = String(e);
     } finally {
-      if (owned) mcpActive = null;
+      if (owned) {
+        queued = null;
+        mcpActive = null;
+      }
     }
     await invoke("mcp_reply", { id: p.id, output: output ?? null, failed });
   });

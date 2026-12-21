@@ -295,6 +295,9 @@ async function transferArchive(a) {
         "Импортировать архив в локальное хранилище",
         "Import archive to local storage",
       );
+  // Do not add password fields to another operation's dialog.
+  if (stop) throw "cancelled";
+  if ($("dialog").open || $("dialog").onclose) throw "busy";
   const pending = confirmPlan(
     [
       title,
