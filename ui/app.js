@@ -61,13 +61,20 @@ function toast(s) {
   timer = setTimeout(() => (el.hidden = true), 7500);
 }
 function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
-  if (mcpActive !== null)
+  const m = $("dialog"),
+    owner = mcpActive,
+    device = serial,
+    profile = user?.id,
+    operation = op;
+  // close() clears open before the browser delivers the close event.
+  if (m.open || m.onclose)
+    return owner === null ? Promise.resolve(false) : Promise.reject("busy");
+  if (owner !== null)
     text =
       "MCP · " +
       T("Запрос от внешнего клиента", "External client request") +
       "\n" +
       text;
-  let m = $("dialog");
   m.querySelector("section").innerHTML = "<pre>" + esc(text) + "</pre>";
   $("#actions").innerHTML =
     btn("no", T("Отмена", "Cancel"), "outline") + btn("yes", ok, "primary");
@@ -77,13 +84,20 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
   m.querySelector("pre").id = "confirmText";
   m.showModal();
   m.querySelector("button").focus();
-  return new Promise(
-    (resolve, reject) =>
-      (m.onclose = () =>
-        mcpActive !== null && m.returnValue !== "yes"
-          ? reject("cancelled")
-          : resolve(m.returnValue === "yes")),
-  );
+  return new Promise((resolve, reject) => {
+    m.onclose = () => {
+      m.onclose = null;
+      const accepted =
+        m.returnValue === "yes" &&
+        owner === mcpActive &&
+        device === serial &&
+        profile === user?.id &&
+        operation === op &&
+        !(busy && stop);
+      if (owner !== null && !accepted) reject("cancelled");
+      else resolve(accepted);
+    };
+  });
 }
 function run(kind, extra = {}) {
   if (stop) throw "cancelled";

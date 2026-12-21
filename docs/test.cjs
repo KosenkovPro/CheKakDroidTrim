@@ -111,9 +111,21 @@ const { chromium } = require("playwright-core"),
         };
       }
       window.__TAURI__ = {
-        event: { listen: async () => {} },
+        event: {
+          listen: async (name, handler) => {
+            if (name === "mcp-request") window.clientRequest = handler;
+          },
+        },
         core: {
           invoke: async (cmd, a) => {
+            if (cmd === "mcp_reply") {
+              window.lastReply = a;
+              return;
+            }
+            if (cmd === "run" && a.job.kind === "Reboot") {
+              window.rebootCalled = true;
+              return;
+            }
             if (cmd === "mcp_access")
               return { mode: "off", tools: [], allowList: false };
             if (cmd === "mcp_permissions") return window.checkPermissions(a);
@@ -541,6 +553,41 @@ const { chromium } = require("playwright-core"),
     );
     await key("Escape");
     assert.equal(await page.evaluate(() => window.confirmKeys), false);
+    assert.deepEqual(
+      await page.evaluate(async () => {
+        const first = confirmPlan("original");
+        const overlapping = await confirmPlan("replacement");
+        const text = $("dialog").querySelector("pre").textContent;
+        $("dialog").close("yes");
+        const queued = await confirmPlan("too early");
+        return [overlapping, text, queued, await first];
+      }),
+      [false, "original", false, true],
+    );
+    for (const change of ["serial", "profile", "operation", "owner", "stop"]) {
+      assert.equal(
+        await page.evaluate(async (change) => {
+          const saved = [serial, user, op, mcpActive, busy, stop];
+          try {
+            mcpActive = 123;
+            busy = true;
+            stop = false;
+            const result = confirmPlan("MCP test").catch(String);
+            if (change === "serial") serial += "-other";
+            if (change === "profile") user = { ...user, id: -1 };
+            if (change === "operation") op++;
+            if (change === "owner") mcpActive = 456;
+            if (change === "stop") stop = true;
+            $("dialog").close("yes");
+            return await result;
+          } finally {
+            [serial, user, op, mcpActive, busy, stop] = saved;
+          }
+        }, change),
+        "cancelled",
+        change,
+      );
+    }
     await page.fill("#query", "no.such.package.zzzz");
     assert.equal(
       await page.getAttribute("#scroll", "aria-activedescendant"),
@@ -1432,6 +1479,28 @@ const { chromium } = require("playwright-core"),
     await page.fill("#query", "app4999");
     assert.equal(await page.locator(".item").count(), 1);
     assert.ok((await page.innerText("footer")).includes("3332"));
+    for (const cancel of ["Escape", "client"]) {
+      await page.evaluate(() => {
+        window.remote = window.clientRequest({
+          payload: { id: 700, name: "reboot", args: { serial: "TEST-A" } },
+        });
+      });
+      await page.waitForSelector("dialog[open]");
+      assert.match(await page.innerText("dialog"), /External client request/);
+      assert.match(await page.innerText("dialog"), /Reboot .*TEST-A/);
+      if (cancel === "Escape") await page.keyboard.press("Escape");
+      else
+        await page.evaluate(() =>
+          window.clientRequest({ payload: { cancel: 700 } }),
+        );
+      await page.evaluate(() => window.remote);
+      assert.deepEqual(await page.evaluate(() => window.lastReply), {
+        id: 700,
+        output: "cancelled",
+        failed: true,
+      });
+      assert.equal(await page.evaluate(() => window.rebootCalled), undefined);
+    }
     await page.evaluate(() => {
       window.pending = mcpTool("apply", {
         serial: "TEST-A",
