@@ -1184,6 +1184,7 @@ async function update(manual = false, channel = "stable") {
   try {
     const candidate = await invoke("update", {
       kind: "app",
+      locale: pref.en ? "en-US" : "ru-RU",
       install: "",
       channel,
     });
@@ -1259,6 +1260,7 @@ async function installRelease(channel, expectedDigest) {
   try {
     return await invoke("update", {
       kind: "app",
+      locale: pref.en ? "en-US" : "ru-RU",
       channel,
       install: plan.digest,
       clientId: mcpActive,

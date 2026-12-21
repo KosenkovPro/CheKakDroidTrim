@@ -22,13 +22,20 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis","deb","appimage","dmg"],
+    "targets": ["nsis","msi","deb","appimage","dmg"],
     "category":"Utility",
     "publisher": "Kosenkov Ivan",
     "icon": [
       "icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.ico"
     ],
     "windows": {
+      "wix": {
+        "upgradeCode": "ccd2ed67-00ef-51b4-a422-059e8b09c8b6",
+        "language": {
+          "en-US": {},
+          "ru-RU": { "localePath": "packaging/windows/ru-RU.wxl" }
+        }
+      },
       "nsis": {
         "languages": [
           "Russian",

@@ -1812,6 +1812,7 @@ const { chromium } = require("playwright-core"),
     });
     assert.deepEqual(await page.evaluate(() => window.installerRequest), {
       kind: "app",
+      locale: "en-US",
       channel: "rollback",
       install: "a".repeat(64),
       clientId: 506,

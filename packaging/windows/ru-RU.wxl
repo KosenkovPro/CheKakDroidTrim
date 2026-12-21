@@ -1,0 +1,8 @@
+<WixLocalization Culture="ru-ru" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="TauriLanguage">1049</String>
+  <String Id="TauriCodepage">1251</String>
+  <String Id="LaunchApp">Запустить CheKakDroidTrim</String>
+  <String Id="DowngradeErrorMessage">Уже установлена более новая версия CheKakDroidTrim.</String>
+  <String Id="PathEnvVarFeature">Добавить папку программы в PATH для запуска CheKakDroidTrim из командной строки.</String>
+  <String Id="InstallAppFeature">Установить CheKakDroidTrim.</String>
+</WixLocalization>

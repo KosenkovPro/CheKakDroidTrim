@@ -71,7 +71,11 @@ Rust MSVC x64, C++ Build Tools, Tauri CLI 2. Сборка из корня про
 cargo fmt --all --check
 cargo clippy --release --workspace --all-targets -- -D warnings
 cargo test --release --workspace
-cargo tauri build --bundles nsis --ci
+cargo tauri build --bundles nsis,msi --ci -- --locked
+pwsh -NoProfile -File packaging/windows/build.ps1
+python packaging/verify-assets.py target/windows-dist --platform windows-x64
 ```
 
 [Локальный MCP](docs/MCP.md) · [Покрытие](docs/COVERAGE.md) · [Испытания](docs/TESTING.md)
+
+В ветке разработки для Windows доступны portable, NSIS, MSI на русском и английском языках и пакет MSIX для последующей подписи. Нужны PowerShell 7, Windows SDK с MakeAppx, Node.js и Python 3. WiX загружается при сборке Tauri. Результаты находятся в `target/windows-dist`. Неподписанный MSIX не предназначен для обычной установки. Перед установкой через MSIX нужен доверенный сертификат издателя и установленный WebView2. [Проверки Windows](docs/TESTING.md#пакеты-windows).

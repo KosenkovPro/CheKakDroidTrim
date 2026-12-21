@@ -38,6 +38,7 @@ pub async fn update(
     kind: String,
     install: String,
     channel: Option<String>,
+    locale: Option<String>,
     client_id: Option<Value>,
 ) -> R<Value> {
     let dir = root(&app)?;
@@ -60,9 +61,10 @@ pub async fn update(
         return cache(&dir, &get(url, 32 << 20).await?, url);
     }
     let channel = channel.as_deref().unwrap_or("stable");
+    let suffix = platform_for_update(locale.as_deref())?;
     let url = feed(channel)?;
     let v: Value = serde_json::from_slice(&get(&url, 12 << 20).await?).map_err(err)?;
-    let Some(asset) = select(&v, channel, platform()?, env!("CARGO_PKG_VERSION"))? else {
+    let Some(asset) = select(&v, channel, suffix, env!("CARGO_PKG_VERSION"))? else {
         return if install.is_empty() {
             Ok(Value::Null)
         } else {
@@ -205,7 +207,16 @@ fn attest(p: &Path, bundles: &[u8]) -> R<()> {
 }
 fn launch(p: &Path) -> R<()> {
     #[cfg(windows)]
-    std::process::Command::new(p).spawn().map_err(err)?;
+    if p.extension().is_some_and(|ext| ext == "msi") {
+        let root = std::env::var_os("SystemRoot").ok_or("SystemRoot")?;
+        std::process::Command::new(Path::new(&root).join("System32/msiexec.exe"))
+            .arg("/i")
+            .arg(p)
+            .spawn()
+            .map_err(err)?;
+    } else {
+        std::process::Command::new(p).spawn().map_err(err)?;
+    }
     #[cfg(not(windows))]
     open::that(p).map_err(err)?;
     Ok(())
@@ -225,10 +236,43 @@ impl Release<'_> {
         v
     }
 }
-fn platform() -> R<&'static str> {
+#[cfg(any(windows, test))]
+fn windows_asset(arch: &str, packaged: bool, msi: bool, locale: Option<&str>) -> R<&'static str> {
+    if packaged {
+        return Err("Use the MSIX distribution channel for packaged apps".into());
+    }
+    match (arch, msi, locale) {
+        ("x86_64", true, Some("ru-RU")) => Ok("x64_ru-RU.msi"),
+        ("aarch64", true, Some("ru-RU")) => Ok("arm64_ru-RU.msi"),
+        ("x86_64", true, _) => Ok("x64_en-US.msi"),
+        ("aarch64", true, _) => Ok("arm64_en-US.msi"),
+        ("x86_64", false, _) => Ok("x64-setup.exe"),
+        ("aarch64", false, _) => Ok("arm64-setup.exe"),
+        _ => Err("Unsupported architecture".into()),
+    }
+}
+#[cfg(windows)]
+fn platform_for_update(locale: Option<&str>) -> R<&'static str> {
+    use windows_sys::Win32::{
+        Foundation::APPMODEL_ERROR_NO_PACKAGE, Storage::Packaging::Appx::GetCurrentPackageFullName,
+    };
+    let mut length = 0;
+    // SAFETY: size query only. A null output is valid with an input length of zero.
+    let status = unsafe { GetCurrentPackageFullName(&mut length, std::ptr::null_mut()) };
+    let msi = matches!(
+        tauri::utils::platform::bundle_type(),
+        Some(tauri::utils::config::BundleType::Msi)
+    );
+    windows_asset(
+        std::env::consts::ARCH,
+        status != APPMODEL_ERROR_NO_PACKAGE,
+        msi,
+        locale,
+    )
+}
+#[cfg(not(windows))]
+fn platform_for_update(_: Option<&str>) -> R<&'static str> {
     let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("windows", "x86_64") => "x64-setup.exe",
-        ("windows", "aarch64") => "arm64-setup.exe",
         ("linux", "aarch64")
             if Path::new("/etc/debian_version").exists()
                 && std::env::var_os("APPIMAGE").is_none() =>
@@ -365,6 +409,23 @@ fn mismatched_release() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn windows_installers_keep_their_format() {
+        for (cpu, label) in [("x86_64", "x64"), ("aarch64", "arm64")] {
+            for lang in ["ru-RU", "en-US"] {
+                assert_eq!(
+                    windows_asset(cpu, false, true, Some(lang)).unwrap(),
+                    format!("{label}_{lang}.msi")
+                );
+                assert_eq!(
+                    windows_asset(cpu, false, false, Some(lang)).unwrap(),
+                    format!("{label}-setup.exe")
+                );
+                assert!(windows_asset(cpu, true, false, Some(lang)).is_err());
+            }
+        }
+        assert!(windows_asset("x86", false, true, None).is_err());
+    }
     fn fixture(version: &str) -> Value {
         let name = format!("CheKakDroidTrim_{version}_amd64.deb");
         json!({"tag_name":format!("v{version}"),"draft":false,"prerelease":version.contains('-'),"assets":[{"name":name,"browser_download_url":format!("https://github.com/{REPO}/releases/download/v{version}/{name}"),"size":4,"digest":format!("sha256:{}",hash(b"test"))}]})
