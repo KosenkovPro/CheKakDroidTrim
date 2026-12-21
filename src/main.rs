@@ -25,6 +25,7 @@ mod mcp;
 mod oem;
 #[cfg(test)]
 mod oem_lab;
+mod profile_links;
 mod safe;
 mod updates;
 static BUSY: Mutex<()> = Mutex::new(());
@@ -163,6 +164,10 @@ enum Job {
     },
     Sources {
         browse: decompile::Browse,
+    },
+    ProfileLinks {
+        user: u32,
+        packages: Option<Vec<String>>,
     },
     Links {
         user: u32,
@@ -351,6 +356,13 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
             })
         }
         Job::OemAudit => Ok(oem::audit(&mut t, &d)),
+        Job::ProfileLinks { user, packages } => {
+            profile_links::read(&mut t, &d, &dir, user, packages, |i, n, p| {
+                event(
+                    json!({"stage":format!("APK {i}/{n} · {p}"),"ms":0,"lines":0,"status":"scan"}),
+                )
+            })
+        }
         Job::Links { user } => links::read(&mut t, &d, user),
         Job::Policy { mode } => guard::change(&dir, s, &mode),
         Job::Storage => Ok(

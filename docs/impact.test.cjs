@@ -108,3 +108,47 @@ test("boot, message, account, update, camera and recovery signals", () => {
   assert.equal(Object.keys(r.targets[0].features).length, 6);
   assert(Object.values(r.targets[0].features).every((s) => s === "possible"));
 });
+test("profile maps queried actions only to exposed filters and surfaces partial evidence", () => {
+  const v = fixture();
+  v.targets.push({ package: "c", issue: "APK unavailable" });
+  Object.assign(v, {
+    externalLibraries: [],
+    dexLinks: [],
+    missingRoles: ["sms"],
+    full: true,
+    profile: 0,
+  });
+  for (const t of v.targets.slice(0, 2)) {
+    t.version = 3;
+    t.pmVersion = 3;
+  }
+  const action = elem("action", "demo.SHOW");
+  v.targets[0].parts[0].declarations = [
+    {
+      tag: "queries",
+      attrs: {},
+      children: [{ tag: "intent", children: [action] }],
+    },
+  ];
+  const component = {
+    name: "Handler",
+    attrs: { "android:exported": "false" },
+    authorities: ["demo"],
+    filters: [{ children: [action] }],
+  };
+  v.targets[1].parts[0].components = [component];
+  const { profileEvidence } = require("../ui/impact.js");
+  assert.equal(profileEvidence(v).manifestLinks.length, 0);
+  component.attrs["android:exported"] = "true";
+  const out = profileEvidence(v);
+  assert.equal(out.inspected, 2);
+  assert.equal(out.nodes[1].filters, 1);
+  assert.deepEqual(
+    out.manifestLinks.map((x) => [x.kind, x.from, x.to]),
+    [["intentQuery", "a", "b"]],
+  );
+  assert.deepEqual(
+    out.issues.map((x) => x.reason),
+    ["role: sms", "provider conflict", "APK unavailable"],
+  );
+});

@@ -217,6 +217,7 @@ const toolsExtra = new Set([
   "storage",
   "backup_apk",
   "install_apk",
+  "profile_dependencies",
   "package_links",
   "predict_impact",
   "simulate_removal",
@@ -510,6 +511,21 @@ async function extra(name, a = {}) {
       if (user.issues.length || user.cached) throw "Incomplete profile";
       const live = await run("Links", { user: profile });
       return dependencyReport(a.package, name, user.rows, cats, live);
+    }
+    case "profile_dependencies": {
+      if (user.issues.length || user.cached) throw "Incomplete profile";
+      const packages = a.action === "selected" ? ids : a.packages;
+      if (packages) {
+        if (!packages.length || new Set(packages).size !== packages.length)
+          throw "Select distinct packages";
+        packages.forEach(resolve);
+      }
+      const live = await run("ProfileLinks", {
+        user: profile,
+        packages: packages ?? null,
+      });
+      if (stop) throw "cancelled";
+      return profileEvidence(live);
     }
     case "package_links": {
       const v = await run("Links", { user: profile });
@@ -962,6 +978,14 @@ function center(card) {
       b("scenario", T("Подобрать сценарий", "Match scenario")),
       b("scenario:load", T("Выделить по сценарию", "Select scenario")),
       b("package_links", T("Связи Android", "Android links")),
+      b(
+        "profile_dependencies:selected",
+        T("Связи APK выделенных", "Selected APK links"),
+      ),
+      b(
+        "profile_dependencies:all",
+        T("Связи APK всего профиля", "Full profile APK links"),
+      ),
       b("graph", T("Граф зависимостей", "Dependency graph")),
       b("knowledge", T("База знаний", "Knowledge")),
       b("activity", T("Журнал MCP", "MCP activity")),

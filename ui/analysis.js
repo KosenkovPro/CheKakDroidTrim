@@ -204,6 +204,80 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "profile_dependencies") {
+    const list = (name, rows, render) =>
+      "<details><summary>" +
+      name +
+      " · " +
+      rows.length +
+      "</summary><div class='reportList'>" +
+      rows
+        .slice(0, 250)
+        .map((x) => "<p>" + esc(render(x)) + "</p>")
+        .join("") +
+      "</div>" +
+      (rows.length > 250
+        ? T(
+            "Показаны первые 250. Остальные в JSON.",
+            "First 250 shown. See JSON for all results.",
+          )
+        : "") +
+      "</details>";
+    const edge = (x) =>
+      [x.from + " → " + x.to, x.kind, x.split, x.evidence]
+        .filter(Boolean)
+        .join(" · ");
+    return (
+      "<h3>" +
+      T("Связи APK", "APK links") +
+      " · #" +
+      esc(data.profile) +
+      "</h3>" +
+      "<p>" +
+      T("Манифесты прочитаны", "Manifests read") +
+      " · " +
+      data.inspected +
+      " / " +
+      data.nodes.length +
+      " · DEX · " +
+      data.nodes.reduce((n, x) => n + (x.dexFiles || 0), 0) +
+      "</p>" +
+      '<p class="warn">' +
+      T(
+        "Совпадение класса или действия не доказывает вызов другого приложения. У нескольких пакетов могут быть одинаковые библиотеки.",
+        "Matching classes or actions do not prove cross-app calls. Multiple packages can bundle the same library.",
+      ) +
+      "</p>" +
+      list(T("Пробелы и конфликты", "Gaps and conflicts"), data.issues, (x) =>
+        [x.package, x.reason, x.authority, x.owner].filter(Boolean).join(" · "),
+      ) +
+      list(T("Классы DEX", "DEX classes"), data.dexLinks, (x) =>
+        [
+          x.from + " → " + x.to,
+          x.count,
+          x.ambiguous ? T("несколько владельцев", "multiple owners") : "",
+          x.examples.join(", "),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      list("AndroidManifest.xml", data.manifestLinks, edge) +
+      list("PackageManager", data.pmLinks, edge) +
+      list(T("Пакеты и роли", "Packages and roles"), data.nodes, (x) =>
+        [
+          x.package,
+          x.state,
+          x.roles,
+          x.parts.length + " APK",
+          x.components + " " + T("компонентов", "components"),
+          x.filters + " " + T("фильтров", "filters"),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      detail
+    );
+  }
   if (["safe_apply", "emergency_restore"].includes(data?.mode)) {
     const recovery = data.recovery;
     const title = data.applied

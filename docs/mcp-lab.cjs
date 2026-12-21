@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--profile-links-only") ||
     safeOnly ||
     healthOnly ||
     process.argv.includes("--impact-only") ||
@@ -117,9 +118,59 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 58);
+  assert.equal(names.length, 59);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (
+    process.argv.includes("--profile-links-only") ||
+    !process.argv.some((x) => x.endsWith("-only"))
+  ) {
+    const packages = [
+      pkg,
+      "android.auto_generated_characteristics_rro",
+      "com.android.vending",
+      "com.android.settings",
+      "com.android.systemui",
+    ];
+    const v = await tool("profile_dependencies", { serial, user: 0, packages });
+    assert.equal(v.mode, "profile_dependencies");
+    assert.equal(v.full, false);
+    assert.deepEqual(
+      v.nodes.map((x) => x.package),
+      packages,
+    );
+    assert.equal(v.inspected, packages.length);
+    assert(v.nodes.every((x) => x.versionChecked));
+    assert(v.nodes[2].parts.length > 1);
+    assert(
+      v.manifestLinks.some((x) => x.kind === "overlay" && x.to === "android"),
+    );
+    console.log(
+      "profile",
+      v.inspected,
+      "APK parts",
+      v.nodes.reduce((n, x) => n + x.parts.length, 0),
+      "DEX links",
+      v.dexLinks.length,
+      "issues",
+      v.issues,
+    );
+    await assert.rejects(
+      tool("profile_dependencies", { serial, user: 0, packages: [pkg, pkg] }),
+      /distinct/,
+    );
+    if (process.argv.includes("--profile-links-only")) {
+      const cancel = assert.rejects(
+        tool("profile_dependencies", { serial, user: 0 }),
+        /cancelled/,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await tool("cancel");
+      await cancel;
+      console.log("PASS selected APK links and cancellation");
+      return;
+    }
+  }
   if (safeOnly) {
     const args = { serial, user: 0, packages: [pkg] };
     const enabled = () =>

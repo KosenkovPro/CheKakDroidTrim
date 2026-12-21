@@ -108,6 +108,17 @@ pub fn inspect(
     dir: &Path,
     op: &str,
 ) -> R<Value> {
+    inspect_indexed(t, d, user, p, dir, op, None)
+}
+pub fn inspect_indexed(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    p: &str,
+    dir: &Path,
+    op: &str,
+    mut symbols: Option<&mut dex::Symbols>,
+) -> R<Value> {
     if !valid(p)
         || !d
             .users
@@ -168,7 +179,7 @@ pub fn inspect(
     let mut reclaimable = 0u64;
     for (i, remote) in paths.iter().enumerate() {
         let path = temp.path().join(format!("{i}.apk"));
-        t.run(&["-s", s, "pull", remote, path.to_str().ok_or("path")?])?;
+        copy_apk(t, s, remote, &path)?;
         let mut f = fs::File::open(&path).map_err(err)?;
         let mut h = Sha256::new();
         let size = std::io::copy(&mut f, &mut h).map_err(err)?;
@@ -192,7 +203,21 @@ pub fn inspect(
         if apk_paths(t, s, user, p)? != paths {
             return Err("APK set changed during inspection".into());
         }
-        return apk_manifest::inspect(temp.path(), files, p, user, op);
+        let n = files.len();
+        let mut report = apk_manifest::inspect(temp.path(), files, p, user, op)?;
+        if let Some(index) = symbols.take() {
+            for i in 0..n {
+                if stopped() {
+                    return Err("cancelled".into());
+                }
+                if let Err(e) = archive::index_symbols(&temp.path().join(format!("{i}.apk")), index)
+                {
+                    report["dexIssue"] = json!(format!("Part {i}: {e}"));
+                    break;
+                }
+            }
+        }
+        return Ok(report);
     }
     result["files"] = json!(files);
     result["analysis"] = json!(analysis);
@@ -311,17 +336,87 @@ pub fn apk_paths(t: &mut impl Transport, s: &str, user: u32, p: &str) -> R<Vec<S
         .lines()
         .filter_map(|l| l.strip_prefix("package:"))
         .collect();
-    if paths.is_empty()
-        || paths.iter().any(|x| {
-            !x.starts_with('/')
-                || !x.ends_with(".apk")
-                || x.contains("..")
-                || !x
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"/._-+=~".contains(&b))
-        })
-    {
+    if paths.is_empty() || paths.iter().any(|x| !valid_apk_path(x)) {
         return Err("APK path unavailable".into());
     }
     Ok(paths.into_iter().map(String::from).collect())
+}
+
+fn valid_apk_path(x: &str) -> bool {
+    x.starts_with('/')
+        && x.ends_with(".apk")
+        && !x.contains("..")
+        && x.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._-+=~@".contains(&b))
+}
+fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Path) -> R<()> {
+    if !valid_apk_path(remote) {
+        return Err("Invalid APK path".into());
+    }
+    // Small read-only vendor overlays can be visible to the Android shell
+    // while adbd's file sync service cannot stat them.
+    if remote.starts_with("/vendor/overlay/")
+        && let Ok(size) = shell(t, s, &format!("stat -c %s {remote}"))
+        && let Ok(size @ 1..=8_388_608) = size.parse::<usize>()
+    {
+        let digest = shell(t, s, &format!("sha256sum {remote}"))?;
+        let data = shell(t, s, &format!("base64 {remote}"))?;
+        let bytes = STANDARD
+            .decode(data.split_ascii_whitespace().collect::<String>())
+            .map_err(err)?;
+        if bytes.len() != size || digest.split_whitespace().next() != Some(hash(&bytes).as_str()) {
+            return Err("Overlay checksum or size mismatch".into());
+        }
+        fs::write(path, bytes).map_err(err)?;
+    } else {
+        t.run(&["-s", s, "pull", remote, path.to_str().ok_or("path")?])?;
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod apk_tests {
+    use super::*;
+    #[test]
+    fn apex_versions_and_unsafe_paths() {
+        assert!(valid_apk_path(
+            "/apex/com.android.nfc/app/Nfc@360527520/Nfc.apk"
+        ));
+        for p in [
+            "/test/../other.apk",
+            "/test/a;foo.apk",
+            "/test/a b.apk",
+            "/test/a$(x).apk",
+            "relative.apk",
+            "/test/a.apk\n",
+        ] {
+            assert!(!valid_apk_path(p));
+        }
+    }
+    struct Overlay(bool);
+    impl Transport for Overlay {
+        fn run(&mut self, a: &[&str]) -> R<String> {
+            Ok(match a[3] {
+                "stat" => "3".into(),
+                "sha256sum" => hash(b"abc"),
+                "base64" => {
+                    if self.0 {
+                        "YWJj".into()
+                    } else {
+                        "YWJk".into()
+                    }
+                }
+                x => panic!("{x}"),
+            })
+        }
+    }
+    #[test]
+    fn overlay_bytes_require_checksum() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.apk");
+        let p = "/vendor/overlay/Example.apk";
+        assert!(copy_apk(&mut Overlay(false), "lab", p, &file).is_err());
+        assert!(!file.exists());
+        copy_apk(&mut Overlay(true), "lab", p, &file).unwrap();
+        assert_eq!(fs::read(file).unwrap(), b"abc");
+    }
 }

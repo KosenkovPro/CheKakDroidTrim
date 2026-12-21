@@ -1425,5 +1425,28 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "profile_dependencies",
+    "description": "Read base/split APK manifests and cross-package DEX type matches. Optional packages restrict inspection. Omitting packages reads all system APKs of the profile and may take several minutes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
   }
 ]

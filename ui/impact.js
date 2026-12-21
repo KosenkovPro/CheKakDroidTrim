@@ -119,9 +119,16 @@ function manifestEvidence(live) {
           request("permission", c.attrs[attr]);
         }
         for (const filter of c.filters)
-          for (const e of filter.children || [])
+          for (const e of filter.children || []) {
             if (["action", "category"].includes(e.tag))
               observe(e.attrs["android:name"], e.tag, c.name);
+            if (
+              e.tag === "action" &&
+              c.attrs["android:exported"] !== "false" &&
+              c.attrs["android:enabled"] !== "false"
+            )
+              register("action", e.attrs["android:name"], id);
+          }
       }
       for (const e of part.declarations) {
         const name = e.attrs["android:name"];
@@ -145,6 +152,10 @@ function manifestEvidence(live) {
           );
         if (e.tag === "queries")
           for (const q of e.children || []) {
+            if (q.tag === "intent")
+              for (const x of q.children || [])
+                if (x.tag === "action")
+                  request("action", x.attrs["android:name"]);
             if (q.tag === "package")
               direct(q.attrs["android:name"], "visibility", "queries/package");
             if (q.tag === "provider")
@@ -164,7 +175,11 @@ function manifestEvidence(live) {
           from: x.from,
           to,
           kind:
-            x.kind === "authority" ? "providerQuery" : "requestedPermission",
+            x.kind === "authority"
+              ? "providerQuery"
+              : x.kind === "action"
+                ? "intentQuery"
+                : "requestedPermission",
           evidence: x.key,
           split: x.split,
           ambiguous: owners.size > 1,
@@ -251,3 +266,86 @@ function forecast(mode, live, catalogs, trace = dependencyReport) {
 }
 if (typeof module !== "undefined")
   module.exports = { forecast, manifestEvidence };
+
+function profileEvidence(live) {
+  const { links, signals } = manifestEvidence(live);
+  const selected = new Set(live.targets.map((t) => t.package));
+  const issues = [];
+  for (const reason of [
+    live.libraryIssue,
+    live.providerIssue,
+    ...live.missingRoles.map((k) => "role: " + k),
+  ])
+    if (reason) issues.push({ reason });
+  if (live.scanned !== Object.keys(live.states).length)
+    issues.push({ reason: "partial PackageManager inventory" });
+  const nodes = live.targets.map((t) => {
+    let components = 0,
+      filters = 0;
+    for (const part of t.parts || [])
+      for (const c of part.components) {
+        components++;
+        filters += c.filters.length;
+        for (const key of c.authorities) {
+          const owner = live.providers?.[key];
+          if (typeof owner === "string" && owner !== t.package)
+            issues.push({
+              package: t.package,
+              reason: "provider conflict",
+              authority: key,
+              owner,
+            });
+        }
+      }
+    for (const reason of [t.issue, t.dexIssue])
+      if (reason) issues.push({ package: t.package, reason });
+    const versionChecked = t.version != null && t.pmVersion != null;
+    if (t.parts && !versionChecked)
+      issues.push({ package: t.package, reason: "version unavailable" });
+    return {
+      package: t.package,
+      state: t.state,
+      roles: live.roles[t.package] || null,
+      components,
+      filters,
+      pmVersion: t.pmVersion,
+      version: t.version,
+      versionChecked,
+      dexFiles: t.dexFiles,
+      classes: t.classes,
+      parts: (t.parts || []).map((part) => ({
+        split: part.split,
+        sha256: part.file.sha256,
+      })),
+      features: [...new Set(signals.get(t.package).map((x) => x.feature))],
+    };
+  });
+  const pmLinks = live.items.filter(
+    (x) => selected.has(x.from) || selected.has(x.to),
+  );
+  const sharedUsers = Object.fromEntries(
+    Object.entries(live.sharedUsers || {}).filter(([, ids]) =>
+      ids.some((x) => selected.has(x)),
+    ),
+  );
+  return {
+    mode: "profile_dependencies",
+    profile: live.profile,
+    full: live.full,
+    inventory: Object.keys(live.states).length,
+    inspected: nodes.filter((x) => x.parts.length).length,
+    issues,
+    nodes,
+    pmLinks,
+    sharedUsers,
+    externalLibraries: live.externalLibraries.filter((x) =>
+      selected.has(x.from),
+    ),
+    manifestLinks: links,
+    dexLinks: live.dexLinks,
+    scope:
+      "System packages. DEX type matches and intent actions are candidates only. No runtime use or class loader access is implied.",
+  };
+}
+if (typeof module !== "undefined")
+  module.exports.profileEvidence = profileEvidence;

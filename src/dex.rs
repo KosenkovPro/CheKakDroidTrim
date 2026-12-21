@@ -49,7 +49,15 @@ fn rank(map: BTreeMap<String, usize>) -> Vec<(String, usize)> {
     v.truncate(100);
     v
 }
-pub fn inspect(buf: &[u8], names: &mut BTreeSet<String>) -> R<Value> {
+struct Tables {
+    strings: (usize, usize),
+    types: Vec<String>,
+    np: usize,
+    fields: (usize, usize),
+    methods: (usize, usize),
+    classes: (usize, usize),
+}
+fn tables(buf: &[u8]) -> R<Tables> {
     if !buf.starts_with(b"dex\n")
         || buf.get(7) != Some(&0)
         || u32_at(buf, 32)? != buf.len()
@@ -70,6 +78,65 @@ pub fn inspect(buf: &[u8], names: &mut BTreeSet<String>) -> R<Value> {
     for i in 0..nt {
         descriptors.push(string(buf, strings, u32_at(buf, types + 4 * i)?)?)
     }
+    Ok(Tables {
+        strings,
+        types: descriptors,
+        np,
+        fields: (nf, fields),
+        methods: (nm, methods),
+        classes: (nc, classes),
+    })
+}
+
+#[derive(Default)]
+pub struct Symbols {
+    pub definitions: BTreeSet<String>,
+    pub references: BTreeSet<String>,
+    pub dex_count: usize,
+}
+impl Symbols {
+    pub fn add(&mut self, buf: &[u8]) -> R<()> {
+        let Tables {
+            types,
+            classes: (nc, start),
+            ..
+        } = tables(buf)?;
+        let mut local = BTreeSet::new();
+        for i in 0..nc {
+            let idx = u32_at(buf, start + i * 32)?;
+            let ty = types.get(idx).ok_or("DEX class index")?;
+            if !ty.starts_with('L') || !ty.ends_with(';') || !local.insert(idx) {
+                return Err("Invalid DEX class".into());
+            }
+        }
+        for (i, ty) in types.into_iter().enumerate() {
+            if ty.contains(char::REPLACEMENT_CHARACTER) {
+                continue;
+            }
+            if local.contains(&i) {
+                self.definitions.insert(ty);
+            } else {
+                let ty = ty.trim_start_matches('[');
+                if ty.starts_with('L') && ty.ends_with(';') {
+                    self.references.insert(ty.into());
+                }
+            }
+        }
+        self.dex_count += 1;
+        Ok(())
+    }
+}
+
+pub fn inspect(buf: &[u8], names: &mut BTreeSet<String>) -> R<Value> {
+    let Tables {
+        strings,
+        types: descriptors,
+        np,
+        fields: (nf, fields),
+        methods: (nm, methods),
+        classes: (nc, classes),
+    } = tables(buf)?;
+    let nt = descriptors.len();
     let get = |idx: usize| {
         descriptors
             .get(idx)
@@ -163,5 +230,56 @@ mod tests {
             buf[offset] = 0
         }
         assert!(string(&[0x80; 10], (1, 0), 0).is_err());
+    }
+}
+
+#[cfg(test)]
+mod symbols_test {
+    use super::*;
+    fn write(buf: &mut [u8], at: usize, value: usize) {
+        buf[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes())
+    }
+    fn dex(names: &[&str]) -> Vec<u8> {
+        let mut b = vec![0; 112 + names.len() * 8 + 32];
+        b[..8].copy_from_slice(b"dex\n035\0");
+        for (off, n) in [
+            (40, 0x12345678),
+            (56, names.len()),
+            (60, 112),
+            (64, names.len()),
+            (68, 112 + names.len() * 4),
+            (96, 1),
+            (100, 112 + names.len() * 8),
+        ] {
+            write(&mut b, off, n)
+        }
+        for (i, name) in names.iter().enumerate() {
+            let len = b.len();
+            write(&mut b, 112 + i * 4, len);
+            write(&mut b, 112 + (i + names.len()) * 4, i);
+            b.push(name.len() as u8);
+            b.extend_from_slice(name.as_bytes());
+            b.push(0);
+        }
+        let len = b.len();
+        write(&mut b, 32, len);
+        b
+    }
+    #[test]
+    fn multidex_type_tables_and_arrays() {
+        let mut s = Symbols::default();
+        s.add(&dex(&["La/First;", "[Lb/Provider;", "I", "Lc/Second;"]))
+            .unwrap();
+        s.add(&dex(&["Lc/Second;", "[[Lb/Provider;"])).unwrap();
+        assert_eq!(s.dex_count, 2);
+        assert_eq!(s.definitions.len(), 2);
+        assert_eq!(
+            s.references
+                .difference(&s.definitions)
+                .cloned()
+                .collect::<Vec<_>>(),
+            ["Lb/Provider;"]
+        );
+        assert!(s.add(&dex(&["I"])).is_err());
     }
 }

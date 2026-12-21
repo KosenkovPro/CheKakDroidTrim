@@ -22,6 +22,35 @@ const { chromium } = require("playwright-core"),
         event: { listen: async () => {} },
         core: {
           invoke: async (cmd, a) => {
+            if (cmd === "run" && a.job.kind === "ProfileLinks") {
+              const [from, to] = a.job.packages;
+              return {
+                profile: a.job.user,
+                roles: {},
+                states: rows,
+                scanned: 5000,
+                full: false,
+                missingRoles: [],
+                targets: [
+                  { package: from, issue: "<denied>" },
+                  {
+                    package: to,
+                    parts: [
+                      {
+                        components: [],
+                        declarations: [],
+                        file: { sha256: "fixture" },
+                      },
+                    ],
+                  },
+                ],
+                items: [],
+                externalLibraries: [],
+                dexLinks: [
+                  { from, to, count: 1, ambiguous: true, examples: ["<demo>"] },
+                ],
+              };
+            }
             if (cmd === "run" && a.job.kind === "SystemHealth")
               return {
                 mode: "system_health",
@@ -250,6 +279,17 @@ const { chromium } = require("playwright-core"),
     assert(
       !health.includes("<private>") && health.includes("&#60;private&#62;"),
     );
+    const profilePanel = await page.evaluate(async () => {
+      const v = await mcpTool("profile_dependencies", {
+        user: 10,
+        packages: ["org.example.app0002", "org.example.app0003"],
+      });
+      return [v.inspected, analysisPanel(v, "")];
+    });
+    assert.equal(profilePanel[0], 1);
+    assert(profilePanel[1].includes("несколько владельцев"));
+    assert(profilePanel[1].includes("&#60;denied&#62;"));
+    assert(!profilePanel[1].includes("<demo>"));
     const safePanels = await page.evaluate(() => [
       analysisPanel(
         {

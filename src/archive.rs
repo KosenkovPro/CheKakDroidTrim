@@ -51,6 +51,33 @@ fn signatures(path: &Path) -> R<BTreeSet<String>> {
     }
     Ok(certs)
 }
+fn read_dex(f: impl Read) -> R<Vec<u8>> {
+    let mut bytes = Vec::new();
+    f.take(128 * 1024 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(err)?;
+    if bytes.len() > 128 * 1024 * 1024 {
+        return Err("DEX exceeds 128 MiB".into());
+    }
+    Ok(bytes)
+}
+pub fn index_symbols(path: &Path, index: &mut dex::Symbols) -> R<()> {
+    let mut zip = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
+    for i in 0..zip.len() {
+        if stopped() {
+            return Err("cancelled".into());
+        }
+        let f = zip.by_index(i).map_err(err)?;
+        if f.name()
+            .strip_prefix("classes")
+            .and_then(|s| s.strip_suffix(".dex"))
+            .is_some_and(|s| s.bytes().all(|b| b.is_ascii_digit()))
+        {
+            index.add(&read_dex(f)?)?;
+        }
+    }
+    Ok(())
+}
 pub fn analyze(path: &Path, deep: bool) -> R<Value> {
     let mut zip = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
     let mut names = BTreeSet::<String>::new();
@@ -66,13 +93,7 @@ pub fn analyze(path: &Path, deep: bool) -> R<Value> {
             abis.insert(abi.to_owned());
         }
         if deep && name.starts_with("classes") && name.ends_with(".dex") && !name.contains('/') {
-            let mut bytes = Vec::new();
-            f.take(128 * 1024 * 1024 + 1)
-                .read_to_end(&mut bytes)
-                .map_err(err)?;
-            if bytes.len() > 128 * 1024 * 1024 {
-                return Err("DEX exceeds 128 MiB".into());
-            }
+            let bytes = read_dex(f)?;
             let mut entry = crate::dex::inspect(&bytes, &mut names)?;
             entry["name"] = json!(name);
             dexes.push(entry);

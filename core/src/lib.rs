@@ -105,6 +105,7 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
         } else {
             a.join(" ")
         };
+        let sensitive = a.contains(&"logcat") || a.get(3) == Some(&"base64");
         let mut code = -1;
         let mut lines = 0;
         let mut warn = String::new();
@@ -185,7 +186,7 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
                     }
                 }
             }) {
-                if !a.contains(&"dumpsys") && !a.contains(&"logcat") {
+                if !a.contains(&"dumpsys") && !sensitive {
                     warn.push_str(&s);
                 }
                 return Err(e.into());
@@ -210,7 +211,7 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
             code,
             lines,
             result.as_ref().err().map(String::as_str).unwrap_or("ok"),
-            if a.contains(&"logcat") { "" } else { &warn },
+            if sensitive { "" } else { &warn },
         );
         result
     }

@@ -165,3 +165,85 @@ mod tests {
         assert_eq!(v["declarations"][0]["tag"], "queries");
     }
 }
+
+#[cfg(test)]
+mod split_validation {
+    use super::*;
+    use std::io::Write;
+    fn words(fields: &[u32]) -> Vec<u8> {
+        fields.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+    // Tiny, generated AXML with typed versionCode and literal package/split.
+    fn apk(dir: &Path, i: usize, version: u32, split: &str) {
+        let names = [
+            "manifest",
+            "package",
+            "demo",
+            "http://schemas.android.com/apk/res/android",
+            "versionCode",
+            "split",
+            split,
+        ];
+        let mut strings = Vec::new();
+        let mut offsets = vec![];
+        for name in names {
+            offsets.push(strings.len() as u32);
+            strings.extend([name.len() as u8; 2]);
+            strings.extend(name.as_bytes());
+            strings.push(0);
+        }
+        while strings.len() % 4 != 0 {
+            strings.push(0)
+        }
+        let pool = 56 + strings.len() as u32;
+        let none = u32::MAX;
+        let mut buf = words(&[
+            0x80003,
+            8 + pool + 96 + 24,
+            0x1c0001,
+            pool,
+            7,
+            0,
+            256,
+            56,
+            0,
+        ]);
+        buf.extend(words(&offsets));
+        buf.extend(strings);
+        buf.extend(words(&[
+            0x100102, 96, 1, none, none, 0, 0x140014, 3, 0, none, 1, 2, 0x03000008, 2, 3, 4, none,
+            0x10000008, version, none, 5, 6, 0x03000008, 6, 0x100103, 24, 1, none, none, 0,
+        ]));
+        let mut writer =
+            zip::ZipWriter::new(fs::File::create(dir.join(format!("{i}.apk"))).unwrap());
+        writer
+            .start_file(
+                "AndroidManifest.xml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        writer.write_all(&buf).unwrap();
+        writer.finish().unwrap();
+    }
+    #[test]
+    fn rejects_different_versions_duplicate_splits_and_missing_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = |n| {
+            inspect(
+                dir.path(),
+                vec![Value::Null; n],
+                "demo",
+                0,
+                "apk_components",
+            )
+        };
+        apk(dir.path(), 0, 1, "");
+        assert!(run(2).is_err());
+        apk(dir.path(), 1, 2, "en");
+        assert!(run(2).unwrap_err().contains("mismatch"));
+        apk(dir.path(), 1, 1, "en");
+        assert_eq!(run(2).unwrap()["parts"][1]["split"], "en");
+        apk(dir.path(), 2, 1, "en");
+        assert!(run(3).unwrap_err().contains("mismatch"));
+    }
+}
