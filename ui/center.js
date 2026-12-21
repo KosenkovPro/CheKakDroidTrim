@@ -224,6 +224,7 @@ const toolsExtra = new Set([
   "explain_package",
   "recommend",
   "compare_devices",
+  "compare_packages",
   "permissions",
   "performance",
   "storage",
@@ -931,6 +932,71 @@ async function extra(name, a = {}) {
         issues: d.issues,
         roles: d.roles,
       };
+    case "compare_packages": {
+      if (
+        a.serial !== serial ||
+        a.user !== profile ||
+        !Number.isInteger(profile) ||
+        user.issues.length ||
+        user.cached
+      )
+        throw T("Обновите активный профиль", "Refresh the active profile");
+      if (
+        !a.packages ||
+        ids.length < 2 ||
+        ids.length > 4 ||
+        new Set(ids).size !== ids.length
+      )
+        throw T(
+          "Выберите от двух до четырёх разных пакетов",
+          "Select two to four distinct packages",
+        );
+      const targets = ids.map(resolve);
+      const entries = [];
+      const current = user;
+      const check = () => {
+        if (stop || stale || user !== current || serial !== a.serial)
+          throw "cancelled";
+      };
+      for (const r of targets) {
+        check();
+        const { role, confidence } = assess(r);
+        const meta = {
+          package: r.p,
+          state: r.s,
+          category: r.cat,
+          rating: r.risk,
+          role: role || null,
+          confidence,
+        };
+        let data;
+        phase =
+          T("Чтение манифестов", "Reading manifests") +
+          " · " +
+          (entries.length + 1) +
+          " / " +
+          targets.length +
+          " · " +
+          r.p;
+        if ($("#phase")) $("#phase").textContent = phase;
+        try {
+          data = await probe(r.p, "apk_components");
+        } catch (e) {
+          check();
+          if (
+            /cancelled|offline|unauthorized|transport|timeout|stale|changed during|mismatch/i.test(
+              String(e),
+            )
+          )
+            throw e;
+          entries.push({ meta, error: String(e) });
+          continue;
+        }
+        check();
+        entries.push({ meta, apk: summarizePackage(data, r.p, profile) });
+      }
+      return packageComparison(serial, profile, entries, !!a.differencesOnly);
+    }
     case "compare_devices": {
       if (!devices.some((x) => x[0] === a.other && x[1] === "device"))
         throw "Select connected device";
@@ -1336,6 +1402,17 @@ function center(card) {
         ) +
         pane(
           T("Сравнение", "Compare"),
+          b(
+            "compare_packages",
+            T("Сравнить выбранные приложения", "Compare selected apps") +
+              " · " +
+              selected.size,
+          ),
+          box(
+            "zdiffOnly",
+            T("Скрыть совпадения", "Hide identical rows"),
+            false,
+          ),
           input("id", T("Снимок или последний", "Snapshot or latest")),
           input("other", T("Второй или текущее", "Second or current")),
           b("changes", T("Изменения", "Changes")),
@@ -1437,6 +1514,13 @@ async function centerAction(k) {
   const [, name, action] = k.split(":"),
     field = (x) => $("#z" + x)?.value || "";
   if (name === "explore") return exploreAction(action, k.split(":")[3]);
+  if (name === "cmpPage") {
+    const data = JSON.parse(report);
+    if (data.mode !== "compare_packages") return;
+    $("#pkgComparison").outerHTML = comparisonPanel(data, Number(action));
+    $("#pkgComparison").focus();
+    return;
+  }
   if (name === "open") {
     focus = decodeURIComponent(action);
     reset();
@@ -1477,6 +1561,10 @@ async function centerAction(k) {
     if (prev.mode !== "reactivation_history") throw "History required";
     a.acknowledge = prev.events[Number(k.split(":")[3])]?.id;
     if (!a.acknowledge) throw "Event required";
+  }
+  if (name === "compare_packages") {
+    a.packages = [...selected];
+    a.differencesOnly = !!$("#zdiffOnly")?.checked;
   }
   if (name === "performance") {
     a.id = undefined;

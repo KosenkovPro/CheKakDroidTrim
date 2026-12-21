@@ -33,6 +33,7 @@ function guard() {
     process.argv.includes("--privacy-profiles-only") ||
     process.argv.includes("--reactivation-only") ||
     process.argv.includes("--list-only") ||
+    process.argv.includes("--compare-only") ||
     process.argv.includes("--performance-only") ||
     process.argv.includes("--privacy-only") ||
     process.argv.includes("--kit-only") ||
@@ -181,6 +182,98 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--compare-only")) {
+    const packages = [pkg, "com.android.vending"];
+    const args = { serial, user: 0, packages };
+    const compare = (opts = {}) =>
+      tool("compare_packages", { ...args, ...opts });
+    for (const invalid of [
+      { user: 11 },
+      { serial: "other" },
+      { packages: [pkg] },
+      { packages: [pkg, pkg] },
+      { packages: [pkg, "unknown.invalid"] },
+      {
+        packages: [
+          ...packages,
+          "android",
+          "com.android.settings",
+          "com.android.phone",
+        ],
+      },
+    ])
+      await assert.rejects(compare(invalid));
+    const pending = assert.rejects(compare(), /cancelled/i);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const progress = await tool("status", {});
+    assert(progress.busy);
+    await tool("cancel", {});
+    await pending;
+    assert.equal((await tool("status", {})).busy, false);
+    console.log("PASS cancelled package comparison");
+    const full = await compare();
+    assert.equal(
+      full.partial,
+      false,
+      JSON.stringify(full.packages.map((p) => p.error)),
+    );
+    assert.deepEqual(
+      full.packages.map((p) => p.package),
+      packages,
+    );
+    const values = (key) =>
+      full.rows.find((r) => r.group === "apk" && r.key === key).values;
+    assert(values("apkCount")[1] > 1);
+    for (const [index, id] of packages.entries()) {
+      guard();
+      const names = adb("pm", "path", "--user", "0", id)
+        .split("\n")
+        .filter((x) => x.startsWith("package:"));
+      assert.equal(values("apkCount")[index], names.length);
+      const { parts } = await tool("apk_components", {
+        serial,
+        user: 0,
+        package: id,
+      });
+      assert.deepEqual(
+        full.packages[index].files.map((f) => f.sha256),
+        parts.map((p) => p.file.sha256),
+      );
+      assert.equal(
+        values("bytes")[index],
+        parts.reduce((n, p) => n + p.file.bytes, 0),
+      );
+      assert.equal(
+        values("services")[index],
+        parts.flatMap((p) => p.components).filter((c) => c.kind === "service")
+          .length,
+      );
+    }
+    const diff = await compare({ differencesOnly: true });
+    assert.deepEqual(
+      diff.rows,
+      full.rows.filter((r) => r.comparison !== "same"),
+    );
+    assert(diff.rows.length < full.rows.length);
+    guard();
+    const cli = JSON.parse(
+      execFileSync(
+        "target/lab.exe",
+        ["--call", "compare_packages", JSON.stringify(args)],
+        { timeout: 120000, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+      ),
+    );
+    assert.deepEqual(cli, full);
+    assert.deepEqual((await tool("status", {})).selected, s.selected);
+    console.log(
+      "PASS compare_packages",
+      values("apkCount"),
+      values("bytes"),
+      full.rows.length,
+      diff.rows.length,
+    );
+    return;
+  }
   if (process.argv.includes("--list-only")) {
     const first = await tool("packages", {
       query: "",
@@ -1616,6 +1709,13 @@ async function main() {
     to: "Disabled",
     all: true,
   };
+  const comparison = await tool("compare_packages", {
+    serial,
+    user: 0,
+    packages: [pkg, "com.android.vending"],
+  });
+  assert.equal(comparison.partial, false);
+  assert.equal(comparison.packages.length, 2);
   let q = await tool("packages", { query: pkg, state: "Enabled" });
   assert.equal(q.items[0].p, pkg);
   assert.equal((await tool("details", { package: pkg })).details.s, "Enabled");

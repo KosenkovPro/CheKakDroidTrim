@@ -536,6 +536,21 @@
     }
   },
   {
+    "name": "compare_packages",
+    "description": "Compare 2 to 4 distinct system packages in one profile, in input order. Read-only. Includes all split manifests. Null values are unknown. differencesOnly retains uncertain rows.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": { "type": "string" },
+        "user": { "type": "integer" },
+        "packages": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 4, "uniqueItems": true },
+        "differencesOnly": { "type": "boolean" }
+      },
+      "required": ["serial", "user", "packages"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "compare_devices",
     "description": "Compare same profile on another connected device",
     "inputSchema": {

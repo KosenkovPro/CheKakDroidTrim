@@ -22,6 +22,35 @@ const { chromium } = require("playwright-core"),
         event: { listen: async () => {} },
         core: {
           invoke: async (cmd, a) => {
+            if (
+              cmd === "run" &&
+              a.job.kind === "Probe" &&
+              a.job.op === "apk_components" &&
+              window.compareMock
+            ) {
+              const { package: id, user } = a.job;
+              if (id.endsWith("0004")) throw "Unavailable <script>";
+              const second = id.endsWith("0003");
+              return {
+                mode: "apk_components",
+                package: id,
+                profile: user,
+                parts: [
+                  {
+                    split: "",
+                    attrs: { package: id, "android:versionName": "<danger>" },
+                    file: { sha256: "abc", bytes: second ? 100 : 10 },
+                    declarations: second
+                      ? Array.from({ length: 95 }, (_, i) => ({
+                          tag: "uses-permission",
+                          attrs: { "android:name": "example.PERM" + i },
+                        }))
+                      : [],
+                    components: [],
+                  },
+                ],
+              };
+            }
             if (cmd === "run" && a.job.kind === "InspectArchive")
               return {
                 mode: "inspect_archive",
@@ -539,6 +568,59 @@ const { chromium } = require("playwright-core"),
     await page.click('[data-do="reset"]');
     await page.evaluate(() => {
       report = "";
+    });
+    await page.evaluate(async () => {
+      window.compareMock = true;
+      await mcpTool("select", {
+        mode: "replace",
+        packages: [
+          "org.example.app0002",
+          "org.example.app0003",
+          "org.example.app0004",
+        ],
+      });
+    });
+    await page.click("[data-do=tab5]");
+    await page.check("#zdiffOnly");
+    await page.click('[data-do="x:compare_packages"]');
+    await page.waitForSelector("#pkgComparison");
+    assert(
+      await page.evaluate(
+        () => JSON.parse(report).partial && JSON.parse(report).differencesOnly,
+      ),
+    );
+    assert.equal(
+      await page
+        .locator("#pkgComparison danger, #pkgComparison script")
+        .count(),
+      0,
+    );
+    assert(
+      (await page.textContent("#pkgComparison")).includes(
+        "Unavailable <script>",
+      ),
+    );
+    assert.equal(await page.locator(".cmpScroll thead button").count(), 3);
+    await page.click('[data-do="x:cmpPage:1"]');
+    assert((await page.textContent(".cmpScroll")).includes("example.PERM94"));
+    await page.setViewportSize({ width: 512, height: 380 });
+    assert(
+      await page
+        .locator(".cmpScroll")
+        .evaluate(
+          (el) =>
+            el.clientWidth < el.scrollWidth && el.clientWidth < innerWidth,
+        ),
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.locator(".cmpScroll thead button").first().click();
+    assert.equal(await page.inputValue("#query"), "org.example.app0002");
+    await page.evaluate(async () => {
+      window.compareMock = false;
+      report = "";
+      await mcpTool("select", { mode: "clear" });
+      await mcpTool("details", { package: "" });
+      await mcpTool("packages", { query: "" });
     });
     const privacyPlan = await page.evaluate(async () => {
       const args = {

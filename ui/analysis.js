@@ -890,6 +890,7 @@ function dependencyExplorer(data) {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "compare_packages") return comparisonPanel(data) + detail;
   if (
     [
       "performance_history",

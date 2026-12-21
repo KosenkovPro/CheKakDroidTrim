@@ -720,3 +720,63 @@ main {
     display: none;
   }
 }
+
+.cmpScroll {
+  max-height: 58dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.cmpScroll table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: left;
+}
+.cmpScroll th,
+.cmpScroll td {
+  padding: 10px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.cmpScroll th {
+  background: var(--side);
+  font-weight: 500;
+}
+.cmpScroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.cmpScroll th[scope="row"],
+.cmpScroll thead th:first-child {
+  position: sticky;
+  left: 0;
+}
+.cmpScroll thead th:first-child {
+  z-index: 3;
+}
+.cmpScroll button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding: 3px;
+}
+.cmpScroll .cmpGroup th {
+  background: var(--bg);
+  color: var(--blue);
+  font-weight: 600;
+}
+.cmpScroll .different td {
+  background: var(--tint);
+}
+.cmpScroll .different small {
+  color: var(--blue);
+}
+@media (max-width: 440px) {
+  .cmpScroll th[scope="row"],
+  .cmpScroll thead th:first-child {
+    left: auto;
+  }
+}

@@ -254,3 +254,15 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 Ctrl+F selects the search text. Down enters the results. Use Up, Down, Page Up, Page Down, Home and End to move. Space toggles selection. Enter opens details. Escape returns to the list from details. F5 synchronizes. Inside a confirmation dialog, Escape cancels the request.
 
 In MCP and CLI, packages with an in-range offset moves the list cursor without selecting a package. The cursor field in packages, details and status contains the zero-based offset and package, or null without an active row. Use select to change the selection separately. Opening details moves to the package if it matches the current filters.
+
+## Side-by-side app comparison
+
+Select two to four distinct system packages in one profile, including any selections hidden by filters. Open Center → Compare → Compare selected apps. Column headers open package details. MCP and CLI accept explicit serial, user and ordered packages. PowerShell 7 example
+
+```powershell
+.\CheKakDroidTrim.exe --call compare_packages '{"serial":"emulator-5584","user":0,"packages":["com.android.egg","com.android.vending"],"differencesOnly":true}'
+```
+
+This read-only report combines the last synchronized states and roles, catalog ratings and sequential reads of base and split manifests. It is not an atomic snapshot. Size excludes user data. Requested permissions may be ungranted. Export counts include only explicit `android:exported=true`.
+
+Each row has a group, key, ordered values and comparison. differencesOnly hides same rows. Null means unavailable. False means a declaration was absent from the inspected APKs. Differing known values produce different even if another column is unavailable. Inconclusive matches are unknown. See packages for file sizes, SHA-256 hashes and individual errors when partial is true. Cancellation or disconnection interrupts the request.

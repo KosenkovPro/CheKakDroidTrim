@@ -49,6 +49,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - name: Test comparison, dependencies, impact and DEX navigation
+        run: node --test docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs
       - if: matrix.os == 'windows-2022'
         shell: pwsh
         run: |
