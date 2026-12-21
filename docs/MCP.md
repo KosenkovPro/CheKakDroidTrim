@@ -83,6 +83,7 @@ CLI использует начальное устройство и выбран
 | view | sort, secondary, width, compact, favorite с ID пакета, favorites, hideCategory, hideRisk |
 | trash | Системные пакеты в Disabled и Uninstalled. Для возврата используйте preview и apply с Enabled |
 | activity | Последние 100 вызовов текущего сеанса без аргументов |
+| knowledge_update | Состояние, проверка, установка и возврат встроенного каталога |
 | knowledge | Поиск query по двуязычным записям, фильтр evidence, подробный ответ detailed со ссылками на источники |
 
 navigate поддерживает center. settings с ключом archive запрашивает копирование APK перед удалением. При отказе копирования удаление прерывается. Параметр expert управляет режимом через локальное подтверждение. status может вернуть ota при изменении прошивки. Идентификаторы, пути, журнал, сведения о ПО и значки могут попасть в контекст модели. Не передавайте эти сведения недоверенному клиенту.
@@ -530,10 +531,10 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 | --access | Возможности |
 |---|---|
 | reference | Только встроенные Resources и Prompts. Нет окна, начальной синхронизации, ADB и инструментов. |
-| inspect | 47 инструментов для чтения и предварительного просмотра. Доступны данные подключённых устройств, локальных отчётов и заметок. Сохраняются обычные журналы, история синхронизации и выбор профиля. |
+| inspect | 48 инструментов для чтения и предварительного просмотра. Доступны данные подключённых устройств, локальных отчётов и заметок. Сохраняются обычные журналы, история синхронизации и выбор профиля. |
 | full | Весь реестр с обычными ограничениями режима устройства и локальными подтверждениями. Для совместимости используется при отсутствии --access. |
 
-В inspect недоступны запись заметок, переключение политики устройства, отметка журнала прочитанным и выбор пакетов по сценарию. Для snapshot разрешён list, для performance разрешены history, show, compare. Для rollback разрешены list и preview, для restore_selected только preview, для privacy_profile только preview и preview_rollback.
+В inspect недоступны запись заметок, переключение политики устройства, отметка журнала прочитанным и выбор пакетов по сценарию. Для knowledge_update разрешён только status. Для snapshot разрешён list, для performance разрешены history, show, compare. Для rollback разрешены list и preview, для restore_selected только preview, для privacy_profile только preview и preview_rollback.
 
 Параметр `--allow-tools` оставляет только перечисленные инструменты в пределах выбранного режима. Имена разделяются запятыми без пробелов. Неизвестные, недоступные, пустые и повторные имена отклоняются. Пустое поле в интерфейсе означает отсутствие параметра. Уточните доступные команды через tools/list, включая схемы и поле `_meta["store.chekak/access"]`. Встроенный ресурс с полным реестром остаётся справочным. Список инструментов не ограничивает выбор устройств или чтение отдельных полей ответа. Это граница одного процесса. Программа, которая сама управляет запуском процессов ОС, может запустить другой экземпляр с иными правами.
 
@@ -577,3 +578,28 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 По умолчанию сохраняется ответ в виде массива пар `[package, [nameRu, nameEn, impactRu, impactEn]]`. С `detailed=true` результат содержит версию, общее число записей до фильтрации, запрос, фильтр и массив entries. В каждой записи есть дата редакции updated, источник текста source и при наличии правило ruleSource. Для `explain_package` поле knowledgeRecord содержит ту же запись или null. Поле knowledge сохраняет прежний формат.
 
 In the Center, use Knowledge to search package IDs, names and descriptions in either language. Set `evidence` to `all` (default), `guard` (explicit package rule in the application source) or `editorial` (description only). With `detailed=true`, the result includes the catalog version, total before filtering, query, evidence filter and matching entries with both translations, revision dates and sources. The default response keeps the original array of pairs. `explain_package` includes a knowledgeRecord or null. Entries cannot override device policy. A source rule does not establish that the package is installed, that removal is safe or that a firmware was tested. See the [catalog maintenance guide](../knowledge/README.md).
+
+### Обновление каталога / Catalog updates
+
+Откройте «Центр» → «База знаний» → «Версия и обновления». Локальное состояние можно проверить без сети. Сетевая проверка загружает файл проекта по фиксированному адресу HTTPS. Просмотрите список добавленных, изменённых и удалённых пакетов. Перед записью требуется локальное подтверждение версии и SHA-256. Возврат удаляет локальное обновление и сразу загружает встроенный каталог. Изменения не затрагивают Android.
+
+| knowledge_update · action | Результат |
+|---|---|
+| status | Локальные current, currentDigest, builtin, source и state. Возможные состояния builtin, updated, invalid, obsolete. В последних двух случаях используется встроенная версия. |
+| check | Сетевая проверка с полями target, digest, changes и available. Изменения содержат package и kind со значением added, changed или removed. |
+| install | Передайте digest из check. Повторная загрузка должна дать тот же отпечаток. Требуется более новая версия. |
+| reset | Удалить локальное обновление после подтверждения. Работает без сети. |
+
+Пример для PowerShell после публикации каталога в main
+
+~~~powershell
+.\CheKakDroidTrim.exe --call knowledge_update '{"action":"status"}' --access inspect
+$plan = .\CheKakDroidTrim.exe --call knowledge_update '{"action":"check"}' | ConvertFrom-Json
+$plan.changes
+if ($plan.available) {
+  $request = @{action='install';digest=$plan.digest} | ConvertTo-Json -Compress
+  .\CheKakDroidTrim.exe --call knowledge_update $request
+}
+~~~
+
+In Center, open Knowledge base → Version and updates. Only status is available in inspect mode. Check downloads the repository catalog and returns the package diff. Install takes the digest from check and downloads again before local confirmation. Reset restores the embedded revision offline. If the file in main is missing, check fails without changing local data. The digest covers compact JSON serialized by the Rust application. Pass it back unchanged. It binds consent to the reviewed catalog and does not establish a publisher signature. This channel relies on HTTPS and the repository main branch. See [catalog maintenance](../knowledge/README.md).

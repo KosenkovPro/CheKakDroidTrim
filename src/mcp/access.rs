@@ -54,6 +54,7 @@ fn inspect(tool: &mut Value) -> bool {
         "scenario" => ("select", &[]),
         "policy" => ("mode", &[]),
         "reactivation_history" => ("acknowledge", &[]),
+        "knowledge_update" => ("", &["status"]),
         "snapshot" => ("", &["list"]),
         "performance" => ("", &["history", "show", "compare"]),
         "restore_selected" => ("", &["preview"]),
@@ -236,6 +237,12 @@ mod tests {
         }
         for (name, args) in [
             ("policy", json!({"mode":"expert"})),
+            ("knowledge_update", json!({"action":"check"})),
+            ("knowledge_update", json!({"action":"reset"})),
+            (
+                "knowledge_update",
+                json!({"action":"install","digest":"abc"}),
+            ),
             ("scenario", json!({"select":true})),
             ("details", json!({"package":"org.app","note":"abc"})),
             (

@@ -166,3 +166,148 @@ function knowledgePanel(data) {
     "</section>"
   );
 }
+
+function catalogDiff(plan) {
+  const labels = {
+    added: T("Добавлено", "Added"),
+    changed: T("Изменено", "Changed"),
+    removed: T("Удалено", "Removed"),
+  };
+  return Object.entries(labels)
+    .map(
+      ([key, label]) =>
+        label + " " + plan.changes.filter((x) => x.kind === key).length,
+    )
+    .join(" · ");
+}
+async function updateKnowledge({ action, digest }) {
+  const call = (action, approval = null) =>
+    invoke("knowledge_update", { action, approval });
+  if (action === "status" || action === "check") {
+    const result = await call(action);
+    if (stop) throw "cancelled";
+    return result;
+  }
+  const reset = action === "reset";
+  if (!reset && (action !== "install" || !/^[a-f0-9]{64}$/.test(digest || "")))
+    throw T("Сначала проверьте обновления базы", "Check the catalog first");
+  const plan = await call(reset ? "preview_reset" : "check");
+  if (stop) throw "cancelled";
+  if (!reset && plan.digest !== digest)
+    throw T(
+      "Редакция базы изменилась. Повторите проверку.",
+      "Catalog changed. Check again.",
+    );
+  if (!plan.available) return plan;
+  const message = [
+    reset
+      ? T(
+          "Удалить локальное обновление и вернуть встроенную базу?",
+          "Remove the local update and restore the built-in catalog?",
+        )
+      : T(
+          "Установить обновление базы знаний?",
+          "Install the knowledge catalog update?",
+        ),
+    plan.current + " → " + plan.target,
+    catalogDiff(plan),
+    reset ? "" : plan.source,
+    "SHA-256 " + plan.digest,
+    T(
+      "Правила защиты пакетов не изменятся.",
+      "Package protection rules will stay the same.",
+    ),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  if (!(await confirmPlan(message)) || stop) throw "cancelled";
+  const { catalog, ...status } = await call(action, plan);
+  loadKnowledge(catalog);
+  refresh();
+  return status;
+}
+function catalogPanel(v) {
+  const state = {
+    builtin: T("Используется встроенная база", "Using built-in catalog"),
+    updated: T("Используется локальное обновление", "Using local update"),
+    obsolete: T(
+      "Локальная версия устарела. Используется встроенная база.",
+      "Local version is obsolete. Using built-in catalog.",
+    ),
+    invalid: T(
+      "Локальная база повреждена или несовместима. Используется встроенная база.",
+      "Local catalog is invalid or incompatible. Using built-in catalog.",
+    ),
+  }[v.state];
+  const check = btn(
+    "x:knowledge_update:check",
+    T("Проверить обновления базы", "Check catalog updates"),
+    "outline",
+    "",
+    busy,
+  );
+  const reset =
+    v.state !== "builtin"
+      ? btn(
+          "x:knowledge_update:reset",
+          T("Вернуть встроенную базу", "Restore built-in catalog"),
+          "warn",
+          "",
+          busy,
+        )
+      : "";
+  const changes = v.available
+    ? "<h4>" +
+      esc(v.current) +
+      " → " +
+      esc(v.target) +
+      "</h4><p>" +
+      esc(catalogDiff(v)) +
+      "</p>" +
+      "<details><summary>" +
+      T("Изменения", "Changes") +
+      "</summary>" +
+      v.changes
+        .map(
+          (x) =>
+            "<p>" +
+            esc({ added: "+", removed: "−", changed: "±" }[x.kind]) +
+            " " +
+            esc(x.package) +
+            "</p>",
+        )
+        .join("") +
+      "</details><p>SHA-256 " +
+      esc(v.digest) +
+      "</p>" +
+      btn(
+        "x:knowledge_update:install",
+        T("Установить базу", "Install catalog"),
+        "primary",
+        "",
+        busy,
+      )
+    : v.target
+      ? "<p>" + T("Новой версии нет", "No newer version") + "</p>"
+      : "";
+  return (
+    '<section id="catalogStatus" class="knowledgeNote"><h3>' +
+    T("База знаний", "Knowledge base") +
+    " · " +
+    esc(v.current) +
+    "</h3><p>" +
+    esc(state) +
+    "</p><p>" +
+    T("Встроенная версия", "Built-in version") +
+    " · " +
+    esc(v.builtin) +
+    "</p><p>" +
+    esc(v.source) +
+    "</p>" +
+    changes +
+    '<div class="row">' +
+    check +
+    reset +
+    "</div></section>"
+  );
+}

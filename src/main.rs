@@ -22,6 +22,7 @@ mod decompile;
 mod dex;
 mod firmware;
 mod guard;
+mod knowledge;
 mod lab;
 mod links;
 mod mcp;
@@ -759,8 +760,7 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
             "init" => {
                 let v = fs::read_to_string(dir.join("adb.txt")).unwrap_or_default();
                 *ADB.lock().unwrap() = v;
-                let knowledge: Value =
-                    serde_json::from_str(include_str!("../knowledge/catalog.json")).map_err(err)?;
+                let knowledge = knowledge::active(&dir)?.0;
                 return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge}));
             }
             "adb" | "reset" => {
@@ -879,6 +879,7 @@ fn main() {
             mcp::mcp_permissions,
             mcp::mcp_reply,
             mcp::mcp_task_reply,
+            knowledge::knowledge_update,
             updates::update
         ])
         .run(tauri::generate_context!())

@@ -4,9 +4,9 @@ const assert = require("node:assert/strict");
 const catalog = require("../knowledge/catalog.json");
 const args = { detailed: true, evidence: "guard", query: "Интерфейс системы" };
 async function run() {
-  let response;
+  let response, status;
   await main({
-    names: ["knowledge"],
+    names: ["knowledge", "knowledge_update"],
     async session({ rpc }) {
       const search = async (input) => {
         guard();
@@ -17,6 +17,29 @@ async function run() {
         assert.equal(value.isError, false);
         return JSON.parse(value.content[0].text);
       };
+      const state = await rpc("tools/call", {
+        name: "knowledge_update",
+        arguments: { action: "status" },
+      });
+      assert.equal(state.isError, false);
+      status = JSON.parse(state.content[0].text);
+      assert.equal(status.builtin, catalog.version);
+      assert.match(status.currentDigest, /^[a-f0-9]{64}$/);
+      assert.equal(status.state, "builtin");
+      if (process.argv.includes("--missing-source")) {
+        const check = await rpc("tools/call", {
+          name: "knowledge_update",
+          arguments: { action: "check" },
+        });
+        assert.equal(check.isError, true);
+        assert.match(check.content[0].text, /404/);
+        const after = await rpc("tools/call", {
+          name: "knowledge_update",
+          arguments: { action: "status" },
+        });
+        assert.deepEqual(after, state);
+        console.log("PASS missing source 404 preserves catalog");
+      }
       response = await search(args);
       assert.equal(response.version, catalog.version);
       assert.equal(response.total, catalog.entries.length);
@@ -49,7 +72,22 @@ async function run() {
     { encoding: "utf8", timeout: 60000 },
   );
   assert.deepEqual(JSON.parse(result), response);
-  console.log("PASS CLI inspect matches MCP");
+  guard();
+  const local = execFileSync(
+    "target/lab.exe",
+    [
+      "--call",
+      "knowledge_update",
+      '{"action":"status"}',
+      "--access",
+      "inspect",
+      "--allow-tools",
+      "knowledge_update",
+    ],
+    { encoding: "utf8", timeout: 60000 },
+  );
+  assert.deepEqual(JSON.parse(local), status);
+  console.log("PASS CLI inspect matches MCP for search and update status");
 }
 run().catch((error) => {
   console.error(error);

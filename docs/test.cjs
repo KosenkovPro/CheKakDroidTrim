@@ -139,6 +139,43 @@ const { chromium } = require("playwright-core"),
               window.rebootCalled = true;
               return;
             }
+            if (cmd === "knowledge_update") {
+              const updated = window.updatedCatalog;
+              const reset = ["preview_reset", "reset"].includes(a.action);
+              const state = {
+                mode: "knowledge_update",
+                builtin: knowledge.version,
+                state: updated ? "updated" : "builtin",
+                current: updated?.version || knowledge.version,
+                currentDigest: (updated ? "a" : "b").repeat(64),
+                source: "https://example.test/catalog.json",
+              };
+              if (a.action === "status") return state;
+              const plan = {
+                ...state,
+                available: reset ? !!updated : !updated,
+                changes: [{ package: "com.android.egg", kind: "changed" }],
+                target: reset ? knowledge.version : "2099.01.01.1",
+                digest: (reset ? "b" : "a").repeat(64),
+              };
+              if (["check", "preview_reset"].includes(a.action)) return plan;
+              if (JSON.stringify(a.approval) !== JSON.stringify(plan))
+                throw Error("Unexpected catalog approval");
+              if (reset) delete window.updatedCatalog;
+              else {
+                window.updatedCatalog = structuredClone(knowledge);
+                window.updatedCatalog.version = plan.target;
+                window.updatedCatalog.entries.find(
+                  (e) => e.package === "com.android.egg",
+                ).en.impact = "Updated test";
+              }
+              return {
+                ...state,
+                current: plan.target,
+                state: reset ? "builtin" : "updated",
+                catalog: window.updatedCatalog || knowledge,
+              };
+            }
             if (cmd === "mcp_access")
               return { mode: "off", tools: [], allowList: false };
             if (cmd === "mcp_permissions") return window.checkPermissions(a);
@@ -792,6 +829,66 @@ const { chromium } = require("playwright-core"),
     await page.selectOption("#zevidence", "all");
     await page.click('[data-do="x:knowledge"]');
     await page.waitForSelector("#knowledgeResults article");
+    await page.click('[data-do="x:knowledge_update:status"]');
+    await page.waitForSelector("#catalogStatus");
+    await page.click('[data-do="x:knowledge_update:check"]');
+    await page.waitForSelector('[data-do="x:knowledge_update:install"]');
+    assert.match(await page.innerText("#catalogStatus"), /2099.01.01.1/);
+    await page.click('[data-do="x:knowledge_update:install"]');
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"), /SHA-256 a{64}/);
+    await page.click('dialog [data-do="no"]');
+    await page.waitForFunction(() => !busy);
+    assert.equal(await page.evaluate(() => window.updatedCatalog), undefined);
+    await page.click('[data-do="x:knowledge_update:install"]');
+    await page.click('dialog [data-do="yes"]');
+    await page.waitForSelector('[data-do="x:knowledge_update:reset"]');
+    assert.equal(
+      await page.evaluate(() => localInfo("com.android.egg")[3]),
+      "Updated test",
+    );
+    await page.evaluate(() => {
+      window.requestReset = window.clientRequest({
+        payload: {
+          id: 940,
+          name: "knowledge_update",
+          args: { action: "reset" },
+        },
+      });
+    });
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"), /MCP/);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.requestReset);
+    assert.deepEqual(await page.evaluate(() => window.lastReply), {
+      id: 940,
+      output: "cancelled",
+      failed: true,
+    });
+    await page.click('[data-do="x:knowledge_update:reset"]');
+    await page.click('dialog [data-do="yes"]');
+    await page.waitForFunction(() => !busy);
+    assert.equal(
+      await page.evaluate(() => localInfo("com.android.egg")[3]),
+      "Hidden mini-game",
+    );
+    await page.evaluate(() =>
+      window.clientRequest({
+        payload: {
+          id: 941,
+          name: "knowledge_update",
+          args: { action: "install", digest: "0".repeat(64) },
+        },
+      }),
+    );
+    assert.deepEqual(await page.evaluate(() => window.lastReply), {
+      id: 941,
+      failed: true,
+      output: "Редакция базы изменилась. Повторите проверку.",
+    });
+    assert(
+      await page.evaluate(() => !window.updatedCatalog && !$("dialog").open),
+    );
     await page.check("#zdiffOnly");
     await page.click('[data-do="x:compare_packages"]');
     await page.waitForSelector("#pkgComparison");

@@ -145,6 +145,7 @@ const toolsExtra = new Set([
   "trash",
   "activity",
   "knowledge",
+  "knowledge_update",
 ]);
 async function transferArchive(a) {
   const exporting = a.action === "export";
@@ -273,6 +274,7 @@ async function extra(name, a = {}) {
     return invoke("update", { kind: "jadx", install: "" });
   if (name === "activity") return activity.slice();
   if (name === "knowledge") return searchKnowledge(a);
+  if (name === "knowledge_update") return updateKnowledge(a);
   if (name === "wireless") {
     const known = pref.endpoints || [];
     if (a.action === "list") return known;
@@ -1023,6 +1025,7 @@ async function extra(name, a = {}) {
 function resultView() {
   let data = JSON.parse(report);
   if (data?.mode === "knowledge") return knowledgePanel(data);
+  if (data?.mode === "knowledge_update") return catalogPanel(data);
   if (data?.mode === "clientAccess") return clientAccessPanel(data);
   if (data?.mode === "reference") return referencePanel(data);
   const items = Array.isArray(data)
@@ -1360,8 +1363,16 @@ function center(card) {
       ),
     ) +
     pane(
-      "CheKak · MCP",
+      T("База знаний", "Knowledge base"),
       knowledgeFilter(),
+      b("knowledge", T("Найти", "Search")),
+      b(
+        "knowledge_update:status",
+        T("Версия и обновления", "Version and updates"),
+      ),
+    ) +
+    pane(
+      "CheKak · MCP",
       b(
         "dex_engines_setup",
         T(
@@ -1383,7 +1394,6 @@ function center(card) {
         T("Связи APK всего профиля", "Full profile APK links"),
       ),
       b("graph", T("Граф зависимостей", "Dependency graph")),
-      b("knowledge", T("База знаний", "Knowledge")),
       b("activity", T("Журнал MCP", "MCP activity")),
       b("clientAccess", T("Права клиента MCP", "MCP client permissions")),
       b("reference", T("Справка и шаблоны MCP", "MCP guides and prompts")),
@@ -1633,6 +1643,12 @@ async function centerAction(k) {
   }
   if (name === "decompile_dex" && action && report && tab === 5)
     a.package = JSON.parse(report).package || focus;
+  if (name === "knowledge_update" && action === "install") {
+    const previous = JSON.parse(report);
+    if (previous.mode !== "knowledge_update" || !previous.available)
+      throw "Check catalog first";
+    a.digest = previous.digest;
+  }
   if (name === "knowledge") {
     a.detailed = true;
     a.evidence = field("evidence") || "all";

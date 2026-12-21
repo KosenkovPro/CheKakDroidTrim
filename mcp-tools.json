@@ -1038,6 +1038,22 @@
     }
   },
   {
+    "name": "knowledge_update",
+    "description": "Local catalog status, check the project main branch, install the checked digest or reset to the built-in version. Installation and reset need local consent. Pass the SHA-256 digest from check to install.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["status", "check", "install", "reset"]
+        },
+        "digest": { "type": "string" }
+      },
+      "required": ["action"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "knowledge",
     "description": "Search bundled RU/EN names and impacts. Set detailed=true for dated sources. Evidence guard means a source-code rule, never a firmware test.",
     "inputSchema": {

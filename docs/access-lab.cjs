@@ -111,10 +111,13 @@ async function main() {
     assert.equal((await rpc("prompts/list")).prompts.length, 5);
   });
   await session(inspect, async (tools, call) => {
-    assert.equal(tools.length, 47);
+    assert.equal(tools.length, 48);
     const fields = (name) =>
       tools.find((t) => t.name === name).inputSchema.properties;
     assert.equal(fields("details").note, undefined);
+    assert.deepEqual(fields("knowledge_update").action.enum, ["status"]);
+    for (const action of ["check", "install", "reset"])
+      await call("knowledge_update", { action }, true);
     assert.deepEqual(fields("restore_selected").action.enum, ["preview"]);
     assert.deepEqual(fields("privacy_profile").action.enum, [
       "preview",
