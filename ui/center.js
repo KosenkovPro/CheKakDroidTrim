@@ -252,6 +252,7 @@ const toolsExtra = new Set([
   "emergency_restore",
   "wireless",
   "changes",
+  "ota_report",
   "metadata",
   "view",
   "trash",
@@ -307,7 +308,7 @@ async function extra(name, a = {}) {
   if (!d || !user || stale) throw "Sync first";
   const profile = user.id;
   if (
-    ["changes", "recommend", "compare_devices"].includes(name) &&
+    ["changes", "ota_report", "recommend", "compare_devices"].includes(name) &&
     (user.issues.length || user.cached)
   )
     throw "Incomplete profile";
@@ -717,29 +718,24 @@ async function extra(name, a = {}) {
       if (!u || user.issues.length) throw "Profile unavailable";
       return diff(user.rows, u.rows);
     }
+    case "ota_report":
     case "changes": {
       const id = a.id || (await file("snapshots", serial))[0];
       if (!id) throw "No snapshot";
       const old = await saved(id),
         next = a.other ? await saved(a.other) : d;
-      return {
-        id,
-        versions:
-          old.meta?.versions?.[profile] && next.meta?.versions?.[profile]
-            ? diff(old.meta.versions[profile], next.meta.versions[profile])
-            : null,
-        ratings:
-          old.meta?.ratings && next.meta?.ratings
-            ? diff(old.meta.ratings, next.meta.ratings)
-            : null,
-        firmwareChanged:
-          old.props?.["ro.build.fingerprint"] !==
-          next.props?.["ro.build.fingerprint"],
-        changes: diff(
-          snapshotRows(old),
-          a.other ? snapshotRows(next) : user.rows,
-        ),
-      };
+      const result = otaComparison(
+        old,
+        next,
+        profile,
+        snapshotRows(old),
+        a.other ? snapshotRows(next) : user.rows,
+        community,
+      );
+      if (name === "ota_report")
+        return { ...result, id, other: a.other || null };
+      const { versions, ratings, firmwareChanged, changes } = result;
+      return { id, versions, ratings, firmwareChanged, changes };
     }
     case "rollback": {
       if (mcpActive !== null && a.action === "apply" && a.serial !== serial)
@@ -972,6 +968,7 @@ function center(card) {
           input("id", T("Снимок или последний", "Snapshot or latest")),
           input("other", T("Второй или текущее", "Second or current")),
           b("changes", T("Изменения", "Changes")),
+          b("ota_report", T("Прошивка и OTA", "Firmware and OTA")),
           select(
             "zdevice",
             devices.filter((x) => x[0] !== serial).map((x) => [x[0], x[0]]),
@@ -1094,7 +1091,7 @@ async function centerAction(k) {
     batch: field("batch"),
     snapshot: field("safePoint"),
     id: field("id"),
-    other: field(name === "changes" ? "other" : "device"),
+    other: field(["changes", "ota_report"].includes(name) ? "other" : "device"),
     query: field("search"),
     name: field("name"),
   };

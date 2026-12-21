@@ -326,7 +326,7 @@ pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
         }
         profiles.push(json!({"user":u.id,"complete":complete,"work":u.work,"issues":u.issues,"protected":protected,"roles":roles,"unavailableRoles":unavailable,"roleProbeSkipped":!complete}));
     }
-    json!({"family":detected["family"],"signals":detected["signals"],"missing":detected["missing"],"unreadable":detected["unreadable"],"families":detected["families"],"conflict":detected["conflict"],"basis":detected["basis"],"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
+    json!({"firmware":firmware::read(t,d),"family":detected["family"],"signals":detected["signals"],"missing":detected["missing"],"unreadable":detected["unreadable"],"families":detected["families"],"conflict":detected["conflict"],"basis":detected["basis"],"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
 }
 
 #[cfg(test)]

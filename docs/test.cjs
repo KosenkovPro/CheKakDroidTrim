@@ -323,6 +323,58 @@ const { chromium } = require("playwright-core"),
     const extraPanels = await page.evaluate(async () => {
       const o = await extra("oem_profile");
       const summary = analysisPanel(o, "");
+      const oldBuild = { props: { "ro.build.fingerprint": "old" }, utc_ms: 1 };
+      const nextBuild = {
+        props: { "ro.build.fingerprint": "<new>" },
+        utc_ms: 2,
+        meta: {
+          firmware: {
+            candidates: ["LineageOS", "crDroid"],
+            basis: "multiple",
+            properties: { "ro.lineage.version": "<unsafe>" },
+            unreadable: [],
+          },
+        },
+      };
+      const ota = analysisPanel(
+        otaComparison(
+          oldBuild,
+          nextBuild,
+          0,
+          { "com.test": "Disabled" },
+          { "com.test": "Enabled" },
+          [],
+        ),
+        "",
+      );
+      const readBuild = async (id) => {
+        if (id === "broken") throw "schema";
+        return {
+          ...(id === "latest" ? nextBuild : oldBuild),
+          users: [{ id: 0, issues: id === "incomplete" ? ["denied"] : [] }],
+        };
+      };
+      const baseline = await otaBaseline(
+        ["broken", "latest", "incomplete", "correct"],
+        "old",
+        0,
+        readBuild,
+        () => false,
+      );
+      const noBaseline = await otaBaseline(
+        ["latest", "incomplete"],
+        "old",
+        0,
+        readBuild,
+        () => false,
+      );
+      const cancelled = await otaBaseline(
+        ["correct"],
+        "old",
+        0,
+        readBuild,
+        () => true,
+      ).catch((e) => e);
       const previousDevice = d;
       let offlineCatalog;
       try {
@@ -490,6 +542,15 @@ const { chromium } = require("playwright-core"),
         audit.includes("Разные семейства"),
         !audit.includes("<test>"),
         offlineCatalog,
+        baseline?.id === "correct" &&
+          noBaseline === null &&
+          cancelled === "cancelled",
+        ota.includes("Снова активны") &&
+          ota.includes("Отпечаток сборки изменился"),
+        ota.includes("LineageOS") &&
+          ota.includes("crDroid") &&
+          !ota.includes("<unsafe>") &&
+          !ota.includes("<new>"),
         audit.includes("Противоречивые признаки"),
         rules.includes("Nokia") &&
           rules.includes("com.hmd.") &&

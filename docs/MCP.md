@@ -76,6 +76,7 @@ CLI использует начальное устройство и выбран
 | presets | action list, save, load или delete. name и необязательные packages. Загрузка меняет выделение |
 | health_check | Повторный опрос, доступность профилей, батарея и роли |
 | wireless | action discover, pair, connect, disconnect, list или forget. addr в формате IP:порт, pin для pair. PIN проходит через клиент и аргументы ADB |
+| ota_report | Аргументы как у changes. Сравнение прошивки и состояния пакетов, повторные активации и свидетельства испытаний для целевой сборки. Только чтение |
 | changes | id и other для двух снимков. По умолчанию последний и текущее состояние. versions и ratings равны null при отсутствии данных |
 | view | sort, secondary, width, compact, favorite с ID пакета, favorites, hideCategory, hideRisk |
 | trash | Системные пакеты в Disabled и Uninstalled. Для возврата используйте preview и apply с Enabled |
@@ -90,7 +91,7 @@ navigate поддерживает center. settings с ключом archive за�
 
 | Инструмент | Аргументы и результат |
 |---|---|
-| firmware | Проверенные отчёты для текущей сборки и локали |
+| firmware | Отчёты для текущей сборки с проверкой указанных модели и локали |
 | scenario | Показать совместимое выделение. select=true загрузит его без изменения устройства |
 | graph | Необязательный package ограничивает граф связной компонентой. Направление from → to означает зависимость from от to |
 | dex_scan | package. Сведения о DEX и нативных ABI каждой части, до 500 пространств имён на часть, объём APK на /data. Максимальный размер отдельного DEX — 128 МиБ |
@@ -324,3 +325,18 @@ $argsRestore = @{serial='emulator-5584';user=0;packages=@('com.android.egg');sna
 | unknown | Не удалось определить семейство |
 
 Для принятия решения проверьте signals, missing и unreadable. Согласованные свойства сами по себе не подтверждают совместимость. [Методика испытаний](OEM-MATRIX.md).
+
+## Прошивка и OTA
+
+Перед обновлением создайте снимок через snapshot с action=save и явным serial. Используйте имя файла из snapshot с action=list. После обновления выполните sync и выберите профиль. В разделе сравнения введите ID первого снимка, оставьте второе поле пустым и нажмите «Прошивка и OTA». Если оба состояния сохранены, введите оба ID. Оба снимка должны принадлежать выбранному устройству и содержать полный список пакетов выбранного профиля.
+
+```json
+{"name":"ota_report","arguments":{"serial":"emulator-5584","user":0,"id":"before.json","other":"after.json"}}
+```
+
+В CLI используйте `CheKakDroidTrim --call ota_report '{}'` в PowerShell. Без id берётся последний снимок, без other используется состояние последней синхронизации. Команда changes также возвращает firmwareChanged со значением null, если хотя бы один отпечаток неизвестен. При автоматическом обнаружении смены сборки sync ищет полный снимок прошлого отпечатка. Если его нет, ota.baselineMissing=true и ota.changes=null.
+
+- source и target содержат свойства сборок. В новых снимках meta.firmware, а также в oem_profile и oem_audit поле firmware содержит properties, unreadable, candidates и basis. Источники признаков — конфигурации [LineageOS](https://raw.githubusercontent.com/LineageOS/android_vendor_lineage/lineage-22.2/config/version.mk) и [crDroid](https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroid/15.0/config/version.mk). Значение unknown не подтверждает заводскую прошивку. При multiple проверьте все признаки.
+- reactivated показывает переходы Disabled или Uninstalled в Enabled. added и missing указывают на появление и исчезновение записи в списке. versions и ratings показывают различия версий и оценок. Смена отпечатка сама по себе не доказывает установку OTA или причину изменения пакета.
+- notices предупреждает о различиях модели или кода устройства, обратном порядке снимков, недоступных свойствах, неполных версиях и неоднозначных признаках.
+- compatibility.evidence содержит локальные записи испытаний, совпавшие по отпечатку целевой сборки и указанным в записи модели и локали. У каждого результата проверяйте действие, среду и исход. untestedChanges перечисляет пакеты без такой записи. Даже при совпадении отчёт не гарантирует безопасность других операций.

@@ -1,0 +1,279 @@
+"use strict";
+
+function buildInfo(scan) {
+  const prop = (k) => {
+    const value = scan.props?.[k];
+    return typeof value === "string" &&
+      !["", "?", "unknown"].includes(value.trim())
+      ? value.trim()
+      : null;
+  };
+  const firmware = scan.meta?.firmware;
+  const valid =
+    Array.isArray(firmware?.candidates) &&
+    Array.isArray(firmware.unreadable) &&
+    firmware.properties &&
+    typeof firmware.properties === "object" &&
+    !Array.isArray(firmware.properties) &&
+    [
+      ...firmware.candidates,
+      ...firmware.unreadable,
+      ...Object.values(firmware.properties),
+    ].every((x) => typeof x === "string");
+  return {
+    fingerprint: prop("ro.build.fingerprint"),
+    incremental: prop("ro.build.version.incremental"),
+    model: prop("ro.product.model"),
+    locale: prop("ro.product.locale"),
+    sdk: Number.isInteger(scan.sdk) ? scan.sdk : null,
+    firmware: valid ? firmware : null,
+  };
+}
+
+async function otaBaseline(ids, fingerprint, profile, read, cancelled) {
+  for (const id of ids) {
+    if (cancelled()) throw "cancelled";
+    let old;
+    try {
+      old = await read(id);
+    } catch (error) {
+      if (error === "cancelled") throw error;
+      continue;
+    }
+    const u = old.users.find((x) => x.id === profile);
+    if (u && !u.issues?.length && buildInfo(old).fingerprint === fingerprint)
+      return { id, old };
+  }
+  return null;
+}
+
+function buildEvidence(build, records) {
+  return records.filter(
+    (x) =>
+      build.fingerprint &&
+      x.build === build.fingerprint &&
+      (!x.locale || x.locale === build.locale) &&
+      (!x.model || x.model === build.model),
+  );
+}
+
+function otaComparison(old, next, profile, before, after, records) {
+  const source = buildInfo(old),
+    target = buildInfo(next);
+  const fields = (build) => ({
+    fingerprint: build.fingerprint,
+    incremental: build.incremental,
+    model: build.model,
+    sdk: build.sdk,
+    ...build.firmware?.properties,
+  });
+  const comparable = (a, b) => (a != null && b != null ? a !== b : null);
+  const modelChanged = comparable(source.model, target.model);
+  const deviceChanged = comparable(
+    source.firmware?.properties?.["ro.product.device"],
+    target.firmware?.properties?.["ro.product.device"],
+  );
+  const firmwareChanged = comparable(source.fingerprint, target.fingerprint);
+  const changes = diff(before, after);
+  const versionsA = old.meta?.versions?.[profile],
+    versionsB = next.meta?.versions?.[profile];
+  const versions = versionsA && versionsB ? diff(versionsA, versionsB) : null;
+  const notices = [];
+  if (modelChanged || deviceChanged) notices.push("identity");
+  if (firmwareChanged === null) notices.push("fingerprint");
+  if (
+    !source.firmware ||
+    !target.firmware ||
+    source.firmware.unreadable?.length ||
+    target.firmware.unreadable?.length
+  )
+    notices.push("partial");
+  if (
+    source.firmware?.basis === "multiple" ||
+    target.firmware?.basis === "multiple"
+  )
+    notices.push("multiple");
+  if (old.utc_ms > next.utc_ms) notices.push("order");
+  if (
+    !versions ||
+    Object.keys(before).some((p) => !Object.hasOwn(versionsA, p)) ||
+    Object.keys(after).some((p) => !Object.hasOwn(versionsB, p))
+  )
+    notices.push("versions");
+  const evidence = buildEvidence(target, records);
+  return {
+    mode: "ota_report",
+    profile,
+    source,
+    target,
+    firmwareChanged,
+    notices,
+    properties: diff(fields(source), fields(target)).map(
+      ({ package: key, ...item }) => ({ key, ...item }),
+    ),
+    changes,
+    versions,
+    ratings:
+      old.meta?.ratings && next.meta?.ratings
+        ? diff(old.meta.ratings, next.meta.ratings)
+        : null,
+    reactivated: changes.filter(
+      (x) =>
+        ["Disabled", "Uninstalled"].includes(x.before) && x.after === "Enabled",
+    ),
+    added: changes.filter((x) => x.before === null),
+    missing: changes.filter((x) => x.after === null),
+    compatibility: {
+      matched: evidence.length,
+      evidence,
+      untestedChanges: changes
+        .filter((x) => !evidence.some((e) => e.package === x.package))
+        .map((x) => x.package),
+    },
+  };
+}
+
+function firmwarePanel(f) {
+  if (!f) return "";
+  return (
+    "<p>" +
+    T("Признаки системы", "System markers") +
+    " · " +
+    esc(f.candidates.join(", ") || T("не определены", "unknown")) +
+    "</p>" +
+    (f.basis === "multiple"
+      ? "<p class='warn'>" +
+        T("Обнаружены признаки нескольких систем", "Multiple system markers") +
+        "</p>"
+      : "") +
+    (f.unreadable.length
+      ? "<p>" +
+        T("Ошибка чтения", "Read error") +
+        " · " +
+        esc(f.unreadable.join(", ")) +
+        "</p>"
+      : "") +
+    Object.entries(f.properties)
+      .map(
+        ([k, v]) => "<div><code>" + esc(k) + "</code> · " + esc(v) + "</div>",
+      )
+      .join("")
+  );
+}
+
+function otaPanel(data) {
+  const warnings = {
+    identity: T(
+      "Модель или код устройства изменились. Проверьте принадлежность снимков.",
+      "Model or device code changed. Check snapshot identity.",
+    ),
+    fingerprint: T(
+      "Недостаточно данных для сравнения сборок",
+      "Insufficient build fingerprints",
+    ),
+    partial: T("Часть свойств недоступна", "Some properties are unavailable"),
+    multiple: T("Система определена неоднозначно", "Ambiguous system markers"),
+    versions: T(
+      "Данные версий пакетов неполны",
+      "Package versions are incomplete",
+    ),
+    order: T(
+      "Второй снимок старше первого",
+      "Second snapshot predates the first",
+    ),
+  };
+  const group = (title, rows, states = false) =>
+    rows?.length
+      ? "<details><summary>" +
+        title +
+        " · " +
+        rows.length +
+        "</summary>" +
+        rows
+          .map((r) => {
+            const display = (value) =>
+              value == null
+                ? "—"
+                : esc(String(states ? stateName(value) : value));
+            return (
+              "<p><code>" +
+              esc(r.key ?? r.package) +
+              "</code> · " +
+              display(r.before) +
+              " → " +
+              display(r.after) +
+              "</p>"
+            );
+          })
+          .join("") +
+        "</details>"
+      : "";
+  const build = (title, b) =>
+    "<details><summary>" +
+    title +
+    " · API " +
+    esc(String(b.sdk ?? "—")) +
+    "</summary><p>" +
+    esc(b.fingerprint ?? "—") +
+    "</p>" +
+    firmwarePanel(b.firmware) +
+    "</details>";
+  return (
+    "<h3>" +
+    T("Сравнение прошивок", "Firmware comparison") +
+    " · " +
+    data.profile +
+    "</h3>" +
+    (data.firmwareChanged === null
+      ? ""
+      : "<p>" +
+        (data.firmwareChanged
+          ? T("Отпечаток сборки изменился", "Build fingerprint changed")
+          : T("Отпечаток сборки совпадает", "Same build fingerprint")) +
+        "</p>") +
+    "<p>" +
+    T(
+      "Сравнение не устанавливает причину изменений. Данные испытаний относятся только к указанным действиям.",
+      "Differences do not establish cause. Evidence covers only the listed actions.",
+    ) +
+    "</p>" +
+    data.notices
+      .map((n) => "<p class='warn'>" + warnings[n] + "</p>")
+      .join("") +
+    build(T("До", "Before"), data.source) +
+    build(T("После", "After"), data.target) +
+    group(T("Свойства", "Properties"), data.properties) +
+    group(T("Снова активны", "Reactivated"), data.reactivated, true) +
+    group(T("Появились", "Appeared"), data.added, true) +
+    group(T("Исчезли из списка", "No longer listed"), data.missing, true) +
+    group(T("Состояния", "States"), data.changes, true) +
+    group(T("Версии", "Versions"), data.versions) +
+    group(T("Оценки", "Ratings"), data.ratings) +
+    "<p>" +
+    T("Изменений пакетов", "Package changes") +
+    " · " +
+    data.changes.length +
+    " · " +
+    T("Без отчёта для целевой сборки", "Without a target build report") +
+    " · " +
+    data.compatibility.untestedChanges.length +
+    "</p>" +
+    "<h4>" +
+    T("Испытания целевой сборки", "Target build tests") +
+    " · " +
+    data.compatibility.matched +
+    "</h4>" +
+    data.compatibility.evidence
+      .map(
+        (e) =>
+          "<p>" +
+          esc(
+            [e.package, e.action, e.outcome, e.environment, e.evidence].join(
+              " · ",
+            ),
+          ) +
+          "</p>",
+      )
+      .join("")
+  );
+}

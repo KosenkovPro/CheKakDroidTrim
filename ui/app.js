@@ -222,25 +222,54 @@ async function sync(wait = false) {
     focus = "";
   }
   stale = false;
-  const fingerprint = d.props["ro.build.fingerprint"];
+  const fingerprint = buildInfo(d).fingerprint;
   if (fingerprint && opts().build && opts().build !== fingerprint) {
-    const id = (await file("snapshots", serial))[0];
-    if (id) {
-      const old = await saved(id);
-      const src = old.users.find((u) => u.id === user.id);
-      if (src && !src.issues?.length && !user.issues.length) {
-        d.ota = {
-          from: old.props?.["ro.build.fingerprint"],
-          to: fingerprint,
-          changes: diff(snapshotRows(old), user.rows),
-        };
-        toast(
-          T(
-            "Сборка изменилась. Изменений пакетов: ",
-            "Build changed. Package changes: ",
-          ) + d.ota.changes.length,
-        );
-      }
+    const from = opts().build;
+    const baseline =
+      !user.issues.length &&
+      !user.cached &&
+      (await otaBaseline(
+        await file("snapshots", serial),
+        from,
+        user.id,
+        saved,
+        () => stop,
+      ));
+    if (baseline) {
+      const { id, old } = baseline;
+      d.ota = {
+        ...otaComparison(
+          old,
+          d,
+          user.id,
+          snapshotRows(old),
+          user.rows,
+          community,
+        ),
+        id,
+        from,
+        to: fingerprint,
+      };
+      toast(
+        T(
+          "Сборка изменилась. Изменений пакетов: ",
+          "Build changed. Package changes: ",
+        ) + d.ota.changes.length,
+      );
+    } else {
+      d.ota = {
+        from,
+        to: fingerprint,
+        profile: user.id,
+        changes: null,
+        baselineMissing: true,
+      };
+      toast(
+        T(
+          "Сборка изменилась. Нет полного снимка предыдущей сборки.",
+          "Build changed. No complete snapshot of the previous build.",
+        ),
+      );
     }
   }
   if (fingerprint) {

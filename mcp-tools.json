@@ -765,6 +765,29 @@
     }
   },
   {
+    "name": "ota_report",
+    "description": "Read-only firmware, package reactivation and compatibility evidence. Compare snapshot id (latest by default) to other (current scan by default) for the selected profile. Does not infer OTA causality.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "string"
+        },
+        "user": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "other": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "metadata",
     "description": "Read APK names, sizes and PNG icons using SDK tools",
     "inputSchema": {

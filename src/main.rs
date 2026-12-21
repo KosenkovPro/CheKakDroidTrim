@@ -19,6 +19,7 @@ mod apk_view;
 mod archive;
 mod decompile;
 mod dex;
+mod firmware;
 mod guard;
 mod lab;
 mod links;
@@ -106,7 +107,7 @@ fn inventory_meta(t: &mut impl Transport, d: &Scan, dir: &Path) -> Value {
             }
         }
     }
-    json!({"versions":versions,"ratings":ratings})
+    json!({"versions":versions,"ratings":ratings,"firmware":firmware::read(t,d)})
 }
 fn backup(dir: &Path, d: &Scan, meta: Value) -> R<String> {
     let p = dir.join("backups").join(hash(d.serial.as_bytes()));
@@ -409,6 +410,7 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
             v["policy"] = json!(policy);
             v["meta"] = inventory_meta(&mut t, &d, &dir);
             v["oem"] = oem::detect(&mut t, &d);
+            v["oem"]["firmware"] = v["meta"]["firmware"].clone();
             v["roles"] = json!(roles);
             v["critical"] = json!(
                 d.users

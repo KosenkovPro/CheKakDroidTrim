@@ -181,6 +181,7 @@ async function main() {
       const profile = await tool("oem_profile");
       for (const field of [
         "family",
+        "firmware",
         "signals",
         "basis",
         "conflict",
@@ -190,6 +191,35 @@ async function main() {
       ]) {
         assert.deepEqual(profile[field], audit[field], field);
       }
+      const id = require("node:path").basename(
+        await tool("snapshot", { action: "save", serial }),
+      );
+      const current = await tool("ota_report", { id, serial, user: 0 });
+      assert.equal(current.firmwareChanged, false);
+      assert.deepEqual(current.target.firmware, audit.firmware);
+      assert.equal(
+        current.target.firmware.properties["ro.build.version.security_patch"],
+        adb("getprop", "ro.build.version.security_patch"),
+      );
+      assert.deepEqual(current.changes, []);
+      assert(current.compatibility.matched > 0, JSON.stringify(current.target));
+      const saved = await tool("ota_report", {
+        id,
+        other: id,
+        serial,
+        user: 0,
+      });
+      assert.deepEqual(saved.source, saved.target);
+      await assert.rejects(
+        tool("ota_report", { id: "../bad.json", serial, user: 0 }),
+        /Unknown snapshot/,
+      );
+      console.log(
+        "OTA",
+        current.target.firmware.basis,
+        current.compatibility.matched,
+        current.notices,
+      );
       console.log(
         names.length,
         catalog.count,
@@ -1099,6 +1129,7 @@ async function main() {
   );
   await tool("wireless", { action: "discover" });
   assert(Array.isArray(await tool("wireless", { action: "list" })));
+  assert.equal((await tool("ota_report", { id })).firmwareChanged, false);
   const before = await tool("changes", { id });
   assert.deepEqual(
     before.versions.filter((x) => x.package === pkg),

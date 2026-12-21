@@ -186,11 +186,7 @@ function graph(p, live = { items: [] }) {
   };
 }
 function firmwareReports() {
-  return community.filter(
-    (x) =>
-      x.build === d.props["ro.build.fingerprint"] &&
-      (!x.locale || x.locale === d.props["ro.product.locale"]),
-  );
+  return buildEvidence(buildInfo(d), community);
 }
 function scenario() {
   const reports = firmwareReports().filter((x) => x.outcome === "restored");
@@ -204,6 +200,7 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "ota_report") return otaPanel(data) + detail;
   if (data?.mode === "apk_resources" || data?.mode === "apk_certificates") {
     const label = (i) =>
       "APK " + i + " · " + esc(data.parts[i].split || "base");
@@ -1326,6 +1323,7 @@ function analysisPanel(data, raw) {
       "<h3>OEM · " +
       esc(data.family) +
       "</h3>" +
+      firmwarePanel(data.firmware) +
       "<p>" +
       esc(basis) +
       "</p>" +
@@ -1413,7 +1411,9 @@ function analysisPanel(data, raw) {
     return (
       "<h3>OEM · " +
       esc(data.family) +
-      "</h3><p>" +
+      "</h3>" +
+      firmwarePanel(data.firmware) +
+      "<p>" +
       esc(basis) +
       " · " +
       esc((data.families || []).join(", ")) +
