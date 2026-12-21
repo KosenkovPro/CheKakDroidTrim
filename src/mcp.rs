@@ -3,7 +3,14 @@ use super::*;
 use std::io::{self, BufRead};
 
 mod access;
+#[cfg(windows)]
+pub(super) mod browser;
 mod reference;
+mod status;
+static WINDOW: Mutex<&'static str> = Mutex::new("main");
+pub(super) fn target() -> &'static str {
+    *WINDOW.lock().unwrap()
+}
 use access::Access;
 static ACCESS: std::sync::OnceLock<Access> = std::sync::OnceLock::new();
 fn access() -> &'static Access {
@@ -39,8 +46,14 @@ pub(super) enum Milestone {
     Setup,
     Navigation,
     Loaded,
+    #[cfg(windows)]
+    Recovery,
     Ready,
     Dispatch,
+    Emitted,
+    Received,
+    Synced,
+    StatusTimeout,
     Reply,
     Expired,
 }
@@ -398,20 +411,24 @@ pub fn configure() {
     }
 }
 #[tauri::command]
-pub fn mcp_ready(app: AppHandle) -> bool {
+pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
     if ACCESS.get().is_none() {
+        return false;
+    }
+    let active = WINDOW.lock().unwrap();
+    if *active != window.label() {
         return false;
     }
     if BRIDGE.set(Bridge::Ready).is_err() {
         return BRIDGE.get() == Some(&Bridge::Ready);
     }
+    drop(active);
     milestone(Milestone::Ready);
     if let Some(call) = CALL.get() {
         if let Some(reply) = session_request(call.request.clone(), access(), &mut true, |p| {
             let mut event = p.clone();
             event["cliTask"] = json!(call.task);
-            milestone(Milestone::Dispatch);
-            app.emit_to("main", "mcp-request", event).is_ok()
+            status::emit(&app, event)
         }) && send(&app, reply)
         {
             finish_app(&app, 2);
@@ -422,10 +439,9 @@ pub fn mcp_ready(app: AppHandle) -> bool {
         let mut tasks = false;
         for line in io::stdin().lock().lines().map_while(Result::ok) {
             let reply = match serde_json::from_str(&line) {
-                Ok(v) => session_request(v, access(), &mut tasks, |p| {
-                    milestone(Milestone::Dispatch);
-                    app.emit_to("main", "mcp-request", p).is_ok()
-                }),
+                Ok(v) => {
+                    session_request(v, access(), &mut tasks, |p| status::emit(&app, p.clone()))
+                }
                 Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
             };
             if let Some(value) = reply
@@ -455,7 +471,26 @@ pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32
     }
 }
 #[tauri::command]
-pub fn mcp_reply(app: AppHandle, id: Value, output: Value, failed: bool) {
+pub fn mcp_status_stage(synced: bool) {
+    milestone(if synced {
+        Milestone::Synced
+    } else {
+        Milestone::Received
+    });
+}
+#[tauri::command]
+pub fn mcp_reply(
+    app: AppHandle,
+    id: Value,
+    output: Value,
+    failed: bool,
+    status_token: Option<String>,
+) {
+    if let Some(token) = status_token
+        && !token.parse().is_ok_and(|t| status::claim(t, &id))
+    {
+        return;
+    }
     milestone(Milestone::Reply);
     if CALL.get().is_some_and(|c| !c.task) {
         if send(&app, output) {

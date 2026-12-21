@@ -26,7 +26,7 @@ pub fn ask(
 ) -> R<()> {
     wait_for_decision(id, Duration::from_secs(180), || {
         app.emit_to(
-            "main",
+            mcp::target(),
             "safe-confirm",
             json!({"id":id,"serial":serial,"user":user,"packages":packages,"point":point}),
         )

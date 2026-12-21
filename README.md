@@ -1,12 +1,18 @@
 # CheKakDroidTrim
 
-Управление системными пакетами Android через ADB без root. Версия 1.5.0 для Windows и Linux (x64 и ARM64) и macOS (Intel и Apple Silicon). Разработчик — Косенков Иван.
+Управление системными пакетами Android через ADB без root. Версия 1.6.0 для Windows и Linux (x64 и ARM64) и macOS (Intel и Apple Silicon). Разработчик — Косенков Иван.
 
-[English](docs/EN.md) · [Скачать](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) · [48 инструментов MCP и CLI](docs/MCP.md) · [План развития](docs/ROADMAP.md)
+[English](docs/EN.md) · [Скачать](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) · [82 инструмента MCP и CLI](docs/MCP.md) · [План развития](docs/ROADMAP-2.md)
 
 ![Список приложений на тестовых данных](docs/dark.png)
 
 [WinGet, Scoop, Homebrew](docs/PACKAGES.md) · [Сайт и каталог прошивок](https://kosenkovpro.github.io/CheKakDroidTrim/) · [Тесты](docs/TESTING.md)
+
+### Новое в 1.6
+
+Перед изменениями откройте зависимости и прогноз последствий. Для обратимых проверок используйте пробное отключение с аварийным комплектом. Архивы сохраняют версии APK и поддерживают шифрованный перенос. Данные приложений в копии не входят.
+
+В Центре доступны граф пакетов, сравнение профилей и прошивок, сводка AppOps, замеры ресурсов и задачи. Методы DEX можно сопоставлять по Smali, JADX, CFR и Vineflower. В [руководстве MCP](docs/MCP.md) описаны режимы доступа и команды. Если браузер WebView2 аварийно завершается во время запуска MCP, приложение один раз пересоздаёт окно до приёма команд.
 
 ### Новое в 1.5
 

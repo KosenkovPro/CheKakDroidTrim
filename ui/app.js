@@ -363,7 +363,7 @@ function diagnosticReport() {
       !!e.warning,
     ]);
   return {
-    version: "1.5.0",
+    version: "1.6.0",
     adb: adb.startsWith("Android Debug Bridge") ? adb.split("\n")[0] : null,
     sdk: d?.sdk,
     profiles: d?.users.map((u) => ({
@@ -417,7 +417,7 @@ function render() {
       )
       .join("") +
     btn("store", "CheKakStore ↗", "accent push") +
-    btn("version", "v1.5.0", "muted") +
+    btn("version", "v1.6.0", "muted") +
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -930,7 +930,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 1.5.0",
+    "CheKakDroidTrim · 1.6.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }
@@ -1607,12 +1607,13 @@ async function start() {
   });
 
   const first = task(sync);
+  // Complete initial inventory before handing the stdio session to this window.
+  await first;
   await connectMcp(first);
   if (!mcpEnabled) {
     update();
     setInterval(() => update(), 21600000);
   }
-  await first;
   let tick = Date.now();
   setInterval(() => {
     let now = Date.now();

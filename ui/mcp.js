@@ -7,8 +7,9 @@ const listCursor = () =>
     : null;
 function clientConfirmation() {
   const dialog = $("dialog");
-  return mcpActive !== null && dialog?.confirmOwner === mcpActive &&
-    !!dialog.onclose;
+  return (
+    mcpActive !== null && dialog?.confirmOwner === mcpActive && !!dialog.onclose
+  );
 }
 const overview = () => ({
   devices,
@@ -295,7 +296,9 @@ async function connectMcp(first) {
       }
       if (p.name === "cancel") output = await cancelRequest();
       else {
+        if (p.statusToken) void invoke("mcp_status_stage", { synced: false });
         await first;
+        if (p.statusToken) void invoke("mcp_status_stage", { synced: true });
         if (owned) {
           if (queued.cancelled) throw "cancelled";
           queued = null;
@@ -311,7 +314,12 @@ async function connectMcp(first) {
         mcpActive = null;
       }
     }
-    await invoke("mcp_reply", { id: p.id, output: output ?? null, failed });
+    await invoke("mcp_reply", {
+      id: p.id,
+      output: output ?? null,
+      failed,
+      ...(p.statusToken ? { statusToken: p.statusToken } : {}),
+    });
   });
   mcpEnabled = await invoke("mcp_ready");
   if (mcpEnabled) document.title = "CheKakDroidTrim · MCP";

@@ -423,8 +423,12 @@ fn file_action(
 fn main() {
     mcp::configure();
     tauri::Builder::default()
-        .setup(|_| {
+        .setup(|_app| {
             mcp::milestone(mcp::Milestone::Setup);
+            #[cfg(windows)]
+            if let Some(window) = _app.get_webview_window("main") {
+                mcp::browser::watch(window);
+            }
             Ok(())
         })
         .on_page_load(|_, payload| {
@@ -444,6 +448,7 @@ fn main() {
             mcp::mcp_access,
             mcp::mcp_permissions,
             mcp::mcp_reply,
+            mcp::mcp_status_stage,
             mcp::mcp_task_reply,
             knowledge::knowledge_update,
             updates::update

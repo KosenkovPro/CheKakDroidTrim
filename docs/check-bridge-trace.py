@@ -10,7 +10,7 @@ def report(path):
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if not line.startswith("trim-bridge"):
             continue
-        entry = re.fullmatch(r"trim-bridge (Configured|Setup|Navigation|Loaded|Ready|Dispatch|Reply) (\d+)ms", line)
+        entry = re.fullmatch(r"trim-bridge (Configured|Recovery|Setup|Navigation|Loaded|Ready|Dispatch|Emitted|Received|Synced|Reply) (\d+)ms", line)
         if not entry:
             raise ValueError("Unexpected bridge output or expired session")
         name, ms = entry.groups()
@@ -22,7 +22,7 @@ def report(path):
     if len(runs) != 50:
         raise ValueError(f"Expected 50 starts, saw {len(runs)}")
     for number, row in enumerate(runs, 1):
-        for name in ("Setup", "Navigation", "Loaded", "Ready", "Dispatch", "Reply"):
+        for name in ("Setup", "Navigation", "Loaded", "Ready", "Dispatch", "Emitted", "Received", "Synced", "Reply"):
             if name not in row:
                 raise ValueError(f"Run {number} missing {name}")
         if not row["Configured"] <= row["Ready"] <= row["Dispatch"] <= row["Reply"]:
