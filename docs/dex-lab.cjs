@@ -71,12 +71,14 @@ async function main() {
     JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
       "\n",
   );
-  const names = (await call("tools/list", {})).tools.map((t) => t.name);
+  const advertised = (await call("tools/list", {})).tools;
+  assert.deepStrictEqual(advertised, require("../mcp-tools.json"));
+  const names = advertised.map((t) => t.name);
+  assert.equal(new Set(names).size, names.length);
   assert(names.includes("install_apk"));
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   const target = { serial, user: 0, package: pkg };
-  assert.equal(names.length, 48);
   assert((await tool("jadx_setup")).installed);
   const input = await tool("dex_scan", target);
   const n = input.analysis.flatMap((v) => v.dex).length;

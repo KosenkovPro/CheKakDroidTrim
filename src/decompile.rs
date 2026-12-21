@@ -182,12 +182,13 @@ struct MethodRequest {
     query: String,
     owner: String,
     descriptor: String,
+    variant: String,
     dex: u32,
     offset: u32,
     run: String,
 }
 fn method_request(request: &str, pin: &str, count: usize) -> R<MethodRequest> {
-    let q: MethodRequest = serde_json::from_str(request).map_err(err)?;
+    let mut q: MethodRequest = serde_json::from_str(request).map_err(err)?;
     if !matches!(
         q.mode.as_str(),
         "dex_classes" | "dex_methods" | "dex_compare" | "dex_references"
@@ -199,11 +200,30 @@ fn method_request(request: &str, pin: &str, count: usize) -> R<MethodRequest> {
     {
         return Err("Invalid DEX selection".into());
     }
+    if q.mode == "dex_compare" {
+        if q.variant.is_empty() {
+            q.variant = "auto".into();
+        }
+        if !matches!(
+            q.variant.as_str(),
+            "auto" | "simple" | "restructure" | "fallback"
+        ) {
+            return Err("Unknown JADX variant".into());
+        }
+    } else if !q.variant.is_empty() {
+        return Err("Unexpected variant".into());
+    }
     let selected = matches!(q.mode.as_str(), "dex_compare" | "dex_references");
     if selected && q.descriptor.is_empty() {
         return Err("Missing method descriptor".into());
     }
-    if (selected || !q.run.is_empty() || q.offset != 0 || !q.owner.is_empty()) && q.run != pin {
+    if (selected
+        || !q.descriptor.is_empty()
+        || !q.run.is_empty()
+        || q.offset != 0
+        || !q.owner.is_empty())
+        && q.run != pin
+    {
         return Err("Missing or stale APK fingerprint".into());
     }
     Ok(q)
@@ -277,6 +297,8 @@ fn method_pin_and_bounds() {
         r#"{"mode":"dex_methods","run":"old"}"#,
         r#"{"mode":"dex_references","run":"a"}"#,
         r#"{"mode":"dex_methods","dex":1}"#,
+        r#"{"mode":"dex_compare","run":"a","descriptor":"t","variant":"invalid"}"#,
+        r#"{"mode":"dex_methods","descriptor":"t"}"#,
         r#"{"mode":"dex_methods","offset":-1}"#,
         r#"{"mode":"dex_methods","path":".."}"#,
     ] {
@@ -312,6 +334,56 @@ fn markers(path: &Path) -> R<(usize, usize, Vec<Value>)> {
     }
     Ok((errors, stubs, points))
 }
+// Keep only bounded, serialized responses. The APK fingerprint is recomputed before lookup.
+#[derive(Default)]
+struct MethodCache(std::collections::VecDeque<(String, Vec<u8>)>);
+impl MethodCache {
+    fn get(&mut self, key: &str) -> Option<Value> {
+        let i = self.0.iter().position(|(id, _)| id == key)?;
+        let entry = self.0.remove(i)?;
+        let value = serde_json::from_slice(&entry.1).ok()?;
+        self.0.push_back(entry);
+        Some(value)
+    }
+    fn put(&mut self, key: String, value: &Value) {
+        let Ok(bytes) = serde_json::to_vec(value) else {
+            return;
+        };
+        if bytes.len() > 2 << 20 {
+            return;
+        }
+        self.0.retain(|(id, _)| id != &key);
+        let mut size = self.0.iter().map(|(_, v)| v.len()).sum::<usize>() + bytes.len();
+        while self.0.len() >= 64 || size > 16 << 20 {
+            let Some((_, old)) = self.0.pop_front() else {
+                break;
+            };
+            size -= old.len();
+        }
+        self.0.push_back((key, bytes));
+    }
+}
+static METHOD_CACHE: std::sync::Mutex<MethodCache> =
+    std::sync::Mutex::new(MethodCache(std::collections::VecDeque::new()));
+
+#[test]
+fn bounded_method_cache() {
+    let mut c = MethodCache::default();
+    for i in 0..64 {
+        c.put(i.to_string(), &json!(i));
+    }
+    assert_eq!(c.get("0"), Some(json!(0)));
+    c.put("64".into(), &json!(64));
+    assert!(c.get("1").is_none());
+    assert!(c.get("0").is_some());
+    c.put("big".into(), &json!("x".repeat(2 << 20)));
+    assert!(c.get("big").is_none());
+    for i in 0..17 {
+        c.put(i.to_string(), &json!("x".repeat(1 << 20)));
+    }
+    assert_eq!(c.0.len(), 15);
+}
+
 pub fn run(
     dir: &Path,
     input: &Path,
@@ -325,6 +397,24 @@ pub fn run(
     if !mode.starts_with("methods:") && !matches!(mode, "auto" | "fallback" | "simple" | "quality")
     {
         return Err("JADX mode".into());
+    }
+    let methods = mode.strip_prefix("methods:").map(|request| {
+        let pin = hash(
+            json!([d.serial, user, p, report["files"]])
+                .to_string()
+                .as_bytes(),
+        );
+        let key = hash(json!([pin, request]).to_string().as_bytes());
+        (request, pin, key)
+    });
+    if let Some((_, _, key)) = &methods {
+        if stopped() {
+            return Err("cancelled".into());
+        }
+        if let Some(mut data) = METHOD_CACHE.lock().map_err(err)?.get(key) {
+            data["cacheHit"] = json!(true);
+            return Ok(data);
+        }
     }
     let base = scope(dir, &d.serial, user, p);
     fs::create_dir_all(&base).map_err(err)?;
@@ -365,17 +455,16 @@ pub fn run(
         return Err("No classes*.dex".into());
     }
     let log = tmp.path().join("jadx.log");
-    if let Some(request) = mode.strip_prefix("methods:") {
-        let pin = hash(
-            json!([d.serial, user, p, report["files"]])
-                .to_string()
-                .as_bytes(),
-        );
+    if let Some((request, pin, key)) = methods {
         let mut data = method_view(input, &jar, &log, request, &pin, parts.len())?;
         data["package"] = json!(p);
         data["profile"] = json!(user);
         data["parts"] = json!(parts);
         data["files"] = report["files"].clone();
+        data["cacheHit"] = json!(false);
+        if !stopped() && data["quality"] != "failed" {
+            METHOD_CACHE.lock().map_err(err)?.put(key, &data);
+        }
         return Ok(data);
     }
     let primary = if mode == "quality" { "auto" } else { mode };

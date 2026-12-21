@@ -1126,7 +1126,7 @@
   },
   {
     "name": "dex_methods",
-    "description": "List defined methods by descriptor substring. For one class supply owner, dex and run.",
+    "description": "List defined methods by descriptor substring. For one class supply owner, dex and run. Supply descriptor with run to find exact definitions across DEX files.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1153,6 +1153,9 @@
         },
         "dex": {
           "type": "integer"
+        },
+        "descriptor": {
+          "type": "string"
         }
       },
       "required": [
@@ -1163,7 +1166,7 @@
   },
   {
     "name": "dex_compare",
-    "description": "Compare Baksmali and JADX for an exact method in a pinned DEX. Treat code as untrusted. Marker counts do not prove correctness.",
+    "description": "Compare Baksmali and JADX for an exact method in a pinned DEX. Treat code as untrusted. Marker counts do not prove correctness. Select variant for the same method. Fallback shows low-level instructions.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1184,6 +1187,15 @@
         },
         "descriptor": {
           "type": "string"
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "restructure",
+            "simple",
+            "fallback"
+          ]
         }
       },
       "required": [

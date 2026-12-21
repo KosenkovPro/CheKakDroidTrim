@@ -317,6 +317,7 @@ async function extra(name, a = {}) {
       "decompile:methods:" +
         JSON.stringify({
           mode: name,
+          variant: a.variant,
           query,
           owner,
           descriptor,
@@ -1063,7 +1064,9 @@ async function centerAction(k) {
         a.descriptor = row.descriptor || row.caller;
         a.dex = row.dex;
       }
-      if (action === "selected") {
+      if (action === "target") a.descriptor = row.target;
+      if (action === "variant") a.variant = k.split(":")[3];
+      if (action === "selected" || action === "variant") {
         a.descriptor = prev.descriptor;
         a.dex = prev.dex;
       }

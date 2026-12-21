@@ -118,8 +118,10 @@ async function main() {
     JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
       "\n",
   );
-  const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 63);
+  const advertised = (await call("tools/list", {})).tools;
+  assert.deepStrictEqual(advertised, require("../mcp-tools.json"));
+  const names = advertised.map((t) => t.name);
+  assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   if (
@@ -159,7 +161,87 @@ async function main() {
       tool("dex_compare", { ...sel, run: "stale" }),
       /stale APK/,
     );
+    await tool("sync", { serial });
+    assert.equal(v.variant, "auto");
+    assert.equal(v.cacheHit, false);
+    assert(
+      v.instructions > 0 && v.codeUnits >= v.instructions && v.registers > 0,
+    );
+    const cached = await tool("dex_compare", sel);
+    assert.deepEqual(cached, { ...v, cacheHit: true });
     console.log(c.classes, c.methods, c.bodies, refs.matches, v.quality);
+    for (const variant of ["simple", "restructure", "fallback"]) {
+      const alt = await tool("dex_compare", { ...sel, variant });
+      assert.equal(alt.variant, variant);
+      assert.equal(alt.cacheHit, false);
+      assert.equal(alt.smali, v.smali);
+      console.log(variant, alt.quality, alt.java?.length, alt.jadxErrors);
+      assert.match(alt.java, / read\(/);
+    }
+    const target = refs.rows.find((r) =>
+      r.target.endsWith("->readField(I)Z"),
+    ).target;
+    const def = await tool("dex_methods", {
+      ...base,
+      run: c.run,
+      descriptor: target,
+    });
+    assert.equal(def.matches, 1);
+    assert.equal(def.rows[0].body, false);
+    const abs = await tool("dex_compare", {
+      ...sel,
+      descriptor: target,
+      dex: def.rows[0].dex,
+    });
+    console.log("abstract", abs.quality, abs.java);
+    assert.match(abs.smali, /abstract readField/);
+    assert.equal(abs.instructions, 0);
+    assert.match(
+      abs.java,
+      /^\s*public abstract boolean readField\(int \w+\);\s*$/,
+    );
+    assert(!abs.java.includes("readParcelable"));
+    const inner = await tool("dex_compare", {
+      ...sel,
+      descriptor:
+        "Landroidx/compose/foundation/AbstractClickableNode$applySemantics$1;->invoke()Ljava/lang/Object;",
+    });
+    console.log("nested", inner.quality, inner.java?.length);
+    assert.match(inner.java, / invoke\(\)/);
+    assert.match(inner.smali, / invoke\(\)/);
+    const overloads = await tool("dex_methods", {
+      ...base,
+      run: c.run,
+      query: "AbstractResolvableFuture;->get(",
+    });
+    assert.equal(overloads.matches, 2);
+    for (const row of overloads.rows) {
+      const view = await tool("dex_compare", {
+        ...sel,
+        descriptor: row.descriptor,
+      });
+      assert(view.smali.includes(row.descriptor.split("->")[1]));
+      console.log(
+        "overloaded",
+        row.descriptor,
+        view.quality,
+        view.java?.length,
+      );
+      assert.match(
+        view.java,
+        row.descriptor.includes("get()") ? / get\(\)/ : / get\(long /,
+      );
+    }
+    if (process.argv.includes("--dex-index-only")) {
+      const cancel = assert.rejects(
+        tool("dex_classes", { ...base, package: "com.android.vending" }),
+        /cancelled/i,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await tool("cancel");
+      await cancel;
+      console.log("PASS variants, references, overloads and cancellation");
+    }
     if (process.argv.includes("--dex-index-only")) return;
   }
   if (

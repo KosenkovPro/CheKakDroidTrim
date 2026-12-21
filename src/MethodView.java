@@ -8,6 +8,8 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 import com.google.gson.*;
 import jadx.api.*;
+import jadx.core.dex.attributes.AFlag;
+import jadx.core.dex.attributes.AType;
 import jadx.api.metadata.annotations.NodeEnd;
 import java.io.*;
 import java.nio.file.*;
@@ -16,7 +18,7 @@ import java.util.*;
 class MethodView {
     static final DexFormatter fmt = DexFormatter.INSTANCE;
     static final Gson gson = new Gson();
-    record Request(String mode, String query, String owner, String descriptor, int dex, int offset) {}
+    record Request(String mode, String query, String owner, String descriptor, String variant, int dex, int offset) {}
     final Request q;
     final Map<String,Object> result = new LinkedHashMap<>();
     final List<Object> rows = new ArrayList<>();
@@ -33,6 +35,8 @@ class MethodView {
         var args = new JadxArgs();
         args.setInputFiles(List.of(file));
         args.setSkipResources(true);
+        args.setDecompilationMode(DecompilationMode.valueOf(q.variant.toUpperCase(Locale.ROOT)));
+        args.setShowInconsistentCode(true);
         args.setInlineMethods(false);
         args.setInlineAnonymousClasses(false);
         args.setMoveInnerClasses(false);
@@ -47,15 +51,28 @@ class MethodView {
                 String code = info.getCodeStr();
                 for (var jm : c.getMethods()) {
                     if (!jm.getMethodNode().getMethodInfo().getShortId().equals(fmt.getShortMethodDescriptor(m))) continue;
+                    var node = jm.getMethodNode();
+                    int errors = node.getAll(AType.JADX_ERROR).size();
+                    boolean inconsistent = node.contains(AFlag.INCONSISTENT_CODE);
+                    result.put("jadxErrors", errors);
+                    result.put("inconsistent", inconsistent);
                     int pos = jm.getDefPos();
                     if (pos <= 0 || pos >= code.length()) return;
-                    int end = info.getCodeMetadata().getAsMap().entrySet().stream()
-                        .filter(e -> e.getKey() > pos && e.getValue() instanceof NodeEnd)
-                        .mapToInt(Map.Entry::getKey).min().orElse(-1);
+                    int end;
+                    if (m.getImplementation() == null) {
+                        // JADX emits no NodeEnd for a declaration without a body.
+                        end = code.indexOf(';', pos) + 1;
+                        if (end <= pos || code.substring(pos, end).contains("{")) return;
+                    } else {
+                        end = info.getCodeMetadata().getAsMap().entrySet().stream()
+                            .filter(e -> e.getKey() > pos && e.getValue() instanceof NodeEnd)
+                            .mapToInt(Map.Entry::getKey).min().orElse(-1);
+                    }
                     if (end < 0 || end > code.length()) return;
                     String excerpt = code.substring(code.lastIndexOf('\n', pos) + 1, end);
                     result.put("quality", excerpt.contains("Method not decompiled:") ? "stub" :
-                        excerpt.contains("JADX ERROR:") ? "error" : "noMarkers");
+                        errors > 0 || excerpt.contains("JADX ERROR:") ? "error" :
+                        inconsistent ? "inconsistent" : "noMarkers");
                     putText("java", excerpt);
                     return;
                 }
@@ -92,7 +109,7 @@ class MethodView {
                 boolean selected = dex == q.dex && id.equals(q.descriptor);
                 found |= selected;
                 if (q.mode.equals("dex_methods")) {
-                    if ((q.owner.isEmpty() || (dex == q.dex && q.owner.equals(c.getType()))) && include(id))
+                    if ((q.descriptor.isEmpty() || id.equals(q.descriptor)) && (q.owner.isEmpty() || (dex == q.dex && q.owner.equals(c.getType()))) && include(id))
                         rows.add(Map.of("dex", dex, "descriptor", id, "body", impl != null, "flags", m.getAccessFlags()));
                 } else if (q.mode.equals("dex_references")) {
                     if (impl == null) continue;
@@ -106,6 +123,18 @@ class MethodView {
                         pc += ins.getCodeUnits();
                     }
                 } else if (selected) {
+                    int units = 0, instructions = 0;
+                    if (impl != null) {
+                        for (var instruction : impl.getInstructions()) {
+                            units += instruction.getCodeUnits();
+                            instructions++;
+                        }
+                        result.put("registers", impl.getRegisterCount());
+                        result.put("tryBlocks", impl.getTryBlocks().size());
+                    }
+                    result.put("body", impl != null);
+                    result.put("instructions", instructions);
+                    result.put("codeUnits", units);
                     var cd = new ClassDefinition(new BaksmaliOptions(), c);
                     var text = new StringWriter();
                     var writer = new BaksmaliWriter(text);

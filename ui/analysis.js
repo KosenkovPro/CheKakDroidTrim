@@ -219,13 +219,40 @@ function analysisPanel(data, raw) {
       "</h3>" +
       b("dex_classes:all", T("Все классы", "All classes")) +
       b("dex_methods:all", T("Все методы", "All methods"));
+    if (data.cacheHit) html += " · " + T("Из кэша", "Cached");
     if (data.descriptor)
-      html += "<p>" + part(data.dex) + "<br>" + esc(data.descriptor) + "</p>";
+      html +=
+        "<p>" +
+        (data.mode === "dex_methods" ? "" : part(data.dex)) +
+        "<br>" +
+        esc(data.descriptor) +
+        "</p>";
     if (data.mode === "dex_compare") {
       return (
         html +
         b("dex_references:selected", T("Вызовы", "References")) +
+        ["auto", "restructure", "simple", "fallback"]
+          .filter((v) => v !== data.variant)
+          .map((v) => b("dex_compare:variant:" + v, v))
+          .join("") +
+        "<p>" +
+        T("Инструкции", "Instructions") +
+        " " +
+        data.instructions +
+        " · " +
+        T("Единицы кода", "Code units") +
+        " " +
+        data.codeUnits +
+        (data.body
+          ? " · " + T("Регистры", "Registers") + " " + data.registers
+          : " · " + T("Без тела", "No code")) +
+        "</p>" +
         "<h4>JADX · " +
+        esc(data.variant) +
+        " · " +
+        (data.jadxErrors != null
+          ? T("Ошибки", "Errors") + " " + data.jadxErrors + " · "
+          : "") +
         esc(data.quality) +
         "</h4><pre>" +
         esc(data.java || T("Нет точного соответствия", "No exact match")) +
@@ -239,7 +266,7 @@ function analysisPanel(data, raw) {
         detail
       );
     }
-    if (data.descriptor)
+    if (data.mode === "dex_references")
       html += b("dex_compare:selected", T("Сравнить", "Compare"));
     html +=
       "<p>" +
@@ -280,7 +307,16 @@ function analysisPanel(data, raw) {
                 r.methods +
                 b("dex_methods:class:" + i, T("Методы", "Methods"))
               : (r.target
-                  ? "<br>+" + r.pc + " " + esc(r.opcode) + " → " + esc(r.target)
+                  ? "<br>+" +
+                    r.pc +
+                    " " +
+                    esc(r.opcode) +
+                    " → " +
+                    esc(r.target) +
+                    b(
+                      "dex_methods:target:" + i,
+                      T("Найти определения", "Find definitions"),
+                    )
                   : "") +
                 b(
                   "dex_compare:method:" + i,

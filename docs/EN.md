@@ -70,3 +70,11 @@ Install a full JDK 17+ and run `jadx_setup`. Choose DEX classes on a package car
 - `dex_references` takes the same selection and lists static method operands, matching inbound descriptors and outbound calls. pc counts 16-bit code units. Dynamic dispatch and reflection are outside this model.
 
 Lists accept a case-insensitive query and return up to 80 rows. Pass next as offset with the same filters and run. Each call reads fresh temporary APKs. A change to the device, profile, package or ordered APK hashes invalidates run.
+
+### Method variants and caching
+
+From references use Find definitions, or pass target as descriptor with run to dex_methods. All matching definitions across DEX files appear separately. An external target may have none.
+
+In dex_compare choose variant auto (default), restructure, simple or fallback. These are JADX modes. Fallback shows low-level instructions. Baksmali, DEX instruction count, 16-bit code units, registers and try blocks provide a common reference. Methods without code show the declaration. jadxErrors and inconsistent reflect JADX method diagnostics. The inconsistent quality flag has lower priority than stub or error.
+
+A process-local cache holds up to 64 replies and 16 MiB of serialized data, skipping entries larger than 2 MiB. A cacheHit still requires fresh reads and matching APK hashes. Separate CLI invocations do not share memory. After a stale fingerprint error, sync again and start a fresh selection.
