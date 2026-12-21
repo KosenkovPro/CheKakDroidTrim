@@ -71,7 +71,7 @@ fn save_watch(dir: &Path, s: &str, state: &Watch) -> R<()> {
     }
     save(&path_for(dir, s), &data)
 }
-fn generations(text: &str) -> R<BTreeMap<u32, u32>> {
+pub(super) fn generations(text: &str) -> R<BTreeMap<u32, u32>> {
     let mut ids = BTreeMap::new();
     for line in text.lines() {
         let Some((id, body)) = line

@@ -38,7 +38,7 @@ pub struct Request {
     rollback: bool,
 }
 
-fn uid(list: &str, p: &str) -> R<u32> {
+pub(super) fn uid(list: &str, p: &str) -> R<u32> {
     let mut rows = vec![];
     for line in list.lines().map(str::trim).filter(|s| !s.is_empty()) {
         let (name, id) = line

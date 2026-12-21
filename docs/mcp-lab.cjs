@@ -310,6 +310,40 @@ async function main() {
     }
     await assert.rejects(perf("compare", { before: second.id, id: first.id }));
     await assert.rejects(perf("compare", { before: first.id, id: first.id }));
+    const scoped = { ...options, package: "com.android.vending", user: 0 };
+    for (const invalid of [
+      { user: 0 },
+      { package: scoped.package },
+      { package: "android", user: 0 },
+      { package: "com.missing.nonexistent", user: 0 },
+      { package: "bad package", user: 0 },
+      { package: scoped.package, user: 11 },
+    ])
+      await assert.rejects(perf("record", { ...options, ...invalid }));
+    const a = await perf("record", scoped);
+    const b = await perf("record", scoped);
+    assert.equal(a.target.package, scoped.package);
+    assert.equal(a.target.user, 0);
+    assert.deepEqual((await perf("history")).series[0].target, b.target);
+    for (const series of [a, b, await perf("show", { id: a.id })]) {
+      assert.deepEqual(series.target, a.target);
+      for (const row of series.samples) {
+        assert.deepEqual(row.missing, []);
+        assert.equal(Object.keys(row.metrics).length, 14);
+        assert.equal(row.metrics.appProcesses, row.app.processes.length);
+        assert.equal(
+          row.metrics.appRssMiB,
+          row.app.processes.reduce((sum, p) => sum + p.rssKiB, 0) / 1024,
+        );
+        assert.equal(row.metrics.appServices, row.app.services.length);
+        assert(row.metrics.appJobs >= 0);
+      }
+    }
+    await assert.rejects(perf("compare", { before: first.id, id: b.id }));
+    const diff = await perf("compare", { before: a.id, id: b.id });
+    assert.deepEqual(diff.target, b.target);
+    assert.equal(Object.keys(diff.delta).length, 14);
+    console.log("PASS package series, 14 median deltas", a.id, b.id);
     console.log(
       "PASS cancelled without publication, 2 series, 10 median deltas",
       first.id,

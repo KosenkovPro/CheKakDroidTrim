@@ -1,4 +1,4 @@
-//! System-wide measurements. Counter deltas never span boots or interface resets.
+//! System and optional package measurements. Counter deltas never span boots or interface resets.
 use super::*;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -7,10 +7,127 @@ use std::time::{Duration, Instant};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     action: String,
+    package: Option<String>,
+    user: Option<u32>,
     samples: Option<u32>,
     interval_ms: Option<u32>,
     id: Option<String>,
     before: Option<String>,
+}
+#[derive(serde::Serialize, PartialEq, Debug)]
+struct Target {
+    package: String,
+    user: u32,
+    generation: u32,
+    uid: u32,
+}
+fn target(t: &mut impl Transport, s: &str, r: &Request) -> R<Option<Target>> {
+    match (&r.package, r.user) {
+        (None, None) => Ok(None),
+        (Some(p), Some(user)) if valid(p) => {
+            let uid = privacy_profile::uid(
+                &shell(t, s, &format!("pm list packages -U --user {user}"))?,
+                p,
+            )?;
+            if uid / 100000 != user {
+                return Err("Package UID profile mismatch".into());
+            }
+            let ids = reactivation::generations(&shell(
+                t,
+                s,
+                "dumpsys user | grep 'UserInfo.*serialNo='",
+            )?)?;
+            let generation = *ids.get(&user).ok_or("Unknown profile identity")?;
+            Ok(Some(Target {
+                package: p.clone(),
+                user,
+                generation,
+                uid,
+            }))
+        }
+        _ => Err("Choose a package and profile together".into()),
+    }
+}
+fn app_processes(text: &str, target: &Target) -> Option<(usize, u64, Vec<Value>)> {
+    let mut lines = text.lines();
+    if !lines
+        .next()?
+        .split_whitespace()
+        .eq(["UID", "PID", "RSS", "NAME"])
+    {
+        return None;
+    }
+    let mut total = 0u64;
+    let mut processes = vec![];
+    let mut count = 0;
+    for line in lines {
+        let mut f = line.split_whitespace();
+        let uid = f.next()?.parse::<u32>().ok()?;
+        let pid = f.next()?.parse::<u32>().ok()?;
+        let rss = f.next()?.parse::<u64>().ok()?;
+        let name = f.next()?;
+        count += 1;
+        if uid != target.uid {
+            continue;
+        }
+        total = total.checked_add(rss)?;
+        processes.push((rss, pid, name));
+    }
+    if count == 0 {
+        return None;
+    }
+    processes.sort_unstable_by_key(|r| std::cmp::Reverse(r.0));
+    Some((processes.len(),total,processes.into_iter().take(32).map(|(rss,pid,name)|json!({"rssKiB":rss,"pid":pid,"name":name.chars().take(160).collect::<String>()})).collect()))
+}
+fn app_services(text: &str, target: &Target) -> Option<Vec<String>> {
+    let mut profile = None;
+    let mut found = false;
+    let mut names = vec![];
+    for line in text.lines().map(str::trim) {
+        if line.ends_with(':') {
+            profile = line
+                .strip_prefix("User ")
+                .and_then(|v| v.strip_suffix(" active services:"))
+                .and_then(|id| id.parse::<u32>().ok());
+            found |= profile == Some(target.user);
+        } else if profile == Some(target.user)
+            && let Some(data) = line.strip_prefix("* ServiceRecord{")
+        {
+            let mut fields = data.split_whitespace();
+            fields.next()?;
+            if fields.next()?.strip_prefix('u')?.parse::<u32>().ok()? != target.user {
+                return None;
+            }
+            let (package, name) = fields.next()?.trim_end_matches('}').split_once('/')?;
+            if package == target.package {
+                names.push(name.chars().take(200).collect())
+            }
+        }
+    }
+    found.then_some(names)
+}
+fn app_jobs(text: &str, target: &Target) -> Option<usize> {
+    let mut lines = text.lines();
+    let expected = lines
+        .next()?
+        .trim()
+        .strip_prefix("Registered ")?
+        .strip_suffix(" jobs:")?
+        .parse::<usize>()
+        .ok()?;
+    let mut count = 0;
+    let mut matches = 0;
+    for line in lines {
+        let mut fields = line.trim().strip_prefix("Source: uid=")?.split_whitespace();
+        fields.next()?;
+        let id = fields.next()?.strip_prefix("user=")?.parse::<u32>().ok()?;
+        let p = fields.next()?.strip_prefix("pkg=")?;
+        if id == target.user && p == target.package {
+            matches += 1
+        }
+        count += 1;
+    }
+    (count == expected).then_some(matches)
 }
 type Network = BTreeMap<String, (u64, u64)>;
 fn network(text: &str) -> Option<Network> {
@@ -131,7 +248,13 @@ fn boot(t: &mut impl Transport, s: &str) -> R<String> {
     }
     Ok(hash(id.as_bytes()))
 }
-fn sample(t: &mut impl Transport, s: &str, old: &Counters, interval: u32) -> R<(Value, Counters)> {
+fn sample(
+    t: &mut impl Transport,
+    s: &str,
+    old: &Counters,
+    interval: u32,
+    scope: Option<&Target>,
+) -> R<(Value, Counters)> {
     let mut values = BTreeMap::new();
     let mut missing = vec![];
     let mut add = |name: &str, value: Option<f64>| {
@@ -171,23 +294,53 @@ fn sample(t: &mut impl Transport, s: &str, old: &Counters, interval: u32) -> R<(
         .ok()
         .and_then(|v| processes(&v));
     add("processes", ps.as_ref().map(|p| p.0 as f64));
-    let services = shell(
+    let service_dump=shell(t,s,"dumpsys activity services | grep -E '^[[:space:]]{2}(User |\\* ServiceRecord|[A-Za-z].*services:)'").ok();
+    add(
+        "services",
+        service_dump.as_deref().and_then(services).map(|n| n as f64),
+    );
+    let jobs = shell(
         t,
         s,
-        "dumpsys activity services | grep -E '^[[:space:]]{2}(User |\\* ServiceRecord|[A-Za-z].*services:)'",
+        if scope.is_some() {
+            "dumpsys jobscheduler | sed -n '/^Registered /,/^[^[:space:]]/p' | grep -E '^Registered |^[[:space:]]{4}Source: uid='"
+        } else {
+            "dumpsys jobscheduler | grep '^Registered '"
+        },
     )
-    .ok()
-    .and_then(|v| services(&v));
-    add("services", services.map(|n| n as f64));
-    let jobs = shell(t, s, "dumpsys jobscheduler | grep '^Registered '")
-        .ok()
-        .and_then(|v| {
-            v.strip_prefix("Registered ")?
-                .strip_suffix(" jobs:")?
-                .parse::<u32>()
-                .ok()
-        });
-    add("registeredJobs", jobs.map(f64::from));
+    .ok();
+    add(
+        "registeredJobs",
+        jobs.as_deref()
+            .and_then(|v| {
+                v.lines()
+                    .next()?
+                    .strip_prefix("Registered ")?
+                    .strip_suffix(" jobs:")?
+                    .parse::<u32>()
+                    .ok()
+            })
+            .map(f64::from),
+    );
+    let mut app = Value::Null;
+    if let Some(target) = scope {
+        let procs = shell(t, s, "ps -A -o UID,PID,RSS,NAME")
+            .ok()
+            .and_then(|text| app_processes(&text, target));
+        add("appProcesses", procs.as_ref().map(|p| p.0 as f64));
+        add("appRssMiB", procs.as_ref().map(|p| p.1 as f64 / 1024.));
+        let running = service_dump
+            .as_deref()
+            .and_then(|text| app_services(text, target));
+        add("appServices", running.as_ref().map(|v| v.len() as f64));
+        add(
+            "appJobs",
+            jobs.as_deref()
+                .and_then(|text| app_jobs(text, target))
+                .map(|n| n as f64),
+        );
+        app = json!({"processes":procs.map(|p|p.2),"services":running.map(|v|v.into_iter().take(64).collect::<Vec<_>>())});
+    }
     let min = Duration::from_millis(interval.into());
     while old.at.elapsed() < min {
         if stopped() {
@@ -220,7 +373,7 @@ fn sample(t: &mut impl Transport, s: &str, old: &Counters, interval: u32) -> R<(
         return Err("No performance readings".into());
     }
     Ok((
-        json!({"at":now(),"elapsedMs":(elapsed*1000.).round() as u64,"metrics":values,"missing":missing,"batteryStatus":charging,"topRss":ps.map(|p|p.1)}),
+        json!({"at":now(),"elapsedMs":(elapsed*1000.).round() as u64,"metrics":values,"missing":missing,"batteryStatus":charging,"app":app,"topRss":ps.map(|p|p.1)}),
         current,
     ))
 }
@@ -288,12 +441,13 @@ fn read(root: &Path, s: &str, id: &str) -> R<Value> {
 fn compare(a: &Value, b: &Value) -> R<Value> {
     if a["id"] == b["id"]
         || a["serial"] != b["serial"]
+        || a["target"] != b["target"]
         || a["build"] != b["build"]
         || a["intervalMs"] != b["intervalMs"]
         || a["count"] != b["count"]
         || a["endedAt"].as_u64() > b["startedAt"].as_u64()
     {
-        return Err("Choose chronological non-overlapping series with the same device, build, size and interval".into());
+        return Err("Choose chronological non-overlapping series with the same device, target, build, size and interval".into());
     }
     let mut delta = json!({});
     for (key, row) in a["summary"].as_object().ok_or("Missing summary")? {
@@ -308,7 +462,7 @@ fn compare(a: &Value, b: &Value) -> R<Value> {
         return Err("No common measurements".into());
     }
     Ok(
-        json!({"mode":"performance_comparison","before":a["id"],"id":b["id"],"sameBoot":a["boot"]==b["boot"],"delta":delta,"count":a["count"],"intervalMs":a["intervalMs"]}),
+        json!({"mode":"performance_comparison","target":a["target"],"before":a["id"],"id":b["id"],"sameBoot":a["boot"]==b["boot"],"delta":delta,"count":a["count"],"intervalMs":a["intervalMs"]}),
     )
 }
 
@@ -345,7 +499,7 @@ pub fn run(
                         unreadable += 1;
                         continue;
                     };
-                    rows.push(json!({"id":key,"startedAt":v["startedAt"],"build":v["build"],"count":v["count"],"intervalMs":v["intervalMs"]}));
+                    rows.push(json!({"id":key,"target":v["target"],"startedAt":v["startedAt"],"build":v["build"],"count":v["count"],"intervalMs":v["intervalMs"]}));
                 }
             }
             rows.sort_by_key(|v| std::cmp::Reverse(v["startedAt"].as_u64()));
@@ -368,24 +522,28 @@ pub fn run(
                 return Err("Unknown Android build".into());
             }
             let boot_id = boot(t, s)?;
+            let scope = target(t, s, &r)?;
             let start = now();
             let mut previous = counters(t, s);
             let mut samples = vec![];
             for i in 1..=count {
                 progress(i, count);
-                let (row, next) = sample(t, s, &previous, interval)?;
+                let (row, next) = sample(t, s, &previous, interval, scope.as_ref())?;
                 if boot(t, s)? != boot_id {
                     return Err("Android restarted during sampling".into());
                 }
                 samples.push(row);
                 previous = next;
             }
+            if target(t, s, &r)? != scope {
+                return Err("Package or profile identity changed".into());
+            }
             if shell(t, s, "getprop ro.build.fingerprint")? != build || stopped() {
                 return Err("Build changed or cancelled".into());
             }
             let id =
                 hash(json!([s, start, boot_id, samples]).to_string().as_bytes())[..32].to_owned();
-            let v = json!({"mode":"performance_series","serial":s,"id":id,"startedAt":start,"endedAt":now(),"intervalMs":interval,"count":count,"build":build,"boot":boot_id,"summary":summary(&samples),"samples":samples});
+            let v = json!({"mode":"performance_series","target":scope,"serial":s,"id":id,"startedAt":start,"endedAt":now(),"intervalMs":interval,"count":count,"build":build,"boot":boot_id,"summary":summary(&samples),"samples":samples});
             fs::create_dir_all(&root).map_err(err)?;
             save(&root.join(format!("{id}.json")), v.to_string().as_bytes())?;
             Ok(v)
@@ -397,6 +555,40 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn package_metrics_require_complete_sources_and_exact_ownership() {
+        let t = Target {
+            package: "org.app".into(),
+            user: 0,
+            generation: 0,
+            uid: 10123,
+        };
+        let ps =
+            "UID PID RSS NAME\n10123 2 44 other\n1010123 3 55 org.app\n10123 4 100 org.app:service";
+        let (n, rss, rows) = app_processes(ps, &t).unwrap();
+        assert_eq!((n, rss), (2, 144));
+        assert_eq!(rows[0]["pid"], 4);
+        for bad in [
+            "UID PID RSS NAME",
+            "PID RSS NAME\n1 2 app",
+            "UID PID RSS NAME\n10123 2 ? app",
+        ] {
+            assert!(app_processes(bad, &t).is_none());
+        }
+        let services = "User 0 active services:\n* ServiceRecord{12 u0 org.other/.Service c:org.app}\n* ServiceRecord{13 u0 org.app/.Owned}\nDestroying services:\n* ServiceRecord{14 u0 org.app/.Old}\nUser 10 active services:\n* ServiceRecord{15 u10 org.app/.Different}";
+        assert_eq!(app_services(services, &t).unwrap(), [".Owned"]);
+        assert!(app_services("User 10 active services:", &t).is_none());
+        assert!(
+            app_services(
+                "User 0 active services:\n* ServiceRecord{12 u10 org.app/.Bad}",
+                &t
+            )
+            .is_none()
+        );
+        let jobs = "Registered 3 jobs:\n    Source: uid=u0a123 user=0 pkg=org.app\n    Source: uid=u10a123 user=10 pkg=org.app\n    Source: uid=u0a124 user=0 pkg=org.app.other";
+        assert_eq!(app_jobs(jobs, &t), Some(1));
+        assert_eq!(app_jobs(&jobs.replace("3 jobs", "4 jobs"), &t), None);
+    }
     #[test]
     fn rejects_counter_resets_and_excludes_loopback() {
         let a = cpu("cpu  10 5 5 60 10 5 5 0 7 0").unwrap();
@@ -451,6 +643,21 @@ mod tests {
         assert_eq!(result["sameBoot"], false);
         assert_eq!(result["delta"]["cpuPct"]["change"], -5.);
         assert!(compare(&b, &a).is_err());
+        let mut scoped = a.clone();
+        scoped["target"] = json!({"user":0,"uid":10123,"generation":0,"package":"org.app"});
+        assert!(compare(&scoped, &b).is_err());
+        let mut later = b.clone();
+        later["target"] = scoped["target"].clone();
+        assert!(compare(&scoped, &later).is_ok());
+        for key in ["user", "uid", "generation", "package"] {
+            let mut wrong = later.clone();
+            wrong["target"][key] = if key == "package" {
+                json!("org.other")
+            } else {
+                json!(10)
+            };
+            assert!(compare(&scoped, &wrong).is_err());
+        }
         for key in ["serial", "build", "count", "intervalMs"] {
             let mut wrong = b.clone();
             wrong[key] = json!("changed");

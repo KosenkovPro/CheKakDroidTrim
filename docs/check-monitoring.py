@@ -41,4 +41,9 @@ assert len(series["samples"]) == 2 and len(series["summary"]) == 10
 assert all(not row["missing"] and len(row["topRss"]) == 12 for row in series["samples"])
 assert 0 in watch["watch"]["compared"]
 assert watch["watch"]["added"] == 0
+package = "com.android.egg"
+app = call("performance", action="record", samples=2, intervalMs=1000, package=package, user=0)
+assert app["target"]["package"] == package and app["target"]["user"] == 0
+print("Package", package, "missing", [s["missing"] for s in app["samples"]], flush=True)
+assert len(app["summary"]) == 14 and all(not row["missing"] for row in app["samples"])
 print("PASS", flush=True)

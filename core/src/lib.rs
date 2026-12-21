@@ -28,15 +28,20 @@ pub struct Adb<F, C> {
 // Exclude only numeric PID/RSS rows under the expected header from diagnostics.
 fn process_table_failure(text: &str) -> Option<&'static str> {
     let mut lines = text.lines();
-    if !lines
+    let header = lines
         .next()
-        .is_some_and(|line| line.split_whitespace().eq(["PID", "RSS", "NAME"]))
-    {
-        return failure(text);
-    }
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>();
+    let with_uid = match header.as_slice() {
+        ["UID", "PID", "RSS", "NAME"] => true,
+        ["PID", "RSS", "NAME"] => false,
+        _ => return failure(text),
+    };
     for line in lines {
         let mut fields = line.split_whitespace();
-        if fields.next().and_then(|v| v.parse::<u32>().ok()).is_some()
+        if (!with_uid || fields.next().and_then(|v| v.parse::<u32>().ok()).is_some())
+            && fields.next().and_then(|v| v.parse::<u32>().ok()).is_some()
             && fields.next().and_then(|v| v.parse::<u64>().ok()).is_some()
             && fields.next().is_some()
         {
@@ -52,6 +57,10 @@ fn process_table_failure(text: &str) -> Option<&'static str> {
 fn process_names_do_not_change_transport_status() {
     let rows = "PID RSS NAME\n 46 0 [kworker/3:0-cgroup_offline]\n 77 512 app.failed";
     assert_eq!(process_table_failure(rows), None);
+    assert_eq!(
+        process_table_failure("UID PID RSS NAME\n0 3 0 [cgroup_offline]"),
+        None
+    );
     assert_eq!(
         process_table_failure("error: device offline"),
         Some("offline")
@@ -147,7 +156,8 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
         } else {
             a.join(" ")
         };
-        let ps_table = a.ends_with(&["shell", "ps", "-A", "-o", "PID,RSS,NAME"]);
+        let ps_table = a.ends_with(&["shell", "ps", "-A", "-o", "PID,RSS,NAME"])
+            || a.ends_with(&["shell", "ps", "-A", "-o", "UID,PID,RSS,NAME"]);
         let sensitive = ps_table || a.contains(&"logcat") || a.get(3) == Some(&"base64");
         let mut code = -1;
         let mut lines = 0;

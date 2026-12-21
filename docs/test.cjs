@@ -104,7 +104,10 @@ const { chromium } = require("playwright-core"),
             }
             if (cmd === "run" && a.job.kind === "Performance") {
               const r = a.job.request;
+              if (r.package && (r.user !== user.id || r.package !== "org.app"))
+                throw "Wrong measurement target";
               const base = {
+                target: r.package ? { package: r.package, user: r.user } : null,
                 count: 3,
                 intervalMs: 1100,
                 startedAt: 1000,
@@ -148,6 +151,12 @@ const { chromium } = require("playwright-core"),
                   at: 1000 + i * 1100,
                   elapsedMs: 1100,
                   metrics: { cpuPct: n },
+                  app: r.package
+                    ? {
+                        processes: [{ name: "<proc>", pid: 123, rssKiB: 128 }],
+                        services: ["<service>"],
+                      }
+                    : null,
                   topRss: [{ name: "<test>", pid: 1, rssKiB: 1024 }],
                 })),
               };
@@ -826,6 +835,16 @@ const { chromium } = require("playwright-core"),
     await page.click('[data-do="x:performance:compare:0"]');
     await page.waitForFunction(() => !busy);
     assert((await page.innerText("main")).includes("Δ -20"));
+    await page.click('[data-do="x:close"]');
+    await page.fill("#zperfSamples", "3");
+    await page.fill("#zperfInterval", "1100");
+    await page.fill("#zperfPackage", "org.app");
+    await page.click('[data-do="x:performance:record"]');
+    await page.waitForSelector(".perfGrid");
+    assert.equal(await page.locator(".perfGraph").count(), 14);
+    assert((await page.textContent("main")).includes("<service>"));
+    assert((await page.textContent("main")).includes("<proc>"));
+    assert.equal(await page.locator("main proc, main service").count(), 0);
     await page.click('[data-do="x:close"]');
     const privacy = await page.evaluate(() =>
       analysisPanel(

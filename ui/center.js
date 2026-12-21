@@ -881,9 +881,33 @@ async function extra(name, a = {}) {
       return results;
     }
     case "performance": {
-      const { action, samples, intervalMs, id, before } = a;
+      const {
+        action,
+        samples,
+        intervalMs,
+        id,
+        before,
+        package: pkg,
+        user: uid,
+      } = a;
+      if (
+        (pkg !== undefined || uid !== undefined) &&
+        (action !== "record" || !pkg || !Number.isInteger(uid))
+      )
+        throw T(
+          "Для записи укажите пакет и профиль вместе",
+          "Set both package and profile when recording",
+        );
       return run("Performance", {
-        request: { action, samples, intervalMs, id, before },
+        request: {
+          action,
+          samples,
+          intervalMs,
+          id,
+          before,
+          package: pkg,
+          user: uid,
+        },
       });
     }
     case "storage":
@@ -1190,6 +1214,10 @@ function center(card) {
       ? pane(
           T("Производительность устройства", "Device performance"),
           input(
+            "perfPackage",
+            T("Пакет · необязательно", "Package · optional"),
+          ),
+          input(
             "perfSamples",
             T("Замеры · 2–30 (5)", "Samples · 2–30 (5)"),
             "number",
@@ -1206,8 +1234,8 @@ function center(card) {
           b("performance:history", T("История замеров", "Measurement history")),
           "<small>" +
             T(
-              "Имена процессов сохраняются локально. Замеры охватывают все профили.",
-              "Process names are saved locally. Measurements cover all profiles.",
+              "Общие показатели охватывают все профили. Для приложения используется выбранный профиль. Имена процессов и служб сохраняются локально.",
+              "System metrics cover all profiles. App metrics use the selected profile. Process and service names are saved locally.",
             ) +
             "</small>",
         )
@@ -1437,7 +1465,11 @@ async function centerAction(k) {
   }
   if (name === "performance") {
     a.id = undefined;
+    a.package = undefined;
+    a.user = undefined;
     if (action === "record") {
+      a.package = field("perfPackage").trim() || undefined;
+      if (a.package) a.user = user.id;
       a.samples = Number(field("perfSamples") || 5);
       a.intervalMs = Number(field("perfInterval") || 2000);
     }

@@ -218,10 +218,12 @@ MCP and CLI use performance with the active device serial. PowerShell 7 examples
 
 ```powershell
 CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"record","samples":5,"intervalMs":2000}'
+CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"record","package":"com.android.vending","user":0,"samples":3,"intervalMs":1000}'
 CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"history"}'
 ```
 
 - record accepts 2–30 samples and 1000–30000 ms, defaulting to 5 and 2000. Actual elapsedMs includes ADB overhead. Cancelling during collection discards the partial series.
+- Enter a package in the active profile's measurement form or pass package and user together to record. A unique unprivileged UID is required. Four additional metrics track process count and summed RSS in MiB for that UID, active services owned by the package and registered jobs by source. Isolated processes under other UIDs are excluded. History stores up to 32 largest app processes and 64 service names per sample. Comparisons require matching package, UID, user and profile serialNo. Network rates remain device-wide.
 - history lists saved runs. show takes id. compare takes before and the later id. Runs must share the device, Android build, sample count and requested interval. Results include medians, after minus before, valid sample counts and sameBoot. Warm-up after a reboot can affect readings.
 - Device-wide readings include CPU utilization excluding idle and iowait, available RAM, free /data space, battery level and temperature, process count, active services, registered jobs and receive/transmit rates. Registered jobs may be waiting. Network rates sum non-loopback interfaces and may count virtual traffic twice. Missing readings are listed in missing and excluded from medians. Charts use independent scales.
 - Local performance files contain the serial, build, timestamps and 12 highest-RSS process names per sample. RSS may include shared pages. Sampling itself adds load. Median changes cannot establish the cause of a performance difference.

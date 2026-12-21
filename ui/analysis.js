@@ -369,6 +369,17 @@ function performancePanel(data) {
     rxKiBs: T("Приём · КиБ/с", "Receive · KiB/s"),
     txKiBs: T("Передача · КиБ/с", "Transmit · KiB/s"),
   };
+  if (data.target)
+    Object.assign(metric, {
+      appProcesses: T("Приложение · процессы", "App · processes"),
+      appRssMiB: T("Приложение · RSS, МиБ", "App · RSS, MiB"),
+      appServices: T("Приложение · службы", "App · services"),
+      appJobs: T("Приложение · задания", "App · jobs"),
+    });
+  const targetName = (row) =>
+    row.target
+      ? esc(row.target.package) + " · #" + esc(row.target.user)
+      : T("Устройство", "Device");
   const fmt = (n) =>
     Number.isFinite(n)
       ? n.toLocaleString(pref.en ? "en-US" : "ru-RU", {
@@ -378,6 +389,8 @@ function performancePanel(data) {
   const stamp = (ms) =>
     esc(new Date(ms).toLocaleString(pref.en ? "en-US" : "ru-RU"));
   const heading = (row) =>
+    targetName(row) +
+    " · " +
     stamp(row.startedAt) +
     " · " +
     fmt(row.count) +
@@ -461,6 +474,8 @@ function performancePanel(data) {
     return (
       "<h3>" +
       T("Медианы до и после", "Before and after medians") +
+      " · " +
+      targetName(data) +
       "</h3><p>" +
       T(
         "Разница не доказывает причину изменения.",
@@ -589,7 +604,7 @@ function performancePanel(data) {
       .join("") +
     "</div>" +
     "<h4>" +
-    T("Процессы по резидентной памяти", "Processes by resident memory") +
+    T("Процессы и службы по замерам", "Processes and services by sample") +
     "</h4>" +
     data.samples
       .map(
@@ -599,6 +614,31 @@ function performancePanel(data) {
           " · " +
           fmt(row.elapsedMs) +
           " ms</summary>" +
+          (data.target
+            ? "<h4>" +
+              targetName(data) +
+              "</h4>" +
+              (row.app?.processes
+                ?.map(
+                  (p) =>
+                    "<p>" +
+                    esc(p.name) +
+                    " · PID " +
+                    fmt(p.pid) +
+                    " · " +
+                    fmt(p.rssKiB) +
+                    " KiB</p>",
+                )
+                .join("") || "—") +
+              "<p>" +
+              T("Активные службы", "Active services") +
+              " · " +
+              esc(row.app?.services?.join(", ") || "—") +
+              "</p>" +
+              "<h4>" +
+              T("Устройство · RSS", "Device · RSS") +
+              "</h4>"
+            : "") +
           (row.topRss || [])
             .map(
               (p) =>
