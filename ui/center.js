@@ -200,9 +200,16 @@ const modeNames = () => [
   T("Расширенный", "Advanced"),
   T("Эксперт", "Expert"),
 ];
+const methodTools = [
+  "dex_classes",
+  "dex_methods",
+  "dex_compare",
+  "dex_references",
+];
 const toolsExtra = new Set([
   "jadx_setup",
   "decompile_dex",
+  ...methodTools,
   "dex_sources",
   "oem_profile",
   "oem_audit",
@@ -303,6 +310,22 @@ async function extra(name, a = {}) {
   };
   const probe = (p, op) =>
     run("Probe", { user: profile, package: resolve(p).p, op });
+  if (methodTools.includes(name)) {
+    const { query, owner, descriptor, dex, offset, run } = a;
+    return probe(
+      a.package,
+      "decompile:methods:" +
+        JSON.stringify({
+          mode: name,
+          query,
+          owner,
+          descriptor,
+          dex,
+          offset,
+          run,
+        }),
+    );
+  }
   switch (name) {
     case "oem_audit":
       return run("OemAudit");
@@ -1025,6 +1048,39 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (methodTools.includes(name)) {
+    a.query = "";
+    if (action) {
+      const prev = JSON.parse(report);
+      const row = prev.rows?.[Number(k.split(":")[3])];
+      a.package = prev.package;
+      a.run = prev.run;
+      if (action === "class") {
+        a.owner = row.owner;
+        a.dex = row.dex;
+      }
+      if (action === "method") {
+        a.descriptor = row.descriptor || row.caller;
+        a.dex = row.dex;
+      }
+      if (action === "selected") {
+        a.descriptor = prev.descriptor;
+        a.dex = prev.dex;
+      }
+      if (["search", "next", "back"].includes(action)) {
+        Object.assign(a, {
+          dex: prev.dex,
+          owner: prev.owner,
+          descriptor: prev.descriptor,
+          query: prev.query,
+        });
+        if (action === "search") a.query = field("method");
+        else
+          a.offset =
+            action === "next" ? prev.next : Math.max(0, prev.offset - 80);
+      }
+    }
+  }
   if (name === "dex_sources" && action) {
     const previous = JSON.parse(report);
     a.package = previous.package;

@@ -204,6 +204,99 @@ function scenario() {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (typeof methodTools !== "undefined" && methodTools.includes(data?.mode)) {
+    const b = (key, label) => btn("x:" + key, label, "outline", "", busy);
+    const part = (i) =>
+      "DEX " +
+      i +
+      " · " +
+      esc(data.parts[i].name) +
+      " · APK " +
+      data.parts[i].part;
+    let html =
+      "<h3>" +
+      esc(data.package) +
+      "</h3>" +
+      b("dex_classes:all", T("Все классы", "All classes")) +
+      b("dex_methods:all", T("Все методы", "All methods"));
+    if (data.descriptor)
+      html += "<p>" + part(data.dex) + "<br>" + esc(data.descriptor) + "</p>";
+    if (data.mode === "dex_compare") {
+      return (
+        html +
+        b("dex_references:selected", T("Вызовы", "References")) +
+        "<h4>JADX · " +
+        esc(data.quality) +
+        "</h4><pre>" +
+        esc(data.java || T("Нет точного соответствия", "No exact match")) +
+        "</pre>" +
+        "<h4>Baksmali</h4><pre>" +
+        esc(data.smali) +
+        "</pre>" +
+        (data.javaTruncated || data.smaliTruncated
+          ? T("Вывод сокращён", "Output truncated")
+          : "") +
+        detail
+      );
+    }
+    if (data.descriptor)
+      html += b("dex_compare:selected", T("Сравнить", "Compare"));
+    html +=
+      "<p>" +
+      T("Классы", "Classes") +
+      " " +
+      data.classes +
+      " · " +
+      T("Методы", "Methods") +
+      " " +
+      data.methods +
+      " · " +
+      T("С телом", "With code") +
+      " " +
+      data.bodies +
+      "</p>" +
+      '<input id="zmethod" value="' +
+      esc(data.query) +
+      '">' +
+      b(data.mode + ":search", T("Поиск", "Search")) +
+      " " +
+      data.matches;
+    const nav =
+      (data.offset ? b(data.mode + ":back", "←") : "") +
+      (data.next ? b(data.mode + ":next", "→") : "");
+    return (
+      html +
+      nav +
+      "<div class='reportList'>" +
+      data.rows
+        .map(
+          (r, i) =>
+            "<p>" +
+            part(r.dex) +
+            "<br>" +
+            esc(r.owner || r.descriptor || r.caller) +
+            (r.owner
+              ? " · " +
+                r.methods +
+                b("dex_methods:class:" + i, T("Методы", "Methods"))
+              : (r.target
+                  ? "<br>+" + r.pc + " " + esc(r.opcode) + " → " + esc(r.target)
+                  : "") +
+                b(
+                  "dex_compare:method:" + i,
+                  r.target
+                    ? T("Открыть вызывающий метод", "Open caller")
+                    : T("Сравнить", "Compare"),
+                ) +
+                b("dex_references:method:" + i, T("Вызовы", "References"))) +
+            "</p>",
+        )
+        .join("") +
+      "</div>" +
+      nav +
+      detail
+    );
+  }
   if (data?.mode === "profile_dependencies") {
     const list = (name, rows, render) =>
       "<details><summary>" +

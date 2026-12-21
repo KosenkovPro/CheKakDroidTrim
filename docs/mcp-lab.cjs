@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--dex-index-only") ||
     process.argv.includes("--profile-links-only") ||
     safeOnly ||
     healthOnly ||
@@ -118,9 +119,49 @@ async function main() {
       "\n",
   );
   const names = (await call("tools/list", {})).tools.map((t) => t.name);
-  assert.equal(names.length, 59);
+  assert.equal(names.length, 63);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (
+    process.argv.includes("--dex-index-only") ||
+    !process.argv.some((x) => x.endsWith("-only"))
+  ) {
+    const base = { serial, user: 0, package: pkg };
+    const c = await tool("dex_classes", {
+      ...base,
+      query: "Landroidx/core/app/RemoteActionCompatParcelizer;",
+    });
+    assert.equal(c.matches, 1);
+    const { owner, dex } = c.rows[0];
+    const filter = { ...base, run: c.run, dex, owner };
+    const m = await tool("dex_methods", filter);
+    assert.equal(m.matches, c.rows[0].methods);
+    const descriptor = m.rows.find((r) =>
+      r.descriptor.startsWith(owner + "->read("),
+    ).descriptor;
+    const sel = { ...base, run: c.run, dex, descriptor };
+    const v = await tool("dex_compare", sel);
+    assert.match(v.java, /RemoteActionCompat read\(/);
+    assert.match(v.java, /}\s*$/);
+    assert.match(v.smali, /\.method public static read\(/);
+    const refs = await tool("dex_references", sel);
+    assert(
+      refs.rows.some(
+        (r) => r.caller === descriptor && r.target.includes("->readField(I)Z"),
+      ),
+    );
+    assert(
+      refs.rows.every(
+        (r) => r.caller === descriptor || r.target === descriptor,
+      ),
+    );
+    await assert.rejects(
+      tool("dex_compare", { ...sel, run: "stale" }),
+      /stale APK/,
+    );
+    console.log(c.classes, c.methods, c.bodies, refs.matches, v.quality);
+    if (process.argv.includes("--dex-index-only")) return;
+  }
   if (
     process.argv.includes("--profile-links-only") ||
     !process.argv.some((x) => x.endsWith("-only"))

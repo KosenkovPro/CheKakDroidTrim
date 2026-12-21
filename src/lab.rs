@@ -224,6 +224,9 @@ pub fn inspect_indexed(
     result["space"] = json!({"apkDataPartitionBytes":reclaimable,"guaranteedBytes":0,"profileOnly":true,"dataAndCacheBytes":null});
     result["fingerprint"] = json!(d.props.get("ro.build.fingerprint"));
     if let Some(mode) = op.strip_prefix("decompile:") {
+        if apk_paths(t, s, user, p)? != paths {
+            return Err("APK set changed during inspection".into());
+        }
         return decompile::run(dir, temp.path(), d, user, p, &result, mode);
     }
     if op == "backup_apk" {

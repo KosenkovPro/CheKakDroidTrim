@@ -369,7 +369,25 @@ const { chromium } = require("playwright-core"),
         },
         "",
       );
+      const x = {
+        package: "demo",
+        parts: [{ name: "<bad>", part: 0 }],
+        dex: 0,
+        descriptor: "<bad>",
+      };
+      const index = analysisPanel(
+        { ...x, mode: "dex_methods", query: '"><bad>', rows: [x], next: 80 },
+        "",
+      );
+      const compare = analysisPanel(
+        { ...x, mode: "dex_compare", java: "<script>", smali: "<bad>" },
+        "",
+      );
       return [
+        index.includes("x:dex_compare:method:0"),
+        index.includes("x:dex_methods:next"),
+        compare.includes("x:dex_references:selected"),
+        ![index, compare].some((v) => /<bad>|<script>/.test(v)),
         audit.includes("Разные семейства"),
         !audit.includes("<test>"),
         audit.includes("Неполные данные"),

@@ -576,6 +576,7 @@ function details() {
       T("DEX · Качество", "DEX · Quality"),
       "outline",
     ) +
+    btn("x:dex_classes", T("Классы DEX", "DEX classes"), "outline") +
     btn("x:dex_sources", T("Исходники", "Sources"), "outline") +
     btn("x:apk_manifest", T("Манифест", "Manifest"), "outline") +
     btn("x:apk_components", T("Компоненты", "Components"), "outline") +

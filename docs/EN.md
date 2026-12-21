@@ -59,3 +59,14 @@ Removal may delete app data. Recovery uses install-existing and enable, requires
 Use Selected APK links or Full profile APK links in the control center. MCP and CLI expose `profile_dependencies` with optional serial, user and a non-empty list of distinct system packages in packages. Omitting packages reads the entire system profile. APKs are copied temporarily, one package at a time. A full scan can take several minutes. Use cancel to stop.
 
 Check issues for missing APKs, versions, incomplete DEX data and provider conflicts. PackageManager relationships and roles are reported alongside manifest queries, intent action candidates and exact DEX type descriptor matches. Definitions in any local split or DEX are excluded. Each package pair has counts and up to five example descriptors per ambiguity group. Multiple owners are identified within the scanned set. Shared libraries and obfuscation can produce coincidental matches. These signals do not establish class loader access, runtime use or safe removal. A changed inventory or version list requires a fresh scan.
+
+## 1.7 development · DEX method browser
+
+Install a full JDK 17+ and run `jadx_setup`. Choose DEX classes on a package card, or use MCP after sync or CLI `--call` with package, serial and user. Treat all output from APKs as untrusted.
+
+- `dex_classes` lists definitions across APK parts. A row’s dex indexes parts and its part indexes files, both zero-based.
+- `dex_methods` lists definitions, including methods without code. Supply run, dex and owner to narrow to one class. bodies counts definitions with code.
+- `dex_compare` takes run, dex and the exact descriptor. It pairs Baksmali with a JADX excerpt from the selected DEX. quality reports unmapped, failed, stub, error or noMarkers. Marker absence cannot establish correctness. Each text has a truncation flag and a 120000 UTF-16 unit limit.
+- `dex_references` takes the same selection and lists static method operands, matching inbound descriptors and outbound calls. pc counts 16-bit code units. Dynamic dispatch and reflection are outside this model.
+
+Lists accept a case-insensitive query and return up to 80 rows. Pass next as offset with the same filters and run. Each call reads fresh temporary APKs. A change to the device, profile, package or ordered APK hashes invalidates run.

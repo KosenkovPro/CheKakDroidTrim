@@ -79,27 +79,8 @@ fn invoke_jadx(
     log: &Path,
     mode: &str,
 ) -> R<std::process::ExitStatus> {
-    let mut command = Command::new("java");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-
-    let writer = fs::File::create(log).map_err(err)?;
+    let mut command = java_command(input, jar);
     command
-        .current_dir(input)
-        .env("JADX_CONFIG_DIR", input.join("config"))
-        .env("JADX_CACHE_DIR", input.join("cache"))
-        .args([
-            "-Xmx2048m",
-            "-Xss8m",
-            "-XX:ActiveProcessorCount=4",
-            "-Dfile.encoding=UTF-8",
-            "-Djava.awt.headless=true",
-            "-cp",
-        ])
-        .arg(jar)
         .arg("jadx.cli.JadxCLI")
         .args([
             "--config",
@@ -139,8 +120,35 @@ fn invoke_jadx(
             "--no-replace-consts",
         ]);
     }
+    command.args(args);
+    execute(command, log)
+}
+fn java_command(input: &Path, jar: &Path) -> Command {
+    let mut command = Command::new("java");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+
+    command
+        .current_dir(input)
+        .env("JADX_CONFIG_DIR", input.join("config"))
+        .env("JADX_CACHE_DIR", input.join("cache"))
+        .args([
+            "-Xmx2048m",
+            "-Xss8m",
+            "-XX:ActiveProcessorCount=4",
+            "-Dfile.encoding=UTF-8",
+            "-Djava.awt.headless=true",
+            "-cp",
+        ])
+        .arg(jar);
+    command
+}
+fn execute(mut command: Command, log: &Path) -> R<std::process::ExitStatus> {
+    let writer = fs::File::create(log).map_err(err)?;
     let mut child = command
-        .args(args)
         .stdin(Stdio::null())
         .stderr(writer.try_clone().map_err(err)?)
         .stdout(writer)
@@ -165,6 +173,115 @@ fn invoke_jadx(
         std::thread::sleep(Duration::from_millis(150));
     };
     Ok(status)
+}
+
+#[derive(serde::Deserialize, serde::Serialize, Default)]
+#[serde(default, deny_unknown_fields)]
+struct MethodRequest {
+    mode: String,
+    query: String,
+    owner: String,
+    descriptor: String,
+    dex: u32,
+    offset: u32,
+    run: String,
+}
+fn method_request(request: &str, pin: &str, count: usize) -> R<MethodRequest> {
+    let q: MethodRequest = serde_json::from_str(request).map_err(err)?;
+    if !matches!(
+        q.mode.as_str(),
+        "dex_classes" | "dex_methods" | "dex_compare" | "dex_references"
+    ) || q.dex as usize >= count
+        || q.offset > 100_000_000
+        || q.query.len() > 4096
+        || q.descriptor.len() > 65536
+        || q.owner.len() > 65536
+    {
+        return Err("Invalid DEX selection".into());
+    }
+    let selected = matches!(q.mode.as_str(), "dex_compare" | "dex_references");
+    if selected && q.descriptor.is_empty() {
+        return Err("Missing method descriptor".into());
+    }
+    if (selected || !q.run.is_empty() || q.offset != 0 || !q.owner.is_empty()) && q.run != pin {
+        return Err("Missing or stale APK fingerprint".into());
+    }
+    Ok(q)
+}
+
+fn method_view(
+    input: &Path,
+    jar: &Path,
+    log: &Path,
+    request: &str,
+    pin: &str,
+    count: usize,
+) -> R<Value> {
+    let q = method_request(request, pin, count)?;
+    fs::write(
+        input.join("MethodView.java"),
+        include_str!("MethodView.java"),
+    )
+    .map_err(err)?;
+    fs::write(
+        input.join("request.json"),
+        serde_json::to_vec(&q).map_err(err)?,
+    )
+    .map_err(err)?;
+    let mut command = java_command(input, jar);
+    command.arg("MethodView.java").arg(count.to_string());
+    if !execute(command, log)?.success() {
+        let mut msg = vec![];
+        fs::File::open(log)
+            .map_err(err)?
+            .take(2048)
+            .read_to_end(&mut msg)
+            .map_err(err)?;
+        return Err(format!(
+            "DEX reader (JDK 17+ required): {}",
+            String::from_utf8_lossy(&msg).replace(input.to_string_lossy().as_ref(), "<input>")
+        ));
+    }
+    let mut out: Value = serde_json::from_reader(
+        fs::File::open(input.join("result.json"))
+            .map_err(err)?
+            .take(8 << 20),
+    )
+    .map_err(err)?;
+    if q.mode == "dex_compare" && !out["smali"].is_string() {
+        return Err("Unknown method".into());
+    }
+    if let Some(rows) = out["rows"].as_array() {
+        let next = q.offset as u64 + rows.len() as u64;
+        if out["matches"].as_u64().unwrap_or_default() > next {
+            out["next"] = json!(next);
+        }
+    }
+    out.as_object_mut().ok_or("DEX response")?.extend(
+        serde_json::to_value(q)
+            .map_err(err)?
+            .as_object()
+            .ok_or("DEX request")?
+            .clone(),
+    );
+    out["run"] = json!(pin);
+    Ok(out)
+}
+
+#[test]
+fn method_pin_and_bounds() {
+    assert!(method_request(r#"{"mode":"dex_methods"}"#, "a", 1).is_ok());
+    for r in [
+        r#"{"mode":"dex_compare","descriptor":"x"}"#,
+        r#"{"mode":"dex_classes","offset":1}"#,
+        r#"{"mode":"dex_methods","run":"old"}"#,
+        r#"{"mode":"dex_references","run":"a"}"#,
+        r#"{"mode":"dex_methods","dex":1}"#,
+        r#"{"mode":"dex_methods","offset":-1}"#,
+        r#"{"mode":"dex_methods","path":".."}"#,
+    ] {
+        assert!(method_request(r, "a", 1).is_err());
+    }
 }
 
 fn markers(path: &Path) -> R<(usize, usize, Vec<Value>)> {
@@ -205,7 +322,8 @@ pub fn run(
     mode: &str,
 ) -> R<Value> {
     let jar = checked(dir)?;
-    if !matches!(mode, "auto" | "fallback" | "simple" | "quality") {
+    if !mode.starts_with("methods:") && !matches!(mode, "auto" | "fallback" | "simple" | "quality")
+    {
         return Err("JADX mode".into());
     }
     let base = scope(dir, &d.serial, user, p);
@@ -247,6 +365,19 @@ pub fn run(
         return Err("No classes*.dex".into());
     }
     let log = tmp.path().join("jadx.log");
+    if let Some(request) = mode.strip_prefix("methods:") {
+        let pin = hash(
+            json!([d.serial, user, p, report["files"]])
+                .to_string()
+                .as_bytes(),
+        );
+        let mut data = method_view(input, &jar, &log, request, &pin, parts.len())?;
+        data["package"] = json!(p);
+        data["profile"] = json!(user);
+        data["parts"] = json!(parts);
+        data["files"] = report["files"].clone();
+        return Ok(data);
+    }
     let primary = if mode == "quality" { "auto" } else { mode };
     let status = invoke_jadx(input, &jar, &args, &out, &log, primary)?;
     let mut diagnostics = Vec::new();
