@@ -2,6 +2,7 @@ name: Desktop release
 on:
   push:
     branches: [main, codex/roadmap-2]
+    paths-ignore: [.github/workflows/android.yml, docs/avd-ci.sh]
   pull_request:
   workflow_dispatch:
 permissions:

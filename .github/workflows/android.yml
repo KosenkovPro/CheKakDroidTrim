@@ -4,6 +4,9 @@ on:
   push:
     branches: [codex/roadmap-2]
     paths: [.github/workflows/android.yml, docs/avd-ci.sh, core/tests/avd.rs]
+concurrency:
+  group: android-matrix-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

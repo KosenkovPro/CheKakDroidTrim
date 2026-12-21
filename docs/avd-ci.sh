@@ -4,6 +4,9 @@ set -euo pipefail
 [[ "$GITHUB_ACTIONS" = true && "$RUNNER_ENVIRONMENT" = github-hosted ]]
 [[ "$TRIM_API" =~ ^(2[6-9]|3[0-7])$ ]]
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+export ANDROID_USER_HOME="$RUNNER_TEMP/trim-android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 serial=emulator-5592
 name=TrimMatrix$TRIM_API
 adb start-server
@@ -27,7 +30,9 @@ if [[ -z "$image" ]]; then
 fi
 echo "Selected $image" | tee -a "$GITHUB_STEP_SUMMARY"
 sdkmanager "$image"
-echo no | avdmanager create avd --name "$name" --package "$image"
+echo no | avdmanager create avd --name "$name" --package "$image" --path "$ANDROID_AVD_HOME/$name.avd"
+test -s "$ANDROID_AVD_HOME/$name.ini"
+emulator -list-avds | grep -Fx "$name"
 sudo chown "$(id -u)" /dev/kvm
 test -w /dev/kvm
 emulator -avd "$name" -port 5592 -no-window -no-audio -no-snapshot -no-boot-anim \
