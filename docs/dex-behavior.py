@@ -27,6 +27,14 @@ CASES = [
     ("break", "int i=0; do{if(i==y)break; i++;}while(i<(x&31)); return i;"),
     ("fallthrough", "switch(x){case 0:y+=7;case 1:y*=2;break;default:y-=5;} return y;"),
     ("float", "return (int)((double)x/(double)y);"),
+    ("construct", "StringBuilder b=new StringBuilder(16); b.append(x); b.append(y); return b.reverse().toString().hashCode();"),
+    ("handlers", "try{try{return new int[]{x,y}[x]/y;}catch(ArithmeticException e){return 91;}}catch(IndexOutOfBoundsException e){return 23;}"),
+    ("alias", "int[] a={x,y}; int[] b=a; b[0]+=b[1]++; return a[0]*31+a[1];"),
+    ("references", "String a=String.valueOf(x); String b=y==0?null:String.valueOf(y); return a.equals(b)?1:a.compareTo(b);"),
+    ("identity", "String a=new String(String.valueOf(x)); String b=x==y?a:new String(a); return a==b?x:y;"),
+    ("mutation", "int[] a={x,y}; int i=x&1; a[i] += a[1-i]++; return a[0]-a[1];"),
+    ("constructor", "a[0]+=a[1]; a[1]=81/a[1];"),
+    ("refReturn", "a[0]++; if(s==null)return null; a[1]+=s.length(); return s.concat(Integer.toString(a[0]));"),
 ]
 VALUES = [-2147483648, -2147483647, -65536, -1000, -32, -7, -2, -1,
           0, 1, 2, 3, 7, 15, 31, 32, 127, 128, 65535, 2147483647]
@@ -58,24 +66,41 @@ def exercise(tmp):
     original = tmp/"original"
     values = ",".join(map(str, VALUES))
     sources = []
-    for i, (_, body) in enumerate(CASES):
+    descriptors = []
+    for i, (name, body) in enumerate(CASES):
+        if name == "constructor":
+            signature = f"public Case{i}(int[] a)"
+            descriptor = "<init>([I)V"
+            invoke = f'new Case{i}(a); System.out.print("constructed");'
+        elif name == "refReturn":
+            signature = "public static String transform(String s,int[] a)"
+            descriptor = "transform(Ljava/lang/String;[I)Ljava/lang/String;"
+            invoke = f"System.out.print(Case{i}.transform(y==0?null:Integer.toString(x),a));"
+        else:
+            signature = "public static int value(int x,int y)"
+            descriptor = "value(II)I"
+            invoke = f"System.out.print(Case{i}.value(x,y));"
+        descriptors.append(descriptor)
         source = tmp/f"Case{i}.java"
         source.write_text(f"package lab; public final class Case{i} {{"
-                          f"public static int value(int x,int y){{{body}}}}}", encoding="utf-8")
+                          f"{signature}{{{body}}}}}", encoding="utf-8")
         probe = tmp/f"Probe{i}.java"
         probe.write_text(
             f"package lab; public class Probe{i} {{public static void main(String[] args) {{"
-            f"int[] v={{{values}}}; for(int x:v) for(int y:v) "
-            f"try{{System.out.println(Case{i}.value(x,y));}}"
-            "catch(RuntimeException e){System.out.println(e.getClass().getName());}}}",
+            f"int[] v={{{values}}}; for(int x:v) for(int y:v) {{int[] a={{x,y}};"
+            f"try{{{invoke}}}"
+            "catch(RuntimeException e){System.out.print(e.getClass().getName());}"
+            'System.out.println(java.util.Arrays.toString(a));}}}',
             encoding="utf-8")
         sources.extend((source, probe))
+    (tmp/"descriptors.txt").write_text("\n".join(descriptors), encoding="utf-8")
     compile_java(original, *sources)
-    for dex in range(3):
+    for dex in range(4):
         part = tmp/f"part{dex}"
         part.mkdir()
+        indices = range(dex * 6, (dex + 1) * 6 if dex < 3 else len(CASES))
         run("java", "-cp", d8, "com.android.tools.r8.D8", "--min-api", "26",
-            "--output", part, *(original/"lab"/f"Case{i}.class" for i in range(dex*6, dex*6+6)))
+            "--output", part, *(original/"lab"/f"Case{i}.class" for i in indices))
         (part/"classes.dex").rename(tmp/f"code{dex}.dex")
     fixture = Path(os.environ["TRIM_TEST_SPLIT"])
     with ZipFile(fixture/"0.apk", "x") as base:
@@ -83,6 +108,7 @@ def exercise(tmp):
         base.write(tmp/"code1.dex", "classes2.dex")
     with ZipFile(fixture/"1.apk", "x") as split:
         split.write(tmp/"code2.dex", "classes.dex")
+        split.write(tmp/"code3.dex", "classes2.dex")
     adapter = tmp/"adapter"
     compile_java(adapter, ROOT/"docs/CorpusView.java", ROOT/"src/MethodView.java",
                  ROOT/"src/EngineView.java", cp=cp)
@@ -93,8 +119,8 @@ def exercise(tmp):
         ref = observe(original, i)
         view = json.loads((tmp/f"result{i}.json").read_text(encoding="utf-8"))
         alt = json.loads((tmp/f"engines{i}.json").read_text(encoding="utf-8"))
-        assert alt["descriptor"] == f"Llab/Case{i};->value(II)I"
-        assert "value(II)I" in view["smali"] and view["instructions"] > 0
+        assert alt["descriptor"] == f"Llab/Case{i};->{descriptors[i]}"
+        assert descriptors[i] in view["smali"] and view["instructions"] > 0
         statuses = []
         for engine in ("jadx", "cfr", "vineflower"):
             if engine == "jadx":

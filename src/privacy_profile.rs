@@ -298,6 +298,9 @@ pub fn run(
 }
 
 #[cfg(test)]
+mod upgrade;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     fn request(preset: Preset) -> Request {

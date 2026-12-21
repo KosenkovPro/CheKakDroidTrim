@@ -199,12 +199,17 @@ mod tests {
             )
         };
         let index = invoke(json!({"mode":"dex_methods","query":"->value("}), &report).unwrap();
-        assert_eq!(index["matches"], 18);
+        assert_eq!(index["matches"], 24);
         let parts = index["parts"].as_array().unwrap();
-        assert_eq!(parts.len(), 3);
-        for (i, (part, name)) in [(0, "classes.dex"), (0, "classes2.dex"), (1, "classes.dex")]
-            .into_iter()
-            .enumerate()
+        assert_eq!(parts.len(), 4);
+        for (i, (part, name)) in [
+            (0, "classes.dex"),
+            (0, "classes2.dex"),
+            (1, "classes.dex"),
+            (1, "classes2.dex"),
+        ]
+        .into_iter()
+        .enumerate()
         {
             assert_eq!(parts[i]["part"], part);
             assert_eq!(parts[i]["name"], name);
