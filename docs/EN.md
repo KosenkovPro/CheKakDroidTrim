@@ -61,6 +61,8 @@ The crashLoop indicator samples up to 500 event buffer entries within 120 second
 
 In the control center use Verified disable or Verified removal for enabled system packages in one profile. For Emergency restore selection, enter the snapshot ID from the safe operation and select the previously enabled packages to recover.
 
+Before and after each change, safe_apply checks the entire selection against the expected state for this step. If a package disappears or changes state unexpectedly, the operation stops and attempts to restore packages already touched. Check recovery results before retrying. Android does not lock the selection between checks.
+
 Both MCP and CLI require explicit serial, user and a non-empty array of distinct packages. Use `safe_apply` with to=Disabled in safe mode or higher, or to=Uninstalled in advanced or expert mode. Use `emergency_restore` with snapshot set to the safe operation's snapshot filename on the same device, profile and firmware. Both commands require local confirmation and reject read-only mode.
 
 The operation checks roles, command support and system health, saves a snapshot and APKs, verifies package identity, split signatures, version consistency, ABI, SDK and SHA-256, then trial-disables each package. Verification requires Java and Android SDK Build Tools including aapt and apksigner.jar. Installed APKs are checked again before each write. Removal requires another confirmation after the trial. Refusal, timeout or failure triggers an attempt to restore affected packages in reverse order. Keep the desktop app running. Check applied, error, steps, recovery.verified and recovery.health separately. Allow several minutes for larger plans.

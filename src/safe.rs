@@ -151,6 +151,22 @@ fn refresh(t: &mut impl Transport, d: &Scan, user: u32) -> R<Scan> {
     profile(&fresh, user)?;
     Ok(fresh)
 }
+// A change anywhere in the batch invalidates the plan, even if the current
+// target still matches. In particular, re-check the trial after confirmation.
+fn check_batch(initial: &Scan, live: &Scan, req: &Request, to: Status, done: usize) -> R<()> {
+    if live.current != initial.current {
+        return Err("Foreground profile changed".into());
+    }
+    let rows = &profile(live, req.user)?.rows;
+    let from = if to == Disabled { Enabled } else { Disabled };
+    for (index, id) in req.packages.iter().enumerate() {
+        let expected = if index < done { to } else { from };
+        if rows.get(id) != Some(&expected) {
+            return Err(format!("Batch state changed: {id}"));
+        }
+    }
+    Ok(())
+}
 fn restore_one(t: &mut impl Transport, d: &Scan, user: u32, id: &str, caps: &Caps) -> R<()> {
     let mut state = refresh(t, d, user)?;
     for _ in 0..2 {
@@ -353,21 +369,26 @@ pub fn run(
                 if req.to == Disabled {
                     break;
                 }
+                if stopped() {
+                    return Err("cancelled".into());
+                }
                 confirm(point)?;
             }
             let from = if to == Disabled { Enabled } else { Disabled };
-            for (id, archive) in ids.iter().zip(&archives) {
+            for (index, (id, archive)) in ids.iter().zip(&archives).enumerate() {
                 if stopped() {
                     return Err("cancelled".into());
                 }
                 let state = refresh(t, d, user)?;
-                if state.current != d.current {
-                    return Err("Foreground profile changed".into());
-                }
+                check_batch(d, &state, &req, to, index)?;
                 let current = lab::inspect(t, &state, user, id, dir, "apk_manifest")?;
                 check_apks(&current, archive)?;
                 healthy(t, &state, user)?;
                 permitted(t, &state, user, std::slice::from_ref(id), to, dir, &caps)?;
+                // Manifest and health probes may take seconds. Never use the
+                // pre-probe scan to authorize a write or mark a target touched.
+                let state = refresh(t, d, user)?;
+                check_batch(d, &state, &req, to, index)?;
                 let g = goal(user, id, from, to);
                 plan(&state, &g, &caps)?;
                 if stopped() {
@@ -383,13 +404,7 @@ pub fn run(
                 execute(t, &state, &g, &caps)?;
                 std::thread::sleep(Duration::from_secs(2));
                 let next = refresh(t, d, user)?;
-                let rows = &profile(&next, user)?.rows;
-                let done = steps.len() % ids.len() + 1;
-                if next.current != d.current
-                    || ids.iter().take(done).any(|p| rows.get(p) != Some(&to))
-                {
-                    return Err("State changed after verification".into());
-                }
+                check_batch(d, &next, &req, to, index + 1)?;
                 let health = healthy(t, &next, user)?;
                 steps.push(json!({"package":id,"to":to,"health":health}));
             }
@@ -435,6 +450,35 @@ mod tests {
             snapshot: Some("point".into()),
         };
         (d, req, v)
+    }
+    #[test]
+    fn batch_checks_processed_and_pending_packages_in_both_phases() {
+        let (initial, mut req, _) = fixture();
+        req.packages.push("two".into());
+        req.snapshot = None;
+        req.to = Uninstalled;
+        let mut live = initial.clone();
+        for to in [Disabled, Uninstalled] {
+            for done in 0..=2 {
+                if done > 0 {
+                    live.users[0]
+                        .rows
+                        .insert(req.packages[done - 1].clone(), to);
+                }
+                check_batch(&initial, &live, &req, to, done).unwrap();
+                for id in &req.packages {
+                    let mut drift = live.clone();
+                    let expected = drift.users[0].rows.remove(id).unwrap();
+                    assert!(check_batch(&initial, &drift, &req, to, done).is_err());
+                    for other in [Enabled, Disabled, Uninstalled, Status::Unknown] {
+                        if other != expected {
+                            drift.users[0].rows.insert(id.clone(), other);
+                            assert!(check_batch(&initial, &drift, &req, to, done).is_err());
+                        }
+                    }
+                }
+            }
+        }
     }
     #[test]
     fn updated_or_missing_split_stops_operation() {
