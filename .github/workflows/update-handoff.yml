@@ -1,0 +1,46 @@
+name: Windows update handoff
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/roadmap-2]
+    paths:
+      - .github/workflows/update-handoff.yml
+      - packaging/windows/update-handoff.*
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  rollback:
+    if: github.repository == 'KosenkovPro/CheKakDroidTrim' && github.event_name != 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Build current Windows application
+        run: cargo build --release --locked
+      - name: Verify the comparison binary from the pinned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $initial = 'CheKakDroidTrim_1.6.1_x64-setup.exe'
+          gh release download v1.6.1 -R $env:GITHUB_REPOSITORY -p $initial -D $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh attestation verify "$env:RUNNER_TEMP/$initial" --repo $env:GITHUB_REPOSITORY --source-ref refs/heads/main --source-digest 387468e6fd052e31a3069793a4e9cd9b3595e4bc --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $file = 'CheKakDroidTrim_1.6.0_x64-portable.exe'
+          gh release download v1.6.0 -R $env:GITHUB_REPOSITORY -p $file -D $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh attestation verify "$env:RUNNER_TEMP/$file" --repo $env:GITHUB_REPOSITORY --source-ref refs/heads/main --source-digest dbc13487526ec32d1f6676a034b870b8a70a1bc8 --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
+      - name: Exercise local confirmation, MCP reply, NSIS launch and installation
+        run: |
+          npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:NODE_PATH="$pwd/target/tools/node_modules"
+          ./packaging/windows/update-handoff.ps1

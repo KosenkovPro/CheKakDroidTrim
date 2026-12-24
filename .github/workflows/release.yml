@@ -2,7 +2,11 @@ name: Desktop release
 on:
   push:
     branches: [main, codex/roadmap-2]
-    paths-ignore: [.github/workflows/android.yml, docs/avd-ci.sh]
+    paths-ignore:
+      - .github/workflows/android.yml
+      - docs/avd-ci.sh
+      - .github/workflows/update-handoff.yml
+      - packaging/windows/update-handoff.*
   pull_request:
   workflow_dispatch:
 permissions:
