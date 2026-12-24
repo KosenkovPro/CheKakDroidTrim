@@ -1151,7 +1151,7 @@ mod tool_contracts {
                     args[key] = value.clone();
                     let readable = match (name, key.as_str(), value.as_str().unwrap()) {
                         ("preview" | "validate_plan", "to", _)
-                        | ("knowledge", "evidence", _)
+                        | ("knowledge" | "analyze_device", "evidence", _)
                         | ("snapshot", "action", "list")
                         | ("performance", "action", "history" | "show" | "compare")
                         | ("restore_selected", "action", "preview")
@@ -1199,7 +1199,7 @@ mod tool_contracts {
                 }
             }
         }
-        assert_eq!(choices, 130);
-        assert_eq!(inspect_allowed, 23);
+        assert_eq!(choices, 133);
+        assert_eq!(inspect_allowed, 26);
     }
 }

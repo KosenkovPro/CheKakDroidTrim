@@ -593,3 +593,7 @@ if ($LASTEXITCODE) { throw 'build failed' }
 $env:TRIM_COVERAGE_EXE = Join-Path $env:CARGO_TARGET_DIR 'release/CheKakDroidTrim.exe'
 node docs/performance-lab.cjs
 ```
+
+## Сопоставление базы знаний с профилем
+
+На изолированной сборке Windows x64 задайте TRIM_COVERAGE_EXE. Единственным подключением должен быть одноразовый Api36 на emulator-5584 с профилями 0 и 10, выбранным профилем 0 и стандартным Pixel Launcher. Запустите `node docs/knowledge-lab.cjs --profile`. Тест переключает выбранный профиль приложения и в конце возвращает профиль 0. Он сопоставляет отчёт MCP с CLI в inspect, проверяет состояния, коды версий и назначение HOME в профиле 0 через ADB, смену профиля в MCP и отказ до полной синхронизации после retry. После остановки эмулятора запустите `python -I docs/check-knowledge-offline.py` с пустым списком ADB. Сверяются 39 ссылок и отсутствие полей устройства в обычном поиске. Доступность внешних сайтов эти тесты не проверяют.

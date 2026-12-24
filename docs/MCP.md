@@ -684,7 +684,15 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 .\CheKakDroidTrim.exe --call knowledge '{"query":"systemui","evidence":"guard","detailed":true}' --access inspect
 ```
 
-В ветке разработки при `detailed=true` каждая запись содержит `packageReference`. Такую же запись возвращает `explain_package` в `knowledgeRecord`. Поля `url`, `kind` и `checked` указывают на источник точного идентификатора пакета и дату сверки. Вид `aospManifest` обозначает манифест конкретной версии Android, `aospSource` указывает на код или метку выпуска AOSP, `playListing` ведёт на страницу приложения в Google Play, `vendorDocumentation` указывает на документацию производителя. Для записей без внешней ссылки возвращается null. Справочник встроен в приложение. Сетевой запрос при поиске не выполняется.
+Для сверки базы с последней синхронизацией нажмите «Сверить с профилем» в Центре. В MCP и CLI используйте `analyze_device` с явными serial и user. Задайте `knowledgeQuery` (пустая строка для всей базы) или `evidence` (all, guard, editorial). Без этих фильтров возвращается прежний отчёт диагностики.
+
+```powershell
+CheKakDroidTrim --call analyze_device '{"serial":"emulator-5584","user":0,"knowledgeQuery":"","evidence":"all"}' --access inspect
+```
+
+В `inventory` указаны сборка, профиль и его серийный номер, количество совпадений и отсутствующих записей среди результатов поиска. Поле `roleIssues` перечисляет роли, которые не удалось проверить. В `entries[].observation` возвращаются наличие в системном списке, состояние, versionCode и роль. Удалённое из профиля приложение может остаться в списке. Отсутствие совпадения или роли не доказывает безопасность удаления. При неполной синхронизации, неизвестной сборке или неподтверждённой идентичности профиля повторите sync. Поиск `knowledge` по-прежнему работает автономно.
+
+В ветке разработки при `detailed=true` каждая запись содержит `packageReference`. Такую же запись возвращает `explain_package` в `knowledgeRecord`. Поля `url`, `kind` и `checked` указывают на источник точного идентификатора пакета и дату сверки. Вид `aospManifest` обозначает манифест конкретной версии Android, `aospSource` указывает на код или метку выпуска AOSP, `playListing` ведёт на страницу приложения в Google Play, `vendorDocumentation` указывает на документацию производителя, `integrationSource` ведёт к коду сторонней интеграции. Для записей без внешней ссылки возвращается null. Справочник встроен в приложение. Сетевой запрос при поиске не выполняется.
 
 По умолчанию сохраняется ответ в виде массива пар `[package, [nameRu, nameEn, impactRu, impactEn]]`. С `detailed=true` результат содержит версию, общее число записей до фильтрации, запрос, фильтр и массив entries. В каждой записи есть дата редакции updated, источник текста source и при наличии правило ruleSource. Для `explain_package` поле knowledgeRecord содержит ту же запись или null. Поле knowledge сохраняет прежний формат.
 

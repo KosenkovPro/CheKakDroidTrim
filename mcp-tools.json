@@ -454,10 +454,17 @@
   },
   {
     "name": "analyze_device",
-    "description": "Inventory summary and protected roles",
+    "description": "Inventory summary and protected roles. Set knowledgeQuery (empty for all) or evidence with explicit serial and user to compare the bundled knowledge base with the active profile at last sync. Unlisted packages and unknown roles are not evidence of absence.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "knowledgeQuery": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string",
+          "enum": ["all", "guard", "editorial"]
+        },
         "serial": {
           "type": "string"
         },

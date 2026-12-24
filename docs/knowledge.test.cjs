@@ -91,10 +91,11 @@ test("legacy shape, bilingual queries and evidence filters", () => {
 test("exact package references remain separate from protection and catalog updates", () => {
   const entries = query({ detailed: true }).entries;
   const refs = entries.filter((row) => row.packageReference);
-  assert.equal(refs.length, 35);
+  assert.equal(refs.length, 39);
   const sources = read("../knowledge/README.md");
   assert.equal(refs.filter((r) => r.packageReference.kind === "aospSource").length, 3);
-  assert.equal(refs.filter((r) => r.packageReference.kind === "vendorDocumentation").length, 11);
+  assert.equal(refs.filter((r) => r.packageReference.kind === "vendorDocumentation").length, 12);
+  assert.equal(refs.filter((r) => r.packageReference.kind === "integrationSource").length, 3);
   const aosp = refs.filter((row) => row.packageReference.kind === "aospManifest");
   assert.equal(aosp.length, 16);
   for (const row of refs) {
@@ -116,10 +117,14 @@ test("exact package references remain separate from protection and catalog updat
       if (kind === "aospSource") {
         assert.equal(link.host, "android.googlesource.com");
         assert.match(link.pathname, /\/(?:[a-f0-9]{40}\/.*\.java|refs\/tags\/aml_per_341011100)$/);
+      } else if (kind === "integrationSource") {
+        assert.equal(link.host, "github.com");
+        assert.match(link.pathname, /^\/TelegramMessenger\/Telegram-Android\/blob\/[0-9a-f]{40}\/.*\/NotificationBadge\.java$/);
+        assert.match(link.hash, /^#L\d+$/);
       } else {
         assert.equal(kind, "vendorDocumentation");
         assert(["developer.android.com", "developer.huawei.com", "developer.honor.com",
-          "dev.mi.com", "docs.samsungknox.com", "www.samsung.com"].includes(link.host));
+          "dev.mi.com", "zhuti.designer.intl.xiaomi.com", "docs.samsungknox.com", "www.samsung.com"].includes(link.host));
       }
     }
   }
@@ -133,4 +138,34 @@ test("exact package references remain separate from protection and catalog updat
   } finally {
     ctx.loadKnowledge(data);
   }
+});
+
+test("knowledge observations are scoped to a complete profile and never persist", () => {
+  const c = vm.createContext({ T: (_, en) => en });
+  for (const script of ["firmware", "knowledge"])
+    vm.runInContext(read("../ui/" + script + ".js"), c);
+  c.loadKnowledge(data);
+  const id = "com.miui.home";
+  const scan = {
+    serial: "avd", sdk: 36, props: { "ro.build.fingerprint": "rom" },
+    meta: { profileGenerations: { 0: 0, 10: 12 }, versions: { 10: { [id]: "123" } } },
+    roles: { 0: { [id]: "home" }, 10: {} }, roleIssues: { 10: ["browser"] },
+  };
+  const user = { id: 10, rows: { [id]: "Uninstalled" }, issues: [] };
+  const args = { serial: "avd", user: 10, knowledgeQuery: id };
+  const run = (a = args, s = scan, u = user) =>
+    JSON.parse(JSON.stringify(c.compareKnowledge(a, s, u)));
+  const r = run();
+  assert.equal(r.inventory.generation, 12);
+  assert.deepEqual(r.inventory.roleIssues, ["browser"]);
+  assert.deepEqual(r.entries[0].observation,
+    { listed: true, state: "Uninstalled", versionCode: "123", role: null });
+  assert.equal(run({...args, knowledgeQuery: "com.android.egg"}).inventory.unlisted, 1);
+  for (const change of [{ user: 0 }, { serial: "other" }, { user: undefined }])
+    assert.throws(() => run({...args, ...change}), /sync required/);
+  for (const change of [{ meta: {} }, { props: {} }, { roleIssues: {} }])
+    assert.throws(() => run(args, {...scan, ...change}), /sync required/);
+  for (const change of [{ cached: true }, { issues: ["denied"] }])
+    assert.throws(() => run(args, scan, {...user, ...change}), /sync required/);
+  assert(!("observation" in c.knowledgeRecord(id)));
 });

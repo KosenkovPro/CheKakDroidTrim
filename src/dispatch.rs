@@ -402,6 +402,7 @@ pub(super) fn run(
     }
     let policy = guard::mode(dir, s);
     let mut roles = std::collections::BTreeMap::new();
+    let mut role_issues = std::collections::BTreeMap::new();
     if matches!(job, Job::Scan | Job::Preview { .. } | Job::Apply { .. }) {
         for uid in d
             .users
@@ -409,7 +410,13 @@ pub(super) fn run(
             .filter(|u| u.issues.is_empty())
             .filter_map(|u| u.id)
         {
-            roles.insert(uid, guard::roles(t, s, uid));
+            if matches!(job, Job::Scan) {
+                let (found, missing) = guard::role_report(t, s, uid);
+                roles.insert(uid, found);
+                role_issues.insert(uid, missing);
+            } else {
+                roles.insert(uid, guard::roles(t, s, uid));
+            }
         }
     }
     match job {
@@ -504,6 +511,7 @@ pub(super) fn run(
             v["oem"] = oem::detect(t, &d);
             v["oem"]["firmware"] = v["meta"]["firmware"].clone();
             v["roles"] = json!(roles);
+            v["roleIssues"] = json!(role_issues);
             v["critical"] = json!(
                 d.users
                     .iter()

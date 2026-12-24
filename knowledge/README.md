@@ -24,7 +24,7 @@ Publish a reviewed catalog by merging it into main. Retain schema 1, the exact s
 
 ## Package ID sources
 
-В 14 дополнительных источниках сверено написание идентификатора. Семь страниц Huawei и HONOR проверены с включённым JavaScript в Edge, включая главу AIDL в руководстве HMS Core. Для остальных семи источников проверен текст страниц по указанным адресам. Метка AOSP перечисляет компоненты выпуска. Ссылки на код показывают, где Android использует идентификатор. Эти свидетельства не подтверждают наличие приложения в конкретной прошивке.
+Для 18 дополнительных записей сверено написание идентификатора. Семь страниц Huawei и HONOR проверены с включённым JavaScript в Edge, включая главу AIDL в руководстве HMS Core. Для остальных источников проверен текст страниц или код по указанным адресам. Три ссылки на Telegram подтверждают использование идентификаторов в интеграции счётчика уведомлений. Это сторонние сведения, подтверждение от производителей пока не получено. Метка AOSP перечисляет компоненты выпуска. Ссылки на код показывают, где Android использует идентификатор. Эти свидетельства не подтверждают наличие приложения в конкретной прошивке.
 
 | Пакет | Источник |
 |---|---|
@@ -37,6 +37,10 @@ Publish a reviewed catalog by merging it into main. Retain schema 1, the exact s
 | `com.hihonor.appmarket` | [HONOR · Intent](https://developer.honor.com/en/doc/guides/100889) |
 | `com.sec.android.app.launcher` | [Samsung Knox Configure](https://www.samsung.com/ae/b2b-faqs/samsung-knox/how-do-i-set-a-custom-launcher-with-the-navigation-bar-using-knox-configure/) |
 | `com.samsung.android.honeyboard` | [Samsung Knox Manage · клавиатура](https://docs.samsungknox.com/admin/knox-manage/kbas/kba-671-how-to-add-keyboard-language-kiosk/) |
+| `com.miui.home` | [Xiaomi · MIUI Theme Editor](https://zhuti.designer.intl.xiaomi.com/tutorial/guide/) |
+| `com.asus.launcher` | [Telegram · ASUS](https://github.com/TelegramMessenger/Telegram-Android/blob/3d718c8d36b0d0eb521c22c09bbc23a4aa3d98d1/TMessagesProj/src/main/java/org/telegram/messenger/NotificationBadge.java#L117) |
+| `com.oppo.launcher` | [Telegram · OPPO](https://github.com/TelegramMessenger/Telegram-Android/blob/3d718c8d36b0d0eb521c22c09bbc23a4aa3d98d1/TMessagesProj/src/main/java/org/telegram/messenger/NotificationBadge.java#L252) |
+| `com.sonyericsson.home` | [Telegram · Sony](https://github.com/TelegramMessenger/Telegram-Android/blob/3d718c8d36b0d0eb521c22c09bbc23a4aa3d98d1/TMessagesProj/src/main/java/org/telegram/messenger/NotificationBadge.java#L360) |
 | `com.miui.securitycenter` | [Xiaomi · пример проверки устройства](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2255) |
 | `com.google.android.packageinstaller` | [AOSP · AppIntegrityManagerServiceImpl](https://android.googlesource.com/platform/frameworks/base/%2B/0fd43f11e8718c43346e5af5b2b08a949347e352/services/core/java/com/android/server/integrity/AppIntegrityManagerServiceImpl.java) |
 | `com.google.android.apps.nexuslauncher` | [AOSP · NexusLauncherStrategy](https://android.googlesource.com/platform/platform_testing/%2B/0cc3725d598665548a2b7576558ce6b06b1abec3/libraries/launcher-helper/src/android/support/test/launcherhelper/NexusLauncherStrategy.java) |

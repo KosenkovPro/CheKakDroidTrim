@@ -6,6 +6,10 @@ const knowledgeIndex = new Map();
 // These links document the exact package identifier only. Catalog updates
 // cannot supply or override links to external sites.
 const packageReferences = new Map(Object.entries({
+  "com.miui.home": "https://zhuti.designer.intl.xiaomi.com/tutorial/guide/",
+  "com.asus.launcher": "https://github.com/TelegramMessenger/Telegram-Android/blob/3d718c8d36b0d0eb521c22c09bbc23a4aa3d98d1/TMessagesProj/src/main/java/org/telegram/messenger/NotificationBadge.java#L117",
+  "com.oppo.launcher": "https://github.com/TelegramMessenger/Telegram-Android/blob/3d718c8d36b0d0eb521c22c09bbc23a4aa3d98d1/TMessagesProj/src/main/java/org/telegram/messenger/NotificationBadge.java#L252",
+  "com.sonyericsson.home": "https://github.com/TelegramMessenger/Telegram-Android/blob/3d718c8d36b0d0eb521c22c09bbc23a4aa3d98d1/TMessagesProj/src/main/java/org/telegram/messenger/NotificationBadge.java#L360",
   "com.android.vending": "https://developer.android.com/distribute/marketing-tools/linking-to-google-play?hl=en",
   "com.google.android.apps.nexuslauncher": "https://android.googlesource.com/platform/platform_testing/%2B/0cc3725d598665548a2b7576558ce6b06b1abec3/libraries/launcher-helper/src/android/support/test/launcherhelper/NexusLauncherStrategy.java",
   "com.google.android.packageinstaller": "https://android.googlesource.com/platform/frameworks/base/%2B/0fd43f11e8718c43346e5af5b2b08a949347e352/services/core/java/com/android/server/integrity/AppIntegrityManagerServiceImpl.java",
@@ -51,7 +55,9 @@ function packageReference(id) {
       ? "playListing"
       : url.startsWith("https://android.googlesource.com/")
         ? url.endsWith("/AndroidManifest.xml") ? "aospManifest" : "aospSource"
-        : "vendorDocumentation",
+        : url.startsWith("https://github.com/")
+          ? "integrationSource"
+          : "vendorDocumentation",
     checked: "2026-12-24",
   };
 }
@@ -115,6 +121,7 @@ function knowledgeSources(entry) {
           playListing: "Google Play",
           aospSource: T("Исходники и метки AOSP", "AOSP source and tags"),
           vendorDocumentation: T("Документация производителя", "Vendor documentation"),
+          integrationSource: T("Сторонняя интеграция · Telegram", "Third-party integration · Telegram"),
         }[ref.kind]) +
         " · " + esc(ref.checked) +
         "</p><code>" + esc(ref.url) + "</code>"
@@ -147,6 +154,63 @@ function searchKnowledge({
     entries: matches.map((entry) => knowledgeRecord(entry.package)),
   };
 }
+function invalidateKnowledgeComparison() {
+  if (report && report.includes('"inventory"')) {
+    const data = JSON.parse(report);
+    if (data?.mode === "knowledge" && data.inventory) report = "";
+  }
+}
+function compareKnowledge(args, scan, profile) {
+  const generation = profileGeneration(scan, profile.id);
+  const { fingerprint, sdk } = buildInfo(scan);
+  const missing = scan.roleIssues?.[profile.id];
+  if (!args.serial || args.serial !== scan.serial || args.user !== profile.id ||
+      !Number.isInteger(profile.id) || profile.cached || profile.issues.length ||
+      generation === null || !fingerprint || !Array.isArray(missing))
+    throw T("Нужна полная синхронизация устройства и профиля", "Full device and profile sync required");
+  const result = searchKnowledge({
+    query: args.knowledgeQuery, evidence: args.evidence, detailed: true,
+  });
+  const versions = scan.meta.versions?.[profile.id];
+  const roles = scan.roles?.[profile.id];
+  let listed = 0;
+  for (const entry of result.entries) {
+    const id = entry.package;
+    const found = Object.hasOwn(profile.rows, id);
+    if (found) listed++;
+    entry.observation = {
+      listed: found,
+      state: found ? profile.rows[id] : null,
+      versionCode: found && versions && Object.hasOwn(versions, id) ? versions[id] : null,
+      role: roles && Object.hasOwn(roles, id) ? roles[id] : null,
+    };
+  }
+  result.inventory = { serial: scan.serial, user: profile.id, generation, fingerprint, sdk,
+    listed, unlisted: result.entries.length - listed, roleIssues: missing };
+  return result;
+}
+
+function knowledgeInventory(info) {
+  if (!info) return "";
+  return "<p><strong>" + T("При последней синхронизации", "At last sync") +
+    "</strong> · " + esc(info.serial) + " · #" + info.user + " · serialNo " +
+    info.generation + "</p><p><code>" + esc(info.fingerprint) + "</code></p><p>" +
+    T("В системном списке", "In system list") + " · " + info.listed + " · " +
+    T("Не найдены", "Not listed") + " · " + info.unlisted + "</p>" +
+    (info.roleIssues.length ? "<p>" + T("Не удалось проверить роли", "Could not check roles") +
+      " · " + esc(info.roleIssues.join(", ")) + "</p>" : "") +
+    "<p>" + T("Пакеты, удалённые из профиля, могут остаться в списке. Отсутствие записи или роли не доказывает безопасность удаления.",
+      "Packages removed from this profile may remain listed. A missing entry or role does not establish that removal is safe.") + "</p>";
+}
+
+function knowledgeObservation(row) {
+  if (!row) return "";
+  return '<p class="knowledgeObservation"><strong>' +
+    (row.listed ? esc(stateName(row.state)) : T("Нет в системном списке", "Not in system list")) +
+    "</strong>" + (row.versionCode ? " · versionCode " + esc(row.versionCode) : "") +
+    (row.role ? " · " + T("Роль", "Role") + " · " + esc(row.role) : "") + "</p>";
+}
+
 function knowledgeLabel(level) {
   if (level === "guard")
     return T("Есть явное правило защиты", "Explicit protection rule");
@@ -203,6 +267,7 @@ function knowledgePanel(data) {
       "Protection rules are checked against the app code. They do not establish that a package is present on a firmware build. Check profile roles and dependencies before making changes.",
     ) +
     "</p>" +
+    knowledgeInventory(data.inventory) +
     (data.entries.length
       ? ""
       : '<p role="status">' + T("Совпадений нет", "No matches") + "</p>") +
@@ -215,7 +280,7 @@ function knowledgePanel(data) {
           esc(item.name) +
           "</strong> · <code>" +
           esc(entry.package) +
-          "</code><p>" +
+          "</code>" + knowledgeObservation(entry.observation) + "<p>" +
           esc(item.impact) +
           "</p><small>" +
           esc(knowledgeLabel(entry.evidence)) +

@@ -216,6 +216,7 @@ function changeDevice(v) {
   stale = false;
 }
 async function sync(wait = false) {
+  invalidateKnowledgeComparison();
   let count = 0;
   waiting = wait;
   do {
@@ -1441,6 +1442,9 @@ async function action(k) {
     });
   if (k === "retry")
     return task(async () => {
+      invalidateKnowledgeComparison();
+      // Profile-only reads do not refresh role, version or identity evidence.
+      if (d.roleIssues) delete d.roleIssues[user.id];
       const result = await run("Profile", { user: user.id });
       if (!result.issues.length) {
         Object.assign(

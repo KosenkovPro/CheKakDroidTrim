@@ -444,7 +444,9 @@ With a root manifest.json of up to 512 KiB, inspect_archive checks package_name,
 
 ## Package ID sources
 
-Open the sources under a Knowledge result, or request `knowledge` with `detailed=true` through MCP or CLI. Where available, `packageReference` gives the URL, kind (`aospManifest`, `aospSource`, `playListing` or `vendorDocumentation`) and date checked. Otherwise it is null. The app uses a bundled exact-ID lookup without contacting the source. These sources identify packages only. They do not certify a firmware, verify installed binaries or authorize removal.
+In Center, select **Compare with profile** after a full sync. MCP and CLI clients can call `analyze_device` with the active `serial`, `user` and either `knowledgeQuery` (empty for all) or `evidence` (all, guard, editorial). The report shows the last scan's build, profile generation, matched and unlisted counts, and unavailable role checks in `inventory`. Each `observation` includes system list membership, state, available version code and detected role. Removed packages can remain listed. Missing observations do not imply safety. The separate `knowledge` tool stays offline.
+
+Open the sources under a Knowledge result, or request `knowledge` with `detailed=true` through MCP or CLI. Where available, `packageReference` gives the URL, kind (`aospManifest`, `aospSource`, `playListing`, `vendorDocumentation` or third-party `integrationSource`) and date checked. Otherwise it is null. The app uses a bundled exact-ID lookup without contacting the source. These sources identify packages only. They do not certify a firmware, verify installed binaries or authorize removal.
 
 ## Device approvals and archived profile identity
 

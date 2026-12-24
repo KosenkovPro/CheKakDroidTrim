@@ -468,10 +468,13 @@ async function extra(name, a = {}) {
       }
       return { serial, mode: access() };
     case "analyze_device":
+      if (a.knowledgeQuery !== undefined || a.evidence !== undefined)
+        return compareKnowledge(a, d, user);
       return {
         ...overview(),
         oem: d.oem,
         roles: d.roles,
+        roleIssues: d.roleIssues,
         critical: d.critical,
         counts: rows.reduce(
           (v, r) => ({ ...v, [r.risk]: (v[r.risk] || 0) + 1 }),
@@ -1557,6 +1560,7 @@ function center(card) {
       T("База знаний", "Knowledge base"),
       knowledgeFilter(),
       b("knowledge", T("Найти", "Search")),
+      d && user ? b("analyze_device:knowledge", T("Сверить с профилем", "Compare with profile")) : "",
       b(
         "knowledge_update:status",
         T("Версия и обновления", "Version and updates"),
@@ -1855,7 +1859,8 @@ async function centerAction(k) {
       throw "Check catalog first";
     a.digest = previous.digest;
   }
-  if (name === "knowledge") {
+  if (name === "knowledge" || (name === "analyze_device" && action === "knowledge")) {
+    if (name === "analyze_device") a.knowledgeQuery = a.query;
     a.detailed = true;
     a.evidence = field("evidence") || "all";
     knowledgeQuery = a.query;

@@ -533,6 +533,8 @@ const { chromium } = require("playwright-core"),
                     },
                     sdk: 36,
                     current: 10,
+                    serial: "TEST-A",
+                    roleIssues: { 10: ["example <role>"] },
                     meta: { profileGenerations: { 10: 12, 11: 15, 13: 16 } },
                     users: [
                       ...(window.batchRows ? [{
@@ -902,9 +904,24 @@ const { chromium } = require("playwright-core"),
     assert.match(await page.innerText("#knowledgeResults"), /System UI/);
     assert.match(await page.innerText("#knowledgeResults"), /src\/guard\.rs/);
     assert.match(await page.innerText("#knowledgeResults"), /SystemUI\/AndroidManifest\.xml/);
+    await page.click('[data-do="x:analyze_device:knowledge"]');
+    await page.waitForSelector("#knowledgeResults .knowledgeObservation");
+    const inventory = await page.evaluate(() => JSON.parse(report).inventory);
+    assert.equal(inventory.generation, 12);
+    assert.equal(inventory.user, 10);
+    assert.equal(inventory.fingerprint, "test-build");
+    assert.equal(inventory.unlisted, 1);
+    assert.match(await page.innerText("#knowledgeResults"), /example <role>/);
+    assert.equal(await page.locator("#knowledgeResults role").count(), 0);
+    await page.evaluate(async () => {
+      await task(() => sync());
+      if (report) throw Error("Profile comparison survived sync");
+    });
     await page.selectOption("#zevidence", "all");
     for (const [id, label, site] of [
       ["com.samsung.android.honeyboard", "Документация производителя", "docs.samsungknox.com"],
+      ["com.miui.home", "Документация производителя", "xiaomi.com"],
+      ["com.asus.launcher", "Сторонняя интеграция", "Telegram-Android"],
       ["com.google.android.apps.nexuslauncher", "Исходники и метки AOSP", "NexusLauncherStrategy.java"],
     ]) {
       await page.fill("#zsearch", id);

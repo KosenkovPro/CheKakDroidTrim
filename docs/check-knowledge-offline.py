@@ -51,15 +51,17 @@ def main():
     assert sum(r["kind"] == "aospManifest" for r in refs) == 16
     assert sum(r["kind"] == "playListing" for r in refs) == 5
     assert sum(r["kind"] == "aospSource" for r in refs) == 3
-    assert sum(r["kind"] == "vendorDocumentation" for r in refs) == 11
-    assert len(cli["entries"]) == 44 and len(refs) == 35
+    assert sum(r["kind"] == "vendorDocumentation" for r in refs) == 12
+    assert sum(r["kind"] == "integrationSource" for r in refs) == 3
+    assert len(cli["entries"]) == 44 and len(refs) == 39
+    assert "inventory" not in cli and all("observation" not in row for row in cli["entries"])
     guide = (Path(__file__).resolve().parents[1] / "knowledge" / "README.md").read_text("utf-8")
     expected = dict(re.findall(r"^\| `([^\x60]+)` \| \[.+?\]\((https://\S+)\) \|$", guide, re.M))
     actual = {
         row["package"]: ref["url"] for row in cli["entries"]
-        if (ref := row["packageReference"]) and ref["kind"] in {"vendorDocumentation", "aospSource"}
+        if (ref := row["packageReference"]) and ref["kind"] in {"vendorDocumentation", "aospSource", "integrationSource"}
     }
-    assert len(expected) == 14 and expected == actual
+    assert len(expected) == 18 and expected == actual
     print("PASS offline CLI and MCP", len(cli["entries"]), "records,", len(refs), "package references")
 
 
