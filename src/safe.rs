@@ -633,6 +633,7 @@ mod tests {
                 current: Some(10),
                 verdict: health::State::Ok,
                 checks: vec![],
+                inventory: vec![],
             })
         };
         let result = recovery_report(rows(), profile(&d, 10), ok());

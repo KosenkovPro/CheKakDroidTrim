@@ -24,6 +24,16 @@ pub struct Report {
     pub current: Option<u32>,
     pub verdict: State,
     pub checks: Vec<Check>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inventory: Vec<InventoryEvidence>,
+}
+#[derive(Debug, Serialize)]
+pub struct InventoryEvidence {
+    profile: Option<u32>,
+    counts: Vec<usize>,
+    conflicts: BTreeMap<String, usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recheck: Option<&'static str>,
 }
 impl Report {
     fn new(profile: u32, current: Option<u32>) -> Self {
@@ -33,6 +43,7 @@ impl Report {
             current,
             verdict: State::Ok,
             checks: vec![],
+            inventory: vec![],
         }
     }
     fn add(&mut self, key: &'static str, state: State, detail: impl Into<String>) {
@@ -171,9 +182,64 @@ fn recent(raw: &str, now: u64, user: u32) -> (State, String) {
     }
 }
 
+// An explicit diagnostic can collect one additional observation. Never replace
+// the original verdict or retry inside a write/recovery precondition.
+pub fn diagnose(t: &mut impl Transport, d: &Scan, user: u32) -> Report {
+    let mut report = inspect(t, d, user);
+    if report.inventory.is_empty() || report.verdict == State::Failed {
+        return report;
+    }
+    let next = crate::scan(t, &d.serial);
+    for evidence in &mut report.inventory {
+        evidence.recheck = Some(match &next {
+            Err(_) => "unavailable",
+            Ok(fresh) => compare_inventory(d, fresh, evidence.profile),
+        });
+    }
+    report
+}
+
+fn compare_inventory(d: &Scan, fresh: &Scan, profile: Option<u32>) -> &'static str {
+    let fingerprint = d.props.get("ro.build.fingerprint");
+    if profile.is_none() || fingerprint.is_none() || d.current.is_none() {
+        return "unavailable";
+    }
+    if d.serial != fresh.serial
+        || d.current != fresh.current
+        || fingerprint != fresh.props.get("ro.build.fingerprint")
+    {
+        return "contextChanged";
+    }
+    let Some(before) = d.users.iter().find(|p| p.id == profile) else {
+        return "unavailable";
+    };
+    let Some(after) = fresh.users.iter().find(|p| p.id == profile) else {
+        return "contextChanged";
+    };
+    if before.name != after.name || before.work != after.work {
+        "contextChanged"
+    } else if !after.conflicts.is_empty() {
+        "conflicting"
+    } else if profile_check(after) == State::Ok {
+        "consistent"
+    } else {
+        "unavailable"
+    }
+}
+
 pub fn inspect(t: &mut impl Transport, d: &Scan, user: u32) -> Report {
     let s = &d.serial;
     let mut r = Report::new(user, d.current);
+    for u in &d.users {
+        if !u.conflicts.is_empty() {
+            r.inventory.push(InventoryEvidence {
+                profile: u.id,
+                counts: u.counts.clone(),
+                conflicts: u.conflicts.clone(),
+                recheck: None,
+            });
+        }
+    }
     let boot = match shell(t, s, "getprop sys.boot_completed").as_deref() {
         Ok("1") => State::Ok,
         Ok("0" | "") => State::Failed,
@@ -338,10 +404,83 @@ mod tests {
         assert!(profile.issues.is_empty());
         assert_eq!(profile.rows["a"], Status::Unknown);
         assert_eq!(profile.rows["b"], Status::Disabled);
+        assert_eq!(profile.conflicts, [("1111".into(), 1)].into());
         assert_eq!(profile_check(profile), State::Unknown);
         let fresh = crate::scan(&mut crate::tests::Fake, "A").unwrap();
         assert_eq!(profile_check(&fresh.users[0]), State::Ok);
         assert_eq!(profile_check(profile), State::Unknown);
+        assert_eq!(compare_inventory(&first, &fresh, Some(10)), "consistent");
+        assert_eq!(compare_inventory(&first, &first, Some(10)), "conflicting");
+        assert_eq!(compare_inventory(&first, &fresh, Some(999)), "unavailable");
+        let mut other = fresh.clone();
+        other.users[0].work = !other.users[0].work;
+        assert_eq!(
+            compare_inventory(&first, &other, Some(10)),
+            "contextChanged"
+        );
+        other = fresh.clone();
+        other.current = Some(999);
+        assert_eq!(
+            compare_inventory(&first, &other, Some(10)),
+            "contextChanged"
+        );
+        other = fresh.clone();
+        other.props.clear();
+        assert_eq!(
+            compare_inventory(&first, &other, Some(10)),
+            "contextChanged"
+        );
+        let mut reused = profile.clone();
+        crate::inventory(&mut crate::tests::Fake, "A", &mut reused);
+        assert_eq!(reused.rows, fresh.users[0].rows);
+        assert_eq!(reused.counts, fresh.users[0].counts);
+        assert!(reused.conflicts.is_empty());
+    }
+    #[test]
+    fn diagnostic_recheck_is_bounded_and_cannot_clear_the_first_warning() {
+        struct Replay {
+            reads: usize,
+            offline: bool,
+        }
+        impl Transport for Replay {
+            fn run(&mut self, a: &[&str]) -> crate::R<String> {
+                if a == ["devices", "-l"] {
+                    self.reads += 1;
+                    assert_eq!(self.reads, 1);
+                    if self.offline {
+                        return Err("offline".into());
+                    }
+                }
+                if self.reads == 0 {
+                    return Device { fail: "" }.run(a);
+                }
+                crate::tests::Fake.run(a)
+            }
+        }
+        let mut d = crate::scan(&mut crate::tests::Fake, "A").unwrap();
+        d.users.truncate(1);
+        let mut t = Replay {
+            reads: 0,
+            offline: false,
+        };
+        assert!(diagnose(&mut t, &d, 10).inventory.is_empty());
+        d.users[0].rows.insert("secret.app".into(), Status::Unknown);
+        d.users[0].conflicts.insert("1100".into(), 1);
+        assert_eq!(inspect(&mut t, &d, 10).inventory[0].recheck, None);
+        assert_eq!(t.reads, 0);
+        for offline in [false, true] {
+            let mut t = Replay { reads: 0, offline };
+            let report = diagnose(&mut t, &d, 10);
+            assert_eq!(t.reads, 1);
+            assert_eq!(report.verdict, State::Unknown);
+            assert_eq!(
+                report.inventory[0].recheck,
+                Some(if offline { "unavailable" } else { "consistent" })
+            );
+            let json = serde_json::to_string(&report).unwrap();
+            assert!(!json.contains("secret.app"));
+            assert!(json.contains("1100"));
+        }
     }
     struct Device {
         fail: &'static str,

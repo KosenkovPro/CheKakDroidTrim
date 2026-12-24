@@ -55,6 +55,8 @@ The hypothetical after states include blocked targets. Check blocks, reasons, is
 
 Use System services in the control center or call `system_health` over MCP or CLI with optional serial and user matching the synchronized target. A fresh read checks boot completion, profile inventories, Package Manager, Activity Manager, input service, telephony if advertised, SystemUI process, home, settings and permission handlers, selected keyboard, crash indicators and ADB connectivity. Resolving enabled handlers does not test their entire functionality. The verdict prioritizes failed over unknown over ok. Telephony can be notApplicable. A disconnected previously selected device returns only a failed ADB check.
 
+When successful package queries disagree, `system_health` includes an `inventory` entry for each affected `profile`. The four `counts` and the digits of each `conflicts` key follow the same order of known, installed, enabled and disabled packages. Each value counts packages with this pattern. For example, `1111` means both enabled and disabled, while `1100` means installed with neither state. The summary omits package names. Unless a check failed, one additional read records `recheck` as `consistent`, `conflicting`, `contextChanged` or `unavailable`. The initial verdict stands. Sync again before making changes. Checks during application and recovery never trigger this extra scan.
+
 The crashLoop indicator samples up to 500 event buffer entries within 120 seconds of device time. Three or more crashes or ANRs of the same kind for one process trigger failed. One or two trigger unknown. An empty sample cannot rule out failures. Raw event messages are omitted from reports and diagnostic logs.
 
 ### Verified changes and emergency restore

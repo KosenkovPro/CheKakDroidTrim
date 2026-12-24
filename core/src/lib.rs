@@ -345,6 +345,8 @@ pub struct Profile {
     pub rows: Rows,
     pub issues: Vec<String>,
     pub counts: Vec<usize>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub conflicts: BTreeMap<String, usize>,
 }
 #[derive(Serialize, Clone, Default, Debug)]
 pub struct Scan {
@@ -356,6 +358,10 @@ pub struct Scan {
     pub sdk: Option<u32>,
 }
 pub fn inventory(t: &mut impl Transport, s: &str, u: &mut Profile) {
+    u.rows.clear();
+    u.counts.clear();
+    u.issues.clear();
+    u.conflicts.clear();
     let suffix = u.id.map(|v| format!(" --user {v}")).unwrap_or_default();
     let mut lists = vec![];
     let mut union = BTreeSet::new();
@@ -389,7 +395,17 @@ pub fn inventory(t: &mut impl Transport, s: &str, u: &mut Profile) {
             [true, true, true, false] => Enabled,
             [true, true, false, true] => Disabled,
             [true, false, false, false] => Uninstalled,
-            _ => Unknown,
+            flags => {
+                if u.issues.is_empty() {
+                    // Counts only. Never include package names in diagnostics.
+                    let key: String = flags
+                        .map(|v| if v { '1' } else { '0' })
+                        .into_iter()
+                        .collect();
+                    *u.conflicts.entry(key).or_default() += 1;
+                }
+                Unknown
+            }
         };
         u.rows
             .insert(p, if u.issues.is_empty() { state } else { Unknown });

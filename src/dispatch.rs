@@ -258,7 +258,7 @@ pub(super) fn run(
     }
     if let Job::SystemHealth { user } = job {
         let report = match scan(t, s) {
-            Ok(d) => health::inspect(t, &d, user),
+            Ok(d) => health::diagnose(t, &d, user),
             Err(e) if e == "offline" => health::Report::disconnected(user),
             Err(e) => return Err(e),
         };

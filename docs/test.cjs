@@ -267,6 +267,10 @@ const { chromium } = require("playwright-core"),
                 mode: "system_health",
                 profile: a.job.user,
                 verdict: "unknown",
+                inventory: [
+                  { profile: 10, counts: [8, 6, 4, 3], conflicts: { "1111": 1 }, recheck: "consistent" },
+                  { profile: 12, counts: [7, 5, 3, 1], conflicts: { "1100": 1 }, recheck: "conflicting" },
+                ],
                 checks: [
                   { key: "keyboard", state: "unknown", detail: "<private>" },
                 ],
@@ -1043,6 +1047,9 @@ const { chromium } = require("playwright-core"),
     assert(
       !health.includes("<private>") && health.includes("&#60;private&#62;"),
     );
+    assert(health.includes("активные, отключённые"));
+    assert(health.includes("При повторном чтении списки согласованы."));
+    assert(health.includes("При повторном чтении остались расхождения."));
     const profilePanel = await page.evaluate(async () => {
       const v = await mcpTool("profile_dependencies", {
         user: 10,

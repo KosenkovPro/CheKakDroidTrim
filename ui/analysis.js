@@ -1896,6 +1896,36 @@ function analysisPanel(data, raw) {
       '">' +
       esc(status[k] || k) +
       "</strong>";
+    const observations = (data.inventory || []).map((item) => {
+      const lists = [
+        T("все известные", "all known"),
+        T("установленные", "installed"),
+        T("активные", "enabled"),
+        T("отключённые", "disabled"),
+      ];
+      const next = {
+        consistent: T("При повторном чтении списки согласованы.", "The second read was consistent."),
+        conflicting: T("При повторном чтении остались расхождения.", "The second read still found conflicts."),
+        contextChanged: T("Устройство, сборка или профиль изменились.", "Device, build or profile changed."),
+        unavailable: T("Повторное чтение не дало надёжного результата.", "The second read was inconclusive."),
+      };
+      return (
+        '<section class="warn"><strong>' +
+        T("Расхождения в списках пакетов", "Conflicting package lists") +
+        " · #" + esc(item.profile ?? "?") + "</strong><p>" +
+        lists.map((label, i) => label + " " + esc(item.counts[i])).join(" · ") +
+        "</p><ul>" +
+        Object.entries(item.conflicts).map(([mask, count]) =>
+          "<li>" + T("Пакетов", "Packages") + " · " + esc(count) +
+          " — " + T("только в списках", "only in") + " " +
+          lists.filter((_, i) => mask[i] === "1").join(", ") + "</li>"
+        ).join("") +
+        "</ul><p>" + (next[item.recheck] || "") + " " +
+        T("Первая оценка сохранена. Синхронизируйте устройство перед изменениями.",
+          "The initial verdict is retained. Sync the device before making changes.") +
+        "</p></section>"
+      );
+    });
     return (
       "<h3>" +
       T("Системные службы", "System services") +
@@ -1910,6 +1940,7 @@ function analysisPanel(data, raw) {
         "Checks component availability. Crash and ANR indicators sample the last 500 event entries within 120 seconds. An empty sample does not guarantee stability.",
       ) +
       "</p>" +
+      observations.join("") +
       data.checks
         .map(
           (x) =>

@@ -1,5 +1,23 @@
 //! Read-only smoke test for isolated CI emulators.
-use trim_core::{Adb, Status, devices, health, scan, shell};
+use trim_core::{Adb, Status, Transport, devices, health, scan, shell};
+
+struct ConflictingRead<'a, T> {
+    inner: &'a mut T,
+    disabled_reads: usize,
+}
+
+impl<T: Transport> Transport for ConflictingRead<'_, T> {
+    fn run(&mut self, args: &[&str]) -> trim_core::R<String> {
+        let mut output = self.inner.run(args)?;
+        if args.ends_with(&["pm", "list", "packages", "-s", "-d", "--user", "0"]) {
+            self.disabled_reads += 1;
+            if self.disabled_reads == 1 {
+                output.push_str("\npackage:android\n");
+            }
+        }
+        Ok(output)
+    }
+}
 
 #[test]
 #[ignore = "Only the isolated TrimMatrix AVD on port 5592"]
@@ -48,7 +66,7 @@ fn system_inventory_and_health() {
     );
     assert!(owner.issues.is_empty());
     assert_eq!(owner.rows.get("android"), Some(&Status::Enabled));
-    let report = health::inspect(&mut t, &d, 0);
+    let report = health::diagnose(&mut t, &d, 0);
     println!("{}", serde_json::to_string(&report).unwrap());
     assert_eq!(report.checks.len(), 13);
     for key in [
@@ -73,4 +91,19 @@ fn system_inventory_and_health() {
         health::inspect(&mut t, &d, 900).verdict,
         health::State::Failed
     );
+
+    // Alter only a local copy of one response. Android stays unmodified.
+    let mut simulated = ConflictingRead {
+        inner: &mut t,
+        disabled_reads: 0,
+    };
+    let inconsistent = scan(&mut simulated, serial).unwrap();
+    let report = health::diagnose(&mut simulated, &inconsistent, 0);
+    assert_eq!(simulated.disabled_reads, 2);
+    let evidence = serde_json::to_value(&report).unwrap();
+    println!("Simulated inventory conflict: {}", evidence["inventory"]);
+    assert_eq!(report.verdict, health::State::Unknown);
+    assert_eq!(evidence["inventory"][0]["profile"], 0);
+    assert_eq!(evidence["inventory"][0]["conflicts"]["1111"], 1);
+    assert_eq!(evidence["inventory"][0]["recheck"], "consistent");
 }
