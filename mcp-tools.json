@@ -578,7 +578,7 @@
   },
   {
     "name": "compare_devices",
-    "description": "Compare same profile on another connected device",
+    "description": "Compare profile states on a second device. otherUser defaults to the current profile number. detailed adds both devices, versionCode differences, missing rows and unavailable version counts.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -590,6 +590,12 @@
         },
         "other": {
           "type": "string"
+        },
+        "otherUser": {
+          "type": "integer"
+        },
+        "detailed": {
+          "type": "boolean"
         }
       },
       "required": [

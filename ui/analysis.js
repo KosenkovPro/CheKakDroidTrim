@@ -1133,6 +1133,7 @@ function analysisPanel(data, raw) {
       esc(data.noticeSha256) + "</pre>" + detail
     );
   if (data?.mode === "compare_packages") return comparisonPanel(data) + detail;
+  if (data?.mode === "compare_devices") return deviceComparisonPanel(data) + detail;
   if (
     [
       "performance_history",

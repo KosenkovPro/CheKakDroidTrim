@@ -197,11 +197,20 @@ const watchdog = setTimeout(() => {
   app.stdin.end();
   process.exitCode = 1;
 }, 1200000);
+let peerReport;
 app.on("close", (code) => {
   clearTimeout(watchdog);
   if (code !== 0 || pending.size) process.exitCode = 1;
   for (const { reject } of pending.values()) reject(Error("MCP process ended"));
   pending.clear();
+  if (peerReport && !process.exitCode) {
+    guard();
+    const cli = execFileSync(exe, ["--call", "compare_devices", JSON.stringify(peerReport.arg)], {
+      encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024,
+    });
+    assert.deepEqual(JSON.parse(cli), peerReport.data);
+    console.log("PASS CLI and MCP profile reports match");
+  }
 });
 async function checkLibrary(run) {
   const base = { serial, user: 0, package: pkg, run };
@@ -698,6 +707,27 @@ async function main() {
     assert.equal(s.policy, "read");
     assert(Array.isArray(await tool("history", { limit: 3 })));
     const direct = await tool("compare_devices", { other });
+    if (process.env.TRIM_TWIN_PROFILE === "10") {
+      const arg = { serial, user:0, other, otherUser:10, detailed:true };
+      guard();
+      const same = await tool("compare_devices", {serial, user:0, other, detailed:true});
+      assert.equal(same.target.profile,0);
+      assert.equal(same.counts.states,direct.filter(x=>x.before && x.after).length);
+      const data = await tool("compare_devices",arg);
+      assert.equal(data.source.serial,serial);
+      assert.equal(data.source.profile,0);
+      assert.equal(data.target.serial,other);
+      assert.equal(data.target.profile,10);
+      assert.equal(data.total,data.entries.length + data.counts.identical);
+      const egg = data.entries.find(x=>x.package===pkg);
+      assert(egg && egg.before==="Enabled" && egg.after==="Disabled" && egg.stateChanged);
+      assert.equal(egg.version,"same");
+      assert(egg.sourceCode && egg.sourceCode===egg.targetCode);
+      await assert.rejects(tool("compare_devices",{...arg,otherUser:9876}), /Profile unavailable|Профиль недоступен/);
+      await tool("sync",{serial});
+      peerReport = {arg, data};
+      console.log("PASS peer profile",data.total,data.counts,egg.sourceCode);
+    }
     assert(Array.isArray(direct));
     if (process.env.TRIM_TWIN_DIFFERENCE === pkg) {
       assert.deepEqual(direct.find(row => row.package === pkg), {

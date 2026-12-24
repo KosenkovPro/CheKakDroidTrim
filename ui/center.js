@@ -941,16 +941,20 @@ async function extra(name, a = {}) {
       return packageComparison(serial, profile, entries, !!a.differencesOnly);
     }
     case "compare_devices": {
-      if (!devices.some((x) => x[0] === a.other && x[1] === "device"))
-        throw "Select connected device";
+      const source = user, scan = d, first = serial, peer = a.other, peerProfile = a.otherUser ?? profile;
+      if (!Number.isInteger(peerProfile) || peerProfile < 0 || peerProfile > 0xffffffff)
+        throw T("Неверный номер профиля", "Invalid profile number");
+      if (first === peer || !devices.some((x) => x[0] === peer && x[1] === "device"))
+        throw T("Выберите второе подключённое устройство", "Select another connected device");
       const other = await invoke("run", {
-          id: ++op,
-          serial: a.other,
-          job: { kind: "Scan" },
-        }),
-        u = other.users.find((x) => x.id === profile && !x.issues.length);
-      if (!u || user.issues.length) throw "Profile unavailable";
-      return diff(user.rows, u.rows);
+        id: ++op, serial: peer, job: { kind: "Scan" },
+      });
+      const u = other.users.find((x) => x.id === peerProfile);
+      if (stop) throw "cancelled";
+      if (stale || user !== source || d !== scan || serial !== first ||
+          !u || u.issues.length || u.cached || source.issues.length || source.cached)
+        throw T("Профиль недоступен или данные устарели", "Profile unavailable or stale");
+      return a.detailed ? deviceComparison(scan, other, source, u, first, peer) : diff(source.rows, u.rows);
     }
     case "ota_report":
     case "changes": {
@@ -1509,10 +1513,11 @@ function center(card) {
           b("ota_report", T("Прошивка и OTA", "Firmware and OTA")),
           select(
             "zdevice",
-            devices.filter((x) => x[0] !== serial).map((x) => [x[0], x[0]]),
+            devices.filter((x) => x[0] !== serial && x[1] === "device").map((x) => [x[0], x[0]]),
             "",
             T("Второе устройство", "Second device"),
           ),
+          input("otherProfile", T("Профиль второго устройства", "Second device profile"), "number", user.id),
           b("compare_devices", T("Сравнить устройства", "Compare devices")),
         ) +
         pane(
@@ -1619,6 +1624,13 @@ async function centerAction(k) {
   if (name === "clientAccess") return clientAccessAction(action);
   if (name === "reference") return referenceAction(action, k.split(":")[3]);
   if (name === "explore") return exploreAction(action, k.split(":")[3]);
+  if (name === "devicePage") {
+    const data = JSON.parse(report);
+    if (data.mode !== "compare_devices") return;
+    $("#deviceComparison").outerHTML = deviceComparisonPanel(data, Number(action));
+    $("#deviceComparison").focus();
+    return;
+  }
   if (name === "cmpPage") {
     const data = JSON.parse(report);
     if (data.mode !== "compare_packages") return;
@@ -1657,6 +1669,11 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "compare_devices") {
+    a.detailed = true;
+    const input = $("#zotherProfile");
+    a.otherUser = input?.validity?.badInput ? NaN : Number(input?.value || user.id);
+  }
   if (["dependency_tree", "dependency_paths"].includes(name)) {
     if (action === "graph") a.package = field("graphRoot");
     a.query = "";

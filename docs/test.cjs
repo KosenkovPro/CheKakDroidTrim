@@ -547,6 +547,11 @@ const { chromium } = require("playwright-core"),
                 path: "adb",
                 cats: [{ data, format: "NG", rejected: [] }],
               };
+            if (cmd === "run" && a.job.kind === "Scan" && a.serial === "TEST-B")
+              return {
+                serial: "TEST-B", sdk: 35, props: { "ro.product.model": "<script>bad</script>" },
+                users: [{ id: 12, issues: [], rows: { "aaa.only.right": "Enabled" } }],
+              };
             if (cmd === "run")
               return a.job.kind === "List"
                 ? { version: "adb test", devices: [["TEST-A", "device"]] }
@@ -1074,6 +1079,30 @@ const { chromium } = require("playwright-core"),
     assert(
       await page.evaluate(() => !window.updatedCatalog && !$("dialog").open),
     );
+    await page.evaluate(() => {
+      window.previousDevices = devices;
+      devices = [...devices, ["TEST-B", "device"], ["TEST-OFF", "offline"]];
+      render();
+    });
+    assert.equal(await page.locator("#zdevice option[value=TEST-OFF]").count(), 0);
+    await page.selectOption("#zdevice", "TEST-B");
+    await page.fill("#zotherProfile", "12");
+    await page.click('[data-do="x:compare_devices"]');
+    await page.waitForSelector("#deviceComparison");
+    assert.equal(await page.locator("#deviceComparison tbody tr").count(), 50);
+    assert.equal(await page.locator("#deviceComparison script").count(), 0);
+    assert.match(await page.innerText("#deviceComparison"), /TEST-B · #12/);
+    assert.match(await page.innerText("#deviceComparison tbody tr:first-child"), /aaa.only.right/);
+    assert.equal(await page.locator("#deviceComparison tbody tr:first-child button").count(), 0);
+    await page.click('[data-do="x:devicePage:1"]');
+    assert(await page.evaluate(() => document.activeElement.id === "deviceComparison"));
+    assert.doesNotMatch(await page.innerText("#deviceComparison"), /aaa.only.right/);
+    await page.evaluate(() => {
+      devices = window.previousDevices;
+      delete window.previousDevices;
+      report = "";
+      render();
+    });
     await page.check("#zdiffOnly");
     await page.click('[data-do="x:compare_packages"]');
     await page.waitForSelector("#pkgComparison");
