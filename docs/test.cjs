@@ -1523,6 +1523,16 @@ const { chromium } = require("playwright-core"),
     await page.waitForSelector(".perfGrid");
     assert.equal(await page.locator(".perfGraph circle").count(), 2);
     assert.equal(await page.locator(".perfGraph line").count(), 0);
+    const readings = page.locator(".perfReadings summary").first();
+    await readings.focus();
+    await page.keyboard.press("Enter");
+    const table = page.getByRole("table", { name: "CPU · %" });
+    await table.waitFor({ timeout: 3000 });
+    assert.equal(await table.getByRole("columnheader").count(), 3);
+    assert.deepEqual(await table.getByRole("rowheader").allTextContents(), ["1","2","3"]);
+    assert.deepEqual(await table.locator("tbody td:last-child").allTextContents(), ["30","Счётчик уменьшился","10"]);
+    await page.keyboard.press("Space");
+    assert.equal(await table.isVisible(), false);
     const gapText = await page.innerText(".perfGrid");
     assert.match(gapText, /Счётчик уменьшился · № 2/);
     assert.match(gapText, /Нет доступа · № 2/);

@@ -531,6 +531,24 @@ body.compact .item small {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
+.perfReadings {
+  margin-top: 8px;
+}
+.perfReadings table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.perfReadings :is(td, th) {
+  padding: 6px 3px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.perfReadings th:first-child {
+  width: 3ch;
+}
 .perfGraph svg {
   display: block;
   width: 100%;

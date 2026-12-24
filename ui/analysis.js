@@ -527,12 +527,37 @@ function performancePanel(data) {
     ["badInterval", T("Некорректный интервал", "Invalid interval")],
     ["overflow", T("Переполнение счётчика", "Counter overflow")],
   ]);
+  const reasonFor = (code) =>
+    causes.get(code) ?? T("Причина неизвестна", "Unknown reason");
+  const readings = (key, label) => {
+    const rows = data.samples.map((row, i) => {
+      const n = row.metrics[key];
+      const code = row.counterIssues?.[key];
+      const value = Number.isFinite(n)
+        ? fmt(n)
+        : code
+          ? reasonFor(code)
+          : T("Нет данных", "Unavailable");
+      return (
+        '<tr><th scope="row">' + (i + 1) + "</th><td>" + stamp(row.at) +
+        "</td><td>" + value + "</td></tr>"
+      );
+    });
+    return (
+      '<details class="perfReadings"><summary>' +
+      T("Все замеры", "All readings") + " · " + label +
+      '</summary><table aria-label="' + label + '"><thead><tr><th scope="col">№</th>' +
+      '<th scope="col">' + T("Время", "Time") + '</th><th scope="col">' +
+      T("Значение", "Value") + "</th></tr></thead><tbody>" +
+      rows.join("") + "</tbody></table></details>"
+    );
+  };
   const graph = (key, label) => {
     const gaps = new Map();
     data.samples.forEach((row, i) => {
       const code = row.counterIssues?.[key];
       if (!code || Number.isFinite(row.metrics?.[key])) return;
-      const reason = causes.get(code) ?? T("Причина неизвестна", "Unknown reason");
+      const reason = reasonFor(code);
       if (!gaps.has(reason)) gaps.set(reason, []);
       gaps.get(reason).push(i + 1);
     });
@@ -615,6 +640,7 @@ function performancePanel(data) {
       fmt(stats.max) +
       "</small>" +
       notes +
+      readings(key, label) +
       "</div>"
     );
   };

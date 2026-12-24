@@ -22,6 +22,29 @@ module.exports = async function reports(page) {
     );
     const ids = [root, child, child + "x", child + "y"];
     const source = "<script>" + root.repeat(30);
+    const title = "<script>" + root;
+    const series = {
+      id: root,
+      target: { package: title, user: 0 },
+      build: child,
+      startedAt: 1,
+      intervalMs: 1000,
+      count: 3,
+    };
+    const kit = {
+      folder: title,
+      manifest: {
+        serial: root,
+        profile: 0,
+        profileGeneration: 123,
+        packages: ids,
+      },
+    };
+    const element = {
+      tag: "provider",
+      attrs: { "android:name": title, "android:authorities": child },
+    };
+    const file = { name: root };
     window.reportFixtures = [
       {
         mode: "compare_packages",
@@ -50,17 +73,110 @@ module.exports = async function reports(page) {
         },
       },
       renamed,
+      {
+        mode: "performance_history",
+        series: [series, { ...series, id: child }],
+      },
+      {
+        mode: "performance_series",
+        ...series,
+        summary: { cpuPct: { min: 0, max: 100, median: 50, count: 2 } },
+        samples: Array.from({ length: 3 }, (_, i) => ({
+          at: 1,
+          elapsedMs: 1000,
+          metrics: i === 1 ? {} : { cpuPct: 50 * i },
+          counterIssues: i === 1 ? { cpuPct: "counterReset" } : {},
+          topRss: [{ name: title, pid: 1, rssKiB: 1024 }],
+        })),
+      },
+      { mode: "performance_comparison", target: series.target, delta: {} },
+      {
+        mode: "privacy_profile",
+        package: title,
+        profile: 10,
+        setting: child,
+        from: "allow",
+        to: "deny",
+        preset: "background",
+      },
+      { mode: "restore_sources", snapshots: [title], batches: [child] },
+      {
+        mode: "restore_selected",
+        profile: 10,
+        action: "preview",
+        notes: [title],
+        applicable: ids,
+      },
+      {
+        mode: "archive_transfer",
+        action: "export",
+        package: root,
+        archiveId: child,
+        files: [file],
+        path: title,
+        transferId: child,
+      },
+      {
+        mode: "oem_catalog",
+        count: 1,
+        families: [
+          { family: title, brands: ids, properties: ids, prefixes: ids },
+        ],
+      },
+      {
+        mode: "system_health",
+        profile: 0,
+        verdict: "unknown",
+        checks: [{ key: "systemUi", state: "unknown", detail: title }],
+      },
+      {
+        mode: "apk_manifest",
+        package: root,
+        parts: [
+          { file, manifest: { attrs: { package: root }, children: [element] } },
+        ],
+      },
+      {
+        mode: "apk_components",
+        package: root,
+        parts: [
+          {
+            file,
+            components: [
+              {
+                kind: "provider",
+                name: title,
+                attrs: element.attrs,
+                filters: [],
+              },
+            ],
+            declarations: [element],
+          },
+        ],
+      },
+      { mode: "recovery_kit", ...kit },
+      { mode: "safe_apply", profile: 0, snapshot: child, kit, error: title },
+      {
+        mode: "emergency_restore",
+        profile: 0,
+        snapshot: child,
+        recovery: {
+          items: [{ package: root, error: title }],
+          health: { Err: title },
+        },
+      },
     ];
     tab = 5;
     return saved;
   });
+  const count = await page.evaluate(() => window.reportFixtures.length);
   for (const en of [false, true]) {
     for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5]) {
       await page.setViewportSize({
         width: Math.floor(1280 / scale),
         height: Math.floor(720 / scale),
       });
-      for (const index of [0, 1, 2]) {
+      for (let index = 0; index < count; index++) {
         const failures = await page.evaluate(
           ({ index, en }) => {
             pref.en = en;
@@ -71,7 +187,7 @@ module.exports = async function reports(page) {
               detail.open = true;
             const failures = [];
             for (const el of document.querySelectorAll(
-              "html,main,.page,.card,#centerReport,#centerReport :is(h3,h4,pre,button,.reportList,.depNode,.row)",
+              "html,main,.page,.card,#centerReport,#centerReport :is(h3,h4,pre,button,.reportList,.depNode,.row,.perfGrid,.perfGraph,summary)",
             ))
               if (el.scrollWidth > el.clientWidth + 1)
                 failures.push([
@@ -79,6 +195,26 @@ module.exports = async function reports(page) {
                   el.scrollWidth - el.clientWidth,
                 ]);
             if (panel.querySelector("script")) failures.push("unescaped");
+            if (window.reportFixtures[index].mode === "performance_series") {
+              const values = [
+                ...panel.querySelectorAll(".perfReadings tbody td:last-child"),
+              ];
+              if (
+                values.length !== 3 ||
+                values[0].textContent !== "0" ||
+                values[1].textContent !==
+                  (en ? "Counter decreased" : "Счётчик уменьшился")
+              )
+                failures.push("reading table");
+            }
+            if (index >= 3) {
+              const copy = panel.cloneNode(true);
+              copy
+                .querySelectorAll("pre[aria-label=JSON]")
+                .forEach((el) => el.remove());
+              if (!copy.textContent.includes("<script>"))
+                failures.push("missing literal label");
+            }
             if (index === 0) {
               const scroller = $(".cmpScroll");
               if (scroller.clientHeight - $("thead").offsetHeight < 80)
@@ -192,6 +328,8 @@ module.exports = async function reports(page) {
     render();
   }, saved);
   console.log(
-    "PASS 42 RU/EN report layouts, comparison focus and DEX scrolling",
+    "PASS " +
+      count * 14 +
+      " RU/EN report layouts, comparison focus and DEX scrolling",
   );
 };
