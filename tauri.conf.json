@@ -1,6 +1,6 @@
 {
   "productName": "CheKakDroidTrim",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "identifier": "store.chekak.droidtrim",
   "build": {
     "frontendDist": "ui"

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target" / "coverage"
@@ -41,7 +42,7 @@ def test_lines(path):
     return excluded
 
 
-def measure(package, target, label, llvm, tmp, corpus=False, public_release=False, avd=False, recovery=False):
+def measure(package, target, label, llvm, tmp, corpus=False, public_release=False, avd=False, recovery=False, fresh=False):
     # Optimize only third-party dependencies to make real archive roundtrips affordable.
     flags = [] if label == "core" else [
         "--config", "profile.test.package.scrypt.opt-level=3",
@@ -88,7 +89,10 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         profiles.append(installer)
     objects = []
     if avd:
-        config = json.dumps({"identifier":"store.chekak.droidtrim.lab"})
+        identifier = "store.chekak.droidtrim.lab"
+        if fresh:
+            identifier = "store.chekak.droidtrim.coveragetest" + str(time.time_ns())
+        config = json.dumps({"identifier":identifier})
         run("cargo", "rustc", "--locked", "-p", package, *target,
                      "--release", "--features", "tauri/custom-protocol",
                      "--message-format=json-render-diagnostics", "--", "-C", "instrument-coverage",
@@ -100,11 +104,16 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         app = candidates[0]
         objects = ["-object", app]
         suites = ["access-lab", "tasks-lab", "manifest-cli", "links-cli", "impact-cli"]
-        if recovery:
+        if fresh:
+            suites = ["safe-cli", *suites, "bridge-loss"]
+        elif recovery:
             suites.extend(["bridge-loss", "safe-cli"])
         for suite in suites:
             env = {**os.environ, "TRIM_COVERAGE_EXE":str(app),
                    "LLVM_PROFILE_FILE":str(tmp/f"{suite}-%p-%m.profraw")}
+            if fresh:
+                env["TRIM_COVERAGE_ID"] = identifier
+            print("Starting", suite, flush=True)
             print(run("node", f"docs/{suite}.cjs", env=env).strip())
             extra = list(tmp.glob(f"{suite}-*.profraw"))
             if not extra or any(not f.stat().st_size for f in extra):
@@ -142,7 +151,10 @@ def main():
     parser.add_argument("--public-release", action="store_true", help="Check a published installer with gh without launching it")
     parser.add_argument("--avd", action="store_true", help="Windows only, disposable Api36 emulator-5584, access and task labs")
     parser.add_argument("--recovery", action="store_true", help="With --avd, disable and restore com.android.egg in user 0")
+    parser.add_argument("--fresh", action="store_true", help="Use a new recovery fixture preconfigured for safe mode")
     args = parser.parse_args()
+    if args.fresh and not args.recovery:
+        parser.error("--fresh requires --recovery")
     if args.recovery and not args.avd:
         parser.error("--recovery requires --avd")
     if args.avd and (os.name != "nt" or args.core_only):
@@ -156,12 +168,13 @@ def main():
         tmp = Path(directory)
         files = measure("trim-core", ["--lib"], "core", llvm, tmp)
         if not args.core_only:
-            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery))
+            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery, args.fresh))
     core = {p.relative_to(ROOT).as_posix() for p in (ROOT/"core"/"src").rglob("*.rs") if p.name!="tests.rs"}
     groups = {"core":(core,80)}
     if not args.core_only:
         groups["critical"] = (CRITICAL,90)
     report = {"recovery":args.recovery,"avd":args.avd,"publicRelease":args.public_release,"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
+    report["fresh"] = args.fresh
     for group,(paths,minimum) in groups.items():
         missing = paths-files.keys()
         if missing:

@@ -1,4 +1,4 @@
-# CheKakDroidTrim 1.6.0
+# CheKakDroidTrim 1.6.1
 
 A desktop manager for Android system packages using ADB without root. Get a [release](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) for Windows x64 or ARM64, Linux x64 or ARM64, or macOS Intel or Apple Silicon. On Windows the portable executable still uses the local application data directory. Windows requires WebView2.
 
@@ -22,7 +22,7 @@ Windows publisher signing and Apple notarization are unavailable. Verify SHA256S
 
 ## Highlights in 1.6
 
-82 MCP tools, 23 task-enabled operations, dependency maps, impact previews, emergency recovery kits, encrypted versioned APK backups, reversible privacy controls, performance comparisons and DEX method views. On Windows, the app can rebuild a failed WebView2 window once before it accepts commands. For status alone, the desktop bridge returns JSON-RPC error -32001 after 30 seconds without a response. CLI status exits with code 5 on that timeout. Late replies are discarded. No device action is retried.
+82 MCP tools, 23 task-enabled operations, dependency maps, impact previews, emergency recovery kits, encrypted versioned APK backups, reversible privacy controls, performance comparisons and DEX method views. On Windows, the app can rebuild a failed WebView2 window up to twice before it accepts commands. For status alone, the desktop bridge returns JSON-RPC error -32001 after 30 seconds without a response. CLI status exits with code 5 on that timeout. Late replies are discarded. A device change is never replayed automatically.
 
 ## Version 1.5
 
@@ -315,7 +315,7 @@ Use a separate process configuration for each client. Open Center → MCP client
   Once the current operation finishes, you can revoke write access with `policy` and mode `read` for the selected serial even if the device is offline or the inventory is stale. Revocation does not refresh the inventory. Run `sync` before making further changes.
 - `--allow-tools status,sync,packages` narrows the chosen mode. Use comma-separated exact names without spaces. Invalid, duplicate or unavailable names fail startup. Leaving the UI field empty omits the option.
 
-In the development branch a dedicated thread writes WebView replies. Keep reading stdout while requests are in flight. The window can still process status during a temporary pause, but the client must resume reading to receive replies. A full queue (64 waiting replies) or a failed write requests cancellation and session exit with code 3. Check state and history before retrying a change.
+In 1.6.1 a dedicated thread writes WebView replies. Keep reading stdout while requests are in flight. The window can still process status during a temporary pause, but the client must resume reading to receive replies. A full queue (64 waiting replies) or a failed write requests cancellation and session exit with code 3. Check state and history before retrying a change.
 
 Check tools/list for effective schemas and `_meta["store.chekak/access"]`. The bundled registry documents all tools. These process controls do not isolate devices or redact tool responses. A client with independent OS process execution can start a different process.
 

@@ -23,6 +23,21 @@ const enabled = () =>
   "package:" + pkg;
 guard();
 assert(enabled());
+if (process.env.TRIM_COVERAGE_ID) {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const id = process.env.TRIM_COVERAGE_ID;
+  assert.match(id, /^store\.chekak\.droidtrim\.coveragetest\d+$/);
+  assert(fs.readFileSync(process.env.TRIM_COVERAGE_EXE).includes(Buffer.from(id)));
+  const root = path.join(process.env.LOCALAPPDATA, id);
+  fs.mkdirSync(root);
+  const key = require("node:crypto").createHash("sha256").update(serial).digest("hex");
+  const mode = path.join(root, "mode-" + key);
+  fs.writeFileSync(mode, "safe", { flag: "wx" });
+  process.on("exit", () => {
+    if (fs.readFileSync(mode, "utf8") === "safe") fs.writeFileSync(mode, "read");
+  });
+}
 const args = { user: 0, packages: [pkg] };
 try {
   assert.equal(call("policy", { mode: "safe" }).mode, "safe");

@@ -14,6 +14,8 @@ async function exercise() {
       dirname(dirname(exe)) === resolve("target/coverage"),
   );
   const version = require("../tauri.conf.json").version;
+  const id = process.env.TRIM_COVERAGE_ID || "store.chekak.droidtrim.lab";
+  assert.match(id, /^store\.chekak\.droidtrim\.(lab|coveragetest\d+)$/);
   const ready = process.argv.includes("--ready");
   const count = process.argv.includes("--exhaust") ? 3 : process.argv.includes("--twice") ? 2 : 1;
   const triggers = ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);
@@ -43,7 +45,7 @@ async function exercise() {
         host.pid +
         "\" |Where-Object {$_.CommandLine.Contains('--webview-exe-name=lab.exe') -and $_.CommandLine.Contains('--webview-exe-version=" +
         version +
-        "') -and $_.CommandLine.Contains($env:LOCALAPPDATA+'\\store.chekak.droidtrim.lab\\EBWebView')})",
+        "') -and $_.CommandLine.Contains($env:LOCALAPPDATA+'\\" + id + "\\EBWebView')})",
       "if($child.Count -ne 1){throw 'Unexpected WebView2 child count'}",
       "$p=Get-Process -Id $child[0].ProcessId",
       "if($p.Path -ne $child[0].ExecutablePath -or [math]::Abs(($p.StartTime-$child[0].CreationDate).TotalMilliseconds) -ge 5){throw 'Child changed'}",
