@@ -1,5 +1,6 @@
 """Read-only CLI comparison against one disposable emulator."""
 import json
+import os
 import subprocess
 import sys
 
@@ -9,7 +10,7 @@ def run(*args):
 
 
 def call(name, **args):
-    return json.loads(run("target/lab.exe", "--call", name, json.dumps(args)))
+    return json.loads(run(os.getenv("TRIM_COVERAGE_EXE", "target/lab.exe"), "--call", name, json.dumps(args)))
 
 
 serial = "emulator-" + sys.argv[1]

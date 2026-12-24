@@ -464,15 +464,8 @@ pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
         cancel();
         // A pipe client may close stdin immediately after its last ping.
         // Flush replies already accepted, but bound shutdown if stdout stalls.
-        let (done, drained) = std::sync::mpsc::channel();
-        if queue_output(app.clone(), move |_| {
-            let _ = done.send(());
-        }) {
-            let ok = drained
-                .recv_timeout(std::time::Duration::from_secs(5))
-                .is_ok();
-            finish_app(&app, if ok { 0 } else { 3 });
-        }
+        let ok = drain_output(&WRITER, std::time::Duration::from_secs(5));
+        finish_app(&app, if ok { 0 } else { 3 });
     });
     true
 }
@@ -481,6 +474,34 @@ pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
 // Keep callback order (including the terminal CLI task reply) and bound
 // pending output if the reader disappears without closing the pipe.
 type OutputJob = Box<dyn FnOnce() + Send>;
+static WRITER: std::sync::LazyLock<std::sync::mpsc::SyncSender<OutputJob>> =
+    std::sync::LazyLock::new(|| output_queue(64));
+
+// Only the stdin thread after EOF may wait for a queue slot. A flush
+// marker must not count as a 65th response or truncate accepted output.
+fn drain_output(
+    writer: &std::sync::mpsc::SyncSender<OutputJob>,
+    timeout: std::time::Duration,
+) -> bool {
+    use std::sync::mpsc::{TrySendError, channel};
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let (done, drained) = channel();
+    let mut marker: OutputJob = Box::new(move || {
+        let _ = done.send(());
+    });
+    loop {
+        let remaining = timeout.saturating_sub(start.elapsed());
+        match writer.try_send(marker) {
+            Ok(()) => return drained.recv_timeout(remaining).is_ok(),
+            Err(TrySendError::Full(job)) if !remaining.is_zero() => {
+                marker = job;
+                std::thread::sleep(remaining.min(Duration::from_millis(10)));
+            }
+            Err(_) => return false,
+        }
+    }
+}
 fn output_queue(capacity: usize) -> std::sync::mpsc::SyncSender<OutputJob> {
     let (writer, jobs) = std::sync::mpsc::sync_channel::<OutputJob>(capacity);
     std::thread::spawn(move || {
@@ -491,8 +512,6 @@ fn output_queue(capacity: usize) -> std::sync::mpsc::SyncSender<OutputJob> {
     writer
 }
 fn queue_output(app: AppHandle, work: impl FnOnce(AppHandle) + Send + 'static) -> bool {
-    static WRITER: std::sync::LazyLock<std::sync::mpsc::SyncSender<OutputJob>> =
-        std::sync::LazyLock::new(|| output_queue(64));
     let handle = app.clone();
     if WRITER.try_send(Box::new(move || work(handle))).is_err() {
         cancel();
@@ -587,7 +606,9 @@ fn blocked_writer_keeps_order_and_bounds_pending_work() {
         writer.try_send(Box::new(|| {})),
         Err(TrySendError::Full(_))
     ));
+    assert!(!drain_output(&writer, Duration::from_millis(5)));
     release.send(()).unwrap();
+    assert!(drain_output(&writer, limit));
     assert_eq!(received.recv_timeout(limit).unwrap(), 1);
     assert_eq!(received.recv_timeout(limit).unwrap(), 2);
 }

@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 
 def main():
@@ -46,6 +47,23 @@ def main():
             send("tools/call", dict(name="packages", arguments=dict(limit=500)), id=2)
             first = server.stdout.read(1)
             assert first == b"{"
+            if "--full-eof" in sys.argv:
+                for number in range(3, 67):
+                    send("ping", {}, id=number)
+                server.stdin.close()
+                time.sleep(1)
+                assert json.loads(first + server.stdout.readline())["id"] == 2
+                for number in range(3, 67):
+                    assert json.loads(server.stdout.readline()) == dict(jsonrpc="2.0", id=number, result={})
+                assert server.wait(timeout=10) == 0
+                print("PASS all 64 queued responses drained at EOF")
+                return
+            if "--overflow" in sys.argv:
+                for number in range(3, 68):
+                    send("ping", {}, id=number)
+                assert server.wait(timeout=12) == 3
+                print("PASS 65 queued replies exceed limit, exit code 3")
+                return
             if "--stalled-eof" in sys.argv:
                 server.stdin.close()
                 assert server.wait(timeout=12) == 3

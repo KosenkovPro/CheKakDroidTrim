@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -42,7 +43,7 @@ def test_lines(path):
     return excluded
 
 
-def measure(package, target, label, llvm, tmp, corpus=False, public_release=False, avd=False, recovery=False, fresh=False):
+def measure(package, target, label, llvm, tmp, corpus=False, public_release=False, avd=False, recovery=False, fresh=False, faults=False):
     # Optimize only third-party dependencies to make real archive roundtrips affordable.
     flags = [] if label == "core" else [
         "--config", "profile.test.package.scrypt.opt-level=3",
@@ -89,6 +90,19 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         profiles.append(installer)
     objects = []
     if avd:
+        if faults:
+            print("Starting guarded AVD rollback faults", flush=True)
+            extra = tmp / "faults.profraw"
+            try:
+                log = run(binary, "--ignored", "--exact", "safe::avd::drift_and_lost_write_reply",
+                          env={**os.environ, "TRIM_SAFE_AVD":"emulator-5584", "LLVM_PROFILE_FILE":str(extra)})
+            except subprocess.CalledProcessError as exc:
+                print(exc.output)
+                raise
+            if "test result: ok. 1 passed" not in log:
+                raise RuntimeError("Missing recovery fault test")
+            print(log.strip().splitlines()[-1])
+            profiles.append(extra)
         identifier = "store.chekak.droidtrim.lab"
         if fresh:
             identifier = "store.chekak.droidtrim.coveragetest" + str(time.time_ns())
@@ -104,17 +118,22 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         app = candidates[0]
         objects = ["-object", app]
         suites = ["access-lab", "tasks-lab", "manifest-cli", "links-cli", "impact-cli"]
-        if fresh:
+        if fresh and recovery:
             suites = ["safe-cli", *suites, "bridge-loss"]
+        elif fresh:
+            suites.append("bridge-loss")
         elif recovery:
             suites.extend(["bridge-loss", "safe-cli"])
-        for suite in suites:
+        commands = {s: ["node", f"docs/{s}.cjs"] for s in suites}
+        for flag in ("ping", "eof", "full-eof", "overflow", "stalled-eof", "disconnect"):
+            commands[f"reader-{flag}"] = [sys.executable, "-I", "docs/slow-reader.py", "--"+flag]
+        for suite, command in commands.items():
             env = {**os.environ, "TRIM_COVERAGE_EXE":str(app),
                    "LLVM_PROFILE_FILE":str(tmp/f"{suite}-%p-%m.profraw")}
             if fresh:
                 env["TRIM_COVERAGE_ID"] = identifier
             print("Starting", suite, flush=True)
-            print(run("node", f"docs/{suite}.cjs", env=env).strip())
+            print(run(*command, env=env).strip())
             extra = list(tmp.glob(f"{suite}-*.profraw"))
             if not extra or any(not f.stat().st_size for f in extra):
                 raise RuntimeError(f"Missing or empty profiles for {suite}")
@@ -151,12 +170,13 @@ def main():
     parser.add_argument("--public-release", action="store_true", help="Check a published installer with gh without launching it")
     parser.add_argument("--avd", action="store_true", help="Windows only, disposable Api36 emulator-5584, access and task labs")
     parser.add_argument("--recovery", action="store_true", help="With --avd, disable and restore com.android.egg in user 0")
-    parser.add_argument("--fresh", action="store_true", help="Use a new recovery fixture preconfigured for safe mode")
+    parser.add_argument("--faults", action="store_true", help="With --avd, exercise rollback by disabling and re-enabling egg and dreams.basic in user 0")
+    parser.add_argument("--fresh", action="store_true", help="Isolate the AVD suite in a new app directory. Only --recovery starts in safe mode")
     args = parser.parse_args()
-    if args.fresh and not args.recovery:
-        parser.error("--fresh requires --recovery")
-    if args.recovery and not args.avd:
-        parser.error("--recovery requires --avd")
+    if args.fresh and not args.avd:
+        parser.error("--fresh requires --avd")
+    if (args.recovery or args.faults) and not args.avd:
+        parser.error("--recovery and --faults require --avd")
     if args.avd and (os.name != "nt" or args.core_only):
         parser.error("--avd requires the desktop binary on Windows")
     if args.core_only and (args.apk_corpus or args.public_release):
@@ -168,13 +188,14 @@ def main():
         tmp = Path(directory)
         files = measure("trim-core", ["--lib"], "core", llvm, tmp)
         if not args.core_only:
-            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery, args.fresh))
+            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery, args.fresh, args.faults))
     core = {p.relative_to(ROOT).as_posix() for p in (ROOT/"core"/"src").rglob("*.rs") if p.name!="tests.rs"}
     groups = {"core":(core,80)}
     if not args.core_only:
-        groups["critical"] = (CRITICAL,90)
+        groups["critical"] = (CRITICAL | core,90)
     report = {"recovery":args.recovery,"avd":args.avd,"publicRelease":args.public_release,"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
     report["fresh"] = args.fresh
+    report["faults"] = args.faults
     for group,(paths,minimum) in groups.items():
         missing = paths-files.keys()
         if missing:
