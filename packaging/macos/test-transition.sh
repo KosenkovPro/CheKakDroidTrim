@@ -7,10 +7,10 @@ case "$(uname -m):$1" in
     *) exit 1 ;;
 esac
 work=$(mktemp -d "$RUNNER_TEMP/transition.XXXXXX")
-for version in 1.6.0 1.6.1; do
+for version in 1.6.1 1.7.0; do
     case "$version" in
-        1.6.0) commit=dbc13487526ec32d1f6676a034b870b8a70a1bc8 ;;
         1.6.1) commit=387468e6fd052e31a3069793a4e9cd9b3595e4bc ;;
+        1.7.0) commit=3713bf4378440edcea1da22a3c83b0c1b0dee3e7 ;;
     esac
     name="CheKakDroidTrim_${version}_$1.dmg"
     gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"
@@ -20,7 +20,7 @@ done
 unset GH_TOKEN
 app="$work/CheKakDroidTrim.app"
 mount="$work/image"
-for version in 1.6.0 1.6.1 1.6.0; do
+for version in 1.6.1 1.7.0 1.6.1; do
     hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$work/CheKakDroidTrim_${version}_$1.dmg"
     trap 'hdiutil detach "$mount"' EXIT
     if [[ -d $app ]]; then mv "$app" "$work/previous-$version.app"; fi

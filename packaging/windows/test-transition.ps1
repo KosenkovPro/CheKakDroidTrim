@@ -5,8 +5,8 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
     throw 'Only run on the disposable Windows runner for this repository'
 }
 $versions = [ordered]@{
-    '1.6.0' = 'dbc13487526ec32d1f6676a034b870b8a70a1bc8'
     '1.6.1' = '387468e6fd052e31a3069793a4e9cd9b3595e4bc'
+    '1.7.0' = '3713bf4378440edcea1da22a3c83b0c1b0dee3e7'
 }
 $repo = $env:GITHUB_REPOSITORY
 $dest = Join-Path $env:RUNNER_TEMP 'trim-msi-transition'
@@ -51,7 +51,7 @@ function Invoke-TrimPackage([string]$operation, [string]$path) {
 foreach ($language in 'en-US','ru-RU') {
     $installed = $null
     try {
-        foreach ($version in '1.6.0','1.6.1','1.6.0') {
+        foreach ($version in '1.6.1','1.7.0','1.6.1') {
             $prefix = Join-Path $dest "CheKakDroidTrim_${version}_${Architecture}"
             $msi = "${prefix}_$language.msi"
             Invoke-TrimPackage /i $msi
@@ -69,7 +69,7 @@ foreach ($language in 'en-US','ru-RU') {
 }
 $nsisExe = Join-Path $env:LOCALAPPDATA 'CheKakDroidTrim/CheKakDroidTrim.exe'
 if (Test-Path -LiteralPath $nsisExe) { throw 'Unexpected NSIS installation' }
-foreach ($version in '1.6.0','1.6.1','1.6.0') {
+foreach ($version in '1.6.1','1.7.0','1.6.1') {
     $prefix = Join-Path $dest "CheKakDroidTrim_${version}_${Architecture}"
     $process = Start-Process -FilePath "$prefix-setup.exe" -ArgumentList '/S /NS' -WindowStyle Hidden -PassThru
     if (!$process.WaitForExit(180000) -or $process.ExitCode -ne 0) { throw 'NSIS transition failed' }

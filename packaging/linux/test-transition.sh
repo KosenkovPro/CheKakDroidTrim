@@ -6,10 +6,10 @@ repo=KosenkovPro/CheKakDroidTrim
 cpu=$(dpkg --print-architecture)
 [[ $cpu == "$1" && ! -e /usr/bin/CheKakDroidTrim ]]
 work=$(mktemp -d)
-for version in 1.6.0 1.6.1; do
+for version in 1.6.1 1.7.0; do
     case "$version" in
-        1.6.0) commit=dbc13487526ec32d1f6676a034b870b8a70a1bc8 ;;
         1.6.1) commit=387468e6fd052e31a3069793a4e9cd9b3595e4bc ;;
+        1.7.0) commit=3713bf4378440edcea1da22a3c83b0c1b0dee3e7 ;;
     esac
     for suffix in "$cpu.deb" "$cpu.AppImage" "$(uname -m).rpm" "$cpu.flatpak"; do
         name="CheKakDroidTrim_${version}_$suffix"
@@ -31,7 +31,7 @@ mkdir -p "$state/backups"
 printf '{"fixture":true}' > "$state/backups/marker.json"
 mode="$state/mode-$(printf emulator-5584 | sha256sum | cut -d' ' -f1)"
 printf read > "$mode"
-for version in 1.6.0 1.6.1 1.6.0; do
+for version in 1.6.1 1.7.0 1.6.1; do
     base="$work/CheKakDroidTrim_${version}_$cpu"
     name=$(dpkg-deb -f "$base.deb" Package)
     sudo apt-get -y --allow-downgrades install "$base.deb"
@@ -53,7 +53,7 @@ set -o pipefail
 test ! -e /usr/bin/CheKakDroidTrim
 dnf -y install python3
 operation=install
-for version in 1.6.0 1.6.1 1.6.0; do
+for version in 1.6.1 1.7.0 1.6.1; do
     file="/input/CheKakDroidTrim_${version}_$(uname -m).rpm"
     dnf -y --setopt=install_weak_deps=False "$operation" "$file"
     test "$(rpm -q --qf '%{VERSION}' che-kak-droid-trim)" = "$version"
@@ -66,7 +66,7 @@ FEDORA
 sudo apt-get install -y flatpak dbus-x11
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user --noninteractive --no-related flathub org.gnome.Platform//50
-for version in 1.6.0 1.6.1 1.6.0; do
+for version in 1.6.1 1.7.0 1.6.1; do
     flatpak install --user --noninteractive --no-deps --bundle "$work/CheKakDroidTrim_${version}_$cpu.flatpak"
     dbus-run-session -- python3 -I "$work/$version/packaging/check-reference.py" flatpak run --user store.chekak.droidtrim
     echo "PASS $cpu Flatpak $version"
