@@ -229,7 +229,7 @@
   },
   {
     "name": "reboot",
-    "description": "Reboot with desktop confirmation and wait for Android",
+    "description": "Confirm on desktop, wait 12 seconds for package settings (cancellable), recheck device and profiles, reboot and wait for Android",
     "inputSchema": {
       "type": "object",
       "properties": {

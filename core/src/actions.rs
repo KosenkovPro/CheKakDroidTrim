@@ -1,8 +1,52 @@
 use super::*;
 pub fn reboot(t: &mut impl Transport, s: &str, stop: impl Fn() -> bool) -> R<Scan> {
-    let before = shell(t, s, "cat /proc/sys/kernel/random/boot_id")
-        .ok()
-        .filter(|v| !v.is_empty());
+    reboot_checked(t, s, stop, |_| Ok(()))
+}
+
+/// PackageManager can defer writing per-user restrictions. Allow time for
+/// persistence even when the change came from an earlier CLI process.
+pub fn reboot_checked<T: Transport>(
+    t: &mut T,
+    s: &str,
+    stop: impl Fn() -> bool,
+    validate: impl FnOnce(&mut T) -> R<()>,
+) -> R<Scan> {
+    reboot_after(t, s, Duration::from_secs(12), stop, validate)
+}
+
+fn reboot_after<T: Transport>(
+    t: &mut T,
+    s: &str,
+    delay: Duration,
+    stop: impl Fn() -> bool,
+    validate: impl FnOnce(&mut T) -> R<()>,
+) -> R<Scan> {
+    if stop() {
+        return Err("cancelled".into());
+    }
+    let boot_id = |t: &mut T| {
+        shell(t, s, "cat /proc/sys/kernel/random/boot_id")
+            .ok()
+            .filter(|v| !v.is_empty())
+    };
+    let before = boot_id(t);
+    let waiting = Instant::now();
+    while let Some(left) = delay.checked_sub(waiting.elapsed()) {
+        if stop() {
+            return Err("cancelled".into());
+        }
+        thread::sleep(left.min(Duration::from_millis(100)));
+    }
+    if stop() {
+        return Err("cancelled".into());
+    }
+    validate(t)?;
+    if before.is_some() && boot_id(t) != before {
+        return Err("Boot changed before reboot".into());
+    }
+    if stop() {
+        return Err("cancelled".into());
+    }
     t.run(&["-s", s, "reboot"])?;
     let start = Instant::now();
     let mut down = false;
@@ -305,17 +349,61 @@ mod tests {
                     ["-s", "A", "shell", "getprop", "sys.boot_completed"] => Ok("1".into()),
                     ["-s", "A", "shell", "cat", "/proc/sys/kernel/random/boot_id"] => {
                         self.0 += 1;
-                        Ok(if self.0 < 3 { "before" } else { "after" }.into())
+                        Ok(if self.0 < 4 { "before" } else { "after" }.into())
                     }
                     _ => crate::tests::Fake.run(a),
                 }
             }
         }
         let mut boot = Boot(0);
-        assert_eq!(reboot(&mut boot, "A", || false).unwrap().current, Some(10));
-        assert_eq!(boot.0, 3);
+        assert_eq!(
+            reboot_after(&mut boot, "A", Duration::ZERO, || false, |_| Ok(()))
+                .unwrap()
+                .current,
+            Some(10)
+        );
+        assert_eq!(boot.0, 4);
         assert_eq!(reboot(&mut boot, "A", || true).unwrap_err(), "cancelled");
     }
+    #[test]
+    fn cancelled_or_changed_target_never_receives_reboot() {
+        struct Before(u32);
+        impl Transport for Before {
+            fn run(&mut self, a: &[&str]) -> R<String> {
+                assert_eq!(
+                    a,
+                    ["-s", "A", "shell", "cat", "/proc/sys/kernel/random/boot_id"]
+                );
+                self.0 += 1;
+                Ok(self.0.to_string())
+            }
+        }
+        let mut t = Before(0);
+        let polls = std::cell::Cell::new(0);
+        let cancelled = reboot_checked(
+            &mut t,
+            "A",
+            || {
+                polls.set(polls.get() + 1);
+                polls.get() > 1
+            },
+            |_| panic!("no revalidation during cancellation"),
+        );
+        assert_eq!(cancelled.unwrap_err(), "cancelled");
+        assert_eq!(t.0, 1);
+        let failed = reboot_after(
+            &mut t,
+            "A",
+            Duration::ZERO,
+            || false,
+            |_| Err("profile replaced".into()),
+        );
+        assert_eq!(failed.unwrap_err(), "profile replaced");
+        assert_eq!(t.0, 2);
+        let changed = reboot_after(&mut t, "A", Duration::ZERO, || false, |_| Ok(()));
+        assert_eq!(changed.unwrap_err(), "Boot changed before reboot");
+    }
+
     #[test]
     fn versions() {
         let mut d = scan(&mut crate::tests::Fake, "A").unwrap();

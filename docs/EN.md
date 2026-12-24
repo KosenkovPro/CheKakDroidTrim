@@ -2,6 +2,8 @@
 
 A desktop manager for Android system packages using ADB without root. Get a [release](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) for Windows x64 or ARM64, Linux x64 or ARM64, or macOS Intel or Apple Silicon. On Windows the portable executable still uses the local application data directory. Windows requires WebView2.
 
+After local approval, reboot waits 12 seconds for Android to save package settings. You can cancel during the wait. The app rechecks the device, profiles and access mode before sending the command. Cancelling after dispatch only stops monitoring.
+
 ![Application list](light.png)
 
 ## First connection

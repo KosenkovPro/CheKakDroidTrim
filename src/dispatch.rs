@@ -541,7 +541,19 @@ pub(super) fn run(
             }
             Ok(json!(backup(dir, &d, meta)?))
         }
-        Job::Reboot { .. } => Ok(json!(reboot(t, s, stopped)?)),
+        Job::Reboot { context } => {
+            event(json!({"stage":"reboot","status":"waiting","ms":0,"lines":0}));
+            let result = reboot_checked(t, s, stopped, |t| {
+                context.check_profiles(&identity::generations(t, s)?)?;
+                context.check_scan(&scan(t, s)?)?;
+                context.check_profiles(&identity::generations(t, s)?)?;
+                if guard::mode(dir, s) != policy {
+                    return Err("Access mode changed".into());
+                }
+                Ok(())
+            })?;
+            Ok(json!(result))
+        }
         Job::Forecast { user, goals } => {
             let profile = d
                 .users

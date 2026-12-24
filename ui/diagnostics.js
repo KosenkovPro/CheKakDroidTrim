@@ -7,6 +7,7 @@ function shareableDiagnostics(version, adb, device, events, serial) {
   const statuses = new Set([
     "ok",
     "running",
+    "waiting",
     "cancelled",
     "timeout",
     "failed",

@@ -262,9 +262,14 @@ fn roundtrip(t: &mut impl Transport, serial: &str, api: u32) {
     assert_eq!(disabled["enabled"], "3");
     assert_eq!(disabled["installed"], "true");
     check(t, Disabled).unwrap();
+    println!(
+        "API {api} package {package} verified enabled {} -> 3 before reboot",
+        original["enabled"]
+    );
     let restarted = actions::reboot(t, serial, || false).unwrap();
     assert_ne!(boot(t), first_boot);
     assert_eq!(flags(t)["enabled"], "3");
+    check(t, Disabled).unwrap();
     assert!(actions::plan(&restarted, &disable, &caps).is_err());
     let caps = Caps::read(t, serial);
     assert_eq!(

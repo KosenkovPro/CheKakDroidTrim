@@ -1492,7 +1492,9 @@ async function action(k) {
       const context = planContext([]);
       if (
         await confirmPlan(
-          T("Перезагрузить ", "Reboot ") + model() + " · " + serial + "?",
+          T("Перезагрузить ", "Reboot ") + model() + " · " + serial + "?\n" +
+            T("Перед перезагрузкой приложение подождёт 12 секунд для записи настроек Android и повторно проверит устройство. В это время можно отменить запрос.",
+              "The app will wait 12 seconds for Android to save settings and recheck the device before rebooting. You can cancel during the wait."),
         )
       ) {
         await run("Reboot", { context });
@@ -1783,7 +1785,9 @@ async function start() {
     if (events.length > 1500) events.shift();
     let e = v.entry;
     if (e.transfer) transferProgress = e;
-    phase = e.transfer ? transferLabel(e) : e.stage
+    phase = e.stage === "reboot" && e.status === "waiting"
+      ? T("Ожидание записи настроек перед перезагрузкой · 12 с", "Waiting for settings before reboot · 12 s")
+      : e.transfer ? transferLabel(e) : e.stage
       ? e.stage + " · " + e.ms + " ms · " + e.lines + " · " + e.status
       : e.goal.package + " · " + JSON.stringify(e.result);
     taskProgress(phase);
