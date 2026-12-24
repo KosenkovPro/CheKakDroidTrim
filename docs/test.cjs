@@ -872,6 +872,7 @@ const { chromium } = require("playwright-core"),
     );
     assert.match(await page.innerText("#knowledgeResults"), /System UI/);
     assert.match(await page.innerText("#knowledgeResults"), /src\/guard\.rs/);
+    assert.match(await page.innerText("#knowledgeResults"), /SystemUI\/AndroidManifest\.xml/);
     await page.fill("#zsearch", "<img>");
     await page.click('[data-do="x:knowledge"]');
     await page.waitForSelector("#knowledgeResults [role=status]");
@@ -1977,27 +1978,34 @@ const { chromium } = require("playwright-core"),
         { id: 599, failed: true, output: "Incompatible archive" }, ["Probe"], false,
       ]);
     }
-    for (const [name, args, allowed = []] of [
+    const refusalCases = [
       ["install_apk", install, ["Probe"]],
-      ["policy", { serial: target.serial, mode: "expert" }],
-      ["settings", { key: "manual", value: true }],
+      ...["expert", "safe"].map((mode) => ["policy", { serial: target.serial, mode }]),
+      ...["manual", "all", "disable", "force", "wipe", "expert", "auto", "legacyClear", "archive"]
+        .map((key) => ["settings", { key, value: true }]),
       ["files", { action: "path" }],
       ["archive_transfer", { ...target, package: pkg, action: "import" }],
-      ["wireless", { action: "connect", addr: "localhost:5555" }],
+      ...["connect", "disconnect", "pair"].map((action) => [
+        "wireless",
+        { action, addr: "localhost:5555", ...(action === "pair" ? { pin: "652141" } : {}) },
+      ]),
       ["backup_apk", batch],
       [
         "archive_transfer",
         { ...target, package: pkg, action: "export", archiveId: "123" },
       ],
-      ["safe_apply", { ...batch, to: "Uninstalled" }],
+      ...["Uninstalled", "Disabled"].map((to) => ["safe_apply", { ...batch, to }]),
       ["emergency_restore", { ...batch, snapshot: "saved.json" }],
       ["apply", { ...batch, to: "Disabled" }, ["Preview"]],
-      ...["apply", "rollback"].map((action) => [
-        "privacy_profile",
-        { ...target, package: pkg, preset: "background", action },
-        ["PrivacyProfile"],
-      ]),
-    ]) {
+      ...["background", "camera", "microphone", "notifications", "contacts"]
+        .flatMap((preset) => ["apply", "rollback"].map((action) => [
+          "privacy_profile",
+          { ...target, package: pkg, preset, action },
+          ["PrivacyProfile"],
+        ])),
+    ];
+    const priorSettings = await page.evaluate(() => overview().settings);
+    for (const [name, args, allowed = []] of refusalCases) {
       await page.evaluate(
         ({ name, args }) => {
           window.auditCalls = [];
@@ -2014,6 +2022,7 @@ const { chromium } = require("playwright-core"),
           " " +
           JSON.stringify(await page.evaluate(() => window.lastReply)),
       );
+      if (args.pin) assert(!(await page.innerText("dialog")).includes(args.pin));
       assert.match(await page.innerText("dialog"), /External client request/);
       assert(await page.evaluate(() => overview().busy && overview().awaitingConfirmation));
       await page.click("dialog [data-do=no]");
@@ -2033,6 +2042,8 @@ const { chromium } = require("playwright-core"),
         name,
       );
     }
+    assert.deepEqual(await page.evaluate(() => overview().settings), priorSettings);
+    console.log("PASS local refusals", refusalCases.length);
     for (const closing of [false, true]) {
       const stopped = await page.evaluate(async (closing) => {
         const previous = !!pref.manual;

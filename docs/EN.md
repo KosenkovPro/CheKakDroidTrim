@@ -326,10 +326,12 @@ Use package-review or privacy-review with package, compare-apps with package and
 Use a separate process configuration for each client. Open Center → MCP client permissions to inspect current access and validate args for the next launch. Existing clients retain full mode unless configured otherwise. No external configuration is changed.
 
 - `--access reference` serves bundled resources and prompts without the desktop, sync, ADB or tools.
-- `--access inspect` exposes 47 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
+- `--access inspect` exposes 48 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
 - `--access full` retains all tools, device policies and local confirmation requirements.
   Once the current operation finishes, you can revoke write access with `policy` and mode `read` for the selected serial even if the device is offline or the inventory is stale. Revocation does not refresh the inventory. Run `sync` before making further changes.
 - `--allow-tools status,sync,packages` narrows the chosen mode. Use comma-separated exact names without spaces. Invalid, duplicate or unavailable names fail startup. Leaving the UI field empty omits the option.
+
+Development builds use the same writer for protocol replies, including ping. After stdin closes, the server waits up to five seconds to drain queued responses. A stalled shutdown returns code 3.
 
 In 1.6.1 a dedicated thread writes WebView replies. Keep reading stdout while requests are in flight. The window can still process status during a temporary pause, but the client must resume reading to receive replies. A full queue (64 waiting replies) or a failed write requests cancellation and session exit with code 3. Check state and history before retrying a change.
 
@@ -406,3 +408,8 @@ archive_transfer publishes a .tar.age export after encryption and file synchroni
 ### XAPK inspection
 
 With a root manifest.json of up to 512 KiB, inspect_archive checks package_name, version_code and split_apks paths and IDs against the signed APKs. Expansions must match the declared files and target `Android/obb/<package>/` on EXTERNAL_STORAGE. Up to 1024 OBB files and 16 GiB combined with APKs are accepted. The xapk field includes declaredSplits, expansionBytes and entries in expansions with name, target, bytes and a locally computed sha256. The APK signature does not establish OBB authenticity. The checker never installs the expansions. Unindexed XAPKs retain the APK-only check. Icons and other attachments remain unchecked.
+
+
+## Package ID sources
+
+Open the sources under a Knowledge result, or request `knowledge` with `detailed=true` through MCP or CLI. Where available, `packageReference` gives the URL, kind (`aospManifest` or `playListing`) and date checked. Otherwise it is null. The app uses a bundled exact-ID lookup without contacting the source. These sources identify packages only. They do not certify a firmware, verify installed binaries or authorize removal.

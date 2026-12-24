@@ -3,6 +3,40 @@ let knowledgeCatalog;
 let knowledgeQuery = "",
   knowledgeEvidence = "all";
 const knowledgeIndex = new Map();
+// These links document the exact package identifier only. Catalog updates
+// cannot supply or override links to external sites.
+const packageReferences = new Map(Object.entries({
+  "android": "https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/core/res/AndroidManifest.xml",
+  "com.android.bluetooth": "https://android.googlesource.com/platform/packages/modules/Bluetooth/+/android-14.0.0_r1/android/app/AndroidManifest.xml",
+  "com.android.chrome": "https://play.google.com/store/apps/details?id=com.android.chrome",
+  "com.android.egg": "https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/packages/EasterEgg/AndroidManifest.xml",
+  "com.android.inputmethod.latin": "https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/android-14.0.0_r1/java/AndroidManifest.xml",
+  "com.android.launcher3": "https://android.googlesource.com/platform/packages/apps/Launcher3/+/android-14.0.0_r1/AndroidManifest.xml",
+  "com.android.networkstack": "https://android.googlesource.com/platform/packages/modules/NetworkStack/+/android-14.0.0_r1/AndroidManifest.xml",
+  "com.android.nfc": "https://android.googlesource.com/platform/packages/apps/Nfc/+/android-14.0.0_r1/AndroidManifest.xml",
+  "com.android.packageinstaller": "https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/packages/PackageInstaller/AndroidManifest.xml",
+  "com.android.permissioncontroller": "https://android.googlesource.com/platform/packages/modules/Permission/+/android-14.0.0_r1/PermissionController/AndroidManifest.xml",
+  "com.android.phone": "https://android.googlesource.com/platform/packages/services/Telephony/+/android-14.0.0_r1/AndroidManifest.xml",
+  "com.android.providers.media": "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/android-10.0.0_r1/AndroidManifest.xml",
+  "com.android.providers.settings": "https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/packages/SettingsProvider/AndroidManifest.xml",
+  "com.android.providers.telephony": "https://android.googlesource.com/platform/packages/providers/TelephonyProvider/+/android-14.0.0_r1/AndroidManifest.xml",
+  "com.android.settings": "https://android.googlesource.com/platform/packages/apps/Settings/+/android-14.0.0_r1/AndroidManifest.xml",
+  "com.android.shell": "https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/packages/Shell/AndroidManifest.xml",
+  "com.android.systemui": "https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/packages/SystemUI/AndroidManifest.xml",
+  "com.google.android.gms": "https://play.google.com/store/apps/details?id=com.google.android.gms",
+  "com.google.android.inputmethod.latin": "https://play.google.com/store/apps/details?id=com.google.android.inputmethod.latin",
+  "com.google.android.youtube": "https://play.google.com/store/apps/details?id=com.google.android.youtube",
+  "com.transsion.XOSLauncher": "https://play.google.com/store/apps/details?id=com.transsion.XOSLauncher"
+}));
+function packageReference(id) {
+  const url = packageReferences.get(id);
+  if (!url) return null;
+  return {
+    url,
+    kind: url.startsWith("https://play.google.com/") ? "playListing" : "aospManifest",
+    checked: "2026-12-24",
+  };
+}
 const knowledgeLevels = ["all", "guard", "editorial"];
 function loadKnowledge(data) {
   if (data.schema !== 1) throw Error("Unsupported catalog schema");
@@ -22,6 +56,7 @@ function knowledgeRecord(id) {
     ? {
         ...entry,
         source: knowledgeCatalog.sources[entry.source],
+        packageReference: packageReference(id),
         ruleSource:
           entry.evidence === "guard" ? knowledgeCatalog.sources.guard : null,
       }
@@ -42,6 +77,7 @@ function knowledgeNote(id) {
 }
 function knowledgeSources(entry) {
   const other = entry[pref.en ? "ru" : "en"];
+  const ref = entry.packageReference;
   return (
     "<p>" +
     esc(other.name) +
@@ -52,7 +88,14 @@ function knowledgeSources(entry) {
     " · " +
     esc(entry.source) +
     "</p>" +
-    (entry.ruleSource ? "<p>" + esc(entry.ruleSource) + "</p>" : "")
+    (entry.ruleSource ? "<p>" + esc(entry.ruleSource) + "</p>" : "") +
+    (ref
+      ? "<p>" +
+        T("Источник идентификатора пакета", "Package ID source") +
+        " · " + (ref.kind === "aospManifest" ? "AOSP" : "Google Play") +
+        " · " + esc(ref.checked) +
+        "</p><code>" + esc(ref.url) + "</code>"
+      : "")
   );
 }
 function searchKnowledge({

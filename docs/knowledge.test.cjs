@@ -88,3 +88,35 @@ test("legacy shape, bilingual queries and evidence filters", () => {
   assert.throws(() => ctx.loadKnowledge({ schema: 2 }), /Unsupported/);
   assert.equal(query().length, data.entries.length);
 });
+test("exact package references remain separate from protection and catalog updates", () => {
+  const entries = query({ detailed: true }).entries;
+  const refs = entries.filter((row) => row.packageReference);
+  assert.equal(refs.length, 21);
+  const aosp = refs.filter((row) => row.packageReference.kind === "aospManifest");
+  assert.equal(aosp.length, 16);
+  for (const row of refs) {
+    const { url, kind, checked } = row.packageReference;
+    assert.equal(checked, "2026-12-24");
+    const link = new URL(url);
+    assert.equal(link.protocol, "https:");
+    if (kind === "aospManifest") {
+      assert.equal(link.host, "android.googlesource.com");
+      const tag = row.package === "com.android.providers.media" ? "10" : "14";
+      assert(link.pathname.includes("/+/android-" + tag + ".0.0_r1/"));
+      assert(link.pathname.endsWith("/AndroidManifest.xml"));
+    } else {
+      assert.equal(link.host, "play.google.com");
+      assert.equal(link.searchParams.get("id"), row.package);
+    }
+  }
+  for (const name of ["com.android.egg.other", "__proto__", "com.android.Egg"])
+    assert.equal(ctx.packageReference(name), null);
+  const replacement = structuredClone(data);
+  replacement.entries[0].packageReference = { url: "untrusted" };
+  try {
+    ctx.loadKnowledge(replacement);
+    assert.notEqual(ctx.knowledgeRecord(replacement.entries[0].package).packageReference.url, "untrusted");
+  } finally {
+    ctx.loadKnowledge(data);
+  }
+});

@@ -112,6 +112,8 @@ async function run() {
         ["com.android.systemui"],
       );
       assert.equal(response.entries[0].ruleSource, catalog.sources.guard);
+      assert.equal(response.entries[0].packageReference.kind, "aospManifest");
+      assert.match(response.entries[0].packageReference.url, /SystemUI\/AndroidManifest\.xml$/);
       const old = await search({ query: "Easter Egg" });
       assert.equal(old[0][0], "com.android.egg");
       assert.equal(old[0][1].length, 4);
