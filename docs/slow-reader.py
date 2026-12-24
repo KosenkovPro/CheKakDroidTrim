@@ -10,6 +10,30 @@ import time
 def main():
     subprocess.run(["node", "-e", "require('./docs/tasks-lab.cjs').guard()"], check=True)
     exe = os.environ["TRIM_COVERAGE_EXE"]
+    if "--before-window" in sys.argv:
+        # A client requests the registry but never drains it. A pipelined call
+        # must not launch the desktop behind a stalled discovery response.
+        with subprocess.Popen(
+            [exe, "--mcp", "--access", "inspect", "--allow-tools", "status"],
+            env={**os.environ, "TRIM_BRIDGE_TRACE": "1"},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) as server:
+            try:
+                for index, (method, params) in enumerate([
+                    ("resources/read", dict(uri="droidtrim://registry/tools")),
+                    ("tools/call", dict(name="status")),
+                ], 1):
+                    request = dict(jsonrpc="2.0", method=method, id=index, params=params)
+                    server.stdin.write(json.dumps(request).encode() + b"\n")
+                server.stdin.flush()
+                assert server.wait(timeout=12) == 3
+                assert server.stdout.read(1) == b"{"
+                assert b"trim-bridge " not in server.stderr.read()
+                print("PASS stalled discovery blocks dispatch and exits 3 before window startup")
+            finally:
+                if server.poll() is None:
+                    server.kill()
+        return
     synced = threading.Event()
     with subprocess.Popen(
         [exe, "--mcp", "--access", "inspect", "--allow-tools", "packages,status"],

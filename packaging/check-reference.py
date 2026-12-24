@@ -1,5 +1,6 @@
 """Verify the shipped CLI and reference-only MCP over stdio, without ADB or a desktop."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -25,6 +26,31 @@ def check(command):
     assert cli("--permissions")["tools"] == names
     limited = cli("--permissions", "--access", "inspect", "--allow-tools", "status")
     assert limited == {"mode": "inspect", "allowList": True, "tools": ["status"]}
+    # Exercise normal MCP too. No display, Android session or WebView required.
+    probe = [
+        dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=1)),
+        dict(jsonrpc="2.0", id=1, method="initialize", params=dict(protocolVersion="2025-11-25")),
+        dict(jsonrpc="2.0", id=2, method="tools/list"),
+        dict(jsonrpc="2.0", id=3, method="tools/call", params=dict(name="packages")),
+        dict(jsonrpc="2.0", id=4, method="prompts/list"),
+        dict(jsonrpc="2.0", id=5, method="resources/list"),
+        dict(jsonrpc="2.0", id=6, method="ping"),
+    ]
+    stream = ("invalid\n" + "".join(json.dumps(row) + "\n" for row in probe)).encode()
+    process = subprocess.run([*command, "--mcp", "--access", "inspect", "--allow-tools", "status"],
+                             env={**os.environ, "TRIM_BRIDGE_TRACE": "1"}, input=stream,
+                             capture_output=True, check=True, timeout=15)
+    assert b"trim-bridge " not in process.stderr
+    rows = [json.loads(row) for row in process.stdout.splitlines()]
+    assert [row["id"] for row in rows] == [None, 1, 2, 3, 4, 5, 6]
+    assert rows[0]["error"]["code"] == -32700
+    assert rows[1]["result"]["protocolVersion"] == "2025-11-25"
+    assert rows[2]["result"]["_meta"]["store.chekak/access"] == limited
+    assert rows[3]["error"]["code"] == -32602
+    assert len(rows[4]["result"]["prompts"]) == 5
+    assert len(rows[5]["result"]["resources"]) == 3
+    assert rows[6]["result"] == {}
+    print("PASS inspect MCP discovery and access denial without desktop")
     flags = ["--access", "reference"]
     policy = cli("--permissions", *flags)
     assert policy == {"mode": "reference", "allowList": False, "tools": []}

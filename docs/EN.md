@@ -1,5 +1,7 @@
 # CheKakDroidTrim 1.6.1
 
+In development builds, `--mcp` starts the window and its 60-second startup timer on the first permitted tool call or task request. Initialization, ping, tool discovery, resources, prompts and access denials run without a WebView or Android access. Use `--access reference` to keep the entire session desktop-free.
+
 A desktop manager for Android system packages using ADB without root. Get a [release](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) for Windows x64 or ARM64, Linux x64 or ARM64, or macOS Intel or Apple Silicon. On Windows the portable executable still uses the local application data directory. Windows requires WebView2.
 
 In development builds, status timeout -32001 includes `error.data.lastStage`. Dispatched means no receipt was confirmed, Received means the page accepted the request, and Synced means it passed initial synchronization. On Windows, loss of WebView2 closes the app's own file picker before shutdown waits for pending operations. Commands already sent to Android are never replayed.

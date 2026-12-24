@@ -31,11 +31,14 @@ async function exercise() {
   } else if (picker) assert(id.includes(".transfertest"));
   const ready = process.argv.includes("--ready");
   const count = process.argv.includes("--exhaust") ? 3 : process.argv.includes("--twice") ? 2 : 1;
-  const triggers = picker ? ["Dispatch"] : ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);
+  const triggers = picker ? ["Dispatch"] : ready ? ["Reply"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);
   const host = spawn(exe, picker ? ["--call","inspect_archive","{}","--allow-tools","inspect_archive"] : ready ? ["--mcp","--access","inspect"] : ["--call", "status", "{}", "--access", "inspect"], {
     env: { ...process.env, TRIM_BRIDGE_TRACE: "1" },
   });
   const done = once(host, "close");
+  if (ready) host.stdin.write(JSON.stringify({
+    jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "status", arguments: {}},
+  }) + "\n");
   const marker = resolve(process.env.LOCALAPPDATA, id, "webview-early-exit");
   const timer = setTimeout(() => host.kill(), 90000);
   let killTime = 0, trace = "",
@@ -100,10 +103,16 @@ async function exercise() {
     }
     if (ready || count===3) {
       assert.deepEqual(outcome,[6,null],trace);
-      assert.equal(reply,"");
-      assert(!trace.includes("trim-bridge Dispatch "),trace);
-      if (ready) assert(!trace.slice(trace.indexOf("trim-bridge Ready ")).includes("Recovery"),trace);
-      else assert(!trace.includes("trim-bridge Ready "),trace);
+      if (ready) {
+        const response = JSON.parse(reply);
+        assert.equal(response.id, 1);
+        assert(response.result && !response.result.isError);
+        assert(!trace.slice(trace.indexOf("trim-bridge Ready ")).includes("Recovery"),trace);
+      } else {
+        assert.equal(reply,"");
+        assert(!trace.includes("trim-bridge Dispatch "),trace);
+        assert(!trace.includes("trim-bridge Ready "),trace);
+      }
       console.log("PASS stopped without replay",triggers);
       return;
     }

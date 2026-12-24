@@ -138,7 +138,7 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         commands = {s: ["node", f"docs/{s}.cjs"] for s in suites}
         if fresh:
             commands["picker-loss"] = ["node", "docs/bridge-loss.cjs", "--picker", "--avd"]
-        for flag in ("ping", "eof", "full-eof", "overflow", "stalled-eof", "disconnect"):
+        for flag in ("before-window", "ping", "eof", "full-eof", "overflow", "stalled-eof", "disconnect"):
             commands[f"reader-{flag}"] = [sys.executable, "-I", "docs/slow-reader.py", "--"+flag]
         for suite, command in commands.items():
             env = {**os.environ, "TRIM_COVERAGE_EXE":str(app),

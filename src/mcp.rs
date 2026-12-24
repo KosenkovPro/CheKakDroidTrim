@@ -515,6 +515,63 @@ fn installer_does_not_keep_client_pipe_open() {
     }
 }
 
+// stdin() shares one buffered reader across locks. Stop exactly at the first
+// validated event so pipelined input remains available after WebView startup.
+struct FirstEvent {
+    event: Value,
+    tasks: bool,
+}
+static FIRST: Mutex<Option<FirstEvent>> = Mutex::new(None);
+
+fn before_window(
+    policy: &Access,
+    input: impl BufRead,
+    mut respond: impl FnMut(Value) -> io::Result<()>,
+) -> io::Result<Option<FirstEvent>> {
+    let mut tasks = false;
+    for line in input.lines() {
+        let mut first = None;
+        let reply = match serde_json::from_str(&line?) {
+            Ok(v) => session_request(v, policy, &mut tasks, |event| {
+                // There cannot be a cancellable operation before the first event.
+                if event.get("cancel").is_none() {
+                    first = Some(event.clone());
+                }
+                true
+            }),
+            Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
+        };
+        if let Some(value) = reply {
+            respond(value)?;
+        }
+        if let Some(event) = first {
+            return Ok(Some(FirstEvent { event, tasks }));
+        }
+    }
+    Ok(None)
+}
+
+fn await_window_request(policy: &Access) -> FirstEvent {
+    let result = before_window(policy, io::stdin().lock(), |reply| {
+        WRITER
+            .try_send(Box::new(move || {
+                if write_reply(io::stdout().lock(), &reply).is_err() {
+                    finish_cli(3);
+                }
+            }))
+            .map_err(|_| io::Error::other("MCP output unavailable"))
+    });
+    // Resolve any broken output pipe before authorizing the first dispatch.
+    if !drain_output(&WRITER, std::time::Duration::from_secs(5)) {
+        finish_cli(3);
+    }
+    match result {
+        Ok(Some(first)) => first,
+        Ok(None) => finish_cli(0),
+        _ => finish_cli(3),
+    }
+}
+
 pub fn configure() {
     match startup(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Startup::Desktop => (),
@@ -534,6 +591,9 @@ pub fn configure() {
             }
             if let Some(c) = call {
                 assert!(CALL.set(c).is_ok());
+            } else {
+                let first = await_window_request(&policy);
+                *FIRST.lock().unwrap() = Some(first);
             }
             assert!(ACCESS.set(policy).is_ok());
             begin_monitoring();
@@ -583,7 +643,15 @@ pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
         return true;
     }
     std::thread::spawn(move || {
-        let mut tasks = false;
+        let FirstEvent { event, mut tasks } = FIRST.lock().unwrap().take().expect("MCP request");
+        if !status::emit(&app, event.clone()) {
+            let reply = error(&event["id"], -32603, "Window unavailable");
+            if !queue_output(app.clone(), move |app| {
+                send(&app, reply);
+            }) {
+                return;
+            }
+        }
         for line in io::stdin().lock().lines().map_while(Result::ok) {
             let reply = match serde_json::from_str(&line) {
                 Ok(v) => {
@@ -1115,6 +1183,36 @@ mod startup_tests {
         assert_eq!(call.request["params"]["arguments"]["user"], 0);
         assert_eq!(policy.summary()["tools"], json!(["system_health"]));
     }
+    #[test]
+    fn first_event_preserves_negotiation_and_buffered_input() {
+        let policy = Access::parse(&[]).unwrap();
+        let mut input = &br#"bad
+{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}
+{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"missing"}}
+{"jsonrpc":"2.0","id":4,"method":"tasks/list"}
+next
+"#[..];
+        let mut replies = vec![];
+        let first = before_window(&policy, &mut input, |value| {
+            replies.push(value);
+            Ok(())
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(replies.len(), 3);
+        assert_eq!(replies[0]["error"]["code"], -32700);
+        assert_eq!(
+            replies[1]["result"]["capabilities"]["tasks"]["list"],
+            json!({})
+        );
+        assert_eq!(replies[2]["error"]["code"], -32602);
+        assert!(first.tasks);
+        assert_eq!(first.event["taskMethod"], "tasks/list");
+        assert_eq!(first.event["id"], 4);
+        assert_eq!(input, b"next\n");
+    }
+
     #[test]
     fn reference_stream_recovers() {
         let Startup::Serve(policy, None) = parse("--mcp --access reference") else {
