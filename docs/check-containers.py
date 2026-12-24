@@ -102,7 +102,8 @@ if "--device-preview" in sys.argv:
     serial = "emulator-5584"
     jar = Path("target/bundletool-all-1.18.3.jar")
     assert hashlib.sha256(jar.read_bytes()).hexdigest() == "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
-    bundle = Path("target/apk-corpus/features.apks").resolve()
+    fixture = "hardware.apks" if "--hardware" in sys.argv else "features.apks"
+    bundle = Path("target/apk-corpus", fixture).resolve()
     with tempfile.TemporaryDirectory() as work:
         spec = Path(work)/"device.json"
         out = Path(work)/"selected"
@@ -117,6 +118,26 @@ if "--device-preview" in sys.argv:
         preview = report["selection"]
         print(preview, flush=True)
         assert preview["status"] == "preview" and preview["modules"] == ["base","photos"]
+        if fixture == "hardware.apks":
+            actual = json.loads(spec.read_text(encoding="utf-8"))
+            if "--override" in sys.argv:
+                # The disposable Api36 has a 320 dpi override on a 420 dpi display.
+                config = subprocess.check_output(["adb","-s",serial,"shell","am","get-config"],text=True)
+                assert "-xhdpi-" in config and preview["densityDpi"] == 320
+                physical = preview["physicalDisplay"]
+                assert physical["densityDpi"] == actual["screenDensity"] == 420
+                assert physical["status"] == "preview" and physical["paths"] != preview["paths"]
+                with ZipFile(bundle) as z:
+                    assert {Path(p).name: z.read(p) for p in physical["paths"]} == {p.name:p.read_bytes() for p in out.glob("*.apk")}
+                actual["screenDensity"] = 320
+                spec.write_text(json.dumps(actual),encoding="utf-8")
+                out = Path(work)/"effective"
+                subprocess.run(["java","-jar",jar,"extract-apks","--apks="+str(bundle),
+                                "--device-spec="+str(spec),"--output-dir="+str(out)], check=True,timeout=60)
+            else:
+                assert preview["densityDpi"] == actual["screenDensity"]
+            assert preview["deviceAbis"] == actual["supportedAbis"]
+            assert len(report["files"]) == 45 and len(preview["paths"]) >= 4
         with ZipFile(bundle) as z:
             assert {Path(p).name: z.read(p) for p in preview["paths"]} == {p.name:p.read_bytes() for p in out.glob("*.apk")}
         print("PASS matching bundletool extraction, CLI and MCP")

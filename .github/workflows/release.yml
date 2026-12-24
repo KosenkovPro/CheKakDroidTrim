@@ -91,8 +91,8 @@ jobs:
             $env:ANDROID_HOME = Join-Path $env:RUNNER_TEMP "sdk-$tools"
             $null = New-Item -ItemType Directory -Path "$env:ANDROID_HOME/build-tools"
             New-Item -ItemType Junction -Path "$env:ANDROID_HOME/build-tools/$tools" -Target "$sdk/build-tools/$tools"
-            cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats containers::toc::tests::signed_bundletool containers::selection::tests::signed_feature_delivery containers::xapk::tests::signed_xapk | Tee-Object -Variable archives
-            if ($LASTEXITCODE -ne 0 -or -not ($archives -match 'test result: ok\. 9 passed')) { throw "Incomplete signed archive tests for $tools" }
+            cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim -- --ignored archive::corpus:: containers::tests::signed_corpus_formats containers::toc::tests::signed_bundletool containers::selection::tests::signed_feature_delivery containers::selection::tests::signed_hardware_delivery containers::xapk::tests::signed_xapk | Tee-Object -Variable archives
+            if ($LASTEXITCODE -ne 0 -or -not ($archives -match 'test result: ok\. 10 passed')) { throw "Incomplete signed archive tests for $tools" }
           }
       - run: cargo test --workspace --locked --release --target ${{ matrix.target }}
       - name: Interrupt a named encrypted export and verify recovery

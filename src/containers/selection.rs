@@ -6,7 +6,8 @@ struct Device {
     sdk: u64,
     languages: BTreeSet<String>,
     features: BTreeMap<String, u64>,
-    abis: BTreeSet<String>,
+    abis: Vec<String>,
+    density: Option<i64>,
 }
 
 pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value> {
@@ -47,20 +48,111 @@ pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value>
     }
     let abis = shell(t, serial, "getprop ro.product.cpu.abilist")?
         .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .map(String::from)
         .collect();
-    let d = Device {
+    let display = shell(t, serial, "wm density").unwrap_or_default();
+    let density = screen_density(&display);
+    let physical = display
+        .lines()
+        .find(|line| line.trim().starts_with("Physical density:"))
+        .and_then(screen_density);
+    if stopped() {
+        return Err("cancelled".into());
+    }
+    let mut d = Device {
         sdk,
         languages,
         features,
         abis,
+        density,
     };
-    let mut result =
-        select(&d, report).unwrap_or_else(|reason| json!({"status":"unknown","reason":reason}));
+    let evaluate = |d: &Device| {
+        let mut v =
+            select(d, report).unwrap_or_else(|reason| json!({"status":"unknown","reason":reason}));
+        v["densityDpi"] = json!(d.density);
+        v
+    };
+    let mut result = evaluate(&d);
     result["serial"] = json!(serial);
     result["sdk"] = json!(sdk);
     result["languages"] = json!(d.languages);
+    result["deviceAbis"] = json!(d.abis);
+    if physical.is_some() && physical != density {
+        d.density = physical;
+        result["physicalDisplay"] = evaluate(&d);
+    }
     Ok(result)
+}
+
+fn screen_density(output: &str) -> Option<i64> {
+    let find = |prefix: &str| output.lines().find_map(|s| s.trim().strip_prefix(prefix));
+    find("Override density:")
+        .or_else(|| find("Physical density:"))?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|n| (1..=65533).contains(n))
+}
+
+// bundletool ScreenDensitySelector prefers downscaling at the crossover.
+fn better_density(a: i64, b: i64, desired: i64) -> i64 {
+    let (lo, hi) = (a.min(b), a.max(b));
+    if hi == 65534 || desired >= hi {
+        hi
+    } else if desired <= lo || (2 * lo - desired) * hi > desired * desired {
+        lo
+    } else {
+        hi
+    }
+}
+
+fn choices<'a>(target: &'a Value, dimension: &str) -> R<(&'a [Value], &'a [Value])> {
+    let v = &target[dimension];
+    let values = v["values"].as_array().ok_or("unsupported-targeting")?;
+    let others = v["alternatives"]
+        .as_array()
+        .ok_or("unsupported-targeting")?;
+    if values.is_empty()
+        || values.len() + others.len() > 1024
+        || values.iter().chain(others).any(Value::is_null)
+        || others.iter().any(|a| values.contains(a))
+    {
+        return Err("unsupported-targeting".into());
+    }
+    Ok((values, others))
+}
+
+fn matches_device(target: &Value, d: &Device) -> R<bool> {
+    if !sdk_matches(target, d.sdk)? {
+        return Ok(false);
+    }
+    if !target["abi"].is_null() {
+        let (values, others) = choices(target, "abi")?;
+        let best = d
+            .abis
+            .iter()
+            .find(|abi| values.iter().chain(others).any(|x| x == abi.as_str()))
+            .ok_or("abi-mismatch")?;
+        if !values.iter().any(|a| a == best.as_str()) {
+            return Ok(false);
+        }
+    }
+    if !target["density"].is_null() {
+        let (values, others) = choices(target, "density")?;
+        let desired = d.density.ok_or("unknown-density")?;
+        let best = values
+            .iter()
+            .chain(others)
+            .filter_map(Value::as_i64)
+            .reduce(|a, b| better_density(a, b, desired))
+            .ok_or("unknown-density")?;
+        if !values.iter().any(|x| x == best) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn sdk_matches(target: &Value, sdk: u64) -> R<bool> {
@@ -113,7 +205,7 @@ fn eligible(d: &Device, m: &Value) -> R<bool> {
 fn select(d: &Device, r: &Value) -> R<Value> {
     let mut matched = Vec::new();
     for v in r["variants"].as_array().ok_or("missing-variants")? {
-        if sdk_matches(&v["targeting"], d.sdk)? {
+        if matches_device(&v["targeting"], d)? {
             matched.push(v)
         }
     }
@@ -121,7 +213,11 @@ fn select(d: &Device, r: &Value) -> R<Value> {
         return Err("no-unique-variant".into());
     };
     let abis = v["verification"]["abis"].as_array().ok_or("missing-abis")?;
-    if !abis.is_empty() && !abis.iter().any(|a| d.abis.contains(a.as_str().unwrap())) {
+    if !abis.is_empty()
+        && !abis
+            .iter()
+            .any(|a| d.abis.iter().any(|abi| a == abi.as_str()))
+    {
         return Err("abi-mismatch".into());
     }
     let mut included = BTreeSet::new();
@@ -160,7 +256,7 @@ fn select(d: &Device, r: &Value) -> R<Value> {
             continue;
         }
         let target = &f["targeting"];
-        if !sdk_matches(target, d.sdk)? {
+        if !matches_device(target, d)? {
             continue;
         }
         let langs = target["languages"]
@@ -204,12 +300,98 @@ mod tests {
     use super::*;
 
     #[test]
+    fn density_override_and_crossover() {
+        assert_eq!(
+            screen_density("Physical density: 420\nOverride density: 320"),
+            Some(320)
+        );
+        assert_eq!(
+            screen_density("Physical density: 420\nOverride density: invalid"),
+            None
+        );
+        assert_eq!(screen_density("Physical density: 0"), None);
+        for (request, want) in [
+            (160, 320),
+            (320, 320),
+            (363, 320),
+            (365, 480),
+            (420, 480),
+            (720, 480),
+        ] {
+            assert_eq!(better_density(320, 480, request), want);
+            assert_eq!(better_density(480, 320, request), want);
+        }
+    }
+
+    #[test]
+    #[ignore = "Run docs/build-apk-corpus.py and docs/build-bundle-corpus.py"]
+    fn signed_hardware_delivery() {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = inspect(
+            tmp.path(),
+            &[Path::new(env!("CARGO_MANIFEST_DIR")).join("target/apk-corpus/hardware.apks")],
+        )
+        .unwrap();
+        let mut d = Device {
+            sdk: 36,
+            languages: ["en".into()].into(),
+            features: BTreeMap::new(),
+            abis: vec!["x86_64".into(), "arm64-v8a".into()],
+            density: None,
+        };
+        assert_eq!(select(&d, &r).unwrap_err(), "unknown-density");
+        for (dpi, split) in [
+            (120, "ldpi"),
+            (160, "mdpi"),
+            (213, "tvdpi"),
+            (240, "hdpi"),
+            (320, "xhdpi"),
+            (420, "xxhdpi"),
+            (640, "xxxhdpi"),
+        ] {
+            d.density = Some(dpi);
+            for (abi, want) in [
+                ("x86_64", "x86_64"),
+                ("arm64-v8a", "arm64_v8a"),
+                ("x86", "x86"),
+            ] {
+                d.abis = vec![
+                    abi.into(),
+                    if abi == "x86_64" {
+                        "arm64-v8a"
+                    } else {
+                        "x86_64"
+                    }
+                    .into(),
+                ];
+                let result = select(&d, &r).unwrap();
+                let paths = result["paths"].as_array().unwrap();
+                assert_eq!(paths.len(), 4);
+                for id in [
+                    "base-master",
+                    "photos-master",
+                    &format!("base-{split}"),
+                    &format!("base-{want}"),
+                ] {
+                    assert!(
+                        paths.contains(&json!(format!("splits/{id}_3.apk"))),
+                        "{paths:?}"
+                    );
+                }
+            }
+        }
+        d.abis = vec!["riscv64".into()];
+        assert_eq!(select(&d, &r).unwrap_err(), "abi-mismatch");
+    }
+
+    #[test]
     fn feature_versions_and_unresolved_conditions() {
         let d = Device {
             sdk: 36,
             languages: BTreeSet::new(),
             features: [("camera".into(), 2)].into(),
-            abis: BTreeSet::new(),
+            abis: vec![],
+            density: None,
         };
         let mut m = json!({"delivery":"install-time","typeId":1,"knownConditions":true,
             "conditions":{"features":[{"name":"camera","version":2}]}});
@@ -238,7 +420,8 @@ mod tests {
             sdk: 25,
             languages: ["ru".into(), "fr".into()].into(),
             features: BTreeMap::new(),
-            abis: BTreeSet::new(),
+            abis: vec![],
+            density: None,
         };
         assert!(select(&d, &r).is_err());
         for (sdk, variant, count) in [

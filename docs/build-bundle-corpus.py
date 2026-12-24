@@ -63,6 +63,7 @@ def build(tmp):
             with ZipFile(tmp/name) as result:
                 print(name, result.namelist())
             os.replace(tmp/name, OUT/name)
+    base_manifest = (tmp/"AndroidManifest.xml").read_bytes()
     run(AAPT, "link", "-I", ANDROID, "--manifest", "AndroidManifest.xml", "-o", "refs.apk", "compiled.zip")
     modules = ["base.zip"]
     for feature, delivery in (("photos", '<dist:install-time><dist:conditions>'
@@ -85,6 +86,27 @@ def build(tmp):
     bundle("build-apks", "--bundle=features.aab", "--ks=normal", "--ks-key-alias=fixture",
            "--ks-pass=pass:"+PASSWORD, "--key-pass=pass:"+PASSWORD, "--output=features.apks")
     os.replace(tmp/"features.apks", OUT/"features.apks")
+    (tmp/"AndroidManifest.xml").write_bytes(base_manifest)
+    for density in ("hdpi", "xhdpi", "xxhdpi"):
+        folder = tmp/"res"/("xml-"+density)
+        folder.mkdir()
+        (folder/"marker.xml").write_text(f"<{density}/>", encoding="ascii")
+    run(AAPT, "compile", "--dir", "res", "-o", "hardware.zip")
+    run(AAPT, "link", "-I", ANDROID, "--manifest", "AndroidManifest.xml",
+        "--proto-format", "-o", "hardware.apk", "hardware.zip")
+    with ZipFile(tmp/"base.zip", "w") as out, ZipFile(tmp/"hardware.apk") as proto:
+        for name in proto.namelist():
+            dest = "manifest/" + name if name == "AndroidManifest.xml" else name
+            out.writestr(dest, proto.read(name))
+        with ZipFile(OUT/"sample0.apk") as apk:
+            out.writestr("dex/classes.dex", apk.read("classes.dex"))
+        for abi in ("arm64-v8a", "x86_64", "x86"):
+            # Inert markers for split generation. Never installed or loaded.
+            out.writestr(f"lib/{abi}/libmarker.so", abi.encode("ascii"))
+    bundle("build-bundle", "--modules="+",".join(modules), "--output=hardware.aab")
+    bundle("build-apks", "--bundle=hardware.aab", "--ks=normal", "--ks-key-alias=fixture",
+           "--ks-pass=pass:"+PASSWORD, "--key-pass=pass:"+PASSWORD, "--output=hardware.apks")
+    os.replace(tmp/"hardware.apks", OUT/"hardware.apks")
 
 
 if __name__ == "__main__":

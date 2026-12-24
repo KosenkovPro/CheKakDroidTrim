@@ -1123,10 +1123,19 @@ function analysisPanel(data, raw) {
           (data.selection.status === "preview"
             ? "API " + esc(data.selection.sdk) + " · " +
               esc(data.selection.languages.join(", ")) + "<br>" +
+              (data.selection.deviceAbis?.length ? "ABI · " + esc(data.selection.deviceAbis.join(" → ")) + "<br>" : "") +
+              (data.selection.densityDpi ? T("Текущая плотность", "Effective density") + " · " + esc(data.selection.densityDpi) + " dpi<br>" : "") +
               data.selection.paths.map((path) => esc(path)).join("<br>") +
-              "<br>" + T("По условиям неподписанного индекса. Установка не выполнялась.",
-                          "Based on unsigned index conditions. No installation performed.")
+              "<br>"
             : T("Подбор недоступен", "Selection unavailable") + " · " + esc(data.selection.reason)) +
+          (data.selection.physicalDisplay
+            ? "<br><b>" + T("При физической плотности", "At physical density") + " · " +
+              esc(data.selection.physicalDisplay.densityDpi) + " dpi</b><br>" +
+              (data.selection.physicalDisplay.paths?.map((path) => esc(path)).join("<br>") ||
+               esc(data.selection.physicalDisplay.reason))
+            : "") +
+          "<br>" + T("По условиям неподписанного индекса. Установка не выполнялась.",
+                      "Based on unsigned index conditions. No installation performed.") +
           "</p>" : "") +
       (data.xapk
         ? "<p>" +
