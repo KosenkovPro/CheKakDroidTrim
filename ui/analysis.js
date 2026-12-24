@@ -2059,6 +2059,16 @@ function analysisPanel(data, raw) {
                   ? "Enabled"
                   : [x.finalState, x.error].filter(Boolean).join(" · ")),
             ) +
+            (x.savedEnabled == null
+              ? ""
+              : " · " +
+                T("Режим включения", "Enabled setting") +
+                " " + esc(x.savedEnabled) + " → " + esc(x.finalEnabled ?? "?") +
+                (x.enabledSettingVerified === false
+                  ? '<strong class="warn"> · ' +
+                    T("Исходный режим не подтверждён", "Original setting unverified") +
+                    "</strong>"
+                  : "")) +
             "</p>",
         )
         .join("") +

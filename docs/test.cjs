@@ -1268,7 +1268,7 @@ const { chromium } = require("playwright-core"),
             verified: false,
             complete: false,
             finalScanError: "<offline>",
-            items: [{ package: "<pkg>", verified: false, error: "<bad>" }],
+            items: [{ package: "<pkg>", verified: false, error: "<bad>", savedEnabled: 0, finalEnabled: 1, enabledSettingVerified: false }],
             health: { Err: "<failed>" },
           },
         },
@@ -1277,6 +1277,8 @@ const { chromium } = require("playwright-core"),
     ]);
     assert(safePanels[0].includes("Изменения проверены"));
     assert(safePanels[1].includes("Операция не завершена"));
+    assert(safePanels[1].includes("Режим включения 0 → 1"));
+    assert(safePanels[1].includes("Исходный режим не подтверждён"));
     assert(safePanels[1].includes("Не удалось повторно прочитать профиль"));
     assert(!safePanels[1].includes("<offline>"));
     const incomplete = await page.evaluate(() =>

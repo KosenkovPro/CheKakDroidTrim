@@ -1,5 +1,7 @@
 # Проверка ядра на Android API 26–37
 
+## Чтение и диагностика
+
 [Запуск GitHub Actions](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/50762353361) на ревизии eb43d0a. Ссылки в таблице ведут к отдельным заданиям. Для каждого API [сценарий](avd-ci.sh) создаёт одноразовый AVD в отдельном окружении. [Тест](../core/tests/avd.rs) проверяет единственный эмулятор, имя AVD, признак QEMU, фактический API и текущего пользователя. Затем читает системные пакеты, проверяет состояние пакета android, диагностику профиля 0 и отказ для отсутствующего профиля 900.
 
 | API | Образ | ABI | Системные пакеты профиля 0 | Проверки со статусом ok |
@@ -20,3 +22,13 @@
 Результат относится к чтению состояния и диагностике ядра. Изменения пакетов, восстановление, обновления OTA и интерфейс требуют отдельных испытаний. Здесь нет физических устройств и прошивок сторонних производителей. [Симуляции OEM](OEM-MATRIX.md) учитываются отдельно.
 
 Для повтора используйте [Android emulator matrix](../.github/workflows/android.yml). Команда cargo test без явного выбора игнорируемого теста не обращается к эмулятору.
+
+## Отключение, перезагрузка и возврат пакета
+
+В [первом прогоне 4689ca6](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51569757259) немедленная перезагрузка после подтверждённого отключения привела к потере изменения на API 26–29 и 31–37. До перезагрузки Android сообщал enabled=3, после загрузки вернул 0. Полный цикл прошёл только на API 30. В [Android 10](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-10.0.0_r1/services/core/java/com/android/server/pm/PackageManagerService.java#L2114-L2124) запись настроек пакетов отложена. Это возможное объяснение. Системные файлы эмуляторов напрямую не проверялись.
+
+В [повторном прогоне b810788](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339) ядро ждёт 12 секунд перед отправкой reboot. Пауза снижает риск потери изменений, но не гарантирует запись на всех прошивках. В приложении до отправки команды можно отменить операцию. После ожидания приложение повторно сверяет устройство, профили и режим доступа.
+
+При TRIM_ROUNDTRIP=1 на одноразовых эмуляторах GitHub Actions тест проверяет исходный режим, отключает один пакет пользователя 0 и сопоставляет dumpsys с инвентаризацией. После смены boot_id проверяет сохранение отключения, отказ устаревшего плана и включение через ядро. Возврат из явного включения (1) в режим по умолчанию (0) выполняет сам тест. Этот прогон не проверяет safe_apply, OTA или прошивки OEM.
+
+В повторном прогоне прошли 12 из 12 заданий. Во всех журналах для com.android.egg зафиксированы значения enabled 0 → 3 → 3 после перезагрузки → 1 → 0. Журналы доступны для [API 26](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390141283), [API 27](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390141058), [API 28](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390141012), [API 29](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390141079), [API 30](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390141177), [API 31](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390141032), [API 32](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390141104), [API 33](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390140538), [API 34](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390140990), [API 35](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390140998), [API 36](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390140966), [API 37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51571217339/job/159390140968).

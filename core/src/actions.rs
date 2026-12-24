@@ -98,6 +98,9 @@ impl Caps {
             am: shell(t, s, "cmd activity help").unwrap_or_default(),
         }
     }
+    pub fn supports_default_state(&self) -> bool {
+        self.supports("pm default-state")
+    }
     fn supports(&self, verb: &str) -> bool {
         let help = match verb.split_whitespace().next() {
             Some("cmd") => &self.cmd,

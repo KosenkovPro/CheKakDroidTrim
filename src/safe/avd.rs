@@ -126,6 +126,28 @@ fn drift_and_lost_write_reply() {
 }
 
 #[test]
+#[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36 only, changes egg setting"]
+fn default_setting_after_cancel_and_emergency() {
+    let _exclusive = AVD.lock().unwrap();
+    let d = inspect([Enabled; 2]);
+    let initial = enabled_setting(&mut adb(), &d, 0, A).unwrap();
+    assert!(initial <= 1);
+    if initial == 1 {
+        shell(&mut adb(), S, &format!("pm default-state --user 0 {A}")).unwrap();
+    }
+    for case in [Case::Cancel, Case::Offline] {
+        assert_eq!(enabled_setting(&mut adb(), &d, 0, A), Some(0));
+        exercise(case);
+        assert_eq!(enabled_setting(&mut adb(), &d, 0, A), Some(0));
+    }
+    if initial == 1 {
+        inspect([Enabled; 2]);
+        shell(&mut adb(), S, &format!("pm enable --user 0 {A}")).unwrap();
+    }
+    assert_eq!(enabled_setting(&mut adb(), &d, 0, A), Some(initial));
+}
+
+#[test]
 #[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36 only, disables and restores egg"]
 fn confirmed_plan_and_selected_restore() {
     confirmed_restore(false);

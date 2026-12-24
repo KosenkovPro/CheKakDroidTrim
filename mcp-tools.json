@@ -2187,7 +2187,7 @@
   },
   {
     "name": "emergency_restore",
-    "description": "Return selected packages enabled before a safe_apply snapshot to enabled state via PackageManager. Requires local confirmation. Cannot restore deleted data.",
+    "description": "Enable selected packages from a safe_apply snapshot and attempt to restore the original enabled setting when recorded. Requires local confirmation. Cannot restore deleted data.",
     "inputSchema": {
       "type": "object",
       "properties": {

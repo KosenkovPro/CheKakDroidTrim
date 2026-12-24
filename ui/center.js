@@ -547,12 +547,12 @@ async function extra(name, a = {}) {
       const context = planContext([profile]);
       const message = restore
         ? T(
-            "Вернуть выбранные пакеты в состояние «Включено»? Данные приложений не восстанавливаются.",
-            "Return selected packages to enabled? App data cannot be restored.",
+            "Включить выбранные пакеты? Если сохранён режим «по умолчанию», приложение попробует вернуть его. Данные приложений не восстанавливаются.",
+            "Enable selected packages? The app will try to restore the default setting if recorded. App data cannot be restored.",
           )
         : T(
-            "Сохранить снимок, аварийный комплект и APK, затем отключить выбранные пакеты? При сбое приложение попытается вернуть их. Удаление требует второго подтверждения.",
-            "Save a snapshot, recovery kit and APKs, then disable these packages? On failure the app will attempt rollback. Removal needs a second confirmation.",
+            "Сохранить снимок, аварийный комплект и APK, затем отключить выбранные пакеты? При сбое приложение попытается вернуть пакеты и исходный режим включения. Удаление требует второго подтверждения.",
+            "Save a snapshot, recovery kit and APKs, then disable these packages? On failure the app will attempt rollback including the original enabled setting. Removal needs a second confirmation.",
           );
       if (
         !(await confirmPlan(

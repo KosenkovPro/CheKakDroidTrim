@@ -171,6 +171,13 @@ fn check_batch(initial: &Scan, live: &Scan, req: &Request, to: Status, done: usi
     }
     Ok(())
 }
+fn enabled_setting(t: &mut impl Transport, d: &Scan, user: u32, id: &str) -> Option<u8> {
+    let flags = trim_core::package_flags(t, &d.serial, user, id).ok()?;
+    if flags.get("installed")? != "true" {
+        return None;
+    }
+    flags.get("enabled")?.parse().ok()
+}
 fn restore_one(
     t: &mut impl Transport,
     d: &Scan,
@@ -178,6 +185,7 @@ fn restore_one(
     context: &PlanContext,
     id: &str,
     caps: &Caps,
+    default_state: bool,
 ) -> R<()> {
     let mut state = refresh(t, d, user, context)?;
     for _ in 0..2 {
@@ -189,7 +197,21 @@ fn restore_one(
             return Ok(());
         }
         let g = goal(user, id, from, Enabled);
-        let result = execute(t, &state, &g, caps);
+        let result = if default_state && from == Disabled && caps.supports_default_state() {
+            plan(&state, &g, caps)?;
+            if enabled_setting(t, d, user, id) != Some(3) {
+                return Err("Disabled setting changed".into());
+            }
+            context.check_profiles(&identity::generations(t, &d.serial)?)?;
+            shell(
+                t,
+                &d.serial,
+                &format!("pm default-state --user {user} {id}"),
+            )
+            .map(|_| ())
+        } else {
+            execute(t, &state, &g, caps).map(|_| ())
+        };
         state = refresh(t, d, user, context)?;
         let observed = profile(&state, user)?.rows.get(id).copied();
         if observed == Some(Enabled) {
@@ -210,12 +232,14 @@ fn restore(
     user: u32,
     context: &PlanContext,
     packages: &[String],
+    settings: &Value,
 ) -> Value {
     let caps = Caps::read(t, &d.serial);
     let mut rows = vec![];
     for id in packages.iter().rev() {
-        let result = restore_one(t, d, user, context, id, &caps);
-        rows.push(json!({"package":id,"verified":result.is_ok(),"error":result.err()}));
+        let saved = settings[id].as_u64().filter(|v| *v <= 1);
+        let result = restore_one(t, d, user, context, id, &caps, saved == Some(0));
+        rows.push(json!({"package":id,"verified":result.is_ok(),"error":result.err(),"savedEnabled":saved}));
     }
     let health = refresh(t, d, user, context).map(|fresh| health::inspect(t, &fresh, user));
     // A package can change again while we restore the rest of the batch.
@@ -225,6 +249,19 @@ fn restore(
         .as_ref()
         .map_err(Clone::clone)
         .and_then(|state| profile(state, user));
+    for row in &mut rows {
+        let id = row["package"].as_str().unwrap();
+        let current = observed
+            .as_ref()
+            .ok()
+            .and_then(|_| enabled_setting(t, d, user, id));
+        row["finalEnabled"] = json!(current);
+        row["enabledSettingVerified"] = json!(
+            row["savedEnabled"]
+                .as_u64()
+                .map(|saved| current.map(u64::from) == Some(saved))
+        );
+    }
     recovery_report(rows, observed, health)
 }
 fn recovery_report(
@@ -252,6 +289,9 @@ fn recovery_report(
     }
     let verified = !rows.is_empty() && rows.iter().all(|x| x["verified"] == true);
     let complete = verified
+        && rows
+            .iter()
+            .all(|row| row["enabledSettingVerified"] != false)
         && health
             .as_ref()
             .is_ok_and(|h| h.verdict == health::State::Ok);
@@ -334,7 +374,14 @@ pub fn run(
         if recovery::saved_generation(&saved, user)? != expected {
             return Err("Android profile was replaced".into());
         }
-        let recovery = restore(t, d, user, context, ids);
+        let recovery = restore(
+            t,
+            d,
+            user,
+            context,
+            ids,
+            &saved["meta"]["safe"]["enabledSettings"],
+        );
         let _ = log(
             dir,
             &json!({"time":now(),"serial":d.serial,"entry":{"emergency":point,"user":user,"recovery":recovery}}),
@@ -350,7 +397,16 @@ pub fn run(
     if meta["profileGenerations"][user.to_string()] != expected {
         return Err("Profile identity changed during backup".into());
     }
-    meta["safe"] = json!({"user":user,"packages":ids,"to":req.to});
+    let mut settings = json!({});
+    for id in ids {
+        if let Some(mode) = enabled_setting(t, d, user, id) {
+            if mode > 1 {
+                return Err(format!("Unexpected enabled setting: {id}"));
+            }
+            settings[id] = json!(mode);
+        }
+    }
+    meta["safe"] = json!({"user":user,"packages":ids,"to":req.to,"enabledSettings":settings});
     let path = backup(dir, d, meta)?;
     let point = Path::new(&path)
         .file_name()
@@ -419,6 +475,12 @@ pub fn run(
                 check_batch(d, &state, &req, to, index)?;
                 let g = goal(user, id, from, to);
                 plan(&state, &g, &caps)?;
+                if to == Disabled
+                    && let Some(saved) = settings[id].as_u64()
+                    && enabled_setting(t, d, user, id).map(u64::from) != Some(saved)
+                {
+                    return Err(format!("Enabled setting changed: {id}"));
+                }
                 if stopped() {
                     return Err("cancelled".into());
                 }
@@ -441,7 +503,7 @@ pub fn run(
     })();
     let mut report = json!({"mode":"safe_apply","kit":kit,"snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
     if report["applied"] == false && !touched.is_empty() {
-        report["recovery"] = restore(rollback, d, user, context, &touched);
+        report["recovery"] = restore(rollback, d, user, context, &touched, &settings);
     }
     let _ = log(
         dir,
@@ -585,7 +647,7 @@ mod tests {
                 drift,
             };
             let caps = Caps::read(&mut t, &d.serial);
-            let error = restore_one(&mut t, &d, 10, &context, "one", &caps).unwrap_err();
+            let error = restore_one(&mut t, &d, 10, &context, "one", &caps, false).unwrap_err();
             assert_eq!(
                 error,
                 match drift {
@@ -686,7 +748,7 @@ mod tests {
         };
         let context = PlanContext::fixture(&d, [(10, 42)].into());
         let caps = Caps::read(&mut t, &d.serial);
-        assert!(restore_one(&mut t, &d, 10, &context, "one", &caps).is_err());
+        assert!(restore_one(&mut t, &d, 10, &context, "one", &caps, false).is_err());
         assert!(t.writes.is_empty());
         t.online = true;
         assert!(
@@ -696,12 +758,13 @@ mod tests {
                 10,
                 &PlanContext::fixture(&d, [(10, 41)].into()),
                 "one",
-                &caps
+                &caps,
+                false
             )
             .is_err()
         );
         assert!(t.writes.is_empty());
-        restore_one(&mut t, &d, 10, &context, "one", &caps).unwrap();
+        restore_one(&mut t, &d, 10, &context, "one", &caps, false).unwrap();
         assert_eq!(t.state, Enabled);
         assert_eq!(
             t.writes,
@@ -710,7 +773,7 @@ mod tests {
                 "pm enable --user 10 one"
             ]
         );
-        restore_one(&mut t, &d, 10, &context, "one", &caps).unwrap();
+        restore_one(&mut t, &d, 10, &context, "one", &caps, false).unwrap();
         assert_eq!(t.writes.len(), 2);
     }
     #[test]
@@ -734,6 +797,11 @@ mod tests {
         };
         let result = recovery_report(rows(), profile(&d, 10), ok());
         assert_eq!(result["complete"], true);
+        let mut mismatch = rows();
+        mismatch[0]["enabledSettingVerified"] = json!(false);
+        let partial = recovery_report(mismatch, profile(&d, 10), ok());
+        assert_eq!(partial["verified"], true);
+        assert_eq!(partial["complete"], false);
         let unhealthy = recovery_report(
             rows(),
             profile(&d, 10),
@@ -774,6 +842,7 @@ mod tests {
             10,
             &PlanContext::fixture(&d, [(10, 42)].into()),
             &["one".into(), "two".into()],
+            &Value::Null,
         );
         assert_eq!(report["items"][0]["package"], "two");
         assert_eq!(report["items"][1]["package"], "one");
