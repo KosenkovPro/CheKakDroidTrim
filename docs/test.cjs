@@ -226,7 +226,7 @@ const { chromium } = require("playwright-core"),
                 mode: "inspect_archive",
                 format: "APKS",
                 package: "org.example.external",
-                selection: a.serial ? {status:"preview", serial:a.serial, sdk:36, languages:["en"], deviceAbis:["x86_64","<img src=arch>"], densityDpi:320, paths:["<img src=chosen>.apk"],
+                selection: a.serial ? {status:"preview", scenario: {country:a.job.country,deviceGroups:a.job.deviceGroups}, serial:a.serial, sdk:36, languages:["en"], deviceAbis:["x86_64","<img src=arch>"], densityDpi:320, paths:["<img src=chosen>.apk"],
                   textureFormats:["astc","etc2","<img src=texture>"],physicalDisplay:{status:"preview", densityDpi:420, paths:["<img src=physical>.apk"]}} : undefined,
                 skipped: 2,
                 variants: [{number: 0, standalone: true, count: 1, verification: {abis: ["<img src=abi>"]},
@@ -1792,8 +1792,11 @@ const { chromium } = require("playwright-core"),
     assert.equal(inspected.match(/(?:Variant|Вариант) 0/g)?.length, 2);
     assert.equal(await page.locator("#archiveCheck img").count(), 0);
     assert(!inspected.includes("src=chosen"));
+    await page.fill("#zapksCountry", "de");
+    await page.fill("#zapksGroups", "phone, tablet");
     await page.click('[data-do="x:inspect_archive:device"]');
     await page.waitForFunction(() => document.querySelector("#archiveCheck")?.textContent.includes("<img src=chosen>.apk"));
+    assert.match(await page.locator("#archiveCheck").innerText(), /DE · (?:Группы|Groups) phone, tablet/);
     assert((await page.locator("#archiveCheck").innerText()).includes("x86_64 → <img src=arch>"));
     assert((await page.locator("#archiveCheck").innerText()).includes("420 dpi"));
     assert((await page.locator("#archiveCheck").innerText()).includes("320 dpi"));

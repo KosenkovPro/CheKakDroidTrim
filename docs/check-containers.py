@@ -45,7 +45,7 @@ def pick(pid, path):
 
 def run(path, mcp, arguments=None):
     arguments = arguments or {}
-    app = "target/lab.exe"
+    app = os.environ.get("TRIM_COVERAGE_EXE", "target/lab.exe")
     args = ["--mcp"] if mcp else ["--call", "inspect_archive", json.dumps(arguments)]
     proc = subprocess.Popen([app, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             text=True, encoding="utf-8")
@@ -105,6 +105,39 @@ if "--device-preview" in sys.argv:
     fixture = "texture.apks" if "--texture" in sys.argv else "hardware.apks" if "--hardware" in sys.argv else "features.apks"
     bundle = Path("target/apk-corpus", fixture).resolve()
     with tempfile.TemporaryDirectory() as work:
+        if "--scenario" in sys.argv:
+            assert fixture == "features.apks"
+            toc = Path(work)/"toc.pb"
+            sample = Path(work)/"simulated.apks"
+            subprocess.run(["java", "-cp", jar, "docs/DeliveryScenario.java", bundle, toc],
+                           check=True, timeout=60)
+            with ZipFile(bundle) as original, ZipFile(sample, "x") as target:
+                for name in original.namelist():
+                    target.writestr(name, toc.read_bytes() if name == "toc.pb" else original.read(name))
+            for args, expected in [
+                ({}, None),
+                (dict(country="de", deviceGroups=["phone","watch"]), ["base","photos"]),
+                (dict(country="AT", deviceGroups=[]), ["base"]),
+                (dict(country="FR", deviceGroups=["tablet"]), ["base"]),
+                (dict(country="DE"), None),
+            ]:
+                guard()
+                report = run(sample, False, dict(serial=serial, **args))
+                guard()
+                assert report == run(sample, True, dict(serial=serial, **args))
+                result = report["selection"]
+                if args:
+                    assert result["scenario"]["country"] == args["country"].upper()
+                    assert result["scenario"]["deviceGroups"] == args.get("deviceGroups")
+                else:
+                    assert "scenario" not in result
+                if expected is None:
+                    assert result["status"] == "unknown" and result["reason"] == "country-or-device-group", result
+                else:
+                    assert result["status"] == "preview" and result["modules"] == expected, result
+                    assert any("photos" in path for path in result["paths"]) == ("photos" in expected)
+                print("PASS simulated delivery CLI/MCP", args, expected, flush=True)
+            sys.exit(0)
         spec = Path(work)/"device.json"
         out = Path(work)/"selected"
         subprocess.run(["java", "-jar", jar, "get-device-spec", "--device-id="+serial,

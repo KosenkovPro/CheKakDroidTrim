@@ -2,7 +2,92 @@
 use super::*;
 use std::collections::BTreeMap;
 
+#[derive(Default, Debug)]
+pub struct Scenario {
+    country: Option<String>,
+    groups: Option<BTreeSet<String>>,
+}
+
+fn valid_country(code: &str) -> bool {
+    code.len() == 2 && code.bytes().all(|c| c.is_ascii_alphabetic())
+}
+
+fn valid_group(group: &str) -> bool {
+    !group.is_empty()
+        && group.len() <= 128
+        && group
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+
+impl Scenario {
+    pub fn new(serial: &str, country: Option<String>, groups: Option<Vec<String>>) -> R<Self> {
+        if serial.is_empty() && (country.is_some() || groups.is_some()) {
+            return Err("APKS scenario requires serial".into());
+        }
+        if country.as_deref().is_some_and(|s| !valid_country(s)) {
+            return Err("Expected two-letter APKS country code".into());
+        }
+        let groups = groups
+            .map(|items| {
+                let count = items.len();
+                let set: BTreeSet<_> = items.into_iter().collect();
+                if count > 64 || count != set.len() || set.iter().any(|g| !valid_group(g)) {
+                    return Err("Invalid APKS device groups".to_string());
+                }
+                Ok(set)
+            })
+            .transpose()?;
+        Ok(Self {
+            country: country.map(|s| s.to_ascii_uppercase()),
+            groups,
+        })
+    }
+
+    fn matches(&self, c: &Value) -> R<bool> {
+        let missing = "country-or-device-group";
+        let mut unknown = false;
+        if !c["countries"].is_null() {
+            let codes = c["countries"]["codes"].as_array().ok_or(missing)?;
+            let exclude = c["countries"]["exclude"].as_bool().ok_or(missing)?;
+            if codes.is_empty() || codes.iter().any(|v| !v.as_str().is_some_and(valid_country)) {
+                return Err(missing.into());
+            }
+            if let Some(country) = &self.country {
+                if codes
+                    .iter()
+                    .any(|v| v.as_str().unwrap().eq_ignore_ascii_case(country))
+                    == exclude
+                {
+                    return Ok(false);
+                }
+            } else {
+                unknown = true;
+            }
+        }
+        if !c["deviceGroups"].is_null() {
+            let values = c["deviceGroups"]["values"].as_array().ok_or(missing)?;
+            if values.is_empty() || values.iter().any(|v| !v.as_str().is_some_and(valid_group)) {
+                return Err(missing.into());
+            }
+            if let Some(groups) = &self.groups {
+                if !values.iter().any(|v| groups.contains(v.as_str().unwrap())) {
+                    return Ok(false);
+                }
+            } else {
+                unknown = true;
+            }
+        }
+        if unknown {
+            Err(missing.into())
+        } else {
+            Ok(true)
+        }
+    }
+}
+
 struct Device {
+    scenario: Scenario,
     sdk: u64,
     languages: BTreeSet<String>,
     features: BTreeMap<String, u64>,
@@ -47,7 +132,17 @@ fn device_languages(locales: &str) -> Option<BTreeSet<String>> {
         .collect()
 }
 
-pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value> {
+#[cfg(test)]
+fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value> {
+    simulate(t, serial, report, Scenario::default())
+}
+
+pub fn simulate(
+    t: &mut impl Transport,
+    serial: &str,
+    report: &Value,
+    scenario: Scenario,
+) -> R<Value> {
     if report["variants"].is_null() {
         return Ok(json!({"status":"unknown","reason":"indexed-apks-required"}));
     }
@@ -98,6 +193,7 @@ pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value>
         return Err("cancelled".into());
     }
     let mut d = Device {
+        scenario,
         sdk,
         languages,
         features,
@@ -112,6 +208,9 @@ pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value>
         v
     };
     let mut result = evaluate(&d);
+    if d.scenario.country.is_some() || d.scenario.groups.is_some() {
+        result["scenario"] = json!({"country":d.scenario.country,"deviceGroups":d.scenario.groups});
+    }
     result["serial"] = json!(serial);
     result["sdk"] = json!(sdk);
     result["languages"] = json!(d.languages);
@@ -329,10 +428,7 @@ fn eligible(d: &Device, m: &Value) -> R<bool> {
             return Ok(false);
         }
     }
-    if !c["countries"].is_null() || !c["deviceGroups"].is_null() {
-        return Err("country-or-device-group".into());
-    }
-    Ok(true)
+    d.scenario.matches(c)
 }
 
 fn select(d: &Device, r: &Value) -> R<Value> {
@@ -477,6 +573,62 @@ mod tests {
             }.into())
         }
     }
+    #[test]
+    fn supplied_conditions_are_explicit_and_conjunctive() {
+        let mut c = json!({"countries":{"codes":["DE","at"],"exclude":false},
+            "deviceGroups":{"values":["phone","tablet"]}});
+        let scenario = |country: Option<&str>, groups: Option<Vec<&str>>| {
+            Scenario::new(
+                "sim",
+                country.map(String::from),
+                groups.map(|v| v.into_iter().map(String::from).collect()),
+            )
+            .unwrap()
+        };
+        assert!(scenario(None, None).matches(&c).is_err());
+        assert!(scenario(Some("de"), None).matches(&c).is_err());
+        assert!(scenario(None, Some(vec!["phone"])).matches(&c).is_err());
+        assert!(!scenario(None, Some(vec![])).matches(&c).unwrap());
+        assert!(!scenario(Some("FR"), None).matches(&c).unwrap());
+        assert!(
+            scenario(Some("AT"), Some(vec!["phone", "other"]))
+                .matches(&c)
+                .unwrap()
+        );
+        assert!(
+            !scenario(Some("AT"), Some(vec!["Phone"]))
+                .matches(&c)
+                .unwrap()
+        );
+        c["countries"]["exclude"] = json!(true);
+        assert!(
+            scenario(Some("FR"), Some(vec!["tablet"]))
+                .matches(&c)
+                .unwrap()
+        );
+        assert!(
+            !scenario(Some("de"), Some(vec!["tablet"]))
+                .matches(&c)
+                .unwrap()
+        );
+        c["countries"]["codes"] = json!(["broken"]);
+        assert!(
+            scenario(Some("FR"), Some(vec!["tablet"]))
+                .matches(&c)
+                .is_err()
+        );
+        assert!(Scenario::new("", Some("DE".into()), None).is_err());
+        assert!(Scenario::new("sim", Some("DEU".into()), None).is_err());
+        for v in [
+            vec![String::new()],
+            vec!["A".into(), "A".into()],
+            vec!["a,b".into()],
+            vec!["a".repeat(129)],
+        ] {
+            assert!(Scenario::new("sim", None, Some(v)).is_err());
+        }
+    }
+
     #[test]
     fn preview_rejects_partial_feature_and_language_lists() {
         let mut t = Probe {
@@ -647,6 +799,7 @@ mod tests {
                 .contains(&json!("splits/base-etc2_3.apk"))
         );
         let mut d = Device {
+            scenario: Scenario::default(),
             sdk: 36,
             languages: ["en".into()].into(),
             features: BTreeMap::new(),
@@ -730,6 +883,7 @@ mod tests {
             );
         }
         let mut d = Device {
+            scenario: Scenario::default(),
             sdk: 36,
             languages: ["en".into()].into(),
             features: BTreeMap::new(),
@@ -785,6 +939,7 @@ mod tests {
     #[test]
     fn feature_versions_and_unresolved_conditions() {
         let d = Device {
+            scenario: Scenario::default(),
             sdk: 36,
             languages: BTreeSet::new(),
             features: [("camera".into(), 2)].into(),
@@ -816,6 +971,7 @@ mod tests {
         )
         .unwrap();
         let mut d = Device {
+            scenario: Scenario::default(),
             sdk: 25,
             languages: ["ru".into(), "fr".into()].into(),
             features: BTreeMap::new(),
@@ -855,6 +1011,16 @@ mod tests {
         );
         r["variants"][2]["modules"][0]["conditions"]["countries"] = json!({"codes":["DE"]});
         assert_eq!(select(&d, &r).unwrap_err(), "country-or-device-group");
+        let cond = &mut r["variants"][2]["modules"][0]["conditions"];
+        cond["countries"]["exclude"] = json!(false);
+        cond["deviceGroups"] = json!({"values":["tablet","phone"]});
+        d.scenario = Scenario::new("sim", Some("de".into()), Some(vec!["phone".into()])).unwrap();
+        assert_eq!(
+            select(&d, &r).unwrap()["paths"].as_array().unwrap().len(),
+            2
+        );
+        r["variants"][2]["modules"][0]["conditions"]["countries"]["exclude"] = json!(true);
+        assert!(select(&d, &r).is_err());
         r["variants"][2]["targeting"] = Value::Null;
         assert_eq!(select(&d, &r).unwrap_err(), "unsupported-targeting");
     }

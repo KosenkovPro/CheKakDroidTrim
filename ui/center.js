@@ -246,7 +246,7 @@ async function extra(name, a = {}) {
     return invoke("run", {
       id: ++op,
       serial: a.serial || "",
-      job: { kind: "InspectArchive" },
+      job: { kind: "InspectArchive", country: a.country, deviceGroups: a.deviceGroups },
     });
   if (name === "archive_transfer") return transferArchive(a);
   if (name === "recovery_kit") {
@@ -1317,6 +1317,14 @@ function center(card) {
           "Select one APK, all split APKs or one APKS, APKM or XAPK. No installation.",
         ) +
         "</p>",
+      ...(d ? [
+        "<p>" + T(
+          "Для моделирования APKS можно указать страну пользователя и группы устройства. Пустое поле означает, что данных нет. Введите [] для устройства без групп.",
+          "Optionally simulate APKS delivery with a user country and device groups. Blank means unknown. Enter [] for no groups.",
+        ) + "</p>",
+        input("apksCountry", T("Страна, например DE", "Country, e.g. DE")),
+        input("apksGroups", T("Группы через запятую", "Comma-separated groups")),
+      ] : []),
       b("inspect_archive", T("Выбрать файлы", "Choose files")) +
         (d ? b("inspect_archive:device", T("Подобрать APKS для устройства", "Match APKS to device")) : ""),
     ) +
@@ -1552,7 +1560,15 @@ async function centerAction(k) {
     if (action === "graph") a.package = field("graphRoot");
     a.query = "";
   }
-  if (name === "inspect_archive" && action !== "device") a.serial = "";
+  if (name === "inspect_archive") {
+    if (action !== "device") a.serial = "";
+    else {
+      const country = field("apksCountry").trim();
+      const groups = field("apksGroups").trim();
+      if (country) a.country = country.toUpperCase();
+      if (groups) a.deviceGroups = groups === "[]" ? [] : groups.split(",").map((s) => s.trim());
+    }
+  }
   if (name === "reactivation_history" && action === "ack") {
     const prev = JSON.parse(report);
     if (prev.mode !== "reactivation_history") throw "History required";

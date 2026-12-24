@@ -65,7 +65,11 @@ pub(super) enum Job {
         request: privacy_profile::Request,
         digest: Option<String>,
     },
-    InspectArchive,
+    InspectArchive {
+        country: Option<String>,
+        #[serde(rename = "deviceGroups")]
+        groups: Option<Vec<String>>,
+    },
     OemAudit,
     OemCatalog,
     Transfer {
@@ -230,10 +234,11 @@ pub(super) fn run(
     if let Job::Reactivations { acknowledge } = job {
         return reactivation::history(dir, s, acknowledge.as_deref());
     }
-    if let Job::InspectArchive = job {
+    if let Job::InspectArchive { country, groups } = job {
+        let scenario = containers::selection::Scenario::new(s, country, groups)?;
         let mut report = containers::choose(dir)?;
         if !s.is_empty() {
-            report["selection"] = containers::selection::preview(t, s, &report)?;
+            report["selection"] = containers::selection::simulate(t, s, &report, scenario)?;
         }
         return Ok(report);
     }
@@ -399,7 +404,7 @@ pub(super) fn run(
             )
         }
         Job::Reactivations { .. }
-        | Job::InspectArchive
+        | Job::InspectArchive { .. }
         | Job::Transfer { .. }
         | Job::RecoveryKit { .. }
         | Job::OemCatalog => {

@@ -263,6 +263,30 @@ fn session_request(
     };
     Some(response(id, result))
 }
+fn valid_string(spec: &Value, s: &str) -> bool {
+    let len = s.chars().count() as u64;
+    if len < spec["minLength"].as_u64().unwrap_or(0)
+        || len > spec["maxLength"].as_u64().unwrap_or(u64::MAX)
+    {
+        return false;
+    }
+    match spec.get("pattern").map(Value::as_str) {
+        None => true,
+        Some(Some("^[A-Za-z]{2}$")) => s.len() == 2 && s.bytes().all(|c| c.is_ascii_alphabetic()),
+        Some(Some("^[A-Za-z0-9._-]+$")) => {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+        }
+        Some(Some("^[0-9]+$")) => !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()),
+        Some(Some("^[a-f0-9]{32}$")) => {
+            s.len() == 32
+                && s.bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        }
+        _ => false,
+    }
+}
 fn valid_args(schema: &Value, args: &Value) -> bool {
     let Some(obj) = args.as_object() else {
         return false;
@@ -280,21 +304,7 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
             return values.contains(v);
         }
         match spec["type"].as_str() {
-            Some("string") => {
-                v.as_str()
-                    .is_some_and(|s| match spec.get("pattern").map(Value::as_str) {
-                        None => true,
-                        Some(Some("^[0-9]+$")) => {
-                            !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
-                        }
-                        Some(Some("^[a-f0-9]{32}$")) => {
-                            s.len() == 32
-                                && s.bytes()
-                                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-                        }
-                        _ => false,
-                    })
-            }
+            Some("string") => v.as_str().is_some_and(|s| valid_string(spec, s)),
             Some("integer") => v.as_u64().is_some_and(|n| {
                 n <= u32::MAX as u64 && n >= spec["minimum"].as_u64().unwrap_or(0)
             }),
@@ -305,8 +315,10 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
                 len >= spec["minItems"].as_u64().unwrap_or(0)
                     && len <= spec["maxItems"].as_u64().unwrap_or(u64::MAX)
                     && a.iter().all(|v| {
-                        v.as_str()
-                            .is_some_and(|s| spec["uniqueItems"] != true || seen.insert(s))
+                        v.as_str().is_some_and(|s| {
+                            valid_string(&spec["items"], s)
+                                && (spec["uniqueItems"] != true || seen.insert(s))
+                        })
                     })
             }),
             _ => false,
@@ -998,6 +1010,7 @@ mod tool_contracts {
             "boolean" => json!(false),
             "string" => match spec["pattern"].as_str() {
                 Some("^[0-9]+$") => json!("23"),
+                Some("^[A-Za-z]{2}$") => json!("DE"),
                 Some("^[a-f0-9]{32}$") => json!("ab".repeat(16)),
                 None => json!("fixture"),
                 _ => panic!("Unhandled pattern {spec}"),
@@ -1062,7 +1075,7 @@ mod tool_contracts {
                         "",
                         "../1",
                         "1\n",
-                        "FF",
+                        "FF1",
                         "０",
                         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
                     ] {
@@ -1074,12 +1087,20 @@ mod tool_contracts {
                     bad[key] = json!(["org.demo", "org.demo"]);
                     reject(&bad);
                 }
+                if key == "deviceGroups" {
+                    for invalid in [json!([""]), json!(["a b"]), json!(["x".repeat(129)])] {
+                        bad[key] = invalid;
+                        reject(&bad);
+                    }
+                    bad[key] = json!([]);
+                    assert!(valid_args(schema, &bad));
+                }
                 if spec.get("minItems").is_some() {
                     bad[key] = json!([]);
                     reject(&bad);
                 }
-                if spec.get("maxItems").is_some() {
-                    bad[key] = json!(["a", "b", "c", "d", "e"]);
+                if let Some(max) = spec["maxItems"].as_u64() {
+                    bad[key] = json!((0..=max).map(|i| format!("item{i}")).collect::<Vec<_>>());
                     reject(&bad);
                 }
             }

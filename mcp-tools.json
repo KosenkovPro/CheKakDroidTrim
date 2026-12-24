@@ -1098,10 +1098,14 @@
   },
   {
     "name": "inspect_archive",
-    "description": "Verify APKs or APKS/APKM/XAPK via a local file picker. Omit serial for offline checks. Supply serial to preview indexed APKS delivery using read-only device queries. No installation or archive changes.",
+    "description": "Verify APKs or APKS/APKM/XAPK via a local file picker. Omit serial for offline checks. Supply serial to preview indexed APKS delivery using read-only device queries. Optional country and deviceGroups simulate module delivery with serial only. Omitted values remain unknown. No installation or archive changes.",
     "inputSchema": {
       "type": "object",
-      "properties": {"serial":{"type":"string","minLength":1}},
+      "properties": {
+        "serial":{"type":"string","minLength":1},
+        "country":{"type":"string","pattern":"^[A-Za-z]{2}$","minLength":2,"maxLength":2,"description":"Simulated user country, two ASCII letters. Never inferred from locale."},
+        "deviceGroups":{"type":"array","maxItems":64,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9._-]+$"},"description":"Simulated group names, case-sensitive ASCII letters, digits, dot, underscore or hyphen. [] means no groups."}
+      },
       "required": [],
       "additionalProperties": false
     }

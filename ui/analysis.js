@@ -1244,6 +1244,13 @@ function analysisPanel(data, raw) {
       (data.selection
         ? "<p><b>" + T("Предварительный подбор", "Delivery preview") + " · " +
           esc(data.selection.serial || "") + "</b><br>" +
+          (data.selection.scenario
+            ? "<b>" + T("Моделирование", "Simulation") + "</b> · " +
+              T("Страна", "Country") + " " + esc(data.selection.scenario.country || "—") +
+              " · " + T("Группы", "Groups") + " " +
+              esc(data.selection.scenario.deviceGroups?.join(", ") || (data.selection.scenario.deviceGroups ? "[]" : "—")) +
+              "<br>"
+            : "") +
           (data.selection.status === "preview"
             ? "API " + esc(data.selection.sdk) + " · " +
               esc(data.selection.languages.join(", ")) + "<br>" +
