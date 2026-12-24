@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from zipfile import ZipFile
 
@@ -61,6 +62,8 @@ def observe(folder, i):
 
 def exercise(tmp):
     cp = os.environ["TRIM_CHECKED_CLASSPATH"]
+    subprocess.run([sys.executable, "-I", ROOT / "packaging/audit-dex.py", "--from-loader"],
+                   check=True)
     sdk = Path(os.environ["ANDROID_HOME"])
     d8 = sdk / "build-tools" / os.environ.get("TRIM_BUILD_TOOLS", "36.0.0") / "lib/d8.jar"
     original = tmp/"original"

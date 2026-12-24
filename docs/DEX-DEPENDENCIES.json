@@ -1,0 +1,830 @@
+{
+  "classpath": [
+    {
+      "path": "engines/asm-9.5.jar",
+      "sha256": "b62e84b5980729751b0458c534cf1366f727542bb8d158621335682a460f0353",
+      "bytes": 121863,
+      "maven": [],
+      "notices": {},
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "org/objectweb": 37
+      }
+    },
+    {
+      "path": "engines/asm-analysis-9.5.jar",
+      "sha256": "39f1cf1791335701c3b02cae7b2bc21057ec9a55b2240789cb6d552b2b2c62fa",
+      "bytes": 33978,
+      "maven": [],
+      "notices": {},
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "org/objectweb": 14
+      }
+    },
+    {
+      "path": "engines/asm-commons-9.5.jar",
+      "sha256": "72eee9fbafb9de8d9463f20dd584a48ceeb7e5152ad4c987bfbe17dd4811c9ae",
+      "bytes": 72209,
+      "maven": [],
+      "notices": {},
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "org/objectweb": 27
+      }
+    },
+    {
+      "path": "engines/asm-tree-9.5.jar",
+      "sha256": "3c33a648191079aeaeaeb7c19a49b153952f9e40fe86fbac5205554ddd9acd94",
+      "bytes": 51944,
+      "maven": [],
+      "notices": {},
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "org/objectweb": 38
+      }
+    },
+    {
+      "path": "engines/asm-util-9.5.jar",
+      "sha256": "c467f1bb3c08888f47243e2d475209b34a772d627e44fca06752e18bb038bd74",
+      "bytes": 91076,
+      "maven": [],
+      "notices": {},
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "org/objectweb": 26
+      }
+    },
+    {
+      "path": "engines/dex-ir-v2.4.jar",
+      "sha256": "1e715a5bedd11cfaa53702976acf6bdb1f6b749fc03f998125cf5488964b1192",
+      "bytes": 235836,
+      "maven": [],
+      "notices": {
+        "META-INF/LICENSE.txt": "f2ffa5942b316849be283deaeb2912e2e5b5b17e91012bede8210210ff3e91e7",
+        "META-INF/NOTICE.txt": "ae624867ea43c86c34d2ee37478194cafcf235309472dfdffa33f7c0f612dbe7"
+      },
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "com/googlecode": 159
+      }
+    },
+    {
+      "path": "engines/dex-reader-api-v2.4.jar",
+      "sha256": "16ffb4756fa363d9728f22a113a429933f8a9ba2ff345c14f7ff2eea444ee167",
+      "bytes": 78177,
+      "maven": [],
+      "notices": {
+        "META-INF/LICENSE.txt": "f2ffa5942b316849be283deaeb2912e2e5b5b17e91012bede8210210ff3e91e7",
+        "META-INF/NOTICE.txt": "ae624867ea43c86c34d2ee37478194cafcf235309472dfdffa33f7c0f612dbe7"
+      },
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "com/googlecode": 65
+      }
+    },
+    {
+      "path": "engines/dex-reader-v2.4.jar",
+      "sha256": "8a02e63f394c4a60b8c7947fdc03cf91ca6e2843fb12475e5c87896bd3551481",
+      "bytes": 72648,
+      "maven": [],
+      "notices": {
+        "META-INF/LICENSE.txt": "f2ffa5942b316849be283deaeb2912e2e5b5b17e91012bede8210210ff3e91e7",
+        "META-INF/NOTICE.txt": "ae624867ea43c86c34d2ee37478194cafcf235309472dfdffa33f7c0f612dbe7"
+      },
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "com/googlecode": 31
+      }
+    },
+    {
+      "path": "engines/dex-translator-v2.4.jar",
+      "sha256": "fb64bbf0eb9b37031ddeb78803d48f0826ce057cb251d28aa50e7b601a0f6f8c",
+      "bytes": 120533,
+      "maven": [],
+      "notices": {
+        "META-INF/LICENSE.txt": "f2ffa5942b316849be283deaeb2912e2e5b5b17e91012bede8210210ff3e91e7",
+        "META-INF/NOTICE.txt": "ae624867ea43c86c34d2ee37478194cafcf235309472dfdffa33f7c0f612dbe7"
+      },
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "com/googlecode": 37,
+        "org/objectweb": 1,
+        "res": 1
+      }
+    },
+    {
+      "path": "engines/cfr-0.152.jar",
+      "sha256": "f686e8f3ded377d7bc87d216a90e9e9512df4156e75b06c655a16648ae8765b2",
+      "bytes": 2162315,
+      "maven": [
+        {
+          "groupId": "org.benf",
+          "artifactId": "cfr",
+          "version": "0.152",
+          "directLicenses": [
+            {
+              "name": "MIT",
+              "url": "https://www.benf.org/other/cfr/license.html"
+            }
+          ]
+        }
+      ],
+      "notices": {},
+      "native": {},
+      "plugins": [],
+      "baseClassPrefixes": {
+        "org/benf": 1302
+      }
+    },
+    {
+      "path": "engines/vineflower-1.12.0.jar",
+      "sha256": "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d",
+      "bytes": 1633863,
+      "maven": [],
+      "notices": {},
+      "native": {},
+      "plugins": [
+        {
+          "path": "META-INF/plugins/vineflower-idea-not-null.jar",
+          "sha256": "5253a9b3610b2abbb62c878ad26ddf0be443d56b8875c2e85fd20b589ec0dfb6",
+          "bytes": 18495,
+          "maven": [],
+          "notices": {},
+          "native": {},
+          "plugins": [],
+          "baseClassPrefixes": {
+            "org/vineflower": 3
+          }
+        },
+        {
+          "path": "META-INF/plugins/vineflower-kotlin-0.1.0.jar",
+          "sha256": "56d988c6352685eb796c6b92533d4deb2bc013fb71286c6bd0a8961ccd61b3b0",
+          "bytes": 1618731,
+          "maven": [],
+          "notices": {},
+          "native": {},
+          "plugins": [],
+          "manifestReferences": [
+            "vineflower-1.12.0-slim.jar",
+            "annotations-24.0.0.jar"
+          ],
+          "baseClassPrefixes": {
+            "org/intellij": 27,
+            "org/jetbrains": 32,
+            "org/vineflower": 290
+          }
+        },
+        {
+          "path": "META-INF/plugins/vineflower-variable-renaming.jar",
+          "sha256": "363b6f6a31367e774566abdfbf9223e15620bfaeea6dd070cd780167e905a675",
+          "bytes": 36624,
+          "maven": [],
+          "notices": {},
+          "native": {},
+          "plugins": [],
+          "baseClassPrefixes": {
+            "org/vineflower": 9
+          }
+        }
+      ],
+      "baseClassPrefixes": {
+        "net/fabricmc": 3,
+        "org/jetbrains": 429
+      }
+    },
+    {
+      "path": "jadx-1.5.7-all.jar",
+      "sha256": "31d8d8add65e5c7fcc130c9acc006a45466a1345155d722fb6577e0975136ecf",
+      "bytes": 80716359,
+      "maven": [
+        {
+          "groupId": "ch.qos.logback",
+          "artifactId": "logback-classic",
+          "version": "1.6.7",
+          "directLicenses": []
+        },
+        {
+          "groupId": "ch.qos.logback",
+          "artifactId": "logback-core",
+          "version": "1.6.7",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.eclipsesource.j2v8",
+          "artifactId": "j2v8_linux_x86_64",
+          "version": "4.6.0",
+          "directLicenses": [
+            {
+              "name": "Eclipse Public License - v 1.0",
+              "url": "https://www.eclipse.org/legal/epl-v10.html"
+            }
+          ]
+        },
+        {
+          "groupId": "com.eclipsesource.j2v8",
+          "artifactId": "j2v8_win32_x86_64",
+          "version": "4.6.0",
+          "directLicenses": [
+            {
+              "name": "Eclipse Public License - v 1.0",
+              "url": "https://www.eclipse.org/legal/epl-v10.html"
+            }
+          ]
+        },
+        {
+          "groupId": "com.google.code.findbugs",
+          "artifactId": "jsr305",
+          "version": "3.0.2",
+          "directLicenses": [
+            {
+              "name": "The Apache Software License, Version 2.0",
+              "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+            }
+          ]
+        },
+        {
+          "groupId": "com.google.code.gson",
+          "artifactId": "gson",
+          "version": "2.15.0",
+          "directLicenses": [
+            {
+              "name": "Apache-2.0",
+              "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+            }
+          ]
+        },
+        {
+          "groupId": "com.google.errorprone",
+          "artifactId": "error_prone_annotations",
+          "version": "2.50.0",
+          "directLicenses": [
+            {
+              "name": "Apache 2.0",
+              "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+            }
+          ]
+        },
+        {
+          "groupId": "com.google.guava",
+          "artifactId": "failureaccess",
+          "version": "1.0.1",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.google.guava",
+          "artifactId": "guava",
+          "version": "31.1-android",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.google.guava",
+          "artifactId": "listenablefuture",
+          "version": "9999.0-empty-to-avoid-conflict-with-guava",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.google.j2objc",
+          "artifactId": "j2objc-annotations",
+          "version": "1.3",
+          "directLicenses": [
+            {
+              "name": "The Apache Software License, Version 2.0",
+              "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+            }
+          ]
+        },
+        {
+          "groupId": "com.twelvemonkeys.common",
+          "artifactId": "common-image",
+          "version": "3.15.3",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.twelvemonkeys.common",
+          "artifactId": "common-io",
+          "version": "3.15.3",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.twelvemonkeys.common",
+          "artifactId": "common-lang",
+          "version": "3.15.3",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.twelvemonkeys.imageio",
+          "artifactId": "imageio-core",
+          "version": "3.15.3",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.twelvemonkeys.imageio",
+          "artifactId": "imageio-metadata",
+          "version": "3.15.3",
+          "directLicenses": []
+        },
+        {
+          "groupId": "com.twelvemonkeys.imageio",
+          "artifactId": "imageio-webp",
+          "version": "3.15.3",
+          "directLicenses": []
+        },
+        {
+          "groupId": "commons-io",
+          "artifactId": "commons-io",
+          "version": "2.22.0",
+          "directLicenses": []
+        },
+        {
+          "groupId": "guru.nidi.com.kitfox",
+          "artifactId": "svgSalamander",
+          "version": "1.1.3",
+          "directLicenses": [
+            {
+              "name": "BSD License",
+              "url": "https://opensource.org/licenses/BSD-2-Clause"
+            }
+          ]
+        },
+        {
+          "groupId": "guru.nidi",
+          "artifactId": "graphviz-java",
+          "version": "0.18.1",
+          "directLicenses": []
+        },
+        {
+          "groupId": "hu.kazocsaba",
+          "artifactId": "image-viewer",
+          "version": "1.2.3",
+          "directLicenses": [
+            {
+              "name": "The MIT License",
+              "url": "http://www.opensource.org/licenses/mit-license.php"
+            }
+          ]
+        },
+        {
+          "groupId": "org.antlr",
+          "artifactId": "ST4",
+          "version": "4.0.8",
+          "directLicenses": [
+            {
+              "name": "BSD licence",
+              "url": "http://antlr.org/license.html"
+            }
+          ]
+        },
+        {
+          "groupId": "org.antlr",
+          "artifactId": "antlr-runtime",
+          "version": "3.5.2",
+          "directLicenses": []
+        },
+        {
+          "groupId": "org.antlr",
+          "artifactId": "antlr",
+          "version": "3.5.2",
+          "directLicenses": []
+        },
+        {
+          "groupId": "org.antlr",
+          "artifactId": "stringtemplate",
+          "version": "3.2.1",
+          "directLicenses": [
+            {
+              "name": "BSD licence",
+              "url": "http://antlr.org/license.html"
+            }
+          ]
+        },
+        {
+          "groupId": "org.apache.commons",
+          "artifactId": "commons-exec",
+          "version": "1.3",
+          "directLicenses": []
+        },
+        {
+          "groupId": "org.apache.commons",
+          "artifactId": "commons-lang3",
+          "version": "3.22.0",
+          "directLicenses": []
+        },
+        {
+          "groupId": "org.apache.commons",
+          "artifactId": "commons-text",
+          "version": "1.15.0",
+          "directLicenses": []
+        },
+        {
+          "groupId": "org.drjekyll",
+          "artifactId": "fontchooser",
+          "version": "3.1.0",
+          "directLicenses": [
+            {
+              "name": "GNU Lesser General Public License Version 3",
+              "url": "https://www.gnu.org/licenses/lgpl-3.0.en.html"
+            }
+          ]
+        },
+        {
+          "groupId": "org.jetbrains",
+          "artifactId": "annotations",
+          "version": "13.0",
+          "directLicenses": [
+            {
+              "name": "The Apache Software License, Version 2.0",
+              "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+            }
+          ]
+        },
+        {
+          "groupId": "org.slf4j",
+          "artifactId": "jcl-over-slf4j",
+          "version": "1.7.30",
+          "directLicenses": [
+            {
+              "name": "Apache License, Version 2.0",
+              "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+            }
+          ]
+        },
+        {
+          "groupId": "org.slf4j",
+          "artifactId": "jul-to-slf4j",
+          "version": "1.7.30",
+          "directLicenses": []
+        },
+        {
+          "groupId": "org.slf4j",
+          "artifactId": "slf4j-api",
+          "version": "2.0.20",
+          "directLicenses": []
+        },
+        {
+          "groupId": "org.webjars.npm",
+          "artifactId": "viz.js-graphviz-java",
+          "version": "2.1.3",
+          "directLicenses": [
+            {
+              "name": "MIT",
+              "url": "https://spdx.org/licenses/MIT#licenseText"
+            }
+          ]
+        }
+      ],
+      "notices": {
+        "META-INF/COPYRIGHT": "13ac62f046cf6179f0fa533dbef3d86dce5270f4af496d99a807baa1fe5d4aa2",
+        "META-INF/resources/webjars/viz.js-graphviz-java/2.1.3/LICENSE": "b9a0b3fcb35b2b675f3a199c31eb19edd1dec3aa08687be4fb0d317e865e35cd",
+        "com/formdev/flatlaf/fonts/inter/LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+        "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "com/formdev/flatlaf/intellijthemes/themes/Cobalt_2.LICENSE.txt": "d39f5569859f9b479c201decde99a486598817f351ffffaf610cd4e0177b7603",
+        "com/formdev/flatlaf/intellijthemes/themes/Cyan.LICENSE.txt": "2621e068ecac5fa63768a7d62afe1148ce31b25ff31b08d875d99f3f117466d0",
+        "com/formdev/flatlaf/intellijthemes/themes/DarkFlatTheme.LICENSE.txt": "4a98d3471857220410f74be936a42aab03246ec6d2a2454cc276db9703a51624",
+        "com/formdev/flatlaf/intellijthemes/themes/DarkPurple.LICENSE.txt": "2621e068ecac5fa63768a7d62afe1148ce31b25ff31b08d875d99f3f117466d0",
+        "com/formdev/flatlaf/intellijthemes/themes/Dracula.LICENSE.txt": "831b4fc7bf7009fa1ad49af359b3efee3fd6542c148e7836e4fc5586e9c85a8a",
+        "com/formdev/flatlaf/intellijthemes/themes/Gradianto.LICENSE.txt": "81a58b0ba33e8130ddcecfda1744361946fb668e737394ee4752642fa3e20650",
+        "com/formdev/flatlaf/intellijthemes/themes/Gray.LICENSE.txt": "2621e068ecac5fa63768a7d62afe1148ce31b25ff31b08d875d99f3f117466d0",
+        "com/formdev/flatlaf/intellijthemes/themes/Hiberbee.LICENSE.txt": "078abc5337f6976f8568d0d612d06837a4d7193f02021dfad8942093d24a152d",
+        "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "com/formdev/flatlaf/intellijthemes/themes/LightFlatTheme.LICENSE.txt": "4a98d3471857220410f74be936a42aab03246ec6d2a2454cc276db9703a51624",
+        "com/formdev/flatlaf/intellijthemes/themes/MaterialTheme.LICENSE.txt": "2e8fb29065682fed2f00b598c7642e4995c285c2c1b6af2d3533d5d0251fe570",
+        "com/formdev/flatlaf/intellijthemes/themes/Monocai.LICENSE.txt": "c8acc22cdc10e400af648b52fc9c5ab9b698c6dfb7f90fbf5fd9c22a929a8a9c",
+        "com/formdev/flatlaf/intellijthemes/themes/Monokai_Pro.LICENSE.txt": "62b9b932cf5effd097de675f6604f05dc1fa57553ad5e25381563c0cd9a922b4",
+        "com/formdev/flatlaf/intellijthemes/themes/Solarized.LICENSE.txt": "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e",
+        "com/formdev/flatlaf/intellijthemes/themes/Spacegray.LICENSE.txt": "de8579a9c0a0db6b8eca00163a6d992e2223ab657a925ec9617c0a5474354b79",
+        "com/formdev/flatlaf/intellijthemes/themes/Xcode-Dark.LICENSE.txt": "a1a8bafc2535bc65c5e1dc909462e3087e95e769b598d134426c75308967d411",
+        "com/formdev/flatlaf/intellijthemes/themes/arc-themes.LICENSE.txt": "8fb43a0d74cd617e4b178d39f92850457196df02416c2eaf4790e570665c66eb",
+        "com/formdev/flatlaf/intellijthemes/themes/gruvbox_theme.LICENSE.txt": "c2fc5ac02ef173af89b093dfea555e88fd1ff86b2e0b010fdfbe34e078378b96",
+        "com/formdev/flatlaf/intellijthemes/themes/material-theme-ui-lite/Material Theme UI Lite.LICENSE.txt": "544cc553172243c780224bb5b54b8495f21754c8108b5848ac221f054b887da0",
+        "com/formdev/flatlaf/intellijthemes/themes/nord.LICENSE.txt": "eb830097e0903904f00a6f367b03816646863fcb6b657ff730e6fc95a1290c5d",
+        "com/formdev/flatlaf/intellijthemes/themes/one_dark.LICENSE.txt": "807985bc58c5cb5866d0429add5c57b2330bc1a35548da67e72b739f5473e1a1",
+        "com/formdev/flatlaf/intellijthemes/themes/vuesion_theme.LICENSE.txt": "f51951fa6f2fd0e1ffc520d8f43d1fbebf0992312f7e79022dca389c598215c1"
+      },
+      "native": {
+        "META-INF/native/windows64-arm64/csjniutils-0.5.0.dll": "c4e522a3e41c0cf7d7446df9b65048cc187d3257d4122650c3d94849bd8f8a24",
+        "META-INF/native/windows64/csjniutils-0.5.0.dll": "4a30410818d42ce31537c3b16adb9032e9e3409b2dd876d781c2f398dfb75086",
+        "com/formdev/flatlaf/natives/flatlaf-windows-arm64.dll": "635523e1af1262a0a1150b6cbe8811b167165b1f290a38df940b35fc1e9a7c10",
+        "com/formdev/flatlaf/natives/flatlaf-windows-x86.dll": "3c121f347d861c4b2b353899c955d94d489dbcc5a0efbd006e4affc48ac7e6af",
+        "com/formdev/flatlaf/natives/flatlaf-windows-x86_64.dll": "156e1c135903fdb894e3e799a90ffd804dc14362ef303736c3ae37d9873a45db",
+        "com/formdev/flatlaf/natives/libflatlaf-linux-arm64.so": "e9bf6988b9a9c9b02d4fa983b3624a3b40ab55301fde15962c6d9871dadb33c1",
+        "com/formdev/flatlaf/natives/libflatlaf-linux-x86_64.so": "f36b973b54ac35e35b0f0b3bf58ce028e8690d268566e5868858d48880dc48eb",
+        "com/formdev/flatlaf/natives/libflatlaf-macos-arm64.dylib": "b16cca7e048071d3cddf8e00f0141472dd8810b4ff7e1ae51ed2ce23e8bd3116",
+        "com/formdev/flatlaf/natives/libflatlaf-macos-x86_64.dylib": "2146d24b951574afd2e8f6db79fc95a237dda15a9bfc3464f19f1a734d3918b3",
+        "libj2v8_linux_x86_64.so": "2a56140fbd640fae373c743f7a3b54605d9244e6cf04cab3d465092bba3340ff",
+        "libj2v8_win32_x86_64.dll": "cb8b0b0b8b5dbcd67b51aedcfeacdc34e952b06766e5e894d398f8fb2b6f6d8e"
+      },
+      "plugins": [],
+      "baseClassPrefixes": {
+        "android/aapt": 9,
+        "antlr": 138,
+        "antlr/ASdebug": 3,
+        "antlr/actions": 10,
+        "antlr/build": 4,
+        "antlr/collections": 16,
+        "antlr/debug": 44,
+        "antlr/preprocessor": 9,
+        "ch/qos": 663,
+        "com/android": 11878,
+        "com/beust": 75,
+        "com/eclipsesource": 77,
+        "com/formdev": 504,
+        "com/github": 576,
+        "com/google": 2939,
+        "com/kitfox": 190,
+        "com/twelvemonkeys": 397,
+        "coursier/jniutils": 10,
+        "dev/dirs": 16,
+        "guru/nidi": 180,
+        "hu/akarnokd": 114,
+        "hu/kazocsaba": 52,
+        "io/github": 398,
+        "io/reactivex": 1757,
+        "jadx/analysis": 16,
+        "jadx/api": 208,
+        "jadx/cli": 31,
+        "jadx/commons": 5,
+        "jadx/core": 623,
+        "jadx/gui": 671,
+        "jadx/plugins": 253,
+        "jadx/zip": 17,
+        "javax/annotation": 35,
+        "javax/inject": 6,
+        "kotlin": 123,
+        "kotlin/annotation": 6,
+        "kotlin/collections": 153,
+        "kotlin/comparisons": 18,
+        "kotlin/concurrent": 14,
+        "kotlin/contracts": 13,
+        "kotlin/coroutines": 57,
+        "kotlin/enums": 6,
+        "kotlin/experimental": 7,
+        "kotlin/internal": 31,
+        "kotlin/io": 70,
+        "kotlin/jdk7": 2,
+        "kotlin/js": 8,
+        "kotlin/jvm": 157,
+        "kotlin/math": 5,
+        "kotlin/metadata": 493,
+        "kotlin/properties": 8,
+        "kotlin/random": 16,
+        "kotlin/ranges": 42,
+        "kotlin/reflect": 2452,
+        "kotlin/sequences": 67,
+        "kotlin/streams": 5,
+        "kotlin/system": 2,
+        "kotlin/text": 69,
+        "kotlin/time": 54,
+        "kotlin/uuid": 10,
+        "net/arnx": 1,
+        "net/fabricmc": 126,
+        "org/antlr": 494,
+        "org/apache": 1086,
+        "org/checkerframework": 333,
+        "org/drjekyll": 27,
+        "org/exbin": 230,
+        "org/fife": 453,
+        "org/intellij": 25,
+        "org/jetbrains": 7,
+        "org/objectweb": 40,
+        "org/reactivestreams": 13,
+        "org/slf4j": 56,
+        "org/stringtemplate": 131,
+        "shadow/bundletool": 5771
+      }
+    }
+  ],
+  "baseClassOverlaps": [
+    {
+      "entry": "org/objectweb/asm/AnnotationVisitor.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/AnnotationWriter.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": true
+    },
+    {
+      "entry": "org/objectweb/asm/Attribute$Set.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Attribute.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ByteVector.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ClassReader.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ClassTooLargeException.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ClassVisitor.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ClassWriter.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ConstantDynamic.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Constants.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Context.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": true
+    },
+    {
+      "entry": "org/objectweb/asm/CurrentFrame.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Edge.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/FieldVisitor.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/FieldWriter.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": true
+    },
+    {
+      "entry": "org/objectweb/asm/Frame.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Handle.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Handler.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Label.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/MethodTooLargeException.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/MethodVisitor.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/MethodWriter.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ModuleVisitor.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/ModuleWriter.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": true
+    },
+    {
+      "entry": "org/objectweb/asm/Opcodes.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/RecordComponentVisitor.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/RecordComponentWriter.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": true
+    },
+    {
+      "entry": "org/objectweb/asm/Symbol.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/SymbolTable$Entry.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/SymbolTable.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/Type.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/TypePath.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": true
+    },
+    {
+      "entry": "org/objectweb/asm/TypeReference.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": true
+    },
+    {
+      "entry": "org/objectweb/asm/signature/SignatureReader.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/signature/SignatureVisitor.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    },
+    {
+      "entry": "org/objectweb/asm/signature/SignatureWriter.class",
+      "first": "engines/asm-9.5.jar",
+      "later": "jadx-1.5.7-all.jar",
+      "identical": false
+    }
+  ]
+}

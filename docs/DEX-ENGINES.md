@@ -39,6 +39,23 @@ With engines=true, dex_compare can return alternatives.vineflowerRetry alongside
 
 CFR может поставить общий catch (Throwable) перед специальным обработчиком. Приложение восстанавливает порядок для одного блока try с двумя catch, если таблица JVM подтверждает обратный порядок для одного защищённого диапазона с разными адресами обработчиков. Панель сравнения позволяет раскрыть исходный вывод CFR. Smali и APK остаются без изменений.
 
+### Проверка состава движков / Engine inventory
+
+[Ведомость](DEX-DEPENDENCIES.json) описывает дополнительные загрузки. Проверка на этапе сборки не запускает код из архивов. Для повторения укажите каталог, содержащий JADX и подкаталог engines.
+
+```sh
+python -I packaging/test-audit-dex.py
+python -I packaging/audit-dex.py --root "<engine-home>"
+```
+
+Тест generated_method_behavior передаёт фактический classpath из Rust. Проверяются порядок, SHA-256 всех 12 файлов до разбора и совпадение результата с ведомостью. При плановом обновлении движков пересоздайте файл с --write и проверьте diff. Для запуска приложения Python не нужен.
+
+* Из 35 записей Maven 34 найдены в JADX и одна в CFR. У 15 есть licenses непосредственно в pom.xml. Пустой список directLicenses не исключает наследование от родительского POM. Префикс пакета сам по себе не подтверждает происхождение и версию.
+* В JADX обнаружены 11 нативных файлов. В Vineflower есть три вложенных плагина. Манифест Kotlin указывает vineflower-1.12.0-slim.jar и annotations-24.0.0.jar. Ведомость фиксирует эти ссылки без скачивания и без утверждения о загрузке во время работы.
+* В общем classpath сравнения методов ASM 9.5 стоит раньше JADX. Из 37 совпавших путей классов 7 содержат одинаковый байткод, 30 различаются. Сравнение исключает module-info.class, META-INF и отдельные пространства вложенных плагинов. Оно не доказывает несовместимость версий.
+
+The offline build check verifies the actual comparison classpath and all twelve pinned digests before archive inspection. The inventory includes embedded Maven metadata, native binaries, notice candidates and nested plugins. Direct license declarations, class prefixes and manifest references are partial evidence. Shaded components, inherited licenses and runtime resolution still require review.
+
 ### Allocation flow
 
 В UI, MCP и CLI сравнение метода отдельно показывает соседние инструкции выделения и выброса исключения. Проверка читает исходный DEX до преобразования в JVM. Для каждого места она отслеживает значение регистра на переходах, в циклах, ветках switch и обработчиках исключений. Состояние до записи передаётся обработчику при исключении. Неизвестные записи, включая перезапись старшей половины пары регистров, снимают отметку нуля. Копии значений через move не прослеживаются. Адреса отсчитываются от начала инструкций метода.
