@@ -62,6 +62,7 @@ async function run() {
     { flag: "wx" },
   );
   const exit = once(host, "close");
+  host.stdout.once("end", () => console.log("MCP stdout reached EOF"));
   const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
   host.once("exit", (code) => console.log("MCP process exited", code));
   const watchdog = setTimeout(() => {

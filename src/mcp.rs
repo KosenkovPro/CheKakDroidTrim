@@ -420,6 +420,27 @@ fn serve_reference(policy: &Access, input: impl BufRead, mut out: impl Write) ->
     }
     Ok(())
 }
+// Windows can pass every inheritable handle to a child even when that
+// child's standard streams point to NUL. Keep the client's original pipes
+// private before WebView2, ADB or an installer can start.
+#[cfg(windows)]
+fn isolate_stdio() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{
+        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
+    };
+    for handle in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+            // SAFETY: borrowed process streams stay open. Only clear inheritance.
+            unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+        }
+    }
+}
+
 pub fn configure() {
     match startup(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Startup::Desktop => (),
@@ -431,6 +452,8 @@ pub fn configure() {
             })
         }
         Startup::Serve(policy, call) => {
+            #[cfg(windows)]
+            isolate_stdio();
             if policy.mode == "reference" {
                 let result = serve_reference(&policy, io::stdin().lock(), io::stdout().lock());
                 finish_cli(if result.is_ok() { 0 } else { 3 })
