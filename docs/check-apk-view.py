@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 SERIAL = "emulator-5584"
+APP = os.getenv("TRIM_COVERAGE_EXE", "target/lab.exe")
 SDK = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
            or Path(os.environ["LOCALAPPDATA"]) / "Android/Sdk")
 TOOLS = SDK / "build-tools/36.0.0"
@@ -32,8 +33,8 @@ def guard():
 def check(package):
     guard()
     args = json.dumps(dict(serial=SERIAL, user=0, package=package))
-    certs = json.loads(run("target/lab.exe", "--call", "apk_certificates", args))
-    table = json.loads(run("target/lab.exe", "--call", "apk_resources", args))
+    certs = json.loads(run(APP, "--call", "apk_certificates", args))
+    table = json.loads(run(APP, "--call", "apk_resources", args))
     assert certs["complete"] and certs["allVerified"] and certs["sameSigners"]
     assert table["complete"] and table["run"] == certs["run"]
     remotes = shell("pm", "path", "--user", "0", package).splitlines()

@@ -14,7 +14,7 @@ def offline():
 
 
 offline()
-app = "target/lab.exe"
+app = os.getenv("TRIM_COVERAGE_EXE", "target/lab.exe")
 split = "--split" in sys.argv
 target = (dict(serial="emulator-5588", user=0, package="com.android.vending") if split else
           dict(serial="emulator-5584", user=0, package="com.android.egg"))

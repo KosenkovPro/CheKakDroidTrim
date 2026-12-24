@@ -315,6 +315,8 @@ Use a separate process configuration for each client. Open Center → MCP client
   Once the current operation finishes, you can revoke write access with `policy` and mode `read` for the selected serial even if the device is offline or the inventory is stale. Revocation does not refresh the inventory. Run `sync` before making further changes.
 - `--allow-tools status,sync,packages` narrows the chosen mode. Use comma-separated exact names without spaces. Invalid, duplicate or unavailable names fail startup. Leaving the UI field empty omits the option.
 
+In the development branch a dedicated thread writes WebView replies. Keep reading stdout while requests are in flight. The window can still process status during a temporary pause, but the client must resume reading to receive replies. A full queue (64 waiting replies) or a failed write requests cancellation and session exit with code 3. Check state and history before retrying a change.
+
 Check tools/list for effective schemas and `_meta["store.chekak/access"]`. The bundled registry documents all tools. These process controls do not isolate devices or redact tool responses. A client with independent OS process execution can start a different process.
 
 ```powershell

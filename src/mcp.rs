@@ -461,8 +461,34 @@ pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
     });
     true
 }
+// A client may stop draining stdout while a large response is in flight.
+// Never serialize or flush it on the WebView event loop or a Tokio worker.
+// Keep callback order (including the terminal CLI task reply) and bound
+// pending output if the reader disappears without closing the pipe.
+type OutputJob = Box<dyn FnOnce() + Send>;
+fn output_queue(capacity: usize) -> std::sync::mpsc::SyncSender<OutputJob> {
+    let (writer, jobs) = std::sync::mpsc::sync_channel::<OutputJob>(capacity);
+    std::thread::spawn(move || {
+        for job in jobs {
+            job();
+        }
+    });
+    writer
+}
+fn write_from_webview(app: AppHandle, work: impl FnOnce(AppHandle) + Send + 'static) {
+    static WRITER: std::sync::LazyLock<std::sync::mpsc::SyncSender<OutputJob>> =
+        std::sync::LazyLock::new(|| output_queue(64));
+    let handle = app.clone();
+    if WRITER.try_send(Box::new(move || work(handle))).is_err() {
+        cancel();
+        finish_app(&app, 3);
+    }
+}
 #[tauri::command]
 pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, terminal: bool) {
+    write_from_webview(app, move |app| task_reply(app, id, result, code, terminal));
+}
+fn task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, terminal: bool) {
     if BRIDGE.get() != Some(&Bridge::Ready) {
         return;
     }
@@ -498,6 +524,9 @@ pub fn mcp_reply(
         return;
     }
     milestone(Milestone::Reply);
+    write_from_webview(app, move |app| reply(app, id, output, failed));
+}
+fn reply(app: AppHandle, id: Value, output: Value, failed: bool) {
     if CALL.get().is_some_and(|c| !c.task) {
         if send(&app, output) {
             finish_app(&app, if failed { 1 } else { 0 });
@@ -516,6 +545,34 @@ pub fn mcp_reply(
             finish_app(&app, 0);
         }
     }
+}
+#[test]
+fn blocked_writer_keeps_order_and_bounds_pending_work() {
+    use std::sync::mpsc::{TrySendError, channel};
+    use std::time::Duration;
+    let writer = output_queue(1);
+    let (release, wait) = channel();
+    let (events, received) = channel();
+    let first = events.clone();
+    let limit = Duration::from_secs(5);
+    writer
+        .try_send(Box::new(move || {
+            first.send(0).unwrap();
+            wait.recv_timeout(limit).unwrap();
+            first.send(1).unwrap();
+        }))
+        .unwrap();
+    assert_eq!(received.recv_timeout(limit).unwrap(), 0);
+    writer
+        .try_send(Box::new(move || events.send(2).unwrap()))
+        .unwrap();
+    assert!(matches!(
+        writer.try_send(Box::new(|| {})),
+        Err(TrySendError::Full(_))
+    ));
+    release.send(()).unwrap();
+    assert_eq!(received.recv_timeout(limit).unwrap(), 1);
+    assert_eq!(received.recv_timeout(limit).unwrap(), 2);
 }
 #[test]
 fn bridge_deadline() {
