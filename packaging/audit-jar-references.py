@@ -69,6 +69,29 @@ def fetch(url, digest):
         return pinned(data, digest)
 
 
+def compare_embedded_asm(reference, installed, expected):
+    base = classes(reference)
+    if len(base) != expected or not base:
+        raise ValueError("Unexpected ASM class count")
+    embedded = {name: digest for name, digest in classes(installed).items()
+                if name.startswith("org/objectweb/asm/")}
+    if embedded != base:
+        raise ValueError("Embedded ASM class set or content changed")
+
+
+def verify_embedded_asm(root):
+    name = "jadx-1.5.7-all.jar"
+    path = root / name
+    if path.is_symlink() or path.stat().st_size > 256 << 20:
+        raise ValueError("Unexpected JADX archive")
+    installed = pinned(path.read_bytes(), dict(audit["pins"]())[name])
+    url = "https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.11.1/asm-9.11.1"
+    jar = fetch(url + ".jar", "ae4e6e10d59d0a1500317764b21881ad883f8550e33c66e6142f7032c6fb566c")
+    pom = fetch(url + ".pom", "11fbc3d89590bf8a8c76012d4588aa03aacf54fbacfbe94b1e765a77f86c219a")
+    compare_embedded_asm(jar, installed, 40)
+    print(name, "40 identical ASM 9.11.1 base classes", audit["pom_metadata"](pom)["directLicenses"])
+
+
 def verify_asm(root):
     pins = dict(audit["pins"]())
     for module, pom_digest in ASM_POMS.items():
@@ -111,3 +134,4 @@ if __name__ == "__main__":
     root = parser.parse_args().root
     verify(root)
     verify_asm(root)
+    verify_embedded_asm(root)

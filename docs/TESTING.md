@@ -366,7 +366,9 @@ cargo test --locked --release --bin CheKakDroidTrim decompile::engines::tests::g
 
 Должен пройти ровно один тест. [Генератор](dex-behavior.py) создаёт 26 собственных классов, D8 распределяет их по четырём DEX. [Адаптер](CorpusView.java) вызывает штатные движки. Для каждой из 78 версий проверяются компиляция и 400 пар аргументов с граничными значениями int. Сравнивается возвращаемое значение или класс исключения, а также состояние массива после вызова. В двух случаях массив передаётся напрямую, включая конструктор, меняющий его до возможного исключения. Затем приложение индексирует четыре DEX в двух тестовых ZIP с расширением apk, проверяет два метода, кэш и отказ при смене хеша части. Это модель контейнера без установки. В тесте выполняется только код собственных примеров. Код из пользовательских пакетов сюда передавать нельзя.
 
-The test runs 21,600 comparisons on generated examples in separate JVM processes per candidate. It checks outputs and exception classes over a finite domain. It does not cover arbitrary APKs, side effects, exception messages or execution on ART.
+Проверьте две строки Verified engine class origins с числом 51 и разными значениями reverse. Строка Corpus ASM core classes показывает загрузку в отдельной JVM на реальных вызовах движков. [Область проверки](DEX-ENGINES.md#загрузка-классов-asm).
+
+The test runs 31,200 comparisons on generated examples in separate JVM processes per candidate. It checks outputs, exception classes and array mutations over a finite domain. It does not cover arbitrary APKs, general side effects, exception messages or execution on ART.
 
 ## APKS от bundletool
 

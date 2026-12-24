@@ -93,6 +93,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --locked --release --target $env:TARGET --bin CheKakDroidTrim decompile::engines::tests::generated_method_behavior -- --ignored --exact --nocapture | Tee-Object -Variable behavior
           if ($LASTEXITCODE -ne 0 -or -not ($behavior -match 'test result: ok\. 1 passed')) { throw 'DEX behavior test failed or skipped' }
+          foreach ($order in 'false', 'true') {
+            if (-not ($behavior -match "^reverse=$order Verified engine class origins: 51$")) { throw "Missing JVM class checks for reverse=$order" }
+          }
+          if (-not ($behavior -match '^Corpus ASM core classes from asm-9\.5\.jar: [1-9][0-9]*$')) { throw 'Missing ASM runtime trace' }
+          if (@($behavior -cmatch '^\w+ ok ok ok$').Count -ne 26) { throw 'Incomplete DEX comparison corpus' }
           $sdk = $env:ANDROID_HOME
           foreach ($tools in '36.0.0', '37.0.0') {
             $env:ANDROID_HOME = Join-Path $env:RUNNER_TEMP "sdk-$tools"

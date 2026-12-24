@@ -148,6 +148,84 @@ pub(super) fn compare(input: &Path, jar: &Path, q: &MethodRequest) -> R<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn check_origins(root: &Path, cp: &Path) {
+        let inventory: Value =
+            serde_json::from_str(include_str!("../../docs/DEX-DEPENDENCIES.json")).unwrap();
+        let overlaps = inventory["baseClassOverlaps"].as_array().unwrap();
+        assert_eq!(overlaps.len(), 37);
+        let input = tempfile::tempdir_in(root).unwrap();
+        let work = input.path();
+        fs::write(
+            work.join("EngineOrigins.java"),
+            include_str!("../../docs/EngineOrigins.java"),
+        )
+        .unwrap();
+        let anchors = [
+            "org/objectweb/asm/tree/analysis/Analyzer",
+            "org/objectweb/asm/commons/ClassRemapper",
+            "org/objectweb/asm/tree/ClassNode",
+            "org/objectweb/asm/util/ASMifier",
+            "com/googlecode/dex2jar/ir/IrMethod",
+            "com/googlecode/d2j/Field",
+            "com/googlecode/d2j/reader/DexFileReader",
+            "com/googlecode/d2j/dex/Dex2Asm",
+            "org/benf/cfr/reader/api/CfrDriver",
+            "org/jetbrains/java/decompiler/main/decompiler/BaseDecompiler",
+            "com/google/gson/Gson",
+        ];
+        let jars = inventory["classpath"].as_array().unwrap();
+        assert_eq!(jars.len(), anchors.len() + 1);
+        let paths = std::env::split_paths(cp).collect::<Vec<_>>();
+        assert_eq!(paths.len(), jars.len());
+        for (path, jar) in paths.iter().zip(jars) {
+            assert_eq!(path, &root.join(jar["path"].as_str().unwrap()));
+        }
+        for reverse in [false, true] {
+            let mut rows = String::new();
+            for entry in overlaps {
+                let source = if reverse { "later" } else { "first" };
+                rows.push_str(&format!(
+                    "{}\t{}\n",
+                    entry[source].as_str().unwrap(),
+                    entry["entry"].as_str().unwrap()
+                ));
+            }
+            for name in [
+                "ComputeLimits",
+                "LimitExceededException",
+                "SymbolTable$LabelEntry",
+            ] {
+                rows.push_str(&format!(
+                    "{}\torg/objectweb/asm/{name}.class\n",
+                    jars.last().unwrap()["path"].as_str().unwrap()
+                ));
+            }
+            for (jar, name) in jars[1..].iter().zip(anchors) {
+                rows.push_str(&format!(
+                    "{}\t{name}.class\n",
+                    jar["path"].as_str().unwrap()
+                ));
+            }
+            fs::write(work.join("origins.tsv"), rows).unwrap();
+            let order = if reverse {
+                PathBuf::from(std::env::join_paths(paths.iter().rev()).unwrap())
+            } else {
+                cp.to_owned()
+            };
+            let mut command = java_command(work, &order);
+            command.arg("EngineOrigins.java").arg(root);
+            let log = work.join("origins.log");
+            let status = execute(command, &log).unwrap();
+            let output = fs::read_to_string(log).unwrap();
+            let expected = "Verified engine class origins: 51";
+            assert!(
+                status.success() && output.lines().any(|line| line == expected),
+                "{output}"
+            );
+            println!("reverse={reverse} {expected}");
+        }
+    }
+
     #[test]
     #[ignore = "JDK 21, Android Build Tools and pinned engine JARs"]
     fn generated_method_behavior() {
@@ -170,6 +248,7 @@ mod tests {
             tauri::async_runtime::block_on(setup(root)).unwrap();
         }
         let cp = classpath(&root.join("engines"), &checked(root).unwrap()).unwrap();
+        check_origins(root, &cp);
         let input = tempfile::tempdir_in(root).unwrap();
         let status = Command::new(if cfg!(windows) { "python" } else { "python3" })
             .arg("-I")

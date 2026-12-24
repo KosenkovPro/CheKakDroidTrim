@@ -55,7 +55,7 @@ python -I packaging/audit-dex.py --root "<engine-home>"
 * В JADX обнаружены 11 нативных файлов. В Vineflower есть три вложенных плагина. Манифест Kotlin указывает vineflower-1.12.0-slim.jar и annotations-24.0.0.jar. Ведомость фиксирует эти ссылки без скачивания и без утверждения о загрузке во время работы.
 * В общем classpath сравнения методов ASM 9.5 стоит раньше JADX. Из 37 совпавших путей классов 7 содержат одинаковый байткод, 30 различаются. Сравнение исключает module-info.class, META-INF и отдельные пространства вложенных плагинов. Оно не доказывает несовместимость версий.
 
-The offline build check verifies the actual comparison classpath and all twelve pinned digests before archive inspection. The inventory includes embedded Maven metadata, native binaries, notice candidates and nested plugins. Direct license declarations, class prefixes and manifest references are partial evidence. Shaded components, inherited licenses and runtime resolution still require review.
+The offline build check verifies the actual comparison classpath and all twelve pinned digests before archive inspection. The inventory includes embedded Maven metadata, native binaries, notice candidates and nested plugins. Direct license declarations, class prefixes and manifest references are partial evidence. Shaded components, inherited licenses and runtime resolution outside the tested classpath still require review.
 
 ### Allocation flow
 
@@ -80,7 +80,7 @@ python -I packaging/audit-dex.py --root "<engine-home>"
 python -I packaging/audit-jar-references.py --root "<engine-home>"
 ```
 
-[Сценарий](../packaging/audit-jar-references.py) обращается только к заранее заданным путям Maven Central. Для сравнения используются SHA-256 закреплённых JAR и POM. Содержимое манифеста плагина не задаёт адреса запросов. Загрузка идёт в память, файлы не устанавливаются и не исполняются. Локально пройдены шесть автономных тестов и сверка 12 архивов из ведомости. Отдельная сетевая проверка дала следующие результаты.
+[Сценарий](../packaging/audit-jar-references.py) обращается только к заранее заданным путям Maven Central. Для сравнения используются SHA-256 закреплённых JAR и POM. Содержимое манифеста плагина не задаёт адреса запросов. Загрузка идёт в память, файлы не устанавливаются и не исполняются. Локально пройдены восемь автономных тестов и сверка 12 архивов из ведомости. Отдельная сетевая проверка дала следующие результаты.
 
 | Проверка | Совпадения | Объявление в POM |
 |---|---|---|
@@ -91,3 +91,19 @@ python -I packaging/audit-jar-references.py --root "<engine-home>"
 Сравнение классов учитывает путь и байты, исключает META-INF и module-info.class. В Kotlin-плагине 349 базовых классов, 290 из них не входят в Annotations. Сопоставление не устанавливает фактический порядок загрузки JVM, полноту комплекта уведомлений и происхождение всех классов в общем JAR JADX.
 
 The build-time check compares exact base class paths and bytes for both Kotlin manifest references, plus complete files for the five ASM libraries. No new runtime dependencies are installed. The POM column reports the projects' own declarations.
+
+## Загрузка классов ASM
+
+Внутри закреплённого JADX обнаружены 40 базовых классов в пространстве имён org.objectweb.asm. Набор путей и байты всех 40 совпали с [ASM 9.11.1 из Maven Central](https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.11.1/). В [POM](https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.11.1/asm-9.11.1.pom) указана BSD-3-Clause. Сверка в audit-jar-references.py проверяет SHA-256 JAR и POM. Дополнительная установка ASM 9.11.1 не требуется.
+
+На Windows x64 с Temurin 21.0.8 [проверка JVM](EngineOrigins.java) использовала команду Java из приложения. Для каждого класса проверены путь к архиву по CodeSource и байты ресурса. Инициализация запрошенных классов отключена.
+
+| Группа | Штатный порядок | Обратный порядок в отдельной JVM |
+|---|---|---|
+| 37 общих классов | ASM 9.5 | JADX |
+| ComputeLimits, LimitExceededException, SymbolTable$LabelEntry | JADX | JADX |
+| 11 контрольных классов остальных архивов | Все из ожидаемых JAR | Все из ожидаемых JAR |
+
+Отдельная [трассировка корпуса](dex-behavior.py) через журнал загрузки классов JVM показала 29 разных классов непосредственно в пакете org.objectweb.asm. Все 29 загружены из asm-9.5.jar. Тест завершается ошибкой при отсутствии ClassReader или ClassWriter либо при загрузке класса ядра ASM из другого источника. Проверены 26 собственных примеров на трёх движках. Это не гарантирует совместимость для других методов, вложенных плагинов или других версий JDK.
+
+The source launcher resolved 37 overlapping classes from ASM 9.5 in the application order and from JADX in the reversed control. An independent JVM trace recorded 29 core ASM classes during the generated corpus run, all from the pinned 9.5 archive.

@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
+from urllib.request import url2pathname
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +60,30 @@ def observe(folder, i):
     if len(rows) != len(VALUES)**2:
         raise ValueError("Missing or unexpected output")
     return rows
+
+
+def check_asm_loads(trace, cp):
+    # This JVM only ran the corpus. EngineOrigins runs in separate processes
+    # so its deliberate loading of every duplicate cannot affect this result.
+    archives = {Path(p).name: Path(p) for p in cp.split(os.pathsep)}
+    owners = {}
+    with ZipFile(archives["asm-9.5.jar"]) as jar:
+        for path in jar.namelist():
+            if path.startswith("org/objectweb/asm/") and path.endswith(".class"):
+                owners[path[:-6].replace("/", ".")] = archives["asm-9.5.jar"]
+    loaded = set()
+    for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():
+        match = re.search(r"\] (org\.objectweb\.asm\.[\w$]+) source: (.*)$", line)
+        if not match:
+            continue
+        name, url = match.groups()
+        if (name not in owners or not url.startswith("file:") or
+                not owners[name].samefile(url2pathname(url[5:]))):
+            raise RuntimeError(f"Unexpected ASM core load: {line}")
+        loaded.add(name)
+    if not {"org.objectweb.asm.ClassReader", "org.objectweb.asm.ClassWriter"} <= loaded:
+        raise RuntimeError("Missing ASM class loading evidence")
+    print("Corpus ASM core classes from asm-9.5.jar:", len(loaded), flush=True)
 
 
 def exercise(tmp):
@@ -116,7 +142,9 @@ def exercise(tmp):
     compile_java(adapter, ROOT/"docs/CorpusView.java", ROOT/"docs/AllocationCases.java", ROOT/"src/MethodView.java",
                  ROOT/"src/EngineView.java", cp=cp)
     print(run("java", "-cp", str(adapter)+os.pathsep+cp, "AllocationCases"),flush=True)
-    run("java", "-Xmx1024m", "-cp", str(adapter)+os.pathsep+cp, "CorpusView", timeout=240)
+    run("java", "-Xmx1024m", "-Xlog:class+load=info:file=corpus-load.log", "-cp",
+        str(adapter)+os.pathsep+cp, "CorpusView", timeout=240)
+    check_asm_loads(tmp/"corpus-load.log", cp)
     print("case jadx cfr vineflower", flush=True)
     failed = []
     for i, (name, _) in enumerate(CASES):

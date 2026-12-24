@@ -21,6 +21,38 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_jvm_trace_requires_core_classes_from_expected_archive(self):
+        behavior = runpy.run_path(str(Path(__file__).resolve().parents[1] / "docs/dex-behavior.py"))
+        with TemporaryDirectory(prefix="engine audit ") as directory:
+            root = Path(directory).resolve()
+            trace = root / "trace.log"
+            asm = root / "asm-9.5.jar"
+            other = root / "jadx.jar"
+            other.touch()
+            names = ["ClassReader", "ClassWriter"]
+            asm.write_bytes(jar({f"org/objectweb/asm/{name}.class": b"A" for name in names}))
+            def check(source, classes):
+                trace.write_text("".join(
+                    f"[class,load] org.objectweb.asm.{name} source: {source.as_uri()}\n"
+                    for name in classes), encoding="utf-8")
+                behavior["check_asm_loads"](trace, str(asm))
+            check(asm, names)
+            for source, classes in [(other, names), (asm, names[:1]), (asm, names + ["ComputeLimits"])]:
+                with self.assertRaises(RuntimeError):
+                    check(source, classes)
+
+    def test_exact_embedded_asm_namespace(self):
+        refs = runpy.run_path(str(Path(__file__).with_name("audit-jar-references.py")))
+        compare = refs["compare_embedded_asm"]
+        path = "org/objectweb/asm/A.class"
+        ref = jar({path: b"A"})
+        compare(ref, jar({path: b"A", "another/B.class": b"B"}), 1)
+        for entries in [{}, {path: b"B"}, {path: b"A", "org/objectweb/asm/B.class": b"B"}]:
+            with self.assertRaisesRegex(ValueError, "Embedded ASM"):
+                compare(ref, jar(entries), 1)
+        with self.assertRaisesRegex(ValueError, "class count"):
+            compare(ref, ref, 2)
+
     def test_kotlin_reference_requires_the_same_path_and_content(self):
         kotlin = runpy.run_path(str(Path(__file__).with_name("audit-jar-references.py")))
         base = jar({"x/A.class": b"A", "META-INF/versions/9/x/A.class": b"v9"})
