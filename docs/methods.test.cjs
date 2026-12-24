@@ -8,6 +8,7 @@ const code = ["../ui/tasks.js", "../ui/center.js"]
 const id = "La/b$Inner;->run(I)V";
 async function route(action, previous) {
   const ctx = vm.createContext({
+    T: (_, en) => en,
     d: {},
     rows: [{ p: "demo" }],
     selected: [],
@@ -104,6 +105,21 @@ test("APK resource pagination keeps the package, type, query and fingerprint", a
       run: "pin",
     },
   );
+});
+
+test("a stub hint queries all overloads against the DEX fingerprint, never the source folder", async () => {
+  const query = "Inner;->run(";
+  const previous = {
+    mode: "dex_quality_report", profile: 10, methodRun: "dex-pin",
+    unresolved: [{}, { methodHints: [{query:"other"}, {query}] }],
+  };
+  const action = "dex_methods:stub:1:1";
+  assert.deepEqual(await route(action, previous), {
+    mode: "dex_methods", query, run: "dex-pin",
+  });
+  for (const change of [{profile:0}, {methodRun:""}, {unresolved:[]}, {mode:"other"}]) {
+    await assert.rejects(route(action, {...previous,...change}), /Refresh the quality report/);
+  }
 });
 
 test("source search jumps to UTF-8 byte position in the matching variant", async () => {

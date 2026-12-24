@@ -40,6 +40,7 @@ function guard() {
   if (
     isolatedOwner ||
     process.argv.includes("--desktop-only") ||
+    process.argv.includes("--stub-hints-only") ||
     process.argv.includes("--privacy-profiles-only") ||
     process.argv.includes("--reactivation-only") ||
     process.argv.includes("--list-only") ||
@@ -715,6 +716,46 @@ async function main() {
     guard();
     assert.equal((await tool("sync", { serial })).serial, serial);
     console.log("PASS bidirectional profile comparison", direct.length);
+    return;
+  }
+  if (process.argv.includes("--stub-hints-only")) {
+    guard();
+    assert.equal(s.policy, "read");
+    assert.equal(s.profile, 0);
+    const target = {serial, user:0, package:pkg};
+    const {run} = await tool("dex_sources", target);
+    const report = await tool("dex_quality_report", {...target, run});
+    assert.match(report.methodRun, /^[a-f0-9]{64}$/);
+    const hints = report.unresolved.flatMap(row => row.methodHints || []);
+    assert.deepEqual(hints.map(h=>h.query).sort(), [
+      "AndroidParagraphIntrinsics;-><init>(", "BasicTextKt;->BasicText-RWo7tUw(",
+      "ObservedScopeMap;->recordInvalidation(", "TextKt;->Text--4IGK_g(",
+    ]);
+    assert.equal(hints.filter(h=>h.renamed).length,2);
+    for (const {query,line,signature} of hints) {
+      guard();
+      assert(line>0 && signature.includes("):"));
+      const methods = await tool("dex_methods",{...target,run:report.methodRun,query});
+      assert.equal(methods.run,report.methodRun);
+      const selected = methods.rows.filter(m=>m.descriptor.includes(query) &&
+        (!query.includes("Kt;") || m.descriptor.includes("(Ljava/lang/String;")));
+      assert.equal(selected.length,1);
+      const {descriptor,dex} = selected[0];
+      const result = await tool("dex_compare",{...target,run:report.methodRun,descriptor,dex,engines:true});
+      assert.equal(result.quality,"stub");
+      assert.equal(result.alternatives.descriptor,descriptor);
+      const vf = result.alternatives;
+      const best = vf.vineflowerRetry || vf.vineflower;
+      assert.equal(best.status,query.includes("<init>")?"pseudocode":"parsed");
+      assert(!best.stubMarker && best.syntaxErrors===0 && best.declarations===1);
+      console.log("PASS stub candidate",query,line,methods.matches,best.status);
+    }
+    await assert.rejects(tool("dex_methods",{...target,run,query:hints[0].query}),/fingerprint/);
+    const status = await tool("status");
+    assert(!status.busy && status.stale && status.policy === "read");
+    const fresh = await tool("sync",{serial});
+    assert(!fresh.stale && fresh.policy === "read" && fresh.profile === 0);
+    console.log("PASS rejects mismatched run and refreshes after stale fingerprint");
     return;
   }
   if (process.argv.includes("--desktop-only")) {

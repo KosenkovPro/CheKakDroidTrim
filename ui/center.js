@@ -1786,6 +1786,14 @@ async function centerAction(k) {
       const row = prev.rows?.[Number(k.split(":")[3])];
       a.package = prev.package;
       a.run = prev.run;
+      if (action === "stub") {
+        const hint = prev.unresolved?.[Number(k.split(":")[3])]?.methodHints?.[Number(k.split(":")[4])];
+        if (name !== "dex_methods" || prev.mode !== "dex_quality_report" ||
+            !hint?.query || !prev.methodRun || prev.profile !== a.user)
+          throw T("Обновите отчёт качества", "Refresh the quality report");
+        a.run = prev.methodRun;
+        a.query = hint.query;
+      }
       if (action === "class") {
         a.owner = row.owner;
         a.dex = row.dex;

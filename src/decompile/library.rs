@@ -98,6 +98,55 @@ pub(super) fn source(
     Ok((variant.into(), path))
 }
 
+// A JADX alias or class name is not an authoritative DEX descriptor.
+// Use bounded substring searches, never select an overload automatically.
+fn stub_hints(text: &str) -> Vec<Value> {
+    let mut hints = Vec::new();
+    let mut rename = None;
+    for (line_no, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if let Some(info) = line.strip_prefix("/* JADX INFO: renamed from: ") {
+            rename = info
+                .split_once(", reason:")
+                .map(|(name, _)| (line_no, name));
+        }
+        let Some(signature) = line
+            .strip_prefix("throw new UnsupportedOperationException(\"Method not decompiled: ")
+            .and_then(|v| v.strip_suffix("\");"))
+        else {
+            continue;
+        };
+        let original = rename.take().filter(|(at, _)| line_no - at <= 8);
+        let Some((head, params)) = signature.split_once('(') else {
+            continue;
+        };
+        let Some((owner, alias)) = head.rsplit_once('.') else {
+            continue;
+        };
+        let class = owner.rsplit('.').next().unwrap_or_default();
+        let method = original.map_or(alias, |(_, name)| name);
+        let valid = |v: &str| {
+            !v.is_empty()
+                && v.len() <= 256
+                && v.chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '-'))
+        };
+        if !valid(class)
+            || !(valid(method) || matches!(method, "<init>" | "<clinit>"))
+            || !params.contains("):")
+        {
+            continue;
+        }
+        let query = format!("{class};->{method}(");
+        hints.push(json!({"query":query,"line":line_no+1,"renamed":original.is_some(),
+            "signature":signature.chars().take(640).collect::<String>(),"signatureTruncated":signature.chars().nth(640).is_some()}));
+        if hints.len() == 8 {
+            break;
+        }
+    }
+    hints
+}
+
 struct Library {
     root: PathBuf,
     summary: Value,
@@ -332,6 +381,39 @@ pub fn run(dir: &Path, s: &str, q: Request) -> R<Value> {
             }
             let total = rows.len();
             *rows = rows.drain(offset..).take(50).collect();
+            let mut budget = 32 << 20;
+            let files = &library.summary["files"];
+            if files.as_array().is_some_and(|items| !items.is_empty()) {
+                for row in rows
+                    .iter_mut()
+                    .filter(|row| row["stubs"].as_u64().unwrap_or(0) > 0)
+                {
+                    if stopped() {
+                        return Err("cancelled".into());
+                    }
+                    let index = row["index"].as_u64().ok_or("Missing source index")? as usize;
+                    let (_, path) = source(
+                        &library.root,
+                        &library.paths[index],
+                        "best",
+                        library.issue(index),
+                    )?;
+                    let file = fs::File::open(path).map_err(err)?;
+                    let size = file.metadata().map_err(err)?.len();
+                    if size > budget || size > 8 << 20 {
+                        row["hintScanLimited"] = json!(true);
+                        continue;
+                    }
+                    budget -= size;
+                    let mut text = String::new();
+                    file.take(size).read_to_string(&mut text).map_err(err)?;
+                    let hints = stub_hints(&text);
+                    row["hintScanLimited"] =
+                        json!(hints.len() < row["stubs"].as_u64().unwrap_or(0) as usize);
+                    row["methodHints"] = json!(hints);
+                }
+                report["methodRun"] = json!(method_pin(s, q.user, &q.package, files));
+            }
             report["next"] = json!((offset + 50 < total).then_some(offset + 50));
             report["total"] = json!(total);
             report
@@ -366,6 +448,53 @@ mod tests {
         )
         .unwrap();
         (dir, q, root)
+    }
+    #[test]
+    fn stub_candidates_use_best_source_and_same_apk_pin() {
+        let (dir, mut q, root) = fixture();
+        q.action = "dex_quality_report".into();
+        let files = json!([{"sha256":"abc","bytes":42,"name":"0.apk"}]);
+        let mut summary: Value = load(&root.canonicalize().unwrap(), "summary.json").unwrap();
+        summary["files"] = files.clone();
+        fs::write(root.join("summary.json"), summary.to_string()).unwrap();
+        let code = "/* JADX INFO: renamed from: f-1, reason: not valid java name */\nvoid renamed() {\n throw new UnsupportedOperationException(\"Method not decompiled: x.A.m1f1(int):void\");\n}";
+        fs::write(root.join("simple/A.java"), code).unwrap();
+        let report = run(dir.path(), "emulator-test", q).unwrap();
+        let row = &report["unresolved"][0];
+        assert_eq!(
+            row["methodHints"],
+            json!([{"query":"A;->f-1(","line":3,"renamed":true,
+            "signature":"x.A.m1f1(int):void","signatureTruncated":false}])
+        );
+        assert_eq!(row["hintScanLimited"], false);
+        assert_eq!(
+            report["methodRun"],
+            method_pin("emulator-test", 10, "demo", &files)
+        );
+        assert_ne!(
+            report["methodRun"],
+            method_pin("emulator-test", 0, "demo", &files)
+        );
+        assert_ne!(
+            report["methodRun"],
+            method_pin("emulator-test", 10, "demo", &json!([]))
+        );
+    }
+
+    #[test]
+    fn bounded_candidate_queries_are_only_hints() {
+        let line = "throw new UnsupportedOperationException(\"Method not decompiled: p.Outer.Inner.<init>(int):void\");\n";
+        let hints = stub_hints(&line.repeat(20));
+        assert_eq!(hints.len(), 8);
+        assert_eq!(hints[0]["query"], "Inner;-><init>(");
+        assert_eq!(hints[7]["line"], 8);
+        for bad in ["Bad;->other", "<tag>", "..", ""] {
+            assert!(stub_hints(&line.replace("<init>", bad)).is_empty());
+        }
+        let long = stub_hints(&line.replace("int", &"a".repeat(900)));
+        assert_eq!(long[0]["signatureTruncated"], true);
+        assert_eq!(long[0]["signature"].as_str().unwrap().len(), 640);
+        assert!(stub_hints(&format!("// {line}")).is_empty());
     }
     #[test]
     fn zip_maps_sources_and_omits_local_metadata() {

@@ -1678,7 +1678,7 @@
   },
   {
     "name": "dex_quality_report",
-    "description": "Inspect the pinned run's source issue counts, alternatives and unresolved files ranked by stubs and markers. Use next as offset. These are diagnostics, not semantic guarantees.",
+    "description": "Inspect the pinned run's source issue counts, alternatives and unresolved files ranked by stubs and markers. Use next as offset. For DEX candidates pass methodRun as run and unresolved[].methodHints[].query as query to dex_methods. Check overloads manually.",
     "inputSchema": {
       "type": "object",
       "properties": {

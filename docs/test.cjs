@@ -1615,7 +1615,9 @@ const { chromium } = require("playwright-core"),
         {
           mode: "dex_quality_report",
           alternatives: [],
-          unresolved: [{ path: "<bad>" }],
+          unresolved: [{ path: "<bad>", methodHints: [
+            { line: 42, signature: "<script>", query: "X;-><init>(" },
+          ] }],
         },
         "",
       );
@@ -1658,7 +1660,9 @@ const { chromium } = require("playwright-core"),
           multi.includes("исходный вывод CFR"),
         hit.includes("x:dex_sources:hit:0"),
         hit.includes("x:dex_search:next"),
-        quality.includes("x:dex_sources:unresolved:0"),
+        quality.includes("x:dex_sources:unresolved:0") &&
+          quality.includes("x:dex_methods:stub:0:0") &&
+          quality.includes(esc("42 · <script>")) && quality.includes(esc("X;-><init>(")),
         java.includes("x:dex_export:file"),
         java.includes("x:dex_search:best"),
         java.includes("x:dex_quality_report:show"),

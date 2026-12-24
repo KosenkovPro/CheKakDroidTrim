@@ -2609,10 +2609,18 @@ function analysisPanel(data, raw) {
         "<div class='reportList'>" +
         data.unresolved
           .map((u, i) =>
-            b(
+            "<div>" + b(
               "dex_sources:unresolved:" + i,
               u.path + " · " + u.best + " · " + u.markers,
-            ),
+            ) +
+            (u.methodHints || []).map((hint, j) =>
+              "<p>" + esc(hint.line + " · " + hint.signature) +
+              (hint.signatureTruncated ? "…" : "") +
+              b("dex_methods:stub:" + i + ":" + j,
+                T("Найти кандидатов DEX", "Find DEX candidates") + " · " + hint.query) + "</p>",
+            ).join("") +
+            (u.hintScanLimited ? "<p>" + T("Часть заглушек не сопоставлена", "Some stubs lack search hints") + "</p>" : "") +
+            "</div>",
           )
           .join("") +
         "</div>";

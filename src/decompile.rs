@@ -235,6 +235,10 @@ struct MethodRequest {
     offset: u32,
     run: String,
 }
+fn method_pin(serial: &str, user: u32, package: &str, files: &Value) -> String {
+    hash(json!([serial, user, package, files]).to_string().as_bytes())
+}
+
 fn method_request(request: &str, pin: &str, count: usize) -> R<MethodRequest> {
     let mut q: MethodRequest = serde_json::from_str(request).map_err(err)?;
     if !matches!(
@@ -470,11 +474,7 @@ pub fn run(
         return Err("JADX mode".into());
     }
     let methods = mode.strip_prefix("methods:").map(|request| {
-        let pin = hash(
-            json!([d.serial, user, p, report["files"]])
-                .to_string()
-                .as_bytes(),
-        );
+        let pin = method_pin(&d.serial, user, p, &report["files"]);
         let key = hash(json!([pin, request]).to_string().as_bytes());
         (request, pin, key)
     });
