@@ -58,6 +58,17 @@ fn system_inventory_and_health() {
     let d = scan(&mut t, serial).unwrap();
     assert_eq!(d.sdk, Some(api));
     assert_eq!(d.current, Some(0));
+    let identities = trim_core::identity::generations(&mut t, serial).unwrap();
+    assert_eq!(identities.get(&0), Some(&0));
+    assert!(
+        d.users
+            .iter()
+            .all(|u| u.id.is_some_and(|id| identities.contains_key(&id)))
+    );
+    println!(
+        "API {api}: user serials confirmed for {} profiles",
+        d.users.len()
+    );
     let owner = d.users.iter().find(|u| u.id == Some(0)).unwrap();
     println!(
         "API {api}, packages {}, issues {:?}",

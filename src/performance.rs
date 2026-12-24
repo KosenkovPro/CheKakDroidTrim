@@ -32,11 +32,7 @@ fn target(t: &mut impl Transport, s: &str, r: &Request) -> R<Option<Target>> {
             if uid / 100000 != user {
                 return Err("Package UID profile mismatch".into());
             }
-            let ids = reactivation::generations(&shell(
-                t,
-                s,
-                "dumpsys user | grep 'UserInfo.*serialNo='",
-            )?)?;
+            let ids = identity::generations(t, s)?;
             let generation = *ids.get(&user).ok_or("Unknown profile identity")?;
             Ok(Some(Target {
                 package: p.clone(),

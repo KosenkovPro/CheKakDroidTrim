@@ -71,37 +71,6 @@ fn save_watch(dir: &Path, s: &str, state: &Watch) -> R<()> {
     }
     save(&path_for(dir, s), &data)
 }
-pub(super) fn generations(text: &str) -> R<BTreeMap<u32, u32>> {
-    let mut ids = BTreeMap::new();
-    for line in text.lines() {
-        let Some((id, body)) = line
-            .trim()
-            .strip_prefix("UserInfo{")
-            .and_then(|v| v.split_once(':'))
-        else {
-            continue;
-        };
-        let Some((_, tail)) = body.rsplit_once('}') else {
-            continue;
-        };
-        let Some(serial) = tail
-            .split_whitespace()
-            .find_map(|x| x.strip_prefix("serialNo="))
-        else {
-            continue;
-        };
-        if ids
-            .insert(id.parse().map_err(err)?, serial.parse().map_err(err)?)
-            .is_some()
-        {
-            return Err("Duplicate profile".into());
-        }
-    }
-    if ids.is_empty() {
-        return Err("Missing profile serial numbers".into());
-    }
-    Ok(ids)
-}
 impl Watch {
     fn unread(&self) -> usize {
         self.events.iter().filter(|e| !e.acknowledged).count()
@@ -215,7 +184,7 @@ impl Watch {
 }
 pub fn observe(t: &mut impl Transport, dir: &Path, d: &Scan) -> R<Value> {
     let s = &d.serial;
-    let ids = generations(&shell(t, s, "dumpsys user | grep 'UserInfo.*serialNo='")?)?;
+    let ids = identity::generations(t, s)?;
     let mut state = load(dir, s)?;
     let result = state.update(d, &ids, now() as u64);
     if stopped() {
@@ -268,10 +237,7 @@ mod tests {
     fn profile_identity_and_partial_inventory() {
         let dir = tempfile::tempdir().unwrap();
         let mut state = load(dir.path(), "emulator-test").unwrap();
-        let ids=generations("UserInfo{0:null:4c13} serialNo=0 isPrimary=true\n  UserInfo{10:A:B:400} serialNo=42 isPrimary=false").unwrap();
-        assert_eq!(ids[&10], 42);
-        assert!(generations("UserInfo{0:null:13}").is_err());
-        assert!(generations("UserInfo{0:a:13} serialNo=1\nUserInfo{0:b:13} serialNo=2").is_err());
+        let ids = [(0, 0), (10, 42)].into();
         let before = scan_fixture("old", Status::Disabled);
         assert_eq!(
             state.update(&before, &ids, 1)["initialized"],
