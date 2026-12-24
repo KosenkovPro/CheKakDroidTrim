@@ -1,11 +1,11 @@
 """Validate a completed bridge-lab.cjs --extended trace (one process at a time)."""
+import argparse
 from pathlib import Path
 import re
 from statistics import median
-import sys
 
 
-def report(path, *, after_failure=False):
+def report(path, *, after_failure=False, extended=False):
     runs = []
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if not line.startswith("trim-bridge"):
@@ -19,14 +19,17 @@ def report(path, *, after_failure=False):
         if not runs or name in runs[-1]:
             raise ValueError("Missing or repeated milestone")
         runs[-1][name] = int(ms)
-    expected = 10 if after_failure else 50
+    expected = 10 if after_failure and not extended else 50
     if len(runs) != expected:
         raise ValueError(f"Expected {expected} starts, saw {len(runs)}")
     for number, row in enumerate(runs, 1):
         for name in ("Setup", "Navigation", "Loaded", "Ready", "Dispatch", "Emitted", "Received", "Synced", "Reply"):
             if name not in row:
                 raise ValueError(f"Run {number} missing {name}")
-        if not row["Configured"] <= row["Ready"] <= row["Dispatch"] <= row["Received"] <= row["Synced"] <= row["Reply"]:
+        # A page may acknowledge readiness before WebView reports Finished.
+        if not row["Configured"] <= row["Setup"] <= row["Navigation"] <= row["Loaded"]:
+            raise ValueError(f"Unexpected page load order in run {number}")
+        if not row["Ready"] <= row["Dispatch"] <= row["Received"] <= row["Synced"] <= row["Reply"]:
             raise ValueError(f"Unexpected dispatch order in run {number}")
         if not row["Dispatch"] <= row["Emitted"] <= row["Reply"]:
             raise ValueError(f"Unexpected emission time in run {number}")
@@ -51,4 +54,8 @@ def report(path, *, after_failure=False):
 
 
 if __name__ == "__main__":
-    report(Path(sys.argv[1]), after_failure=sys.argv[2:] == ["--after-failure"])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--after-failure", action="store_true", help="Require a five-second preflight after recent browser loss.")
+    parser.add_argument("--extended", action="store_true", help="Require 50 starts even in post-failure mode.")
+    report(**vars(parser.parse_args()))

@@ -12,12 +12,20 @@ fixture = (root / "bridge-1.6.1.trace.txt").read_text(encoding="utf-8-sig")
 
 
 class TraceTests(unittest.TestCase):
+    def test_extended_after_failure(self):
+        output = StringIO()
+        with contextlib.redirect_stdout(output):
+            report(root / "bridge-0a57d74.trace.txt", after_failure=True, extended=True)
+        self.assertIn("7 including second attempts: 0", output.getvalue())
+
     def test_post_failure_handshake_does_not_replace_extended_acceptance(self):
         path = root / "bridge-after-failure.trace.txt"
         with contextlib.redirect_stdout(StringIO()):
             report(path, after_failure=True)
         with self.assertRaisesRegex(ValueError, "Expected 50"):
             report(path)
+        with self.assertRaisesRegex(ValueError, "Expected 50"):
+            report(path, after_failure=True, extended=True)
         with TemporaryDirectory() as folder:
             early = Path(folder) / "early.txt"
             lines = path.read_text().splitlines()
@@ -37,6 +45,8 @@ class TraceTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "trace.txt"
             for event, replacement in [
+                ("Navigation", ["Navigation 0ms"]),
+                ("Loaded", ["Loaded 0ms"]),
                 ("Reply", []),
                 ("Dispatch", ["Dispatch 5102ms", "Dispatch 5102ms"]),
                 ("Received", ["Received 0ms"]),
