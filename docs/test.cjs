@@ -688,10 +688,11 @@ const { chromium } = require("playwright-core"),
       }),
       [false, "original", false, true],
     );
-    for (const change of ["serial", "profile", "operation", "owner", "stop"]) {
+    for (const change of ["serial", "profile", "generation", "scan", "operation", "owner", "stop"]) {
       assert.equal(
         await page.evaluate(async (change) => {
-          const saved = [serial, user, op, mcpActive, busy, stop];
+          const saved = [serial, user, op, mcpActive, busy, stop, d, stale];
+          const generation = d.meta.profileGenerations[user.id];
           try {
             mcpActive = 123;
             busy = true;
@@ -699,16 +700,19 @@ const { chromium } = require("playwright-core"),
             const result = confirmPlan("MCP test").catch(String);
             if (change === "serial") serial += "-other";
             if (change === "profile") user = { ...user, id: -1 };
+            if (change === "generation") d.meta.profileGenerations[user.id]++;
+            if (change === "scan") d = { ...d };
             if (change === "operation") op++;
             if (change === "owner") mcpActive = 456;
             if (change === "stop") stop = true;
             $("dialog").close("yes");
             return await result;
           } finally {
-            [serial, user, op, mcpActive, busy, stop] = saved;
+            [serial, user, op, mcpActive, busy, stop, d, stale] = saved;
+            d.meta.profileGenerations[user.id] = generation;
           }
         }, change),
-        "cancelled",
+        change === "generation" ? "Android profile was replaced" : "cancelled",
         change,
       );
     }
@@ -2242,7 +2246,7 @@ const { chromium } = require("playwright-core"),
       ["install_apk", install, ["Probe"]],
       ...["expert", "safe"].map((mode) => ["policy", { serial: target.serial, mode }]),
       ...["manual", "all", "disable", "force", "wipe", "expert", "auto", "legacyClear", "archive"]
-        .map((key) => ["settings", { key, value: true }]),
+        .map((key) => ["settings", { ...target, key, value: true }]),
       ["files", { action: "path" }],
       ["archive_transfer", { ...target, package: pkg, action: "import" }],
       ...["connect", "disconnect", "pair"].map((action) => [
@@ -2269,6 +2273,17 @@ const { chromium } = require("playwright-core"),
         ])),
     ];
     const priorSettings = await page.evaluate(() => overview().settings);
+    for (const [args, output] of [
+      [{key: "expert", value: true}, "Explicit serial required"],
+      [{key: "expert", value: true, serial: "OTHER"}, "Device mismatch"],
+      [{key: "wipe", value: true, user: 100}, "Profile mismatch"],
+    ]) {
+      const reply = await page.evaluate(async (args) => {
+        await window.clientRequest({payload: {id: 599, name: "settings", args}});
+        return window.lastReply;
+      }, args);
+      assert.deepEqual(reply, {id: 599, failed: true, output});
+    }
     for (const [name, args, allowed = []] of refusalCases) {
       await page.evaluate(
         ({ name, args }) => {
@@ -2280,6 +2295,12 @@ const { chromium } = require("playwright-core"),
         { name, args },
       );
       await page.waitForFunction(() => $("dialog").open || mcpActive === null);
+      if (name === "settings" && args.key !== "expert") {
+        const prompt = await page.innerText("#confirmText");
+        assert(prompt.includes(args.key + " = " + args.value));
+        if (args.key === "manual") assert.match(prompt, /Application-wide|Для всего приложения/);
+        else assert(prompt.includes(target.serial) && prompt.includes("#" + target.user));
+      }
       assert(
         await page.locator("dialog[open]").count(),
         name +
@@ -2320,6 +2341,8 @@ const { chromium } = require("playwright-core"),
     await page.evaluate(() => { d.meta.profileGenerations[10] = 77; });
     await page.click("dialog [data-do=yes]");
     await page.waitForFunction(() => !busy);
+    assert.equal(await page.evaluate(() => stale), true);
+    await page.evaluate(() => { stale = false; });
     assert.equal(await page.evaluate(async (preset) => {
       try { await extra("presets", { ...preset, action: "load" }); }
       catch (e) { return String(e); }
@@ -2358,7 +2381,7 @@ const { chromium } = require("playwright-core"),
     assert.deepEqual(await page.evaluate(() => pref.endpoints), []);
     await page.evaluate(() => { delete pref.endpoints; report = ""; render(); });
     console.log("PASS preset list, escaping, profile replacement, load and confirmed deletion");
-    for (const [kind, name, args] of [
+    for (const local of [true, false]) for (const [kind, name, args] of [
       ["Reboot", "reboot", {serial:target.serial}],
       ["Policy", "policy", {serial:target.serial, mode:"expert"}],
       ["Probe", "backup_apk", {...target, packages:[pkg, "org.example.app0003"]}],
@@ -2366,21 +2389,26 @@ const { chromium } = require("playwright-core"),
       await page.evaluate(({kind,name,args}) => {
         window.driftJobs=[];
         window.rejectDrift=kind;
+        if (kind === "Policy") d.current = 11;
         window.remote=window.clientRequest({payload:{id:603,name,args}});
       },{kind,name,args});
       await page.waitForSelector("dialog[open]");
-      await page.evaluate(() => { d.meta.profileGenerations[10] = 77; });
+      if (kind === "Policy")
+        assert.match(await page.innerText("#confirmText"), /(?:Всё устройство|Entire device).*#10/);
+      if (local) await page.evaluate(() => { d.meta.profileGenerations[10] = 77; });
       await page.click("dialog [data-do=yes]");
       const drift = await page.evaluate(async () => {
         await window.remote;
         const result = [window.driftJobs.map((job)=>job.context), window.lastReply,stale,access()];
         delete window.rejectDrift;
+        d.current = 10;
         d.meta.profileGenerations[10] = 12;
         stale=false;
         return result;
       });
       assert.deepEqual(drift, [
-        [{serial:target.serial,current:10,sdk:36,fingerprint:"test-build",generations:{"10":12}}],
+        local ? [] : [{serial:target.serial,current:kind === "Policy" ? 11 : 10,
+          sdk:36,fingerprint:"test-build",generations:kind === "Policy" ? {"10":12,"11":15} : {"10":12}}],
         {id:603,failed:true,output:"Android profile was replaced"},true,"advanced",
       ],name);
     }

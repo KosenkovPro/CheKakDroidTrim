@@ -1,6 +1,24 @@
 "use strict";
 let mcpActive = null,
   mcpEnabled = false;
+function settingConfirmation(key, value) {
+  const label = {
+    manual: T("Отключить самообновление", "Disable self-update"),
+    all: T("Применять действия ко всем доступным профилям", "Apply actions to all available profiles"),
+    disable: T("Отключать вместо удаления", "Disable instead of removing"),
+    force: T("Останавливать после отключения", "Force stop after disabling"),
+    wipe: T("Предлагать очистку данных после отключения", "Offer to wipe data after disabling"),
+    auto: T("Выделять из последнего TXT при синхронизации", "Select from last TXT at sync"),
+    legacyClear: T("Предлагать очистку данных на старых версиях Android", "Offer data wipe on legacy Android"),
+    archive: T("Сохранить APK перед удалением", "Archive APKs before removal"),
+  }[key];
+  const scope = key === "manual"
+    ? T("Для всего приложения", "Application-wide")
+    : T("Настройка устройства", "Device setting") + " · " + serial +
+      " · " + T("Текущий профиль", "Current profile") + " #" + user.id;
+  return [scope, label + " → " + (value ? T("Вкл.", "On") : T("Выкл.", "Off")),
+    key + " = " + value].join("\n");
+}
 const listCursor = () =>
   $("#scroll") && filtered[cursor]
     ? { offset: cursor, package: filtered[cursor].p }
@@ -195,22 +213,28 @@ async function mcpTool(name, a) {
       );
       return task(() => perform(goals, [], name === "preview"));
     }
-    case "settings":
-      if (a.key === "expert")
+    case "settings": {
+      const global = ["en", "light", "manual"].includes(a.key);
+      if (!global && (!serial || !d || !user || stale)) throw "Sync first";
+      if (a.key === "expert") {
+        if (!a.value && access() !== "expert") return { serial, mode: access() };
+        if (a.serial !== serial) throw "Explicit serial required";
         return task(() =>
-          extra("policy", { serial, mode: a.value ? "expert" : "safe" }),
+          extra("policy", { serial: a.serial, mode: a.value ? "expert" : "safe" }),
         );
+      }
       if (
         !["en", "light"].includes(a.key) &&
         !(await confirmPlan(
-          "MCP · " + serial + " · " + a.key + " = " + a.value,
+          settingConfirmation(a.key, a.value),
         ))
       )
         throw "cancelled";
-      if (["en", "light", "manual"].includes(a.key)) pref[a.key] = a.value;
+      if (global) pref[a.key] = a.value;
       else opts()[a.key] = a.value;
       save();
       break;
+    }
     case "navigate": {
       let i = [
         "apps",

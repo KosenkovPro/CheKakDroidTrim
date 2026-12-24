@@ -442,13 +442,15 @@ async function extra(name, a = {}) {
       )
         throw "Explicit serial required";
       if (a.mode && a.mode !== access()) {
-        const context = planContext([]);
+        const context = planContext([profile]);
         if (
           a.mode !== "read" &&
           !(await confirmPlan(
             serial +
               " · " +
               model() +
+              " · " + T("Всё устройство", "Entire device") +
+              " · " + T("Выбран профиль", "Selected profile") + " #" + profile +
               " → " +
               a.mode +
               "\n" +

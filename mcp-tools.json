@@ -251,10 +251,12 @@
   },
   {
     "name": "settings",
-    "description": "Change one setting. Sensitive changes require desktop confirmation.",
+    "description": "Change one setting. Optional serial and user bind the request to the current device and profile. Changing expert mode requires an explicit serial. Setting expert=false outside expert mode leaves access unchanged. Sensitive changes require desktop confirmation.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "serial": { "type": "string" },
+        "user": { "type": "integer" },
         "key": {
           "type": "string",
           "enum": [

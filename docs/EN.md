@@ -344,6 +344,7 @@ Use a separate process configuration for each client. Open Center → MCP client
 - `--access reference` serves bundled resources and prompts without the desktop, sync, ADB or tools.
 - `--access inspect` exposes 48 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
 - `--access full` retains all tools, device policies and local confirmation requirements.
+  The `settings` tool accepts optional `serial` and `user` constraints. Changing expert mode requires an explicit serial and local approval. Access applies to the whole device. Setting `expert=false` in expert mode requests safe access. In other modes it leaves access unchanged. A replaced Android profile invalidates pending approval. Sync again before retrying.
   Once the current operation finishes, you can revoke write access with `policy` and mode `read` for the selected serial even if the device is offline or the inventory is stale. Revocation does not refresh the inventory. Run `sync` before making further changes.
 - `--allow-tools status,sync,packages` narrows the chosen mode. Use comma-separated exact names without spaces. Invalid, duplicate or unavailable names fail startup. Leaving the UI field empty omits the option.
 

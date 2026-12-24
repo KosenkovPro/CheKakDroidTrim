@@ -1,7 +1,7 @@
 // No dialog is accepted. Run only on an isolated Api36 laboratory emulator.
 const { main, guard, serial } = require("./tasks-lab.cjs");
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const matrix = process.argv.includes("--matrix");
 const target = { serial, user: 0 };
 const pkg = "com.android.egg";
@@ -71,11 +71,15 @@ const cases = [
       ]
     : []),
 ];
+if (matrix || mode === "read") {
+  cases.push(
+    ...["all", "disable", "force", "wipe", "expert", "auto", "legacyClear"]
+      .map((key) => ["settings", { ...target, key, value: true }]),
+  );
+}
 if (matrix) {
   assert.equal(mode, "advanced");
   cases.push(
-    ...["all", "disable", "force", "wipe", "expert", "auto", "legacyClear"]
-      .map((key) => ["settings", { key, value: true }]),
     ...["pair", "disconnect", "connect"].map((action) => ["wireless", {
       action, addr:"localhost:1", ...(action === "pair" ? {pin:"123456"} : {}),
     }]),
@@ -88,7 +92,34 @@ if (matrix) {
     ["apply", {...batch, to:"Uninstalled", all:true}],
   );
 }
-main({
+function checkCli() {
+  const exe = process.env.TRIM_COVERAGE_EXE;
+  const identifier = JSON.parse(process.env.TAURI_CONFIG).identifier;
+  assert.match(identifier, /^store\.chekak\.droidtrim\.settingstest\d+$/);
+  assert(require("node:fs").readFileSync(exe).includes(Buffer.from(identifier)));
+  function call(name, args, expected = 0) {
+    guard();
+    const r = spawnSync(exe, ["--call", name, JSON.stringify(args), "--allow-tools", name],
+      {encoding: "utf8", timeout: 90000});
+    assert.equal(r.status, expected, r.stderr);
+    return JSON.parse(r.stdout);
+  }
+  const first = call("status", {});
+  assert.equal(first.policy, "read");
+  assert.equal(first.serial, serial);
+  assert.equal(first.profile, 0);
+  const settings = {key: "expert", value: true};
+  assert.equal(call("settings", settings, 1), "Explicit serial required");
+  assert.equal(call("settings", {...settings, serial: "OTHER"}, 1), "Device mismatch");
+  assert.equal(call("settings", {...settings, serial, user: 10}, 1), "Profile mismatch");
+  assert.deepEqual(call("settings", {...target, key: "expert", value: false}), {serial, mode: "read"});
+  const last = call("status", {});
+  assert.equal(last.policy, first.policy);
+  assert.deepEqual(last.settings, first.settings);
+  console.log("PASS CLI explicit target, mismatched device and profile, read retained");
+}
+if (process.argv.includes("--cli")) checkCli();
+else main({
   names: ["cancel", ...new Set(cases.map(([name]) => name))],
   async session({ rpc, status, pause, notifyCancel, lastId }) {
     const initial = await status();
@@ -98,6 +129,25 @@ main({
     assert.equal(initial.policy, mode);
     const before = inventory();
     assert(before[1].includes("package:" + pkg));
+    for (const [arguments_, error] of [
+      [{key: "expert", value: false}, null],
+      [{key: "expert", value: true}, "Explicit serial required"],
+      [{key: "expert", value: true, serial: "OTHER"}, "Device mismatch"],
+      [{key: "wipe", value: true, serial, user: 10}, "Profile mismatch"],
+    ]) {
+      const request = rpc("tools/call", {name: "settings", arguments: arguments_});
+      const result = await Promise.race([request, pause(3000).then(() => null)]);
+      if (!result) {
+        await rpc("tools/call", {name: "cancel", arguments: {}});
+        assert.fail("Unexpected settings prompt");
+      }
+      assert.equal(result.isError, !!error);
+      assert.deepEqual(JSON.parse(result.content[0].text), error || {serial, mode});
+      const current = await status();
+      assert.equal(current.policy, mode);
+      assert.deepEqual(current.settings, initial.settings);
+    }
+    console.log("PASS expert=false retains access, invalid target and implicit escalation rejected");
     for (const [name, args] of cases) {
       guard();
       const request = rpc("tools/call", {

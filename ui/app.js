@@ -67,7 +67,9 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
   const m = $("dialog"),
     owner = mcpActive,
     device = serial,
+    scan = d,
     profile = user?.id,
+    generation = profileGeneration(d, profile),
     operation = op;
   // close() clears open before the browser delivers the close event.
   if (busy && stop)
@@ -100,10 +102,18 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
     m.onclose = () => {
       m.onclose = null;
       delete m.confirmOwner;
+      if (scan === d && device === serial && profile === user?.id &&
+          generation !== profileGeneration(d, profile)) {
+        stale = true;
+        if (!busy) render();
+        reject("Android profile was replaced");
+        return;
+      }
       const accepted =
         m.returnValue === "yes" &&
         owner === mcpActive &&
         device === serial &&
+        scan === d &&
         profile === user?.id &&
         operation === op &&
         !(busy && stop);

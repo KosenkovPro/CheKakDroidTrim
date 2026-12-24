@@ -154,6 +154,7 @@ test("direct MCP handlers route every declared choice and respect local refusals
     bulkEligible: (row) => !row.unsafe,
     task: (fn) => fn(),
     confirmPlan: async () => false,
+    T: (_, en) => en,
     render() {},
     save() {},
     moveCursor() {},
@@ -220,7 +221,7 @@ test("direct MCP handlers route every declared choice and respect local refusals
   assert.deepEqual(calls, [["action", "reboot"]]);
   assert.equal((await call("cancel")).stopRequested, false);
   for (const key of choices("settings", "key")) {
-    const result = call("settings", { key, value: true });
+    const result = call("settings", { key, value: true, serial, user: 0 });
     if (key === "expert") {
       await result;
       assert.equal(calls[0][1], "policy");
@@ -233,6 +234,19 @@ test("direct MCP handlers route every declared choice and respect local refusals
       assert.equal(env.pref[key], undefined);
     }
   }
+  for (const mode of ["read", "safe", "advanced"]) {
+    env.access = () => mode;
+    assert.equal((await call("settings", { key: "expert", value: false })).mode, mode);
+    assert.deepEqual(calls, []);
+  }
+  env.access = () => "expert";
+  await call("settings", { key: "expert", value: false, serial });
+  assert.equal(calls[0][2].mode, "safe");
+  env.access = () => "read";
+  await assert.rejects(call("settings", { key: "expert", value: true }), /serial required/);
+  env.stale = true;
+  await assert.rejects(call("settings", { key: "wipe", value: true, serial }), /Sync first/);
+  env.stale = false;
   const tabs = ["apps", "snapshots", "history", "settings", "about", "center"];
   for (const page of choices("navigate", "page")) {
     await call("navigate", { page });
