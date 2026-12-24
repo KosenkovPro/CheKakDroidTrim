@@ -1,6 +1,9 @@
 """Exercise the installed Linux UI only inside the disposable GitHub runner."""
 from collections import deque
+import hashlib
 import json
+import secrets
+import subprocess
 import os
 from pathlib import Path
 import re
@@ -19,6 +22,41 @@ def walk(root):
             queue.extend(node)
 
 
+def select_fixture(report):
+    """Use only the isolated GTK portal and the just-pulled emulator fixture."""
+    fixture = Path(os.environ["XDG_DATA_HOME"]) / "fixture.apk"
+    assert fixture.parent.parent == Path(os.environ["RUNNER_TEMP"])
+    assert re.fullmatch("trim-install[.][a-zA-Z0-9]{8}", fixture.parent.name)
+    assert fixture.resolve() == fixture
+    assert hashlib.sha256(fixture.read_bytes()).hexdigest() == report["digest"]
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        for proc in Path("/proc").glob("[0-9]*/exe"):
+            try:
+                if proc.readlink().name != "xdg-desktop-portal-gtk":
+                    continue
+            except OSError:
+                continue
+            found = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", proc.parent.name],
+                                   capture_output=True, text=True, timeout=3).stdout.split()
+            if len(found) != 1:
+                continue
+            window, = found
+            def command(*args):
+                subprocess.run(["xdotool", *args], check=True, timeout=5)
+            command("windowfocus", "--sync", window)
+            time.sleep(.5)
+            command("key", "ctrl+l")
+            time.sleep(.4)
+            command("key", "ctrl+a")
+            command("type", "--delay", "8", str(fixture))
+            time.sleep(.5)
+            command("key", "Return")
+            return
+        time.sleep(.25)
+    raise RuntimeError("GTK portal picker unavailable")
+
+
 def review(pid, operation, report):
     assert os.environ["GITHUB_ACTIONS"] == "true"
     assert os.environ["RUNNER_ENVIRONMENT"] == "github-hosted"
@@ -28,15 +66,31 @@ def review(pid, operation, report):
     assert Path(f"/proc/{pid}/cmdline").read_bytes() == b"/usr/bin/CheKakDroidTrim\0--mcp\0"
     assert Path(f"/proc/{pid}/stat").read_text().split()[3] == str(os.getppid())
     required = ["MCP", "emulator-5584", "#0", "com.android.egg"]
-    if operation == "reboot":
+    if operation == "inspect_archive":
+        return select_fixture(report)
+    if operation == "archive_transfer":
+        assert report["package"] == "com.android.egg" and report["user"] == 0
+        exporting = report["action"] == "export"
+        assert exporting or report["action"] == "import"
+        token = report["archiveId" if exporting else "transferId"]
+        assert re.fullmatch(r"[0-9]+" if exporting else r"[a-f0-9]{32}", token)
+        required.append(token)
+        labels = ("Экспорт", "Export") if exporting else ("Импорт", "Import")
+    elif operation == "reboot":
         assert report == {}
         required = ["MCP", "emulator-5584", "12"]
         labels = ("Подтвердить", "Confirm")
     elif operation == "apply":
         assert re.fullmatch(r"[a-f0-9]{64}", report["digest"])
         required.append(report["digest"])
-        # This tester can advance to review only. Never accept clear/remove.
-        labels = ("Далее", "Next")
+        if "to" in report:
+            assert report["to"] in ("Enabled", "Disabled")
+            command = "enable" if report["to"] == "Enabled" else "disable-user"
+            required.append(f"pm {command} --user 0 com.android.egg")
+            labels = ("Применить", "Apply")
+        else:
+            # Never accept clear or remove.
+            labels = ("Далее", "Next")
     elif operation == "privacy_profile":
         assert report["package"] == "com.android.egg" and report["profile"] == 0
         assert report["preset"] == "background" and report["setting"] == "RUN_ANY_IN_BACKGROUND"
@@ -77,9 +131,12 @@ def review(pid, operation, report):
                 if node.getRole() != spi.ROLE_DIALOG:
                     continue
                 seen.add(("dialog", node.name))
-                texts, actions = [node.description or ""], []
+                texts, actions, passwords = [node.description or ""], [], []
                 for item in walk(node):
                     texts.append(item.name or "")
+                    if item.getRole() == spi.ROLE_PASSWORD_TEXT:
+                        passwords.append(item)
+                        continue
                     if "Text" in item.get_interfaces():
                         texts.append(item.queryText().getText(0, -1))
                     if item.getRole() == spi.ROLE_PUSH_BUTTON and item.name in labels:
@@ -87,6 +144,20 @@ def review(pid, operation, report):
                 text = " ".join(" ".join(texts).split())
                 assert all(field in text for field in required), "Unexpected dialog contents"
                 assert len(actions) == 1
+                if operation == "archive_transfer":
+                    assert len(passwords) == (2 if exporting else 1)
+                    # Keep this one-time lab secret out of the MCP stream and logs.
+                    key = Path(os.environ["XDG_DATA_HOME"]) / "test-secret"
+                    if exporting:
+                        with key.open("x", encoding="ascii") as output:
+                            output.write(secrets.token_hex(24))
+                    secret = key.read_text(encoding="ascii")
+                    for field in passwords:
+                        assert field.queryEditableText().setTextContents(secret)
+                    if not exporting:
+                        key.unlink()
+                else:
+                    assert not passwords
                 button = actions[0]
                 assert button.getState().contains(spi.STATE_ENABLED)
                 label = button.name

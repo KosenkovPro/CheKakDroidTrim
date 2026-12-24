@@ -244,7 +244,7 @@ jobs:
         env:
           TRIM_API: '36'
         run: |
-          sudo apt-get install -y xvfb xauth python3-pyatspi at-spi2-core libatk-adaptor dbus-x11
+          sudo apt-get install -y xvfb xauth python3-pyatspi at-spi2-core libatk-adaptor dbus-x11 xdg-desktop-portal-gtk xdotool
           bash docs/avd-ci.sh install-apk
       - name: Run the AppImage from a live read-only FUSE mount
         if: runner.os == 'Linux'

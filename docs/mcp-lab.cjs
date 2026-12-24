@@ -328,6 +328,7 @@ async function verifyRecovery(target) {
 // local reviewer. No approval messages, test hooks or changes to the app.
 async function reviewedCall(name, args, verified = {}, refuse = false) {
   if (!hostedInstall) return tool(name,args);
+  const review = name === "apply" && (args.clear || args.to === "Uninstalled");
   const request = tool(name,args);
   let settled = false;
   request.then(() => { settled = true; }, () => { settled = true; });
@@ -342,7 +343,7 @@ async function reviewedCall(name, args, verified = {}, refuse = false) {
       if (!state.awaitingConfirmation) continue;
       const expected = {
         backup_apk:"confirm", install_apk:"installApk", safe_apply:"guardedApply",
-        emergency_restore:"emergencyRestore", reboot:"confirm", apply:"review",
+        emergency_restore:"emergencyRestore", reboot:"confirm", apply:review ? "review" : "apply", archive_transfer:"confirm",
         privacy_profile: args.action === "apply" ? "privacyApply" : "privacyRollback",
       }[name];
       assert(expected && state.confirmationStage === expected, "Unexpected confirmation " + state.confirmationStage);
@@ -351,7 +352,7 @@ async function reviewedCall(name, args, verified = {}, refuse = false) {
         execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),name],
           {timeout:30000,input:JSON.stringify(verified),stdio:["pipe","inherit","inherit"]});
       }
-      if (name === "apply") {
+      if (review) {
         const second = args.clear ? "clear" : "remove";
         for (let attempt=0; ; attempt++) {
           assert(attempt < 50 && !settled, "Second confirmation missing");
@@ -362,7 +363,7 @@ async function reviewedCall(name, args, verified = {}, refuse = false) {
         }
         console.log("Observed second confirmation", second);
       }
-      if (name === "apply" || refuse) {
+      if (review || refuse) {
         assert((await tool("cancel")).stopRequested);
         await assert.rejects(request, /cancelled/);
         const idle = await tool("status");
@@ -430,6 +431,45 @@ async function hostedRecovery() {
   assert(result.recovery.verified);
   assert.equal(enabled(),initial);
   console.log("PASS safe_apply, recovery_kit, reboot and emergency_restore to enabled",initial);
+  for (const to of ["Disabled","Enabled"]) {
+    const goal = {...target, all:false, stop:false, clear:false, to};
+    const plan = await tool("preview",goal);
+    assert.deepEqual(plan.applicable.map(g=>[g.package,g.user,g.to]), [[pkg,0,to]]);
+    const applied = await reviewedCall("apply",{...goal,expectedDigest:plan.digest},{digest:plan.digest,to});
+    assert.equal(applied.digest,plan.digest);
+    assert.equal(applied.counts.verified,1);
+    assert.equal(enabled(),to==="Disabled" ? "3" : "1");
+  }
+  console.log("PASS reviewed apply disable and enable without removal or clear");
+}
+
+async function hostedArchive(target, backup, hashes) {
+  guard();
+  assert(hostedInstall && hashes.length === 1);
+  const out = {...target,action:"export",archiveId:backup.archiveId};
+  const encrypted = await reviewedCall("archive_transfer",out,out);
+  assert.deepEqual(encrypted.files,backup.files);
+  const input = {...target,action:"import",transferId:encrypted.transferId};
+  const imported = await reviewedCall("archive_transfer",input,input);
+  assert.deepEqual(imported.files,backup.files);
+  assert.deepEqual(imported.verification,encrypted.verification);
+  assert.notEqual(imported.archiveId,backup.archiveId);
+  console.log("PASS protected archive export and import without MCP passphrase");
+  guard();
+  const remote = adb("pm","path","--user","0",pkg);
+  assert.match(remote,/^package:\/[\w./=+~-]+\.apk$/);
+  const file = require("node:path").join(process.env.XDG_DATA_HOME,"fixture.apk");
+  execFileSync("adb",["-s",serial,"pull",remote.slice(8),file],{timeout:30000});
+  const digest = require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(file)).digest("hex");
+  assert.equal(digest,hashes[0]);
+  const pending = tool("inspect_archive");
+  pending.catch(()=>{});
+  execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),"inspect_archive"],
+    {timeout:40000,input:JSON.stringify({digest}),stdio:["pipe","inherit","inherit"]});
+  const inspected = await pending;
+  assert.equal(inspected.package,pkg);
+  assert.deepEqual(inspected.files.map(f=>f.sha256),hashes);
+  console.log("PASS native picker and archive digest");
 }
 
 async function verifyInstallConsent() {
@@ -514,7 +554,7 @@ async function verifyInstallConsent() {
     assert.deepEqual(hashes(0), original);
     assert.deepEqual(hashes(10), original);
     console.log("PASS verified install_apk and hashes in both profiles");
-
+    if (hostedInstall) await hostedArchive(target,backup,original);
   } finally {
     guard();
     if (absent()) {
