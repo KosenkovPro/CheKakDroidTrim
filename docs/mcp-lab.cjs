@@ -937,6 +937,9 @@ async function main() {
         try {
           for (const name of ["ota_report", "changes"]) {
             const result = await tool(name, { id: path.basename(fixture), other: id, serial, user: 0 });
+            assert.equal(result.mode, name);
+            assert.equal(result.profile, 0);
+            assert.equal(result.other, id);
             assert.equal(result.profileIdentity, identity);
             assert.equal(result.changes, null);
             assert.equal(result.versions, null);

@@ -248,9 +248,12 @@ function otaPanel(data) {
       "Second snapshot predates the first",
     ),
   };
-  const group = (title, rows, states = false) =>
+  const notices = data.notices
+    .map((n) => "<p class='warn'>" + esc(warnings[n] || n) + "</p>")
+    .join("");
+  const group = (title, rows, states = false, expanded = false) =>
     rows?.length
-      ? "<details><summary>" +
+      ? (expanded ? "<details open><summary>" : "<details><summary>") +
         title +
         " · " +
         rows.length +
@@ -261,10 +264,18 @@ function otaPanel(data) {
               value == null
                 ? "—"
                 : esc(String(states ? stateName(value) : value));
+            const name =
+              expanded && user && Object.hasOwn(user.rows, r.package)
+                ? btn(
+                    "x:open:" + encodeURIComponent(r.package),
+                    r.package,
+                    "accent",
+                  )
+                : "<code>" + esc(r.key ?? r.package) + "</code>";
             return (
-              "<p><code>" +
-              esc(r.key ?? r.package) +
-              "</code> · " +
+              "<p>" +
+              name +
+              " · " +
               display(r.before) +
               " → " +
               display(r.after) +
@@ -274,6 +285,27 @@ function otaPanel(data) {
           .join("") +
         "</details>"
       : "";
+  if (data.mode === "changes") {
+    return (
+      "<h3>" +
+      T("Изменения пакетов", "Package changes") +
+      " · #" +
+      esc(data.profile) +
+      "</h3><p>" +
+      esc(data.id) +
+      " → " +
+      esc(data.other || T("Последняя синхронизация", "Last sync")) +
+      "</p>" +
+      notices +
+      (data.changes?.length === 0
+        ? "<p>" +
+          T("Состояния пакетов не изменились", "Package states are unchanged") +
+          "</p>"
+        : group(T("Состояния", "States"), data.changes, true, true)) +
+      group(T("Версии", "Versions"), data.versions) +
+      group(T("Оценки", "Ratings"), data.ratings)
+    );
+  }
   const build = (title, b) =>
     "<details><summary>" +
     title +
@@ -303,9 +335,7 @@ function otaPanel(data) {
       "Differences do not establish cause. Evidence covers only the listed actions.",
     ) +
     "</p>" +
-    data.notices
-      .map((n) => "<p class='warn'>" + warnings[n] + "</p>")
-      .join("") +
+    notices +
     build(T("До", "Before"), data.source) +
     build(T("После", "After"), data.target) +
     group(T("Свойства", "Properties"), data.properties) +

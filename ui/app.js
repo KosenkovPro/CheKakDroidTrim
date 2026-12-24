@@ -13,8 +13,8 @@ paths.phone =
   "M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2M10 19H14M8 11L11 14L16 8";
 const btn = (id, label, style = "", ico = "", disabled = false) =>
   `<button data-do="${id}" class="${style}" ${disabled ? "disabled" : ""}>${ico ? icon(ico) : ""}${esc(label)}</button>`;
-const select = (id, items, val) =>
-  `<select aria-label="${id}" id="${id}">${items.map(([v, k]) => `<option value="${esc(v)}" ${String(val) === String(v) ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>`;
+const select = (id, items, val, label = "") =>
+  `<select${label ? ' aria-label="' + esc(label) + '"' : ""} id="${id}">${items.map(([v, k]) => `<option value="${esc(v)}" ${String(val) === String(v) ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>`;
 const box = (id, label, on) =>
   `<label><input type="checkbox" id="${id}" ${on ? "checked" : ""}>${esc(label)}</label>`;
 let serial = "",

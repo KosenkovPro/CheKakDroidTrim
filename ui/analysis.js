@@ -954,6 +954,9 @@ function handlerReport(alt) {
     "</p>"
   );
 }
+function reportText(label, text) {
+  return '<pre tabindex="0" role="region" aria-label="' + esc(label) + '">' + esc(text) + "</pre>";
+}
 function originalCatchPanel(row) {
   if (!row.catchOrderRestored) return "";
   return (
@@ -962,7 +965,7 @@ function originalCatchPanel(row) {
       "Порядок catch восстановлен по байткоду. Показать исходный вывод CFR",
       "Catch order restored from bytecode. Show original CFR output",
     ) +
-    "</summary><pre>" + esc(row.originalSource) + "</pre></details>"
+    "</summary>" + reportText(T("Исходный вывод CFR", "Original CFR output"), row.originalSource) + "</details>"
   );
 }
 function vineflowerRetryPanel(retry) {
@@ -988,7 +991,7 @@ function vineflowerRetryPanel(retry) {
           "<p>NEW " + esc(site.type) + " · ASTORE " + esc(String(site.local)) + "</p>",
         ).join("")
       : "") +
-    "<pre>" + esc(retry.source || retry.failure || "") + "</pre></details>"
+    reportText(T("Повторный анализ Vineflower", "Vineflower retry"), retry.source || retry.failure || "") + "</details>"
   );
 }
 function analysisPanel(data, raw) {
@@ -1423,7 +1426,8 @@ function analysisPanel(data, raw) {
   }
   if (data?.mode === "reactivation_history")
     return reactivationPanel(data) + detail;
-  if (data?.mode === "ota_report") return otaPanel(data) + detail;
+  if (["ota_report", "changes"].includes(data?.mode))
+    return otaPanel(data) + detail;
   if (data?.mode === "apk_resources" || data?.mode === "apk_certificates") {
     const label = (i) =>
       "APK " + i + " · " + esc(data.parts[i].split || "base");
@@ -1516,7 +1520,8 @@ function analysisPanel(data, raw) {
     const b = (key, title) =>
       btn("x:apk_resources:" + key, title, "outline", "", busy);
     const nav =
-      (data.offset ? b("back", "←") : "") + (data.next ? b("next", "→") : "");
+      (data.offset ? b("back", T("Предыдущая страница", "Previous page")) : "") +
+      (data.next ? b("next", T("Следующая страница", "Next page")) : "");
     html +=
       '<input id="zresource" aria-label="' +
       T("Поиск ресурсов", "Search resources") +
@@ -1530,6 +1535,7 @@ function analysisPanel(data, raw) {
           ...Object.entries(data.kinds).map(([k, n]) => [k, k + " · " + n]),
         ],
         data.kind,
+        T("Тип ресурса", "Resource type"),
       ) +
       b("search", T("Найти", "Search")) +
       " " +
@@ -1708,15 +1714,17 @@ function analysisPanel(data, raw) {
       " " +
       data.bodies +
       "</p>" +
-      '<input id="zmethod" value="' +
+      '<input id="zmethod" aria-label="' +
+      T("Поиск по DEX", "Search DEX") +
+      '" value="' +
       esc(data.query) +
       '">' +
       b(data.mode + ":search", T("Поиск", "Search")) +
       " " +
       data.matches;
     const nav =
-      (data.offset ? b(data.mode + ":back", "←") : "") +
-      (data.next ? b(data.mode + ":next", "→") : "");
+      (data.offset ? b(data.mode + ":back", T("Предыдущая страница", "Previous page")) : "") +
+      (data.next ? b(data.mode + ":next", T("Следующая страница", "Next page")) : "");
     return (
       html +
       nav +
@@ -2515,9 +2523,8 @@ function analysisPanel(data, raw) {
       html +=
         '<p class="warn">' +
         T("Часть кода не восстановлена", "Incomplete decompilation") +
-        "</p><pre>" +
-        esc(data.diagnostics) +
-        "</pre>" +
+        "</p>" +
+        reportText(T("Диагностика JADX", "JADX diagnostics"), data.diagnostics) +
         (data.issueExamples || [])
           .map((f) => action("read:" + Number(f.index), f.path))
           .join("");
@@ -2579,9 +2586,8 @@ function analysisPanel(data, raw) {
         data.offset +
         " / " +
         data.bytes +
-        "</h4><pre>" +
-        esc(data.source) +
-        "</pre>";
+        "</h4>" +
+        reportText(T("Исходный код Java", "Java source"), data.source);
     if (data.sources)
       html +=
         '<div class="reportList">' +

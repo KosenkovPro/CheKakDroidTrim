@@ -15,7 +15,8 @@ function referencePanel(data) {
   const choose = (id, title, items, selected) =>
     "<label>" + title + " " + select(id, items, selected) + "</label>";
   const output = data.output
-    ? '<pre id="referenceText" tabindex="0">' + esc(data.output) + "</pre>"
+    ? '<pre id="referenceText" tabindex="0" role="region" aria-label="' +
+      T("Справка MCP", "MCP reference") + '">' + esc(data.output) + "</pre>"
     : "";
   return (
     '<section id="referencePanel" tabindex="-1"><h3>' +
@@ -202,7 +203,8 @@ function clientAccessPanel(data) {
     "</div>" +
     '<div id="clientValidated"><h4>' +
     T("Проверенные параметры args", "Validated args") +
-    '</h4><pre id="clientArgs" tabindex="0">' +
+    '</h4><pre id="clientArgs" tabindex="0" role="region" aria-label="' +
+    T("Проверенные параметры args", "Validated args") + '">' +
     esc(JSON.stringify(args)) +
     "</pre>" +
     "<details><summary>" +

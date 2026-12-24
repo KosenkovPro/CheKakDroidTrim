@@ -931,7 +931,10 @@ async function extra(name, a = {}) {
         notices,
       } = result;
       return {
+        mode: "changes",
+        profile,
         id,
+        other: a.other || null,
         versions,
         ratings,
         firmwareChanged,
@@ -1378,6 +1381,7 @@ function center(card) {
             "zdevice",
             devices.filter((x) => x[0] !== serial).map((x) => [x[0], x[0]]),
             "",
+            T("Второе устройство", "Second device"),
           ),
           b("compare_devices", T("Сравнить устройства", "Compare devices")),
         ) +
@@ -1399,8 +1403,8 @@ function center(card) {
         ) +
         pane(
           T("Таблица", "Table"),
-          select("zsort", columns, v.sort),
-          select("zsecondary", columns, v.secondary),
+          select("zsort", columns, v.sort, T("Сортировка", "Sort by")),
+          select("zsecondary", columns, v.secondary, T("Затем по", "Then by")),
           box("zcompact", T("Компактно", "Compact"), v.compact),
           box("zfavorites", "★", v.favorites),
           box("zhideCategory", T("Без групп", "Hide groups"), v.hideCategory),
@@ -1422,6 +1426,7 @@ function center(card) {
           ...(pref.endpoints || []).map((x) => [x, x]),
         ],
         "",
+        T("Сохранённые адреса ADB", "Saved ADB endpoints"),
       ),
       input("addr", "IP:port"),
       input("pin", "PIN", "password"),
