@@ -488,7 +488,7 @@ module.exports = async function reports(page) {
         package: root,
         archiveId: "123",
         approvalDigest: child,
-        installContextAvailable: true,
+        installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
         versionCode: "42",
         verifiedFiles: 2,
         splitNames: [title],

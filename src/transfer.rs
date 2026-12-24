@@ -122,6 +122,7 @@ fn unpack(input: impl Read, stage: &Path, serial: &str, user: u32, p: &str) -> R
             {
                 return Err("Archive format, device, profile or package mismatch".into());
             }
+            vault::saved_generation(&m)?;
             parts(&m)?;
         } else {
             let part = &m["files"][count - 1];
@@ -288,10 +289,13 @@ pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
             let id = r.archive_id.as_deref().ok_or("Select an archive ID")?;
             let saved = vault::portable_stage(dir, serial, user, p, id, stage)?;
             let checked = archive::check_parts(stage, p, parts(&saved)?.len())?;
-            let m = json!({"format":FORMAT,"device":hash(serial.as_bytes()),"profile":user,"package":p,"fingerprint":saved["fingerprint"],"source":id,"files":saved["files"]});
+            let mut m = json!({"format":FORMAT,"device":hash(serial.as_bytes()),"profile":user,"package":p,"fingerprint":saved["fingerprint"],"source":id,"files":saved["files"]});
+            if let Some(generation) = vault::saved_generation(&saved)? {
+                m["profileGeneration"] = json!(generation);
+            }
             let (token, path) = publish(&exports, |file| seal(file, stage, &m, secret))?;
             Ok(
-                json!({"mode":"archive_transfer","action":"export","archiveId":id,"transferId":token,"path":path,"package":p,"files":m["files"],"verification":checked}),
+                json!({"mode":"archive_transfer","action":"export","archiveId":id,"transferId":token,"path":path,"package":p,"profileGeneration":m["profileGeneration"],"files":m["files"],"verification":checked}),
             )
         }
         "import" if r.archive_id.is_none() => {
@@ -310,11 +314,14 @@ pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
             let checked = archive::check_parts(stage, p, parts(&m)?.len())?;
             let meta = lab::metadata(&stage.join("0.apk"))?;
             let mut v = json!({"package":p,"profile":user,"files":m["files"],"fingerprint":m["fingerprint"],"metadata":meta});
+            if let Some(generation) = vault::saved_generation(&m)? {
+                v["profileGeneration"] = json!(generation);
+            }
             let key = format!("{:x}", input.1.finalize());
             let replayed =
                 vault::import_once(&vault::root(dir, serial, user, p), stage, &mut v, &key)?;
             Ok(
-                json!({"mode":"archive_transfer","action":"import","replayed":replayed,"transferSha256":key,"archiveId":v["archiveId"],"package":p,"files":v["files"],"reusedBytes":v["reusedBytes"],"verification":checked}),
+                json!({"mode":"archive_transfer","action":"import","replayed":replayed,"transferSha256":key,"archiveId":v["archiveId"],"package":p,"profileGeneration":v["profileGeneration"],"files":v["files"],"reusedBytes":v["reusedBytes"],"verification":checked}),
             )
         }
         _ => Err("Invalid transfer arguments".into()),
@@ -356,6 +363,17 @@ mod tests {
             unpack(bytes, tmp.path(), "lab", 10, "example.test")
         };
         assert_eq!(check(&good).unwrap(), m);
+        for invalid in [
+            json!(-1),
+            json!(2147483648u64),
+            json!("12"),
+            Value::Null,
+            json!(true),
+        ] {
+            let mut bad = m.clone();
+            bad["profileGeneration"] = invalid;
+            assert!(check(&sample(&bad, correct)).is_err());
+        }
         assert!(check(&good[..good.len() - 1]).is_err());
         assert!(check(&[good.clone(), vec![1]].concat()).is_err());
         assert!(check(&sample(&m, &correct[..1])).is_err());

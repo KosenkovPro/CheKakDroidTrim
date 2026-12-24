@@ -102,6 +102,7 @@ pub(super) enum Job {
     },
     Policy {
         mode: String,
+        context: Option<PlanContext>,
     },
     Probe {
         user: u32,
@@ -144,7 +145,9 @@ pub(super) enum Job {
         selection: Option<selection::Approval>,
         expert: bool,
     },
-    Reboot,
+    Reboot {
+        context: PlanContext,
+    },
 }
 
 type Confirmation<'a> = dyn Fn(u32, &[String], &str) -> R<()> + 'a;
@@ -275,7 +278,7 @@ pub(super) fn run(
         job,
         Job::PrivacyProfile { .. }
             | Job::Apply { .. }
-            | Job::Reboot
+            | Job::Reboot { .. }
             | Job::Policy { .. }
             | Job::Guarded { .. }
     ) || matches!(&job,Job::Probe{op,..} if op=="install_apk" || op=="backup_apk")
@@ -286,7 +289,7 @@ pub(super) fn run(
     };
     // Revoking local write access never requires a live connection. Keep
     // the device lease above so this cannot race a write already in progress.
-    if let Job::Policy { mode } = &job
+    if let Job::Policy { mode, .. } = &job
         && mode == "read"
     {
         return guard::change(dir, s, mode);
@@ -328,6 +331,13 @@ pub(super) fn run(
         return Ok(json!(report));
     }
     let context = match &job {
+        Job::Reboot { context } => Some(context),
+        Job::Policy { context, .. } => Some(context.as_ref().ok_or("Missing approval context")?),
+        Job::Probe {
+            context: None, op, ..
+        } if op == "backup_apk" => {
+            return Err("Missing approval context".into());
+        }
         Job::Apply { context, goals, .. } | Job::Preview { context, goals } => {
             if goals
                 .iter()
@@ -356,6 +366,9 @@ pub(super) fn run(
         _ => None,
     };
     if let Some(context) = context {
+        if context.serial != s {
+            return Err("Device mismatch".into());
+        }
         context.check_profiles(&identity::generations(t, s)?)?;
     }
     let initial_ids = matches!(job, Job::Scan | Job::Backup)
@@ -419,7 +432,7 @@ pub(super) fn run(
             })
         }
         Job::Links { user } => links::read(t, &d, user),
-        Job::Policy { mode } => guard::change(dir, s, &mode),
+        Job::Policy { mode, .. } => guard::change(dir, s, &mode),
         Job::Storage => Ok(
             json!({"data":shell(t,s,"df -k /data")?,"battery":shell(t,s,"dumpsys battery").ok(),"boot":shell(t,s,"getprop sys.boot_completed").ok()}),
         ),
@@ -446,6 +459,15 @@ pub(super) fn run(
         Job::Probe {
             user, package, op, ..
         } if op == "archive_versions" => vault::list(dir, &d, user, &package),
+        Job::Probe {
+            user,
+            package,
+            op,
+            context: Some(context),
+            ..
+        } if op == "backup_apk" => {
+            lab::backup(t, &d, user, &package, dir, context.generations[&user])
+        }
         Job::Probe {
             user, package, op, ..
         } => lab::inspect(t, &d, user, &package, dir, &op),
@@ -479,7 +501,7 @@ pub(super) fn run(
             );
             Ok(v)
         }
-        Job::Reboot if policy == "read" => Err("Read only".into()),
+        Job::Reboot { .. } if policy == "read" => Err("Read only".into()),
         Job::Inspect { user, package } => {
             let profile = d
                 .users
@@ -498,7 +520,7 @@ pub(super) fn run(
             }
             Ok(json!(backup(dir, &d, meta)?))
         }
-        Job::Reboot => Ok(json!(reboot(t, s, stopped)?)),
+        Job::Reboot { .. } => Ok(json!(reboot(t, s, stopped)?)),
         Job::Forecast { user, goals } => {
             let profile = d
                 .users
@@ -854,6 +876,148 @@ mod tests {
         }
     }
     #[test]
+    #[ignore = "TRIM_APPROVAL_AVD=emulator-5584, isolated Api36 profiles 0 and 10, read only"]
+    fn backup_approval_avd() {
+        const SERIAL: &str = "emulator-5584";
+        const PACKAGE: &str = "com.android.egg";
+        assert_eq!(std::env::var("TRIM_APPROVAL_AVD").as_deref(), Ok(SERIAL));
+        let mut adb = Adb {
+            path: "adb".into(),
+            cancelled: || false,
+            report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
+        };
+        assert_eq!(
+            devices(&mut adb).unwrap(),
+            vec![(SERIAL.into(), "device".into())]
+        );
+        for (key, value) in [
+            ("ro.kernel.qemu", "1"),
+            ("ro.boot.qemu.avd_name", "Api36"),
+            ("ro.build.version.sdk", "36"),
+            ("sys.boot_completed", "1"),
+        ] {
+            assert_eq!(
+                shell(&mut adb, SERIAL, &format!("getprop {key}")).unwrap(),
+                value
+            );
+        }
+        let d = scan(&mut adb, SERIAL).unwrap();
+        assert_eq!(d.current, Some(0));
+        let generations = identity::generations(&mut adb, SERIAL).unwrap();
+        let fingerprint = d.props["ro.build.fingerprint"].clone();
+        struct Probe<'a, T>(&'a mut T, bool, bool);
+        impl<T: Transport> Transport for Probe<'_, T> {
+            fn run(&mut self, args: &[&str]) -> R<String> {
+                if args.get(2) == Some(&"pull") {
+                    self.1 = true;
+                }
+                if self.1 && self.2 && args.join(" ").contains("dumpsys user") {
+                    return Ok("UserInfo{0:Owner:13} serialNo=0".into());
+                }
+                self.0.run(args)
+            }
+        }
+        for interrupted in [true, false] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path();
+            let mut probe = Probe(&mut adb, false, interrupted);
+            let result = run(
+                Context {
+                    id: 7,
+                    dir,
+                    serial: SERIAL,
+                    adb_path: "adb",
+                    event: &|_| {},
+                    confirm: &|_, _, _| panic!(),
+                },
+                Job::Probe {
+                    user: 10,
+                    package: PACKAGE.into(),
+                    op: "backup_apk".into(),
+                    archive: None,
+                    approved: None,
+                    context: Some(PlanContext {
+                        serial: SERIAL.into(),
+                        current: 0,
+                        sdk: 36,
+                        fingerprint: fingerprint.clone(),
+                        generations: generations.clone(),
+                    }),
+                },
+                &mut probe,
+                &mut NoRollback,
+            );
+            assert!(probe.1, "APK not pulled: {result:?}");
+            let root = vault::root(dir, SERIAL, 10, PACKAGE);
+            if interrupted {
+                assert!(result.unwrap_err().contains("Android profile was replaced"));
+                assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+            } else {
+                let v = result.unwrap();
+                assert_eq!(v["profileGeneration"], generations[&10]);
+                let manifest: Value = serde_json::from_slice(
+                    &fs::read(
+                        root.join(v["archiveId"].as_str().unwrap())
+                            .join("manifest.json"),
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+                assert_eq!(manifest["profileGeneration"], generations[&10]);
+                assert_eq!(manifest["fingerprint"], fingerprint);
+            }
+        }
+    }
+
+    #[test]
+    fn device_approvals_expire_on_profile_and_build_changes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        guard::change(dir, "sim", "safe").unwrap();
+        let archive = |context| Job::Probe {
+            user: 10,
+            package: goal().package,
+            op: "backup_apk".into(),
+            approved: None,
+            archive: None,
+            context,
+        };
+        let elevate = |context| Job::Policy {
+            mode: "expert".into(),
+            context,
+        };
+        for job in [archive(None), elevate(None)] {
+            let mut t = Sim::default();
+            assert_eq!(
+                invoke(dir, &mut t, job).unwrap_err(),
+                "Missing approval context"
+            );
+            assert_eq!(t.scans, 0);
+        }
+        for (fault, reason) in [
+            ("reused", "Android profile was replaced"),
+            ("scan_reuse", "Android profile was replaced"),
+            ("ota", "Firmware changed"),
+            ("user", "Active user changed or unavailable"),
+        ] {
+            for job in [
+                Job::Reboot { context: context() },
+                elevate(Some(context())),
+                archive(Some(context())),
+            ] {
+                let mut t = Sim {
+                    fault,
+                    scans: 1,
+                    ..Default::default()
+                };
+                assert_eq!(invoke(dir, &mut t, job).unwrap_err(), reason);
+                assert_eq!(guard::mode(dir, "sim"), "safe");
+                assert!(t.writes.is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn confirmation_does_not_follow_recycled_ids_or_new_builds() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
@@ -1018,13 +1182,14 @@ mod tests {
         )
         .unwrap();
         invoke(dir, &mut t, Job::Storage).unwrap();
-        assert!(invoke(dir, &mut t, Job::Reboot).is_err());
+        assert!(invoke(dir, &mut t, Job::Reboot { context: context() }).is_err());
         assert!(invoke(dir, &mut t, apply(vec![goal()])).is_err());
         invoke(
             dir,
             &mut t,
             Job::Policy {
                 mode: "safe".into(),
+                context: Some(context()),
             },
         )
         .unwrap();
@@ -1108,7 +1273,10 @@ mod tests {
             fault: "offline",
             ..Default::default()
         };
-        let policy = |mode: &str| Job::Policy { mode: mode.into() };
+        let policy = |mode: &str| Job::Policy {
+            mode: mode.into(),
+            context: (mode != "read").then(context),
+        };
         let lease = acquire_device(dir).unwrap();
         assert!(invoke(dir, &mut t, policy("read")).is_err());
         drop(lease);

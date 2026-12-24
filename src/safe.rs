@@ -375,7 +375,7 @@ pub fn run(
             *u.rows.get_mut(id).ok_or("Missing package")? = from;
             plan(&simulated, &goal(user, id, from, Enabled), &caps)?;
         }
-        let saved = lab::inspect(t, d, user, id, dir, "backup_apk")?;
+        let saved = lab::backup(t, d, user, id, dir, expected)?;
         let checked = archive::verify(t, dir, d, user, id, saved["archiveId"].as_str(), None)?;
         if checked["folder"] != saved["folder"]
             || checked["archiveDigest"] != hash(saved["files"].to_string().as_bytes())

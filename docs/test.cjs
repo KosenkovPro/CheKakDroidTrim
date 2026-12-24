@@ -125,6 +125,10 @@ const { chromium } = require("playwright-core"),
                   ? a.job.kind + (a.job.digest ? ":write" : "")
                   : cmd,
               );
+            if (cmd === "run" && a.job.kind === window.rejectDrift) {
+              window.driftJobs.push(a.job);
+              throw "Android profile was replaced";
+            }
             if (cmd === "update" && a.kind === "app") {
               if (a.install) {
                 window.installerRequest = a;
@@ -1090,7 +1094,7 @@ const { chromium } = require("playwright-core"),
         package: "<pkg>",
         archiveId: "123",
         approvalDigest: "abc",
-        installContextAvailable: true,
+        installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
         versionCode: "42",
         versionCodeMajor: "2",
         verifiedFiles: 2,
@@ -1113,8 +1117,12 @@ const { chromium } = require("playwright-core"),
         { ...installed, verifiedInstalledFiles: 1 },
         { ...report, sdkSupported: null },
         { ...report, installContextAvailable: false },
+        { ...report, profileIdentity: "legacy", sourceGeneration: null },
+        { ...report, profileIdentity: "replaced", targetGeneration: 17 },
       ].map((r) => analysisPanel(r, ""));
     });
+    assert(archiveReports[6].includes("нет серийного номера профиля"));
+    assert(archiveReports[7].includes("12 → 17"));
     assert(archiveReports[0].includes("Архив совместим"));
     assert(archiveReports[1].includes("Установка проверена"));
     assert(
@@ -2124,7 +2132,7 @@ const { chromium } = require("playwright-core"),
         package: removed.p, versionCode: "1", signers: ["test"],
         archiveId: "123", approvalDigest: "a".repeat(64),
         sameBuild: true, abiSupported: true, sdkSupported: true,
-        packageMatches: true, installContextAvailable: true,
+        packageMatches: true, installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
       };
       window.oldPackageState = removed.s;
       removed.s = user.rows[removed.p] = "Uninstalled";
@@ -2132,6 +2140,8 @@ const { chromium } = require("playwright-core"),
     const install = { ...target, package: "org.example.app0004", archiveId: "123" };
     for (const change of [
       { installContextAvailable: false }, { package: "other" },
+      { profileIdentity: "unknown" }, {sourceGeneration: 15}, {targetGeneration: 15},
+      {profileIdentity: "legacy",sourceGeneration: 12},
       { archiveId: "124" }, { approvalDigest: "" }, { sameBuild: false },
       { sdkSupported: false }, { abiSupported: false }, { packageMatches: false },
     ]) {
@@ -2147,6 +2157,35 @@ const { chromium } = require("playwright-core"),
         { id: 599, failed: true, output: "Incompatible archive" }, ["Probe"], false,
       ]);
     }
+    const mismatch = await page.evaluate(async (args) => {
+      const fixture = window.restoreFixture;
+      window.restoreFixture = {...fixture,profileIdentity:"replaced",sourceGeneration:15};
+      window.auditCalls=[];
+      await window.clientRequest({payload:{id:598,name:"install_apk",args}});
+      const state = [window.lastReply, window.auditCalls, $("dialog").open, stale];
+      stale=false;
+      window.restoreFixture=fixture;
+      return state;
+    }, install);
+    assert.deepEqual(mismatch, [
+      {id:598,failed:true,output:"Android profile was replaced. Restore blocked."},
+      ["Probe"],false,true,
+    ]);
+    await page.evaluate((args)=>{
+      window.originalArchive = window.restoreFixture;
+      window.restoreFixture={...window.originalArchive,profileIdentity:"legacy",sourceGeneration:null};
+      window.auditCalls=[];
+      window.remote=window.clientRequest({payload:{id:597,name:"install_apk",args}});
+    },install);
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"),/Original profile identity is unverified/);
+    await page.click("dialog [data-do=no]");
+    assert.deepEqual(await page.evaluate(async ()=>{
+      await window.remote;
+      window.restoreFixture=window.originalArchive;
+      return [window.lastReply,window.auditCalls];
+    }),[{id:597,failed:true,output:"cancelled"},["Probe"]]);
+    console.log("PASS archive identity mismatch and legacy cancellation");
     const refusalCases = [
       ["install_apk", install, ["Probe"]],
       ...["expert", "safe"].map((mode) => ["policy", { serial: target.serial, mode }]),
@@ -2165,7 +2204,11 @@ const { chromium } = require("playwright-core"),
       ],
       ...["Uninstalled", "Disabled"].map((to) => ["safe_apply", { ...batch, to }]),
       ["emergency_restore", { ...batch, snapshot: "saved.json" }],
-      ["apply", { ...batch, to: "Disabled" }, ["Preview"]],
+      ...[false, true].flatMap((all) => [
+        ...[false, true].flatMap((stop) => [false, true].map((clear) =>
+          ["apply", { ...batch, to: "Disabled", stop, clear, all }, ["Preview"]])),
+        ["apply", { ...batch, to: "Uninstalled", all }, ["Preview"]],
+      ]),
       ...["background", "camera", "microphone", "notifications", "contacts"]
         .flatMap((preset) => ["apply", "rollback"].map((action) => [
           "privacy_profile",
@@ -2213,6 +2256,33 @@ const { chromium } = require("playwright-core"),
     }
     assert.deepEqual(await page.evaluate(() => overview().settings), priorSettings);
     console.log("PASS local refusals", refusalCases.length);
+    for (const [kind, name, args] of [
+      ["Reboot", "reboot", {serial:target.serial}],
+      ["Policy", "policy", {serial:target.serial, mode:"expert"}],
+      ["Probe", "backup_apk", {...target, packages:[pkg, "org.example.app0003"]}],
+    ]) {
+      await page.evaluate(({kind,name,args}) => {
+        window.driftJobs=[];
+        window.rejectDrift=kind;
+        window.remote=window.clientRequest({payload:{id:603,name,args}});
+      },{kind,name,args});
+      await page.waitForSelector("dialog[open]");
+      await page.evaluate(() => { d.meta.profileGenerations[10] = 77; });
+      await page.click("dialog [data-do=yes]");
+      const drift = await page.evaluate(async () => {
+        await window.remote;
+        const result = [window.driftJobs.map((job)=>job.context), window.lastReply,stale,access()];
+        delete window.rejectDrift;
+        d.meta.profileGenerations[10] = 12;
+        stale=false;
+        return result;
+      });
+      assert.deepEqual(drift, [
+        [{serial:target.serial,current:10,sdk:36,fingerprint:"test-build",generations:{"10":12}}],
+        {id:603,failed:true,output:"Android profile was replaced"},true,"advanced",
+      ],name);
+    }
+    console.log("PASS approval identity pinned across reboot, policy and batch backup");
     for (const closing of [false, true]) {
       const stopped = await page.evaluate(async (closing) => {
         const previous = !!pref.manual;

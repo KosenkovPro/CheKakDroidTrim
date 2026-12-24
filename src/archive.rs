@@ -278,7 +278,7 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
 }
 // Keep profile names out of the report. Bind approval to the observed target
 // and foreground user, including when restoring into a background profile.
-fn install_context(t: &mut impl Transport, d: &Scan, user: u32) -> Option<String> {
+fn install_context(t: &mut impl Transport, d: &Scan, user: u32) -> Option<(String, u32)> {
     let profile = d
         .users
         .iter()
@@ -289,19 +289,22 @@ fn install_context(t: &mut impl Transport, d: &Scan, user: u32) -> Option<String
         .filter(|v| !v.is_empty())?;
     let active = d.current?;
     let generations = identity::generations(t, &d.serial).ok()?;
-    Some(hash(
-        &serde_json::to_vec(&(
-            &d.serial,
-            build,
-            d.sdk?,
-            active,
-            generations.get(&active)?,
-            user,
-            generations.get(&user)?,
-            &profile.name,
-            profile.work,
-        ))
-        .ok()?,
+    Some((
+        hash(
+            &serde_json::to_vec(&(
+                &d.serial,
+                build,
+                d.sdk?,
+                active,
+                generations.get(&active)?,
+                user,
+                generations.get(&user)?,
+                &profile.name,
+                profile.work,
+            ))
+            .ok()?,
+        ),
+        *generations.get(&user)?,
     ))
 }
 
@@ -335,16 +338,37 @@ pub fn verify(
     let digest = hash(manifest["files"].to_string().as_bytes());
     report["archiveDigest"] = json!(digest);
     let context = install_context(t, d, user);
+    let saved = vault::saved_generation(&manifest)?;
+    let live = context.as_ref().map(|(_, generation)| *generation);
+    let identity = match (saved, live) {
+        (None, _) => "legacy",
+        (_, None) => "unknown",
+        (Some(a), Some(b)) if a == b => "matched",
+        _ => "replaced",
+    };
+    report["sourceGeneration"] = json!(saved);
+    report["targetGeneration"] = json!(live);
+    report["profileIdentity"] = json!(identity);
     let approval = hash(
-        json!([d.serial, user, p, report["archiveId"], manifest, context])
-            .to_string()
-            .as_bytes(),
+        json!([
+            d.serial,
+            user,
+            p,
+            report["archiveId"],
+            manifest,
+            context.as_ref().map(|c| &c.0)
+        ])
+        .to_string()
+        .as_bytes(),
     );
     report["approvalDigest"] = json!(approval);
     report["installContextAvailable"] = json!(context.is_some());
     if let Some(expected) = approved {
         if archive.is_none() || approval != expected {
             return Err("Archive changed since confirmation".into());
+        }
+        if identity == "replaced" {
+            return Err("Archived Android profile was replaced".into());
         }
         if context.is_none()
             || !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert")

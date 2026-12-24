@@ -421,3 +421,9 @@ With a root manifest.json of up to 512 KiB, inspect_archive checks package_name,
 ## Package ID sources
 
 Open the sources under a Knowledge result, or request `knowledge` with `detailed=true` through MCP or CLI. Where available, `packageReference` gives the URL, kind (`aospManifest` or `playListing`) and date checked. Otherwise it is null. The app uses a bundled exact-ID lookup without contacting the source. These sources identify packages only. They do not certify a firmware, verify installed binaries or authorize removal.
+
+## Device approvals and archived profile identity
+
+Reboot, access elevation and APK backup bind the confirmation to the selected device, build, SDK and foreground profile serial. APK backup also binds the destination profile and rechecks its serial, the build fingerprint and the foreground user after copying the files. Sync again after an identity change. Revoking write access remains available offline.
+
+New backups retain the Android profile serial in `profileGeneration`, including encrypted transfers. The `verify_apk` result includes `sourceGeneration`, `targetGeneration` and `profileIdentity`. A match is reported as `matched`. A reused numeric profile ID (`replaced`) or unavailable current identity (`unknown`) blocks installation. Older archives without a saved serial (`legacy`) trigger a local warning and still require a verifiable current profile. A local manifest can be edited. These consistency checks do not prove archive provenance or recover app data.

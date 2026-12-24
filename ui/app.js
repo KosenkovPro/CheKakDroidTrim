@@ -116,6 +116,8 @@ function run(kind, extra = {}) {
   if (stop) throw "cancelled";
   return invoke("run", { id: ++op, serial, job: { kind, ...extra } });
 }
+const targetDrift = (error) =>
+  /Android profile was replaced|Missing profile identity|Firmware changed|Active user changed or unavailable|Device mismatch|Cannot recheck backup target/i.test(String(error));
 async function task(fn) {
   if (busy || installing) return;
   busy = true;
@@ -125,7 +127,7 @@ async function task(fn) {
   try {
     return await fn();
   } catch (e) {
-    if (d && /offline|timeout|stale|unauthorized|transport/i.test(String(e)))
+    if (d && (targetDrift(e) || /offline|timeout|stale|unauthorized|transport/i.test(String(e))))
       stale = true;
     toast(e);
     phase = String(e);
@@ -1421,12 +1423,14 @@ async function action(k) {
   if (k === "backup") return task(async () => toast(await run("Backup")));
   if (k === "reboot")
     return task(async () => {
+      if (!d || stale) throw "Sync first";
+      const context = planContext([]);
       if (
         await confirmPlan(
           T("Перезагрузить ", "Reboot ") + model() + " · " + serial + "?",
         )
       ) {
-        await run("Reboot");
+        await run("Reboot", { context });
         await sync();
       }
     });

@@ -310,6 +310,7 @@ fn backup_and_reinstall() {
         let d = scan(&mut sim, DEVICE).unwrap();
         let check = verify(&mut sim, dir, &d, 10, PACKAGE, None, None).unwrap();
         assert_eq!(check["verifiedFiles"], parts);
+        assert_eq!(check["profileIdentity"], "legacy");
         let approved = check["approvalDigest"].as_str();
         assert_eq!(check["installContextAvailable"], true);
         let id = check["archiveId"].as_str();
@@ -491,7 +492,7 @@ fn encrypted_split_transfer_replay() {
     let dir = tmp.path();
     let mut sim = Sim::default();
     let before = scan(&mut sim, DEVICE).unwrap();
-    let saved = lab::inspect(&mut sim, &before, 10, PACKAGE, dir, "backup_apk").unwrap();
+    let saved = lab::backup(&mut sim, &before, 10, PACKAGE, dir, 42).unwrap();
     let transfer = |action: &str, user: u32, archive: &Value, token: &Value| {
         let request = serde_json::from_value(json!({"action":action,"user":user,"package":PACKAGE,
             "archiveId":archive,"transferId":token,"passphrase":"test-only local transfer"}))
@@ -501,6 +502,7 @@ fn encrypted_split_transfer_replay() {
     let null = Value::Null;
     let export = transfer("export", 10, &saved["archiveId"], &null).unwrap();
     assert_eq!(export["files"].as_array().unwrap().len(), 3);
+    assert_eq!(export["profileGeneration"], 42);
     let id = &export["transferId"];
     assert_eq!(id.as_str().unwrap().len(), 32);
     let data = fs::read(export["path"].as_str().unwrap()).unwrap();
@@ -509,6 +511,35 @@ fn encrypted_split_transfer_replay() {
     assert!(transfer("import", 11, &null, id).is_err());
     let first = transfer("import", 10, &null, id).unwrap();
     assert_eq!(first["files"], saved["files"]);
+    assert_eq!(first["profileGeneration"], 42);
+    let imported = first["archiveId"].as_str();
+    let same = verify(&mut sim, dir, &before, 10, PACKAGE, imported, None).unwrap();
+    assert_eq!(same["profileIdentity"], "matched");
+    let mut replaced = Sim {
+        fault: "replaced",
+        removed: true,
+        ..Default::default()
+    };
+    let after = scan(&mut replaced, DEVICE).unwrap();
+    let mismatch = verify(&mut replaced, dir, &after, 10, PACKAGE, imported, None).unwrap();
+    assert_eq!(mismatch["profileIdentity"], "replaced");
+    assert_eq!(mismatch["sourceGeneration"], 42);
+    assert_eq!(mismatch["targetGeneration"], 43);
+    guard::change(dir, DEVICE, "advanced").unwrap();
+    assert_eq!(
+        verify(
+            &mut replaced,
+            dir,
+            &after,
+            10,
+            PACKAGE,
+            imported,
+            mismatch["approvalDigest"].as_str()
+        )
+        .unwrap_err(),
+        "Archived Android profile was replaced"
+    );
+    assert_eq!(replaced.installs, 0);
     assert_eq!(first["replayed"], false);
     assert_eq!(first["transferSha256"], hash(&data));
     let replay = transfer("import", 10, &null, id).unwrap();

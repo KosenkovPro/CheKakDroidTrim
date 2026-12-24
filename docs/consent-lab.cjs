@@ -2,6 +2,7 @@
 const { main, guard, serial } = require("./tasks-lab.cjs");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
+const matrix = process.argv.includes("--matrix");
 const target = { serial, user: 0 };
 const pkg = "com.android.egg";
 const batch = { ...target, packages: [pkg] };
@@ -12,6 +13,10 @@ function inventory() {
       encoding: "utf8",
       timeout: 10000,
     }).trim();
+  const secondary = matrix ? ["-e", "-d", "-u"].map((flag) =>
+    shell("pm", "list", "packages", "-s", flag, "--user", "10")
+      .split(/\r?\n/).sort()) : [];
+  if (matrix) assert(secondary[0].includes("package:" + pkg));
   return [
     shell("cat", "/proc/sys/kernel/random/boot_id"),
     ...["-e", "-d", "-u"].map((flag) =>
@@ -28,6 +33,7 @@ function inventory() {
       pkg,
       "RUN_ANY_IN_BACKGROUND",
     ).split(";")[0],
+    ...secondary,
   ];
 }
 const mode = process.argv.includes("--advanced")
@@ -65,6 +71,23 @@ const cases = [
       ]
     : []),
 ];
+if (matrix) {
+  assert.equal(mode, "advanced");
+  cases.push(
+    ...["all", "disable", "force", "wipe", "expert", "auto", "legacyClear"]
+      .map((key) => ["settings", { key, value: true }]),
+    ...["pair", "disconnect", "connect"].map((action) => ["wireless", {
+      action, addr:"localhost:1", ...(action === "pair" ? {pin:"123456"} : {}),
+    }]),
+    ["policy", {serial, mode:"safe"}],
+    ["apply", {...batch, to:"Disabled", stop:true}],
+    ["apply", {...batch, to:"Disabled", stop:true, clear:true}],
+    ["apply", {...batch, to:"Uninstalled"}],
+    ...[false, true].flatMap((stop) => [false, true].map((clear) =>
+      ["apply", {...batch, to:"Disabled", all:true, stop, clear}])),
+    ["apply", {...batch, to:"Uninstalled", all:true}],
+  );
+}
 main({
   names: ["cancel", ...new Set(cases.map(([name]) => name))],
   async session({ rpc, status, pause, notifyCancel, lastId }) {
@@ -130,9 +153,13 @@ main({
         name,
         args?.key || args?.action || args?.to || "",
         args?.clear ? "clear" : "",
+        args?.stop ? "stop" : "",
+        args?.all ? "all" : "",
+        args?.mode || "",
       );
     }
     assert.deepEqual(inventory(), before);
+    console.log("PASS cancelled", cases.length);
     console.log(
       "PASS unchanged boot ID, settings, access mode, background AppOp and system package lists",
     );

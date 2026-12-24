@@ -126,6 +126,7 @@ pub(super) fn import_once(
         }
         let g = read(root, &id, user, p)?;
         if g.manifest["transferSha256"] != transfer
+            || g.manifest.get("profileGeneration") != result.get("profileGeneration")
             || g.manifest["files"] != result["files"]
             || g.manifest["fingerprint"] != result["fingerprint"]
             || g.manifest["archiveId"] != id
@@ -199,6 +200,18 @@ struct Generation {
     bytes: u64,
 }
 
+pub fn saved_generation(manifest: &Value) -> R<Option<u32>> {
+    manifest
+        .get("profileGeneration")
+        .map(|v| {
+            v.as_u64()
+                .filter(|n| *n <= i32::MAX as u64)
+                .map(|n| n as u32)
+                .ok_or_else(|| "Invalid APK profile generation".into())
+        })
+        .transpose()
+}
+
 fn read(root: &Path, id: &str, user: u32, p: &str) -> R<Generation> {
     let folder = root.join(id);
     let f = regular(&folder.join("manifest.json"))?;
@@ -206,6 +219,7 @@ fn read(root: &Path, id: &str, user: u32, p: &str) -> R<Generation> {
         return Err("Archive manifest too large".into());
     }
     let manifest: Value = serde_json::from_reader(std::io::BufReader::new(f)).map_err(err)?;
+    saved_generation(&manifest)?;
     if manifest["profile"] != user || manifest["package"] != p {
         return Err("Wrong archive".into());
     }
@@ -265,7 +279,7 @@ pub fn list(dir: &Path, d: &Scan, user: u32, p: &str) -> R<Value> {
                 let code = m["metadata"]["package"]
                     .as_str()
                     .and_then(|line| line.split_once("versionCode='")?.1.split('\'').next());
-                json!({"archiveId":id,"versionCode":code,"files":g.parts.len(),"bytes":g.bytes,"sameBuild":same_build(d,&m),"fingerprint":m["fingerprint"],"reusedBytes":m["reusedBytes"].as_u64().unwrap_or_default(),"legacy":m.get("storage").is_none(),"status":"unchecked"})
+                json!({"archiveId":id,"versionCode":code,"files":g.parts.len(),"bytes":g.bytes,"sameBuild":same_build(d,&m),"profileGeneration":m["profileGeneration"],"fingerprint":m["fingerprint"],"reusedBytes":m["reusedBytes"].as_u64().unwrap_or_default(),"legacy":m.get("storage").is_none(),"status":"unchecked"})
             }
             Err(error) => json!({"archiveId":id,"status":"invalid","error":error}),
         };

@@ -1350,7 +1350,9 @@ function analysisPanel(data, raw) {
     const checks = [
       [T("Пакет", "Package"), data.packageMatches],
       [T("Сборка Android", "Android build"), data.sameBuild],
-      [T("Подтверждена идентичность профилей", "Profile identities verified"), data.installContextAvailable],
+      [T("Профили устройства проверены", "Current profiles verified"), data.installContextAvailable],
+      [T("Исходный профиль архива совпадает", "Archive profile matches"),
+        data.profileIdentity === "matched" ? true : data.profileIdentity === "replaced" ? false : null],
       ["SDK", data.sdkSupported],
       ["ABI", data.abiSupported],
       ...(installed
@@ -1389,6 +1391,10 @@ function analysisPanel(data, raw) {
       " · " +
       esc(data.verifiedFiles) +
       " APK</p>" +
+      (data.profileIdentity === "legacy"
+        ? '<p class="warn">' + T("В архиве нет серийного номера профиля.", "Archive has no profile serial.") + "</p>"
+        : "<p>" + T("Серийный номер профиля", "Profile serial") + " · " +
+          esc(data.sourceGeneration ?? "—") + " → " + esc(data.targetGeneration ?? "—") + "</p>") +
       checks
         .map(
           ([key, value]) =>

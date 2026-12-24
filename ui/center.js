@@ -338,14 +338,14 @@ async function extra(name, a = {}) {
     if (!r) throw "Unknown package";
     return r;
   };
-  const probe = (p, op) => {
+  const probe = (p, op, context) => {
     const archive = op === "verify_apk" ? a.archiveId : undefined;
     if (
       archive !== undefined &&
       (typeof archive !== "string" || !/^\d+$/.test(archive))
     )
       throw "Invalid archive ID";
-    return run("Probe", { user: profile, package: resolve(p).p, op, archive });
+    return run("Probe", { user: profile, package: resolve(p).p, op, archive, context });
   };
   if (libraryTools.includes(name)) {
     return run("SourceLibrary", {
@@ -431,6 +431,7 @@ async function extra(name, a = {}) {
       )
         throw "Explicit serial required";
       if (a.mode && a.mode !== access()) {
+        const context = planContext([]);
         if (
           a.mode !== "read" &&
           !(await confirmPlan(
@@ -444,7 +445,7 @@ async function extra(name, a = {}) {
           ))
         )
           throw "cancelled";
-        d.policy = await run("Policy", { mode: a.mode });
+        d.policy = await run("Policy", { mode: a.mode, context });
         opts().expert = a.mode === "expert";
         opts().disable = true;
         save();
@@ -656,9 +657,15 @@ async function extra(name, a = {}) {
         resolve(a.package).s !== "Uninstalled"
       )
         throw "Only removed packages, explicit target and advanced access required";
-      const r = await probe(a.package, "verify_apk");
+      const context = planContext([profile]);
+      const r = await probe(a.package, "verify_apk", context);
+      if (r.profileIdentity === "replaced")
+        throw T("Профиль Android заменён. Восстановление заблокировано.", "Android profile was replaced. Restore blocked.");
       if (
         r.installContextAvailable !== true ||
+        r.targetGeneration !== context.generations[profile] ||
+        !(r.profileIdentity === "matched" && r.sourceGeneration === r.targetGeneration ||
+          r.profileIdentity === "legacy" && r.sourceGeneration === null) ||
         r.package !== a.package ||
         (a.archiveId !== undefined && r.archiveId !== a.archiveId) ||
         !/^[0-9a-f]{64}$/.test(r.approvalDigest) ||
@@ -680,6 +687,10 @@ async function extra(name, a = {}) {
             " · ID " +
             r.archiveId +
             "\n" +
+            (r.profileIdentity === "legacy"
+              ? T("В архиве нет серийного номера профиля. Исходный профиль не подтверждён.",
+                  "Archive has no profile serial. Original profile identity is unverified.") + "\n"
+              : "") +
             r.signers.join("\n") +
             "\n" +
             T(
@@ -696,6 +707,7 @@ async function extra(name, a = {}) {
         op: name,
         archive: r.archiveId,
         approved: r.approvalDigest,
+        context,
       });
       await sync();
       return result;
@@ -770,6 +782,8 @@ async function extra(name, a = {}) {
     }
     case "backup_apk": {
       if (!ids.length) throw "Select packages";
+      if (user.cached || user.issues.length) throw "Incomplete profile";
+      const context = planContext([profile]);
       ids.forEach(resolve);
       if (
         !(await confirmPlan(
@@ -780,9 +794,9 @@ async function extra(name, a = {}) {
       let results = [];
       for (let p of ids) {
         try {
-          results.push(await probe(p, name));
+          results.push(await probe(p, name, context));
         } catch (e) {
-          if (stop) throw e;
+          if (stop || targetDrift(e)) throw e;
           results.push({ package: p, error: String(e) });
         }
       }

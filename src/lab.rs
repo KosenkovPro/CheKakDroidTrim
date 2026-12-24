@@ -117,7 +117,43 @@ pub fn inspect_indexed(
     p: &str,
     dir: &Path,
     op: &str,
-    mut symbols: Option<&mut dex::Symbols>,
+    symbols: Option<&mut dex::Symbols>,
+) -> R<Value> {
+    inspect_inner(t, d, user, p, dir, op, Inspection::Analyze(symbols))
+}
+
+enum Inspection<'a> {
+    Analyze(Option<&'a mut dex::Symbols>),
+    Backup(u32),
+}
+
+pub fn backup(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    p: &str,
+    dir: &Path,
+    generation: u32,
+) -> R<Value> {
+    inspect_inner(
+        t,
+        d,
+        user,
+        p,
+        dir,
+        "backup_apk",
+        Inspection::Backup(generation),
+    )
+}
+
+fn inspect_inner(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    p: &str,
+    dir: &Path,
+    op: &str,
+    inspection: Inspection<'_>,
 ) -> R<Value> {
     if !valid(p)
         || !d
@@ -213,7 +249,7 @@ pub fn inspect_indexed(
             }
             return Ok(privacy);
         }
-        if let Some(index) = symbols.take() {
+        if let Inspection::Analyze(Some(index)) = inspection {
             for i in 0..n {
                 if stopped() {
                     return Err("cancelled".into());
@@ -241,9 +277,38 @@ pub fn inspect_indexed(
         if apk_paths(t, s, user, p)? != paths {
             return Err("APK set changed during backup".into());
         }
+        if let Inspection::Backup(expected) = inspection {
+            check_backup_target(t, d, user, expected)
+                .map_err(|e| format!("Cannot recheck backup target: {e}"))?;
+            result["profileGeneration"] = json!(expected);
+        }
         vault::store(&root, temp.path(), &mut result)?;
     }
     Ok(result)
+}
+
+fn check_backup_target(t: &mut impl Transport, d: &Scan, user: u32, expected: u32) -> R<()> {
+    let fingerprint = shell(t, &d.serial, "getprop ro.build.fingerprint")?;
+    if firmware::readable(&fingerprint).is_none()
+        || d.props.get("ro.build.fingerprint") != Some(&fingerprint)
+    {
+        return Err("Firmware changed".into());
+    }
+    if d.current.is_none()
+        || shell(t, &d.serial, "am get-current-user")?
+            .parse::<u32>()
+            .ok()
+            != d.current
+    {
+        return Err("Active user changed or unavailable".into());
+    }
+    if identity::generations(t, &d.serial)?.get(&user) != Some(&expected) {
+        return Err("Android profile was replaced".into());
+    }
+    if stopped() {
+        return Err("cancelled".into());
+    }
+    Ok(())
 }
 
 fn adaptive(path: &Path, name: &str) -> R<Vec<String>> {
@@ -388,6 +453,40 @@ pub(super) fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Pat
 #[cfg(test)]
 mod apk_tests {
     use super::*;
+    #[test]
+    fn backup_checks_live_identity_before_publication() {
+        struct Target(&'static str, &'static str, &'static str);
+        impl Transport for Target {
+            fn run(&mut self, a: &[&str]) -> R<String> {
+                Ok(match a[3..].join(" ").as_str() {
+                    "getprop ro.build.fingerprint" => self.0,
+                    "am get-current-user" => self.1,
+                    "dumpsys user | grep 'UserInfo.*serialNo='" => self.2,
+                    other => panic!("{other}"),
+                }
+                .into())
+            }
+        }
+        let d = Scan {
+            current: Some(0),
+            serial: "sim".into(),
+            props: [("ro.build.fingerprint".into(), "lab".into())].into(),
+            ..Default::default()
+        };
+        let ids = "UserInfo{0:Owner:13} serialNo=0
+UserInfo{10:Lab:10} serialNo=12";
+        let mut t = Target("lab", "0", ids);
+        check_backup_target(&mut t, &d, 10, 12).unwrap();
+        for mut t in [
+            Target("other", "0", ids),
+            Target("lab", "10", ids),
+            Target("lab", "0", "UserInfo{10:Lab:10} serialNo=13"),
+            Target("lab", "0", ""),
+        ] {
+            assert!(check_backup_target(&mut t, &d, 10, 12).is_err());
+        }
+    }
+
     #[test]
     #[ignore = "TRIM_PULL_AVD=emulator-5584, isolated Api36, read only"]
     fn avd_pull_after_interrupted_sync() {
