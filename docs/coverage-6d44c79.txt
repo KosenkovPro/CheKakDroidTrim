@@ -1,0 +1,57 @@
+test result: ok. 29 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 2.00s
+test result: ok. 153 passed; 0 failed; 32 ignored; 0 measured; 0 filtered out; finished in 6.50s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 173 filtered out; finished in 35.65s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 184 filtered out; finished in 6.08s
+Starting containers::selection::tests::preview_on_api36
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 184 filtered out; finished in 24.47s
+Starting safe::avd::confirmed_plan_and_selected_restore
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 184 filtered out; finished in 27.93s
+Starting safe::avd::confirmed_plan_and_full_restore
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 184 filtered out; finished in 32.24s
+Starting safe::avd::drift_and_lost_write_reply
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 184 filtered out; finished in 156.99s
+Starting safe::avd::default_setting_after_cancel_and_emergency
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 184 filtered out; finished in 38.19s
+Starting access-lab
+PASS CLI and MCP invalid argument rejection 82
+PASS access modes, restricted arguments, allowed reads and immutable tool list
+Starting tasks-lab
+PASS concurrent polling, blocked result, repeat, failure, cancellation, expiry
+PASS CLI task in inspect mode
+Starting manifest-cli
+apk_manifest PASS 7 APKs 1235 XML elements
+apk_components PASS 7 APKs 1235 XML elements
+Starting links-cli
+dependency_tree 2 PASS
+dependency_paths 45 PASS
+Starting impact-cli
+predict_impact blocked 1 [ 'overlay' ] PASS
+simulate_removal blocked 2 [ 'visibility', 'overlay' ] PASS
+validate_plan blocked 1 [] PASS
+Starting bridge-loss
+PASS isolated WebView2 exit, recovery and status
+Starting picker-loss
+PASS browser loss with native picker, exit without replay in 234 ms
+Starting reader-before-window
+PASS stalled discovery blocks dispatch and exits 3 before window startup
+Starting reader-ping
+Page bytes 45790 status processed before drain True
+Starting reader-eof
+PASS 32 ordered pings at EOF
+Starting reader-full-eof
+PASS all 64 queued responses drained at EOF
+Starting reader-overflow
+PASS 65 queued replies exceed limit, exit code 3
+Starting reader-stalled-eof
+PASS EOF with unread output, exit code 3
+Starting reader-disconnect
+PASS closed pipe during large reply, exit code 3
+Starting safe::avd::archive_install_two_profiles
+Installed flags for com.android.egg: enabled=0 stopped=true
+PASS native install com.android.egg, 1 APK hashes verified for both profiles
+Installed flags for com.android.vending: enabled=0 stopped=true
+PASS native install com.android.vending, 7 APK hashes verified for both profiles
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 184 filtered out; finished in 65.24s
+AVD profiles: 120
+core: 1194/1299 (91.92%), target 80%
+critical: 7214/7902 (91.29%), target 90%

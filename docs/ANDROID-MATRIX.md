@@ -1,5 +1,26 @@
 # Проверка ядра на Android API 26–37
 
+## Регрессия 6d44c79, 24 декабря 2026
+
+[Матрица на GitHub](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776) выполнила 12 заданий на отдельных эмуляторах. По журналам проверены выбранные образы, инвентаризация без ошибок, результаты 13 проверок, чтение счётчиков CPU и сети и повторная сверка при имитации конфликта. На каждом образе [тест](../core/tests/avd.rs) отключил мини-игру у владельца, проверил смену идентификатора загрузки, сохранение отключения, отказ устаревшего плана и включение. В конце тест вернул системный режим по умолчанию через pm default-state. Переход настройки во всех 12 случаях составил 0 → 3 → 1 → 0.
+
+| API | Образ | ABI | Системные пакеты | Диагностика | Пакет | Исходный enabled |
+|---:|---|---|---:|---:|---|---:|
+| [26](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832644) | google_apis | x86_64 | 97 | 13/13 | com.android.egg | 0 |
+| [27](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832090) | google_apis | x86 | 99 | 13/13 | com.android.egg | 0 |
+| [28](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832565) | google_apis | x86_64 | 109 | 13/13 | com.android.egg | 0 |
+| [29](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832590) | google_apis | x86_64 | 176 | 13/13 | com.android.egg | 0 |
+| [30](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832686) | google_apis | x86_64 | 200 | 13/13 | com.android.egg | 0 |
+| [31](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832618) | google_apis | x86_64 | 176 | 13/13 | com.android.egg | 0 |
+| [32](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832658) | google_apis | x86_64 | 180 | 13/13 | com.android.egg | 0 |
+| [33](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832825) | google_apis | x86_64 | 205 | 13/13 | com.android.egg | 0 |
+| [34](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832634) | google_apis | x86_64 | 223 | 13/13 | com.android.egg | 0 |
+| [35](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832698) | google_apis | x86_64 | 241 | 13/13 | com.android.egg | 0 |
+| [36](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832771) | google_apis | x86_64 | 248 | 13/13 | com.android.egg | 0 |
+| [37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817776/job/159478832892) | google_apis | x86_64 | 264 | 13/13 | com.android.egg | 0 |
+
+Матрица использует Google APIs. Она не проверяет прошивки производителей. [Установка из архива через графический интерфейс и MCP](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/51597817769/job/159478832448) проверялась отдельно на API 36.
+
 ## Чтение и диагностика
 
 [Запуск GitHub Actions](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/50762353361) на ревизии eb43d0a. Ссылки в таблице ведут к отдельным заданиям. Для каждого API [сценарий](avd-ci.sh) создаёт одноразовый AVD в отдельном окружении. [Тест](../core/tests/avd.rs) проверяет единственный эмулятор, имя AVD, признак QEMU, фактический API и текущего пользователя. Затем читает системные пакеты, проверяет состояние пакета android, диагностику профиля 0 и отказ для отсутствующего профиля 900.

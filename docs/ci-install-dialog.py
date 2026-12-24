@@ -22,6 +22,32 @@ def walk(root):
             queue.extend(node)
 
 
+def fill_passwords(pid, fields, secret):
+    # WebKitGTK exposes password fields as components, without EditableText.
+    # Only use the private Xvfb display of the guarded hosted job.
+    assert re.fullmatch(r":[0-9]+", os.environ["DISPLAY"])
+    assert re.fullmatch("[0-9a-f]{48}", secret)
+    windows = subprocess.check_output(["xdotool", "search", "--onlyvisible", "--pid", str(pid)],
+                                      text=True, timeout=3).split()
+    window, = windows
+    subprocess.run(["xdotool", "windowfocus", "--sync", window], check=True, timeout=4)
+    for index, field in enumerate(fields):
+        # The application focuses the first input after opening the modal.
+        if index:
+            subprocess.run(["xdotool", "key", "Tab"], check=True, timeout=3)
+        time.sleep(.25)
+        if not field.getState().contains(spi.STATE_FOCUSED):
+            rect = field.queryComponent().getExtents(spi.DESKTOP_COORDS)
+            x, y = rect.x + rect.width // 2, rect.y + rect.height // 2
+            assert rect.width > 0 and rect.height > 0 and 0 <= x < 1440 and 0 <= y < 1000
+            subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", "1"], check=True, timeout=3)
+            time.sleep(.2)
+        focused = subprocess.check_output(["xdotool", "getwindowfocus", "-f"], text=True, timeout=3)
+        assert int(focused) == int(window)
+        subprocess.run(["xdotool", "type", "--delay", "8", "--file", "-"],
+                       input=secret, text=True, check=True, timeout=5)
+
+
 def select_fixture(report):
     """Use only the isolated GTK portal and the just-pulled emulator fixture."""
     fixture = Path(os.environ["XDG_DATA_HOME"]) / "fixture.apk"
@@ -152,8 +178,7 @@ def review(pid, operation, report):
                         with key.open("x", encoding="ascii") as output:
                             output.write(secrets.token_hex(24))
                     secret = key.read_text(encoding="ascii")
-                    for field in passwords:
-                        assert field.queryEditableText().setTextContents(secret)
+                    fill_passwords(pid, passwords, secret)
                     if not exporting:
                         key.unlink()
                 else:

@@ -92,6 +92,18 @@ if (matrix) {
     ["apply", {...batch, to:"Uninstalled", all:true}],
   );
 }
+const presetTest = process.argv.includes("--preset-refusal");
+const presetName = "Trim consent " + Date.now();
+if (presetTest) {
+  assert(!process.argv.includes("--cli"));
+  const id = JSON.parse(process.env.TAURI_CONFIG).identifier;
+  assert.match(id, /^store\.chekak\.droidtrim\.(?:transfertest|settingstest)\d+$/);
+  assert(require("node:fs").readFileSync(process.env.TRIM_COVERAGE_EXE).includes(Buffer.from(id)));
+  cases.push(
+    ["presets", {...target, action:"save", name:presetName, packages:["com.android.dreams.basic"]}],
+    ["presets", {...target, action:"delete", name:presetName}],
+  );
+}
 function checkCli() {
   const exe = process.env.TRIM_COVERAGE_EXE;
   const identifier = JSON.parse(process.env.TAURI_CONFIG).identifier;
@@ -172,6 +184,25 @@ else main({
       assert.deepEqual(current.settings, initial.settings);
     }
     console.log("PASS expert=false retains access, invalid target and implicit escalation rejected");
+    async function presets(action, extra = {}) {
+      const result = await rpc("tools/call", {
+        name: "presets", arguments: {...target, action, ...extra},
+      });
+      assert(!result.isError, result.content[0].text);
+      return JSON.parse(result.content[0].text);
+    }
+    let saved;
+    if (presetTest) {
+      guard();
+      assert(before[1].includes("package:com.android.dreams.basic"));
+      const prior = await presets("list");
+      assert(!prior.some(p => p.name === presetName));
+      saved = await presets("save", {name:presetName, packages:[pkg]});
+      assert.deepEqual(saved.slice(0, -1), prior);
+      assert.equal(saved.at(-1).name, presetName);
+      assert.deepEqual(saved.at(-1).packages, [pkg]);
+      assert.deepEqual(await presets("list"), saved);
+    }
     const digests = new Set();
     for (const [name, args] of cases) {
       guard();
@@ -242,6 +273,7 @@ else main({
       assert.deepEqual(after.settings, initial.settings);
       assert.equal(after.serial, serial);
       assert.equal(after.profile, 0);
+      if (name === "presets") assert.deepEqual(await presets("list"), saved);
       console.log(
         "PASS",
         name,

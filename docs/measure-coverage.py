@@ -46,7 +46,7 @@ def test_lines(path):
     return excluded
 
 
-def measure(package, target, label, llvm, tmp, corpus=False, public_release=False, avd=False, recovery=False, fresh=False, faults=False):
+def measure(package, target, label, llvm, tmp, corpus=False, public_release=False, avd=False, recovery=False, fresh=False, faults=False, install_apk=False):
     # Optimize only third-party dependencies to make real archive roundtrips affordable.
     flags = [] if label == "core" else [
         "--config", "profile.test.package.scrypt.opt-level=3",
@@ -151,6 +151,25 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
             if not extra or any(not f.stat().st_size for f in extra):
                 raise RuntimeError(f"Missing or empty profiles for {suite}")
             profiles.extend(extra)
+        if install_apk:
+            # Run last because Android may reset the package's enabled setting.
+            case = "safe::avd::archive_install_two_profiles"
+            print("Starting", case, flush=True)
+            extra = tmp / "archive-install.profraw"
+            env = {**os.environ, "TRIM_SAFE_AVD":"emulator-5584", "TRIM_APK_AVD":"emulator-5584",
+                   "LLVM_PROFILE_FILE":str(extra)}
+            try:
+                log = run(binary, "--ignored", "--exact", case, "--nocapture", env=env)
+            except subprocess.CalledProcessError as exc:
+                print(exc.output)
+                raise
+            if ("test result: ok. 1 passed" not in log or f"test {case} ... ok" not in log
+                    or not extra.stat().st_size
+                    or any(f"PASS native install {pkg}, {parts} APK hashes verified for both profiles" not in log
+                           for pkg,parts in [("com.android.egg",1),("com.android.vending",7)])):
+                raise RuntimeError("Missing two-profile APK recovery evidence")
+            print(log.strip())
+            profiles.append(extra)
         print(f"AVD profiles: {len(profiles)-1-int(corpus)-int(public_release)}")
     run(llvm/"llvm-profdata", "merge", "-sparse", *profiles, "-o", profile)
     data = run(llvm/"llvm-cov", "export", binary, *objects, f"-instr-profile={profile}", "-format=lcov")
@@ -184,8 +203,11 @@ def main():
     parser.add_argument("--avd", action="store_true", help="Windows only, disposable Api36 emulator-5584, access and task labs")
     parser.add_argument("--recovery", action="store_true", help="With --avd, disable and restore com.android.egg in user 0")
     parser.add_argument("--faults", action="store_true", help="With --avd, exercise rollback by disabling and re-enabling egg and dreams.basic in user 0")
+    parser.add_argument("--install-apk", action="store_true", help="With --avd, unregister egg and vending with -k then reinstall from archive in profile 0")
     parser.add_argument("--fresh", action="store_true", help="Isolate the AVD suite in a new app directory. Only --recovery starts in safe mode")
     args = parser.parse_args()
+    if args.install_apk and not args.avd:
+        parser.error("--install-apk requires --avd")
     if args.fresh and not args.avd:
         parser.error("--fresh requires --avd")
     if (args.recovery or args.faults) and not args.avd:
@@ -201,7 +223,7 @@ def main():
         tmp = Path(directory)
         files = measure("trim-core", ["--lib"], "core", llvm, tmp)
         if not args.core_only:
-            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery, args.fresh, args.faults))
+            files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery, args.fresh, args.faults, args.install_apk))
     core = {p.relative_to(ROOT).as_posix() for p in (ROOT/"core"/"src").rglob("*.rs") if p.name!="tests.rs"}
     groups = {"core":(core,80)}
     if not args.core_only:
@@ -209,6 +231,7 @@ def main():
     report = {"recovery":args.recovery,"avd":args.avd,"publicRelease":args.public_release,"apkCorpus":args.apk_corpus,"host":host,"rustc":run("rustc","-V").strip(),"groups":{},"files":files}
     report["fresh"] = args.fresh
     report["faults"] = args.faults
+    report["installApk"] = args.install_apk
     for group,(paths,minimum) in groups.items():
         missing = paths-files.keys()
         if missing:
