@@ -74,7 +74,7 @@ button {
   padding: 9px 12px;
   border-radius: 9px;
   justify-content: center;
-  transition: 0.16s;
+  transition: background-color 0.16s, color 0.16s;
   white-space: nowrap;
 }
 button:hover,
@@ -329,12 +329,42 @@ dialog {
 dialog::backdrop {
   background: #050b16aa;
 }
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+dialog > section {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+dialog > section:focus-visible,
+#taskOutput:focus-visible {
+  outline-offset: -2px;
+}
+#confirmText {
+  margin: 0;
+  padding: 6px;
+  user-select: text;
+}
+#sessionDialog > button {
+  align-self: flex-end;
+}
 #actions {
   justify-content: flex-end;
-  position: sticky;
-  bottom: 0;
-  background: var(--side);
-  padding: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+#actions button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-height: 480px) {
+  dialog {
+    padding: 12px;
+    max-height: 94dvh;
+  }
 }
 #toast {
   position: fixed;

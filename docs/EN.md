@@ -265,6 +265,8 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 
 ## Keyboard navigation
 
+Confirmation starts on Cancel. Press Shift+Tab to focus the plan, then Page Down or End to read the rest. Escape cancels the request. In Session tasks, refreshing the list preserves the position in an open result. When that result expires it is removed from the dialog.
+
 In the top navigation, use Left and Right to move between sections. Home and End focus the first and last section. Enter or Space opens the focused section. MCP and CLI clients can use `navigate` for the same action. Custom column widths adapt to the available space.
 
 Ctrl+F selects the search text. Down enters the results. Use Up, Down, Page Up, Page Down, Home and End to move. Space toggles selection. Enter opens details. Escape returns to the list from details. F5 synchronizes. Inside a confirmation dialog, Escape cancels the request.

@@ -82,14 +82,18 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
       T("Запрос от внешнего клиента", "External client request") +
       "\n" +
       text;
-  m.querySelector("section").innerHTML = "<pre>" + esc(text) + "</pre>";
+  const details = m.querySelector("section");
+  details.innerHTML = '<pre id="confirmText">' + esc(text) + "</pre>";
+  details.tabIndex = 0;
+  details.setAttribute("aria-label", T("План действия", "Action plan"));
   $("#actions").innerHTML =
     btn("no", T("Отмена", "Cancel"), "outline") + btn("yes", ok, "primary");
   m.returnValue = "";
   m.setAttribute("aria-label", T("Подтверждение действия", "Confirm action"));
   m.setAttribute("aria-describedby", "confirmText");
-  m.querySelector("pre").id = "confirmText";
+  m.querySelector("button").autofocus = true;
   m.showModal();
+  details.scrollTop = 0;
   m.confirmOwner = owner;
   m.querySelector("button").focus();
   return new Promise((resolve, reject) => {
@@ -628,9 +632,10 @@ function moveCursor(index, keyboard = true) {
   $("#pkg" + cursor)?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function closeDetails() {
+  const opened = filtered.findIndex((row) => row.p === focus);
   focus = "";
   details();
-  if (filtered.length) moveCursor(cursor);
+  if (filtered.length) moveCursor(opened < 0 ? cursor : opened);
   else $("#query").focus();
 }
 function paint() {
@@ -1565,10 +1570,16 @@ document.onchange = (e) => {
   render();
   document.getElementById(id)?.focus({ preventScroll: true });
 };
-window.onresize = paint;
+window.onresize = () => {
+  const list = $("#scroll");
+  if (list && document.activeElement === list) moveCursor(cursor);
+  else paint();
+};
 async function start() {
-  $("#sessionDialog").onclose = () =>
-    $("#sessionDialog section").replaceChildren();
+  $("#sessionDialog").onclose = () => {
+    if (!$("#sessionDialog").open)
+      $("#sessionDialog section").replaceChildren();
+  };
   render();
   let init = await file("init");
   adb = init.path;

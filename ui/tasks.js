@@ -113,10 +113,32 @@ function taskProgress(message) {
   t.state.lastUpdatedAt = new Date().toISOString();
 }
 function updateSessionPanel() {
-  if (!$("#sessionDialog").open) return;
-  const previous = $("#taskOutput")?.dataset.task;
-  showSessionTasks();
-  if (previous && sessionTasks.get(previous, false)) showSessionTasks(previous);
+  const modal = $("#sessionDialog");
+  if (!modal.open) return;
+  const region = modal.querySelector("section");
+  const scroll = region.scrollTop;
+  const output = $("#taskOutput");
+  const previous = output?.dataset.task;
+  const active = document.activeElement;
+  const panel = $("#taskPanel");
+  const restore = panel.contains(active);
+  panel.innerHTML = sessionTaskPanel();
+  const expired = previous && !sessionTasks.get(previous, false);
+  if (expired) {
+    output.hidden = true;
+    output.textContent = "";
+    delete output.dataset.task;
+  }
+  if (restore || (expired && active === output)) {
+    const target = [...panel.querySelectorAll("button")].find(
+      (button) => button.dataset.do === active.dataset.do,
+    );
+    (target || modal.querySelector("[data-do=sessionClose]")).focus();
+  } else if (active === output) {
+    output.scrollIntoView({ block: "nearest" });
+  } else {
+    region.scrollTop = scroll;
+  }
 }
 let activeSessionTask = null;
 function taskStatusLabel(status) {
@@ -209,7 +231,7 @@ async function receiveTask(p, first) {
 function sessionTaskPanel() {
   const tasks = sessionTasks.list(false);
   return (
-    '<section id="taskPanel"><h3>' +
+    '<h3 id="taskHeading">' +
     T("Задачи сеанса", "Session tasks") +
     "</h3><p>" +
     T(
@@ -223,7 +245,16 @@ function sessionTaskPanel() {
             const t = sessionTasks.get(s.taskId, false);
             if (!t) return "";
             return (
-              '<div class="row"><strong>' +
+              '<div class="row" role="group" aria-label="' +
+              esc(
+                [
+                  t.name,
+                  taskStatusLabel(s.status),
+                  t.client ? "MCP" : "UI",
+                  s.taskId,
+                ].join(" · "),
+              ) +
+              '"><strong>' +
               esc(t.name) +
               "</strong><span>" +
               taskStatusLabel(s.status) +
@@ -249,22 +280,36 @@ function sessionTaskPanel() {
             );
           })
           .join("")
-      : T("Задач пока нет", "No tasks yet")) +
-    '<pre tabindex="0" id="taskOutput"></pre></section>'
+      : T("Задач пока нет", "No tasks yet"))
   );
 }
 function showSessionTasks(id) {
   const modal = $("#sessionDialog");
   if (!id) {
-    modal.querySelector("section").innerHTML = sessionTaskPanel();
-    if (!modal.open) modal.showModal();
+    const region = modal.querySelector("section");
+    region.innerHTML =
+      '<section id="taskPanel">' +
+      sessionTaskPanel() +
+      '</section><pre hidden tabindex="0" id="taskOutput"></pre>';
+    region.tabIndex = 0;
+    region.setAttribute("aria-label", T("Список задач", "Task list"));
+    modal.setAttribute("aria-labelledby", "taskHeading");
+    if (!modal.open) {
+      modal.showModal();
+      region.scrollTop = 0;
+    }
     return;
   }
   const result = sessionTasks.get(id, false)?.result;
-  $("#taskOutput").dataset.task = id;
-  $("#taskOutput").textContent = result
+  const output = $("#taskOutput");
+  output.hidden = false;
+  output.setAttribute("aria-label", T("Результат задачи", "Task result"));
+  output.setAttribute("role", "region");
+  output.dataset.task = id;
+  output.textContent = result
     ? JSON.stringify(JSON.parse(result.content[0].text), null, 2)
     : T("Срок хранения истёк", "Result expired");
-  $("#taskOutput").focus();
+  output.scrollTop = 0;
+  output.focus();
 }
 if (typeof module !== "undefined") module.exports = { SessionTasks, taskTools };

@@ -522,6 +522,7 @@ const { chromium } = require("playwright-core"),
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
     const key = (name) => page.keyboard.press(name);
     await require("./navigation.cjs")(page);
+    await require("./dialogs.cjs")(page);
     const activeOption = () =>
       page.evaluate(() => {
         const list = document.querySelector("#scroll");
@@ -577,13 +578,26 @@ const { chromium } = require("playwright-core"),
         ),
         "Overflow " + scale,
       );
+      // List reflow or scrolling while details are open can move the virtual cursor.
+      await page.evaluate(() => {
+        $("#scroll").scrollTop = 0;
+        paint();
+      });
       await key("Escape");
       assert.deepEqual(await activeOption(), { ...tail, selected: "true" });
       await key("Space");
       await key("Home");
       assert.equal((await activeOption()).id, "pkg0");
     }
-    await page.setViewportSize({ width: 1280, height: 720 });
+    await key("End");
+    for (const height of [720, 600, 580, 288, 720]) {
+      await page.setViewportSize({ width: 1280, height });
+      await page.evaluate(() => new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      assert.equal((await activeOption()).id, "pkg4999");
+      assert.equal((await activeOption()).visible, true);
+    }
+    await key("Home");
     await page.evaluate(() => {
       (opts().view ??= {}).compact = true;
       render();
