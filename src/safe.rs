@@ -423,6 +423,9 @@ pub fn run(
 }
 
 #[cfg(test)]
+mod avd;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     fn fixture() -> (Scan, Request, Value) {
