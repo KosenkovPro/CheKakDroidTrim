@@ -1076,6 +1076,28 @@ function analysisPanel(data, raw) {
     );
   }
   if (data?.mode === "inspect_archive") {
+    const moduleInfo = (m) => {
+      const { sdk, features, countries, deviceGroups } = m.conditions;
+      const delivery = {
+        "install-time": T("При установке", "Install time"),
+        "on-demand": T("По запросу", "On demand"),
+        "fast-follow": T("Сразу после установки", "Fast follow"),
+        unknown: T("Не указано", "Unspecified"),
+      }[m.delivery];
+      const list = (items) => items.map((x) => x ?? "?").join(", ") || "—";
+      const lines = [
+        delivery,
+        m.instant && T("Мгновенный запуск", "Instant"),
+        m.dependencies.length && T("Зависимости", "Dependencies") + " · " + list(m.dependencies),
+        m.conditional && T("Условия из индекса не проверялись на устройстве", "Index conditions were not evaluated on a device"),
+        sdk && "SDK min · " + list(sdk.minimum),
+        sdk?.alternatives.length && T("Альтернативы SDK", "SDK alternatives") + " · " + list(sdk.alternatives),
+        ...features.map((f) => f.name + " ≥ " + f.version),
+        countries && (countries.exclude ? T("Исключены страны", "Excluded countries") : T("Страны", "Countries")) + " · " + list(countries.codes),
+        deviceGroups && T("Группы устройств", "Device groups") + " · " + list(deviceGroups.values),
+      ];
+      return "<p><b>" + esc(m.name) + "</b> · " + lines.filter(Boolean).map((s) => esc(s)).join("<br>") + "</p>";
+    };
     return (
       '<div id="archiveCheck"><h3>' +
       esc(data.package) +
@@ -1114,13 +1136,17 @@ function analysisPanel(data, raw) {
       (data.variants || []).map((v) =>
         "<p>" + T("Вариант", "Variant") + " " + esc(v.number) + " · " +
         (v.standalone ? T("Самостоятельный APK", "Standalone APK") : esc(v.count) + " APK") +
-        " · " + esc(v.verification.abis?.join(", ") || "—") + "</p>"
+        " · " + esc(v.verification.abis?.join(", ") || "—") + "</p>" +
+        (v.modules?.length ? "<details><summary>" +
+          T("Модули из неподписанного индекса", "Modules from unsigned index") +
+          "</summary>" + v.modules.map(moduleInfo).join("") + "</details>" : "")
       ).join("") +
       data.files
         .map(
           (file) =>
             "<p><b>" +
             (file.variant == null ? "" : T("Вариант", "Variant") + " " + esc(file.variant) + " · ") +
+            (file.module ? esc(file.module) + " / " : "") +
             esc(file.split || "base") +
             "</b> · " +
             esc(file.name) +

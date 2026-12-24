@@ -98,6 +98,11 @@ report = run(bundle, False)
 assert report == run(bundle, True)
 assert len(report["variants"]) == 4 and len(report["files"]) == 10 and report["skipped"] == 0
 assert [v["count"] for v in report["variants"]] == [1,3,3,3]
+for variant in report["variants"]:
+    module, = variant["modules"]
+    assert module["name"] == "base" and module["delivery"] == "install-time"
+    assert not module["conditional"] and module["dependencies"] == []
+assert all(f["module"] == "base" for f in report["files"])
 print("PASS bundletool CLI and MCP", flush=True)
 if "--bundle-only" in sys.argv:
     sys.exit(0)

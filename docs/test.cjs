@@ -222,7 +222,10 @@ const { chromium } = require("playwright-core"),
                 format: "APKS",
                 package: "org.example.external",
                 skipped: 2,
-                variants: [{number: 0, standalone: true, count: 1, verification: {abis: ["<img src=abi>"]}}],
+                variants: [{number: 0, standalone: true, count: 1, verification: {abis: ["<img src=abi>"]},
+                  modules: [{name:"<img src=module>", delivery:"on-demand", dependencies:["base"], conditional:true,
+                    conditions:{sdk:{minimum:[28],alternatives:[31]},features:[{name:"<img src=feature>",version:2}],
+                      countries:{codes:["DE"],exclude:true},deviceGroups:{values:["tablet"]}}}]}],
                 verification: { versionCode: "543" },
                 files: [
                   { variant: 0, name: "<img src=bad>.apk", split: "", sha256: "123abc" },
@@ -1577,6 +1580,7 @@ const { chromium } = require("playwright-core"),
     assert(replay.every((panel) => panel.includes("12345")));
     await page.click('[data-do="x:inspect_archive"]');
     await page.waitForSelector("#archiveCheck");
+    await page.click("#archiveCheck details summary");
     const inspected = await page.locator("#archiveCheck").innerText();
     assert(
       inspected.includes("org.example.external") &&
@@ -1584,6 +1588,8 @@ const { chromium } = require("playwright-core"),
     );
     assert(inspected.includes("<img src=bad>.apk"));
     assert(inspected.includes("<img src=abi>"));
+    for (const text of ["<img src=module>", "SDK min · 28", "<img src=feature> ≥ 2", "DE", "tablet"])
+      assert(inspected.includes(text), text);
     assert.equal(inspected.match(/(?:Variant|Вариант) 0/g)?.length, 2);
     assert.equal(await page.locator("#archiveCheck img").count(), 0);
     const expansion = await page.evaluate(() => {

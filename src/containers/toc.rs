@@ -3,6 +3,7 @@
 use super::*;
 use prost::Message;
 use std::collections::BTreeMap;
+mod delivery;
 
 #[derive(Clone, Message)]
 struct Index {
@@ -20,6 +21,8 @@ struct Variant {
 }
 #[derive(Clone, Message)]
 struct Module {
+    #[prost(message, optional, tag = "1")]
+    metadata: Option<delivery::Metadata>,
     #[prost(message, repeated, tag = "2")]
     files: Vec<Part>,
 }
@@ -69,7 +72,9 @@ pub(super) fn verify(set: Set<'_>, bytes: &[u8]) -> R<Value> {
             skipped: 0,
         };
         let mut standalone = false;
+        let modules = delivery::describe(&variant.sets)?;
         for module in variant.sets {
+            let name = module.metadata.as_ref().unwrap().name.as_str();
             if module.files.is_empty() {
                 return Err("Empty APKS module".into());
             }
@@ -86,6 +91,7 @@ pub(super) fn verify(set: Set<'_>, bytes: &[u8]) -> R<Value> {
                     .remove(&part.path)
                     .ok_or("Missing or repeated APKS path")?;
                 file["variant"] = json!(number);
+                file["module"] = json!(name);
                 file["declaredSplit"] = json!(id);
                 fs::rename(
                     set.dir.join(format!("part-{i}")),
@@ -112,7 +118,7 @@ pub(super) fn verify(set: Set<'_>, bytes: &[u8]) -> R<Value> {
             return Err("APKS variant version or signer mismatch".into());
         }
         all.extend_from_slice(files);
-        variants.push(json!({"number":number,"standalone":standalone,"count":files.len(),"verification":checked}));
+        variants.push(json!({"number":number,"standalone":standalone,"count":files.len(),"verification":checked,"modules":modules}));
     }
     if !available.is_empty() {
         return Err("Unlisted APKS files".into());
@@ -151,7 +157,10 @@ mod tests {
             variants: vec![Variant::default()],
         };
         assert!(check(&ix.encode_to_vec()).contains("variant"));
-        ix.variants[0].sets.push(Module::default());
+        ix.variants[0].sets.push(Module {
+            metadata: Some(delivery::Metadata::base()),
+            ..Default::default()
+        });
         assert!(check(&ix.encode_to_vec()).contains("Empty"));
         ix.variants[0].sets[0].files.push(Part::default());
         assert!(check(&ix.encode_to_vec()).contains("Unsupported"));
@@ -176,6 +185,7 @@ mod tests {
                 .map(|(i, name)| Variant {
                     number: i as u32,
                     sets: vec![Module {
+                        metadata: Some(delivery::Metadata::base()),
                         files: vec![Part {
                             path: name.into(),
                             standalone: Some(vec![]),
@@ -225,6 +235,9 @@ mod tests {
             let variants = report["variants"].as_array().unwrap();
             assert_eq!(variants.len(), n);
             for v in variants {
+                assert_eq!(v["modules"][0]["name"], "base");
+                assert_eq!(v["modules"][0]["delivery"], "install-time");
+                assert_eq!(v["modules"][0]["conditional"], false);
                 let standalone = v["standalone"] == true;
                 assert_eq!(standalone, name.starts_with("lab19") && v["number"] == 0);
                 assert_eq!(v["count"], if standalone { 1 } else { 3 });
