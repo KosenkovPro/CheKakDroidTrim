@@ -1,13 +1,13 @@
 PackageIdentifier: KosenkovPro.CheKakDroidTrim
-PackageVersion: 1.6.1
+PackageVersion: 1.7.0
 InstallerType: nullsoft
 Scope: user
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v1.6.1/CheKakDroidTrim_1.6.1_x64-setup.exe
-    InstallerSha256: 937462D0505E8313EE6A72013BD80221C3FB1A947A5CC4ECFCDB8D4BE5F2D500
+    InstallerUrl: https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v1.7.0/CheKakDroidTrim_1.7.0_x64-setup.exe
+    InstallerSha256: 81808442969E354609B7CF4360936D313D1903A2A4B8481D5FE5ABF4D51EAEE1
   - Architecture: arm64
-    InstallerUrl: https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v1.6.1/CheKakDroidTrim_1.6.1_arm64-setup.exe
-    InstallerSha256: 9E1B5047FAD5B469A58E7C2E1CD7424754FE4120A9ED3C4829845C4BA94D7F8F
+    InstallerUrl: https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v1.7.0/CheKakDroidTrim_1.7.0_arm64-setup.exe
+    InstallerSha256: 8542E68C6956D19FDB735A9A4F76BBAB69DD86F817A15363E6E4F6DCF21D3226
 ManifestType: installer
 ManifestVersion: 1.6.0
