@@ -82,6 +82,7 @@ jobs:
         run: |
           python -I packaging/test-verify-release.py
           python -I packaging/test-verify-assets.py
+          python -I packaging/test-compare-builds.py
           python -I docs/test-bridge-trace.py
       - name: Test diagnostics, firmware, comparison, dependencies, impact, DEX navigation, tasks and knowledge
         run: node --test docs/preferences.test.cjs docs/diagnostics.test.cjs docs/firmware.test.cjs docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
@@ -148,6 +149,21 @@ jobs:
           install -m 755 packaging/macos/retry_detach.py "$RUNNER_TEMP/trim-dmg-tools/hdiutil"
           echo "$RUNNER_TEMP/trim-dmg-tools" >> "$GITHUB_PATH"
       - run: npx --yes @tauri-apps/cli@2.13.1 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - name: Rebuild the Windows application with cached dependencies and compare the EXE
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "target/$env:TARGET/release/CheKakDroidTrim.exe"
+          $before = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          $started = [DateTime]::UtcNow
+          (Get-Item -LiteralPath build.rs).LastWriteTimeUtc = $started
+          npx --yes @tauri-apps/cli@2.13.1 build --ci --target $env:TARGET --no-bundle -- --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-Item -LiteralPath $exe).LastWriteTimeUtc -lt $started) { throw 'Rebuild skipped' }
+          $after = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          if ($before -cne $after) { throw "Non-identical Windows rebuild $before $after" }
+          Write-Output "PASS cached Windows rebuild $env:TARGET $after"
       - name: Assemble Windows packages and verify embedded files
         if: runner.os == 'Windows'
         shell: pwsh
