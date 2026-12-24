@@ -1016,6 +1016,8 @@ function archiveSelectionReason(code) {
     "missing-module-master": ["У модуля нет подходящего основного APK", "No matching master APK for a module"],
     "missing-compatible-split": ["Для модуля не найдена совместимая часть", "No compatible split for a module"],
     "missing-required-split": ["В наборе нет обязательной части APK", "A required split is missing"],
+    "invalid-split-rules": ["Не удалось сопоставить правила манифестов с частями APK", "Cannot match manifest rules to APK parts"],
+    "incomplete-split-set": ["Выбранным APK не хватает обязательной части или типа", "Selected APKs lack a required split or type"],
     "unavailable-dependency": ["Недоступна зависимость модуля", "A module dependency is unavailable"],
     "country-or-device-group": ["Нужны сведения о стране или группе устройств", "Country or device group information required"],
     "unknown-delivery": ["Не удалось проверить условия получения модуля", "Cannot evaluate module delivery conditions"],
@@ -1054,6 +1056,27 @@ function oemWarnings(data) {
   );
 }
 
+function splitRulesPanel(verification) {
+  const rows = [];
+  for (const rule of verification?.splitRules || []) {
+    const lines = [];
+    if (rule.isSplitRequired)
+      lines.push(T("Требуются дополнительные APK", "Additional APKs required"));
+    for (const [label, items] of [
+      [T("Зависимости", "Dependencies"), rule.dependencies],
+      [T("Обязательные типы", "Required types"), rule.requiredTypes],
+      [T("Предоставляемые типы", "Provided types"), rule.providedTypes],
+    ]) {
+      if (items?.length) lines.push(label + " · " + items.join(", "));
+    }
+    if (lines.length)
+      rows.push("<p><b>" + esc(rule.split || "base") + "</b><br>" +
+        lines.map((line) => esc(line)).join("<br>") + "</p>");
+  }
+  return rows.length ? "<details><summary>" +
+    T("Требования частей APK", "APK split requirements") +
+    "</summary>" + rows.join("") + "</details>" : "";
+}
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
   if (data?.installed && data.noticeFile)
@@ -1299,10 +1322,12 @@ function analysisPanel(data, raw) {
             esc(item.target) + "<br>SHA-256 · <code>" + esc(item.sha256) + "</code></p>"
           ).join("")
         : "") +
+      (data.variants?.length ? "" : splitRulesPanel(data.verification)) +
       (data.variants || []).map((v) =>
         "<p>" + T("Вариант", "Variant") + " " + esc(v.number) + " · " +
         (v.standalone ? T("Самостоятельный APK", "Standalone APK") : esc(v.count) + " APK") +
         " · " + esc(v.verification.abis?.join(", ") || "—") + "</p>" +
+        splitRulesPanel(v.verification) +
         (v.modules?.length ? "<details><summary>" +
           T("Модули из неподписанного индекса", "Modules from unsigned index") +
           "</summary>" + v.modules.map(moduleInfo).join("") + "</details>" : "")
@@ -1340,6 +1365,7 @@ function analysisPanel(data, raw) {
       " · " +
       data.files.length +
       " APK</p>" +
+      splitRulesPanel(data.verification) +
       (data.path
         ? "<p><code>" +
           esc(data.path) +
@@ -1404,6 +1430,7 @@ function analysisPanel(data, raw) {
       " · " +
       esc(data.verifiedFiles) +
       " APK</p>" +
+      splitRulesPanel(data) +
       (data.profileIdentity === "legacy"
         ? '<p class="warn">' + T("В архиве нет серийного номера профиля.", "Archive has no profile serial.") + "</p>"
         : "<p>" + T("Серийный номер профиля", "Profile serial") + " · " +

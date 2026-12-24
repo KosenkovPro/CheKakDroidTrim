@@ -43,7 +43,7 @@ def pick(pid, path):
     raise RuntimeError("Lab file picker missing")
 
 
-def run(path, mcp, arguments=None):
+def run(path, mcp, arguments=None, *, reject=False):
     arguments = arguments or {}
     app = os.environ.get("TRIM_COVERAGE_EXE", "target/lab.exe")
     args = ["--mcp"] if mcp else ["--call", "inspect_archive", json.dumps(arguments)]
@@ -79,9 +79,11 @@ def run(path, mcp, arguments=None):
         pick(proc.pid, path)
         if mcp:
             result = read(4)["result"]
-            assert not result["isError"], result
+            assert result["isError"] == reject, result
             return json.loads(result["content"][0]["text"])
-        return json.loads(proc.stdout.readline())
+        result = json.loads(proc.stdout.readline())
+        assert proc.wait(timeout=10) == int(reject)
+        return result
     finally:
         timeout.cancel()
         proc.stdin.close()
@@ -105,6 +107,30 @@ if "--device-preview" in sys.argv:
     fixture = "texture.apks" if "--texture" in sys.argv else "hardware.apks" if "--hardware" in sys.argv else "features.apks"
     bundle = Path("target/apk-corpus", fixture).resolve()
     with tempfile.TemporaryDirectory() as work:
+        if "--split-rules" in sys.argv:
+            indexes = [Path(work)/name for name in ("full.pb", "filtered.pb")]
+            subprocess.run(["java", "-cp", jar, "docs/SplitRulesScenario.java", *indexes],
+                           check=True, timeout=60)
+            for i, index in enumerate(indexes):
+                sample = Path(work)/f"delivery-{i}.apks"
+                with ZipFile(sample, "x") as archive:
+                    archive.write(index, "toc.pb")
+                    for part in ["typed-base.apk", "typed-abi.apk", "typed-density.apk"]:
+                        archive.write(bundle.with_name(part), part)
+                guard()
+                report = run(sample, False, dict(serial=serial))
+                guard()
+                assert report == run(sample, True, dict(serial=serial))
+                result = report["selection"]
+                assert len(report["verification"]["splitRules"]) == 3
+                assert "fr" not in result["languages"]
+                if i:
+                    assert result["status"] == "unknown" and result["reason"] == "incomplete-split-set", result
+                    assert "paths" not in result
+                else:
+                    assert result["status"] == "preview" and len(result["paths"]) == 3, result
+                print("PASS typed delivery CLI/MCP", result["status"], result.get("reason", ""), flush=True)
+            sys.exit(0)
         if "--scenario" in sys.argv:
             assert fixture == "features.apks"
             toc = Path(work)/"toc.pb"
@@ -182,6 +208,30 @@ if "--device-preview" in sys.argv:
 
 if subprocess.check_output(["adb", "devices"]).decode().strip().splitlines()[1:]:
     sys.exit("Offline lab only")
+if "--split-rules" in sys.argv:
+    corpus = Path("target/apk-corpus")
+    with tempfile.TemporaryDirectory() as work:
+        for i, (names, error) in enumerate([
+            (["typed-density", "typed-base", "typed-abi"], None),
+            (["typed-base", "typed-abi"], "Missing required split type: base__density"),
+            (["required-base"], "Missing required split: base APK cannot stand alone"),
+            (["sample0", "cycle-a", "cycle-b"], "Cyclic split dependency"),
+        ]):
+            path = Path(work) / f"split-{i}.apks"
+            with zipfile.ZipFile(path, "w") as archive:
+                for name in names:
+                    archive.write(corpus / (name + ".apk"), name + ".apk")
+            cli = run(path, False, reject=bool(error))
+            assert run(path, True, reject=bool(error)) == cli
+            if error:
+                assert cli == error, cli
+            else:
+                rules = cli["verification"]["splitRules"]
+                assert [r["split"] for r in rules] == [f["split"] for f in cli["files"]]
+                assert rules[0]["requiredTypes"] == ["base__abi", "base__density"]
+                assert sorted(t for r in rules for t in r["providedTypes"]) == rules[0]["requiredTypes"]
+            print("PASS CLI/MCP", error or "typed split set", flush=True)
+    sys.exit(0)
 if "--external" in sys.argv:
     import hashlib
     cases = json.loads(Path(__file__).with_name("external-containers.json").read_text())

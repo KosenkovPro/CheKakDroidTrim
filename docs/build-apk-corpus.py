@@ -47,12 +47,21 @@ def build(tmp):
         folder.mkdir()
         package = f"org.trim.lab{i}"
         attr = f' split="{split}"' if split else ""
+        attr += {
+            "required-base": ' android:isSplitRequired="true"',
+            "typed-base": ' android:requiredSplitTypes="base__abi,base__density"',
+            "typed-abi": ' android:splitTypes="base__abi"',
+            "typed-density": ' android:splitTypes="base__density"',
+        }.get(filename, "")
         permission = ["INTERNET", "CAMERA", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS", "RECORD_AUDIO"][i % 5]
         kind = ["activity", "service", "receiver", "provider", "activity"][i % 5]
         extra = f' android:authorities="{package}.items"' if kind == "provider" else ""
         declaration = f'<uses-permission android:name="android.permission.{permission}"/>'
         component = f'<{kind} android:name=".Sample{i}" android:exported="false"{extra}/>'
         reference = '<uses-split android:name="feature.missing"/>' if filename=="missing-feature" else ""
+        if filename in ("cycle-a", "cycle-b"):
+            dependency = "b" if filename == "cycle-a" else "a"
+            reference = f'<uses-split android:name="{dependency}"/>'
         manifest = folder / "AndroidManifest.xml"
         manifest.write_text(
             '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
@@ -85,6 +94,12 @@ def build(tmp):
         ("split1", 0, "config.en", 100, "normal"),
         ("split2", 0, "config.fr", 100, "normal"),
         ("missing-feature", 0, "dependent", 100, "normal"),
+        ("required-base", 0, "", 100, "normal"),
+        ("typed-base", 0, "", 100, "normal"),
+        ("typed-abi", 0, "config.x86", 100, "normal"),
+        ("typed-density", 0, "config.hdpi", 100, "normal"),
+        ("cycle-a", 0, "a", 100, "normal"),
+        ("cycle-b", 0, "b", 100, "normal"),
         ("new-base", 0, "", 101, "normal"),
         ("different-version", 0, "config.en", 101, "normal"),
         ("different-signer", 0, "config.en", 100, "other"),

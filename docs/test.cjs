@@ -1856,7 +1856,19 @@ const { chromium } = require("playwright-core"),
       assert.match(text, indexed ? /APKM 5.*min SDK <img src=unsafe>.*<img src=index>/ : /info.json отсутствует|No info.json found/);
       assert.equal(images, 0);
     }
+    const rules = await page.evaluate(() => {
+      const el = document.createElement("section");
+      el.innerHTML = splitRulesPanel({splitRules: [
+        {split:"", isSplitRequired:true, requiredTypes:["base__abi","base__density"]},
+        {split:"<img src=split>", dependencies:["<img src=dep>"], providedTypes:["<img src=type>"]},
+      ]});
+      return [el.textContent, el.querySelectorAll("img").length];
+    });
+    assert.match(rules[0], /base__abi, base__density/);
+    assert.match(rules[0], /<img src=dep>/);
+    assert.equal(rules[1], 0);
     const deliveryCodes = [
+      "invalid-split-rules", "incomplete-split-set",
       "abi-mismatch", "ambiguous-sdk", "country-or-device-group",
       "indexed-apks-required", "invalid-multi-abi", "manifest-sdk",
       "missing-abis", "missing-base", "missing-compatible-split",
@@ -1897,7 +1909,7 @@ const { chromium } = require("playwright-core"),
       }
       assert.notEqual(delivery[0].descriptions[i], delivery[1].descriptions[i]);
     }
-    console.log("PASS 24 APKS selection reasons in RU/EN");
+    console.log("PASS", deliveryCodes.length, "APKS selection reasons in RU/EN");
     await page.click('[data-do="x:close"]');
     await page.fill("#ztransferPackage", "org.example.app0002");
     await page.fill("#zgeneration", "123");

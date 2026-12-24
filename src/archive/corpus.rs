@@ -88,6 +88,15 @@ fn reject_inconsistent_parts() {
         (vec!["sample0", "multi-split"], "certificate mismatch"),
         (vec!["multi-base", "split1"], "certificate mismatch"),
         (vec!["sample0", "missing-feature"], "Missing required split"),
+        (vec!["required-base"], "Missing required split"),
+        (
+            vec!["typed-base", "typed-abi"],
+            "Missing required split type: base__density",
+        ),
+        (
+            vec!["sample0", "cycle-a", "cycle-b"],
+            "Cyclic split dependency",
+        ),
         (vec!["sample0", "split1", "split1"], "mismatch"),
         (vec!["split1", "sample0"], "mismatch"),
     ] {
@@ -95,6 +104,16 @@ fn reject_inconsistent_parts() {
         let error = check_parts(dir.path(), PACKAGE, names.len()).unwrap_err();
         assert!(error.contains(reason), "{names:?}: {error}");
     }
+    stage(dir.path(), &["typed-base", "typed-abi", "typed-density"]);
+    let typed = check_parts(dir.path(), PACKAGE, 3).unwrap();
+    assert_eq!(
+        typed["splitRules"][0]["requiredTypes"],
+        json!(["base__abi", "base__density"])
+    );
+    assert_eq!(
+        typed["splitRules"][1]["providedTypes"],
+        json!(["base__abi"])
+    );
     stage(dir.path(), &["multi-base", "multi-split"]);
     let multi = check_parts(dir.path(), PACKAGE, 2).unwrap();
     assert_eq!(multi["signers"].as_array().unwrap().len(), 2);

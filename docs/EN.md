@@ -209,6 +209,8 @@ If writing to stdout fails, the MCP or CLI process requests cancellation and exi
 
 ## Checking external APKs
 
+Open **APK split requirements** to inspect declared dependencies, required types and provided types. The `splitRules` array appears at the top level for `verify_apk` and `install_apk`, under `verification` for transfers and single sets, and under each variant's `verification` for indexed APKS. An empty split ID denotes the base APK. The check rejects missing dependencies, cycles, a standalone base requiring splits and unmet type requirements. APKS preview repeats the check after device filtering. An incomplete subset returns `incomplete-split-set` without paths. A rule mapping error returns `invalid-split-rules`.
+
 Open External archive check in the control center or run `CheKakDroidTrim --call inspect_archive '{}'`. The MCP tool accepts an optional serial. A graphical session is required for local file selection. Select one APK, multiple APKs from a single split set in any order, or one unencrypted APKS, APKM or XAPK ZIP.
 
 The checker identifies the base from the binary manifest, checks split names, uses-split and configForSplit references, package and version consistency, verifies signatures and compares signers. It reports names, sizes, SHA-256 digests, certificates and ABIs. It uses aapt, Java and apksigner.jar offline. Temporary files are cleaned up on normal return. No installation or backup enrollment occurs.

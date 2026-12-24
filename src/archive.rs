@@ -274,6 +274,7 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
     report["signers"] = json!(certs);
     report["versionCode"] = json!(version);
     report["versionCodeMajor"] = identity["parts"][0]["version"][0].clone();
+    report["splitRules"] = identity["splitRules"].clone();
     Ok(report)
 }
 // Keep profile names out of the report. Bind approval to the observed target

@@ -13,6 +13,14 @@
 
 Оба APKM содержали info.json версии 5, три записи META-INF, значок и ярлык установщика. Поля индекса сверялись с манифестом базового APK. [Описание полей APKM](https://utzcoz.github.io/2026/03/01/APKM-file-format-spec-from-APKMirror.html) использовано как ориентир. Программа не проверяет подпись оболочки. Отдельная команда `jarsigner -verify` из JDK 21.0.8 в обоих случаях считала контейнер неподписанным из-за отключённого алгоритма. Политика Java не менялась. В обоих XAPK были manifest.json версии 2 и значок. OBB в них нет, для него остаётся [синтетический тест](build-xapk-corpus.py).
 
+## Состав split APK
+
+В Android 15 [ApkLiteParseUtils](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/content/pm/parsing/ApkLiteParseUtils.java#L730-L780) читает списки типов из манифеста. [ApkLite](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/content/pm/parsing/ApkLite.java#L171-L178) учитывает и явный флаг обязательных частей, и требования типов. [PackageInstallerSession](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/services/core/java/com/android/server/pm/PackageInstallerSession.java#L3648-L3657) проверяет полноту набора при полной установке. Приложение консервативно сверяет каждое явное требование, в том числе из дополнительных частей. Сверка не моделирует все ограничения конкретной версии PackageManager.
+
+Повторная проверка в Windows x64, SHA-256 лабораторной сборки `7af5e9c5b3529927339d1116281caed3a4c934cc8776bfc4ab70c3401dacfac4`. Два APKM и два XAPK из таблицы прошли через системное окно выбора файлов CLI и MCP. Совпали полные ответы, SHA-256 вложенных файлов проверены независимо для всех 71 APK. Пакеты не устанавливались.
+
+На [подписанных тестовых APK](build-apk-corpus.py) оба канала приняли комплект с типами base__abi и base__density, отклонили неполный набор, одиночный обязательный базовый APK и цикл. На Api36 для [двух синтетических индексов](SplitRulesScenario.java) с теми же тремя APK установлено, что потеря поставщика типа после фильтрации отменяет предварительный выбор. Дополнительно прошёл тест preview_on_api36 для features, hardware и texture. [Воспроизведение](TESTING.md#моделирование-условий-доставки-apks).
+
 ## Устойчивость WebView2
 
 В двух прерванных попытках на предыдущей лабораторной сборке после Dispatch завершился браузер. В локальных дампах WebView2 отмечено исключение 0xc0000005 в RTSSHooks64.dll со смещением 0x1490af через три и четыре секунды после запуска процесса. Дампы не публикуются. Настройки сторонней программы не изменялись.

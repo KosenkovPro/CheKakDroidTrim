@@ -2,6 +2,7 @@ use super::*;
 use std::collections::BTreeSet;
 use std::io::Read;
 use trim_core::manifest::{Node, parse};
+pub(crate) mod splits;
 
 pub(super) fn read(path: &Path) -> R<Node> {
     let mut zip = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
@@ -71,9 +72,9 @@ fn summarize(p: &str, root: &Node) -> Value {
 
 pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R<Value> {
     let mut splits = BTreeSet::new();
-    let mut required = BTreeSet::new();
     let mut version = None;
     let mut parts = vec![];
+    let mut rules = Vec::new();
     let mut total = 0;
     for (i, file) in files.into_iter().enumerate() {
         if stopped() {
@@ -95,20 +96,6 @@ pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R
             ));
         }
         version = Some(v);
-        if op == "archive_identity" {
-            for node in root.children.iter().filter(|n| n.tag == "uses-split") {
-                required.insert(
-                    node.attrs
-                        .get("android:name")
-                        .filter(|s| !s.is_empty())
-                        .ok_or("Unnamed uses-split")?
-                        .clone(),
-                );
-            }
-            if let Some(target) = root.attrs.get("configForSplit").filter(|s| !s.is_empty()) {
-                required.insert(target.clone());
-            }
-        }
         let mut part = if matches!(op, "apk_identity" | "archive_identity") {
             json!({"version":version})
         } else if op == "apk_manifest" {
@@ -116,6 +103,11 @@ pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R
         } else {
             summarize(p, &root)
         };
+        if op == "archive_identity" {
+            let rule = splits::Rule::read(&root)?;
+            total += serde_json::to_vec(&rule).map_err(err)?.len();
+            rules.push(rule);
+        }
         part["split"] = json!(split);
         part["file"] = file;
         total += serde_json::to_vec(&part).map_err(err)?.len();
@@ -127,10 +119,13 @@ pub fn inspect(dir: &Path, files: Vec<Value>, p: &str, user: u32, op: &str) -> R
     if parts.is_empty() {
         return Err("Missing base APK".into());
     }
-    if let Some(missing) = required.difference(&splits).next() {
-        return Err(format!("Missing required split: {missing}"));
+    let mut result = json!({"mode":op,"package":p,"profile":user});
+    if op == "archive_identity" {
+        splits::validate(&rules)?;
+        result["splitRules"] = json!(rules);
     }
-    Ok(json!({"mode":op,"package":p,"profile":user,"parts":parts}))
+    result["parts"] = Value::Array(parts);
+    Ok(result)
 }
 
 #[cfg(test)]

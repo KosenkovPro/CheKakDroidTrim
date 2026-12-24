@@ -536,6 +536,14 @@ fn select(d: &Device, r: &Value) -> R<Value> {
     if !required.is_subset(&splits) {
         return Err("missing-required-split".into());
     }
+    let mut rules: Vec<apk_manifest::splits::Rule> =
+        serde_json::from_value(v["verification"]["splitRules"].clone())
+            .map_err(|_| "invalid-split-rules")?;
+    rules.retain(|rule| splits.contains(rule.split.as_str()));
+    if rules.len() != splits.len() || rules.len() != paths.len() {
+        return Err("invalid-split-rules".into());
+    }
+    apk_manifest::splits::validate(&rules).map_err(|_| "incomplete-split-set")?;
     Ok(json!({"status":"preview","variant":v["number"],"modules":included,"paths":paths}))
 }
 
@@ -656,6 +664,14 @@ mod tests {
             "Device unavailable"
         );
         t.online = true;
+        assert_eq!(
+            preview(&mut t, "sim", &report).unwrap()["reason"],
+            "invalid-split-rules"
+        );
+        report["variants"][0]["verification"]["splitRules"] = json!(
+            ["", "camera", "config.ru"].map(|split| json!({"split":split,"isSplitRequired":false,
+                "dependencies":[],"requiredTypes":[],"providedTypes":[]}))
+        );
         let result = preview(&mut t, "sim", &report).unwrap();
         assert_eq!(result["languages"], json!(["en", "ru"]));
         assert_eq!(result["paths"], json!(["base.apk", "camera.apk", "ru.apk"]));
@@ -673,6 +689,17 @@ mod tests {
             );
         }
         t.features = "feature:audio";
+        let mut typed = report.clone();
+        let rules = &mut typed["variants"][0]["verification"]["splitRules"];
+        rules[0]["requiredTypes"] = json!(["base__abi"]);
+        rules[1]["providedTypes"] = json!(["base__abi"]);
+        assert_eq!(
+            preview(&mut t, "sim", &typed).unwrap()["reason"],
+            "incomplete-split-set"
+        );
+        typed["variants"][0]["verification"]["splitRules"][2]["providedTypes"] =
+            json!(["base__abi"]);
+        assert_eq!(preview(&mut t, "sim", &typed).unwrap()["status"], "preview");
         assert_eq!(
             preview(&mut t, "sim", &report).unwrap()["paths"],
             json!(["base.apk", "ru.apk"])
