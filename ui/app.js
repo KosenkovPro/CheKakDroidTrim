@@ -372,31 +372,7 @@ function importTxt(data) {
 }
 const exportedSelection = () => [...selected].join("\r\n");
 function diagnosticReport() {
-  const safe = events
-    .filter((v) => !v.serial || v.serial === serial)
-    .map(({ time, entry: e }) => [
-      time,
-      e.stage
-        ?.replace(/^(pull|connect|disconnect) .+$/, "$1 [private]")
-        .replace(/ --user (\d+) .+$/, " --user $1 [package]")
-        .replace(/dumpsys package .+$/, "dumpsys package [package]"),
-      e.ms,
-      e.code,
-      e.lines,
-      e.status?.startsWith("ADB:") ? "ADB" : e.status,
-      !!e.warning,
-    ]);
-  return {
-    version: "1.6.1",
-    adb: adb.startsWith("Android Debug Bridge") ? adb.split("\n")[0] : null,
-    sdk: d?.sdk,
-    profiles: d?.users.map((u) => ({
-      id: u.id,
-      counts: u.counts,
-      issues: u.issues,
-    })),
-    safe,
-  };
+  return shareableDiagnostics("1.6.1", adb, d, events, serial);
 }
 function render() {
   let v = opts().view || {};

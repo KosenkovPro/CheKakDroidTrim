@@ -296,6 +296,10 @@ const { chromium } = require("playwright-core"),
                   { key: "keyboard", state: "unknown", detail: "<private>" },
                 ],
               };
+            if (cmd === "files" && a.op === "report") {
+              window.savedReport = JSON.parse(a.value);
+              return;
+            }
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
@@ -604,6 +608,25 @@ const { chromium } = require("playwright-core"),
     }), ["1", "2"]);
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
     const key = (name) => page.keyboard.press(name);
+    const reports = await page.evaluate(async () => {
+      const length = events.length;
+      events.push({ serial, time: 1, entry: {
+        stage: "APK 2/5 · org.private.example", status: "scan", ms: 3,
+      }});
+      try {
+        await action("report");
+        await window.clientRequest({payload: {
+          id: 701, name: "files", args: { action: "report", inline: true },
+        }});
+        return [window.savedReport, window.lastReply.output];
+      } finally {
+        events.length = length;
+      }
+    });
+    assert.deepEqual(reports[0], reports[1]);
+    assert.doesNotMatch(JSON.stringify(reports), /org\.private\.example|TEST-A/);
+    assert.equal(reports[0].safe.at(-1)[1], "APK 2/5");
+    console.log("PASS diagnostic file and inline report privacy");
     await require("./selection.cjs")(page);
     await require("./navigation.cjs")(page);
     await require("./dialogs.cjs")(page);

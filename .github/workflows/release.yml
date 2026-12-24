@@ -69,8 +69,8 @@ jobs:
         run: |
           python -I packaging/test-verify-release.py
           python -I docs/test-bridge-trace.py
-      - name: Test comparison, dependencies, impact, DEX navigation, tasks and knowledge
-        run: node --test docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
+      - name: Test diagnostics, firmware, comparison, dependencies, impact, DEX navigation, tasks and knowledge
+        run: node --test docs/diagnostics.test.cjs docs/firmware.test.cjs docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
       - if: matrix.os == 'windows-2022'
         shell: pwsh
         run: |

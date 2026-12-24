@@ -461,3 +461,7 @@ Open the sources under a Knowledge result, or request `knowledge` with `detailed
 Reboot, access elevation and APK backup bind the confirmation to the selected device, build, SDK and foreground profile serial. APK backup also binds the destination profile and rechecks its serial, the build fingerprint and the foreground user after copying the files. Sync again after an identity change. Revoking write access remains available offline.
 
 New backups retain the Android profile serial in `profileGeneration`, including encrypted transfers. The `verify_apk` result includes `sourceGeneration`, `targetGeneration` and `profileIdentity`. A match is reported as `matched`. A reused numeric profile ID (`replaced`) or unavailable current identity (`unknown`) blocks installation. Older archives without a saved serial (`legacy`) trigger a local warning and still require a verifiable current profile. A local manifest can be edited. These consistency checks do not prove archive provenance or recover app data.
+
+## Sharing diagnostics
+
+Use `files` with `{"action":"report","inline":true}` or save the report from Settings. Both use the same filter. Versions, numeric profile IDs, counts, timing, command categories and error categories remain visible. Command arguments, paths, package names, warning text and raw errors are excluded. Unknown categories become other. History and selection exports can contain identifiers. Review the report before sharing.
