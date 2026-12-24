@@ -1232,6 +1232,39 @@ const { chromium } = require("playwright-core"),
         ),
         "",
       );
+      const versionsFor = (scan, codes) => ({
+        ...scan, meta: {...scan.meta, versions: {0: codes}},
+      });
+      const changesByCode = otaComparison(
+        versionsFor(oldBuild, {up:"9007199254740992",down:"10",gone:"1",same:5,bad:"<bad>",gap:"2"}),
+        versionsFor(nextBuild, {up:"9007199254740993",down:"9",added:"0",same:"5",bad:"18446744073709551616"}),
+        0,
+        {up:"Enabled",down:"Enabled",gone:"Enabled",same:"Enabled",bad:"Enabled",gap:"Enabled"},
+        {up:"Enabled",down:"Disabled",added:"Enabled",same:"Enabled",bad:"Enabled",gap:"Enabled"},
+        [],
+      );
+      const groups = changesByCode.versionChanges;
+      for (const [k, names] of Object.entries({
+        higher:"up",lower:"down",added:"added",missing:"gone",unknown:"bad,gap",
+      })) {
+        if (groups[k].map((x) => x.package).join() !== names) throw Error(k);
+      }
+      if (changesByCode.compatibility.affected !== 4 ||
+          changesByCode.compatibility.untestedChanges.length !== 4 ||
+          !changesByCode.notices.includes("versions") ||
+          changesByCode.versions.length !== 6)
+        throw Error("version-only changes missing or counted twice");
+      const originalLocale = pref.en;
+      for (const en of [true,false]) {
+        pref.en = en;
+        for (const mode of ["ota_report","changes"]) {
+          const html = otaPanel({...changesByCode,mode});
+          if (html.includes("<bad>") || !html.includes(en?"Higher version code":"Код версии выше") ||
+              !html.includes(en?"Lower version code":"Код версии ниже"))
+            throw Error("invalid version comparison output");
+        }
+      }
+      pref.en = originalLocale;
       for (const [generation, identity] of [
         [1, "replaced"],
         [null, "unknown"],
@@ -1256,6 +1289,7 @@ const { chromium } = require("playwright-core"),
           report.changes !== null ||
           report.reactivated !== null ||
           report.compatibility.untestedChanges !== null ||
+          report.versionChanges !== null ||
           !report.firmwareChanged ||
           !otaPanel(report).includes("—")
         )

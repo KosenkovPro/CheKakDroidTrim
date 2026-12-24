@@ -867,7 +867,7 @@
   },
   {
     "name": "changes",
-    "description": "Compare current inventory or two saved snapshots",
+    "description": "Compare current inventory or two saved snapshots. versionChanges separates higher and lower version codes, newly listed packages, missing packages and uncomparable entries.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -909,7 +909,7 @@
   },
   {
     "name": "ota_report",
-    "description": "Read-only firmware, package reactivation and compatibility evidence. Compare snapshot id (latest by default) to other (current scan by default) for the selected profile. Does not infer OTA causality.",
+    "description": "Read-only firmware, package reactivation and compatibility evidence. Compare snapshot id (latest by default) to other (current scan by default) for the selected profile. versionChanges groups version code differences by direction and package presence. Does not infer OTA causality.",
     "inputSchema": {
       "type": "object",
       "properties": {

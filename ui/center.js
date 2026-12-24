@@ -924,6 +924,7 @@ async function extra(name, a = {}) {
         return { ...result, id, other: a.other || null };
       const {
         versions,
+        versionChanges,
         ratings,
         firmwareChanged,
         changes,
@@ -938,6 +939,7 @@ async function extra(name, a = {}) {
         id,
         other: a.other || null,
         versions,
+        versionChanges,
         ratings,
         firmwareChanged,
         changes,

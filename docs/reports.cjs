@@ -503,6 +503,22 @@ module.exports = async function reports(page) {
       })),
       ...["unknown", "replaced", "empty", "diff"].map((kind) => ({
         mode: "changes",
+        versionChanges:
+          kind === "diff"
+            ? {
+                higher: [{ package: root, before: "9", after: "10" }],
+                lower: [
+                  {
+                    package: child,
+                    before: "18446744073709551615",
+                    after: "18446744073709551614",
+                  },
+                ],
+                added: [{ package: root, before: null, after: "1" }],
+                missing: [{ package: child, before: "1", after: null }],
+                unknown: [{ package: root, before: "?", after: "5" }],
+              }
+            : null,
         id: title,
         other: child,
         profile: 10,

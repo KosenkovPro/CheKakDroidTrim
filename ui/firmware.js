@@ -97,6 +97,30 @@ function buildEvidence(build, records) {
   );
 }
 
+function versionCode(value) {
+  if (Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/.test(value))
+    return null;
+  const code = BigInt(value);
+  return code <= 0xffffffffffffffffn ? code : null;
+}
+
+function classifyVersions(versions, before, after) {
+  if (!versions) return null;
+  const groups = { higher: [], lower: [], added: [], missing: [], unknown: [] };
+  for (const row of versions) {
+    const had = Object.hasOwn(before, row.package);
+    const has = Object.hasOwn(after, row.package);
+    const a = versionCode(row.before);
+    const b = versionCode(row.after);
+    if (!had && has && row.before === null && b !== null) groups.added.push(row);
+    else if (had && !has && row.after === null && a !== null) groups.missing.push(row);
+    else if (!had || !has || a === null || b === null) groups.unknown.push(row);
+    else if (a !== b) groups[a < b ? "higher" : "lower"].push(row);
+  }
+  return groups;
+}
+
 function otaComparison(old, next, profile, before, after, records) {
   const source = buildInfo(old),
     target = buildInfo(next);
@@ -125,8 +149,13 @@ function otaComparison(old, next, profile, before, after, records) {
   const changes = profileIdentity === "matched" ? diff(before, after) : null;
   const versionsA = old.meta?.versions?.[profile],
     versionsB = next.meta?.versions?.[profile];
-  const versions =
-    changes && versionsA && versionsB ? diff(versionsA, versionsB) : null;
+  const versions = changes && [versionsA, versionsB].every(
+    (v) => v && typeof v === "object" && !Array.isArray(v),
+  ) ? diff(versionsA, versionsB).filter((row) => {
+    const code = versionCode(row.before);
+    return code === null || code !== versionCode(row.after);
+  }) : null;
+  const versionChanges = classifyVersions(versions, before, after);
   const notices = [];
   if (!changes) notices.push(profileIdentity);
   if (modelChanged || deviceChanged) notices.push("identity");
@@ -147,11 +176,17 @@ function otaComparison(old, next, profile, before, after, records) {
   if (reversed) notices.push("order");
   if (
     !versions ||
-    Object.keys(before).some((p) => !Object.hasOwn(versionsA, p)) ||
-    Object.keys(after).some((p) => !Object.hasOwn(versionsB, p))
+    versionChanges.unknown.length ||
+    Object.keys(before).some((p) => versionCode(versionsA[p]) === null) ||
+    Object.keys(after).some((p) => versionCode(versionsB[p]) === null)
   )
     notices.push("versions");
   const evidence = buildEvidence(target, records);
+  const affected = new Set([
+    ...(changes ?? []),
+    ...(versionChanges?.higher ?? []),
+    ...(versionChanges?.lower ?? []),
+  ].map((x) => x.package));
   return {
     mode: "ota_report",
     profile,
@@ -167,6 +202,7 @@ function otaComparison(old, next, profile, before, after, records) {
     ),
     changes,
     versions,
+    versionChanges,
     ratings:
       changes && old.meta?.ratings && next.meta?.ratings
         ? diff(old.meta.ratings, next.meta.ratings)
@@ -183,10 +219,10 @@ function otaComparison(old, next, profile, before, after, records) {
     compatibility: {
       matched: evidence.length,
       evidence,
-      untestedChanges:
-        changes
-          ?.filter((x) => !evidence.some((e) => e.package === x.package))
-          .map((x) => x.package) ?? null,
+      affected: changes ? affected.size : null,
+      untestedChanges: changes
+        ? [...affected].filter((p) => !evidence.some((e) => e.package === p))
+        : null,
     },
   };
 }
@@ -285,6 +321,14 @@ function otaPanel(data) {
           .join("") +
         "</details>"
       : "";
+  const v = data.versionChanges;
+  const versions = v
+    ? group(T("Код версии выше", "Higher version code"), v.higher) +
+      group(T("Код версии ниже", "Lower version code"), v.lower) +
+      group(T("Версии новых пакетов", "Newly listed package versions"), v.added) +
+      group(T("Версии исчезнувших пакетов", "Versions no longer listed"), v.missing) +
+      group(T("Версии нельзя сравнить", "Versions cannot be compared"), v.unknown)
+    : group(T("Версии", "Versions"), data.versions);
   if (data.mode === "changes") {
     return (
       "<h3>" +
@@ -302,7 +346,7 @@ function otaPanel(data) {
           T("Состояния пакетов не изменились", "Package states are unchanged") +
           "</p>"
         : group(T("Состояния", "States"), data.changes, true, true)) +
-      group(T("Версии", "Versions"), data.versions) +
+      versions +
       group(T("Оценки", "Ratings"), data.ratings)
     );
   }
@@ -343,12 +387,12 @@ function otaPanel(data) {
     group(T("Появились", "Appeared"), data.added, true) +
     group(T("Исчезли из списка", "No longer listed"), data.missing, true) +
     group(T("Состояния", "States"), data.changes, true) +
-    group(T("Версии", "Versions"), data.versions) +
+    versions +
     group(T("Оценки", "Ratings"), data.ratings) +
     "<p>" +
-    T("Изменений пакетов", "Package changes") +
+    T("Пакетов с изменением состояния или версии", "Packages with state or version changes") +
     " · " +
-    (data.changes?.length ?? "—") +
+    (data.compatibility.affected ?? data.changes?.length ?? "—") +
     " · " +
     T("Без отчёта для целевой сборки", "Without a target build report") +
     " · " +
