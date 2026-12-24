@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Read,
+    io::{Read, Write},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -169,15 +169,34 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
             if (self.cancelled)() {
                 return Err("cancelled".into());
             }
+            // adb pair accepts the code on stdin. Never expose it in the child argv.
+            let pin = match a {
+                ["pair", address, value]
+                    if value.len() == 6 && value.bytes().all(|b| b.is_ascii_digit()) =>
+                {
+                    cmd.args(["pair", address]).stdin(Stdio::piped());
+                    Some(*value)
+                }
+                ["pair", ..] => return Err("invalid pairing arguments".into()),
+                _ => {
+                    cmd.args(a).stdin(Stdio::null());
+                    None
+                }
+            };
             let mut child = cmd
-                .args(a)
-                .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
                 .map_err(|e| format!("ADB: {e}"))?;
             let out = drain(child.stdout.take().unwrap());
             let err = drain(child.stderr.take().unwrap());
+            if let Some(value) = pin
+                && writeln!(child.stdin.take().unwrap(), "{value}").is_err()
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("ADB pairing input failed".into());
+            }
             loop {
                 if let Ok(Some(exit)) = child.try_wait() {
                     code = exit.code().unwrap_or(-1);
@@ -261,7 +280,10 @@ impl<F: FnMut(&str, u128, i32, usize, &str, &str), C: Fn() -> bool> Transport fo
             } else if code != 0 {
                 return Err(format!("exit {code}"));
             }
-            Ok(s)
+            Ok(match pin {
+                Some(value) => s.replace(value, "******"),
+                None => s,
+            })
         })();
         (self.report)(
             &stage,

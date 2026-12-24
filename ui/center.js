@@ -284,6 +284,12 @@ async function extra(name, a = {}) {
     const known = pref.endpoints || [];
     if (a.action === "list") return known;
     if (a.action === "forget") {
+      if (!known.includes(a.addr)) throw T("Адрес не сохранён", "Address not saved");
+      if (!(await confirmPlan(
+        T("Удалить адрес из локального списка? Сопряжение сохранится.",
+          "Remove this address from the local list? Pairing will be kept.") + "\n" + a.addr,
+      ))) throw "cancelled";
+      if (pref.endpoints !== known) throw "Saved addresses changed";
       pref.endpoints = known.filter((x) => x !== a.addr);
       save();
       return pref.endpoints;
@@ -296,7 +302,7 @@ async function extra(name, a = {}) {
     const result = await run("Wireless", {
       op: a.action,
       addr: a.addr || "",
-      pin: a.pin || "",
+      pin: a.action === "pair" ? a.pin || "" : "",
     });
     if (["connect", "disconnect"].includes(a.action)) await sync();
     if (
@@ -1086,24 +1092,51 @@ async function extra(name, a = {}) {
         allProfiles: a.user === undefined, snapshot: b.snapshot, profiles: [...grouped.keys()] };
     }
     case "presets": {
-      let key = "presets:" + JSON.stringify([serial, profile]),
-        list = JSON.parse(localStorage[key] || "[]");
+      const device = serial, generation = profileGeneration(d, profile);
+      const key = "presets:" + JSON.stringify([device, profile]);
+      const original = localStorage[key], list = JSON.parse(original || "[]");
       if (a.action === "list") return list;
-      if (!a.name?.trim()) throw "Name required";
-      let item = list.find((x) => x.name === a.name);
+      if (!["save", "load", "delete"].includes(a.action)) throw "Unknown preset action";
+      if (!a.name?.trim()) throw T("Введите название", "Name required");
+      const item = list.find((x) => x.name === a.name);
+      if (!item && a.action !== "save") throw T("Сценарий не найден", "Unknown preset");
+      const check = () => {
+        if (stale || serial !== device || user?.id !== profile ||
+            profileGeneration(d, profile) !== generation || localStorage[key] !== original)
+          throw T("Профиль или список изменился", "Profile or list changed");
+      };
+      const title = [device, profile, JSON.stringify(a.name)].join(" · ");
       if (a.action === "load") {
-        if (!item) throw "Unknown preset";
+        if (user.cached || user.issues.length) throw "Incomplete profile";
+        if (item.generation == null || generation === null) {
+          if (!(await confirmPlan(
+            T("Исходный профиль не подтверждён. Заменить выделение?",
+              "Original profile identity is unverified. Replace selection?") +
+            "\n" + title + "\n" + item.packages.join("\n"),
+          ))) throw "cancelled";
+          check();
+        } else if (item.generation !== generation)
+          throw T("Профиль Android заменён", "Android profile was replaced");
         let skipped = importTxt(item.packages.join("\n"));
         return { selected: [...selected], skipped };
       }
-      list = list.filter((x) => x.name !== a.name);
+      const next = list.filter((x) => x.name !== a.name);
       if (a.action === "save") {
         if (!ids.length) throw "Empty selection";
         ids.forEach(resolve);
-        list.push({ name: a.name, packages: ids });
+        next.push({ name: a.name, packages: [...new Set(ids)], generation });
       }
-      localStorage[key] = JSON.stringify(list);
-      return list;
+      if (item) {
+        const prompt = a.action === "save"
+          ? T("Перезаписать сценарий?", "Replace preset?")
+          : T("Удалить сценарий?", "Delete preset?");
+        if (!(await confirmPlan([prompt, title, ...item.packages,
+          ...(a.action === "save" ? [T("Новый состав", "New selection"), ...ids] : []),
+        ].join("\n")))) throw "cancelled";
+        check();
+      }
+      localStorage[key] = JSON.stringify(next);
+      return next;
     }
     case "view": {
       let v = (opts().view ??= {});
@@ -1135,6 +1168,16 @@ async function extra(name, a = {}) {
   }
 }
 function resultView(data = JSON.parse(report)) {
+  if (data?.mode === "presets") {
+    if (!data.items.length) return esc(T("Нет сценариев", "No presets"));
+    return '<div class="reportList">' + data.items.map((item, i) =>
+      '<div class="row"><details><summary>' + esc(item.name) +
+      " · " + item.packages.length + "</summary><pre>" +
+      esc(item.packages.join("\n")) + "</pre></details>" +
+      btn("x:presets:load:" + i, T("Загрузить", "Load"), "accent") +
+      btn("x:presets:delete:" + i, T("Удалить", "Delete"), "outline") +
+      "</div>").join("") + "</div>";
+  }
   if (data?.mode === "knowledge") return knowledgePanel(data);
   if (data?.mode === "knowledge_update") return catalogPanel(data);
   if (data?.mode === "clientAccess") return clientAccessPanel(data);
@@ -1475,7 +1518,7 @@ function center(card) {
       ),
       input("addr", "IP:port"),
       input("pin", "PIN", "password"),
-      ...["discover", "pair", "connect", "disconnect", "forget"].map((k, i) =>
+      ...["discover", "pair", "connect", "disconnect", "forget", "list"].map((k, i) =>
         b(
           "wireless:" + k,
           [
@@ -1484,6 +1527,7 @@ function center(card) {
             T("Подключить", "Connect"),
             T("Отключить", "Disconnect"),
             T("Забыть", "Forget"),
+            T("Список", "List"),
           ][i],
         ),
       ),
@@ -1898,16 +1942,27 @@ async function centerAction(k) {
         a.packages = [...selected];
       }
     }
-    const v = await trackedAnalysis(name, () => extra(name, a));
+    if (name === "presets" && k.split(":").length === 4) {
+      const prev = JSON.parse(report);
+      if (prev?.mode !== name || prev.serial !== serial || prev.profile !== user.id ||
+          prev.generation !== profileGeneration(d, user.id) ||
+          JSON.stringify(prev.items) !== JSON.stringify(await extra(name, { action: "list" })))
+        throw T("Обновите список сценариев", "Refresh the preset list");
+      a.name = prev.items[Number(k.split(":")[3])].name;
+    }
+    let v = await trackedAnalysis(name, () => extra(name, a));
     if (name === "metadata") {
       toast(v.metadata?.error || v.metadata?.label || v.package);
       return;
     }
     if (name === "view" || name === "policy") return;
     if (name === "presets" && action === "load") {
+      report = "";
       tab = 0;
       return;
     }
+    if (name === "presets")
+      v = { mode: name, serial, profile: user.id, generation: profileGeneration(d, user.id), items: v };
     report =
       JSON.stringify(v, (key, val) => (key === "icon" ? undefined : val), 2) ||
       "";

@@ -7,6 +7,10 @@ A desktop manager for Android system packages using ADB without root. Get a [rel
 ## First connection
 
 1. Install [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools). Allow USB debugging on a trusted computer and approve the Android prompt. Use Settings to select adb if needed. Enable English in Настройки. For wireless debugging open Center, pair using the Android pairing endpoint and six-digit code, then connect to the debugging endpoint. Ports may differ.
+
+   Prefer entering the pairing code in Center. The app writes it to adb over standard input. MCP clients see the code, and CLI arguments and shell history may expose it. Forget removes the saved address locally after confirmation. The pairing remains active.
+
+   In Center, open Selection presets and choose List to inspect packages, load a selection or delete a preset. Replacing and deleting saved presets require confirmation. Loading replaces the current selection. The app checks the Android profile serial number against the last scan. A mismatch blocks loading. An unknown serial number or a legacy preset requires confirmation. These rules also apply to MCP and CLI.
 2. Check the serial and profile. New serials start read-only. Choose Center to change the mode with local approval. Safe mode allows disabling and restoring packages. Advanced enables removal for a user and optional data clearing. Expert allows overriding conflicting catalog ratings. Protected roles remain blocked. Roles may be unavailable on some devices.
 3. Import UAD or UAD NG JSON under Settings or download their lists. Inspect a package and read both sources. A rating cannot guarantee compatibility with a specific firmware. A system package change may prevent Android from starting.
 4. Save a snapshot, back up your data separately, and start with one nonessential app. Review every profile in the plan. Even hidden selected rows count. Stop cancels pending steps only. Sync after a disconnect.

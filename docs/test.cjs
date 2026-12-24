@@ -2186,7 +2186,16 @@ const { chromium } = require("playwright-core"),
       return [window.lastReply,window.auditCalls];
     }),[{id:597,failed:true,output:"cancelled"},["Probe"]]);
     console.log("PASS archive identity mismatch and legacy cancellation");
+    const preset = { ...target, name: "test:<img id=badPreset>", packages: [pkg] };
+    const addr = "127.0.0.1:1";
+    await page.evaluate(async ({ preset, addr }) => {
+      pref.endpoints = [addr];
+      await extra("presets", { ...preset, action: "save" });
+    }, { preset, addr });
     const refusalCases = [
+      ["presets", { ...preset, action: "save" }],
+      ["presets", { ...preset, action: "delete" }],
+      ["wireless", { action: "forget", addr }],
       ["install_apk", install, ["Probe"]],
       ...["expert", "safe"].map((mode) => ["policy", { serial: target.serial, mode }]),
       ...["manual", "all", "disable", "force", "wipe", "expert", "auto", "legacyClear", "archive"]
@@ -2256,6 +2265,56 @@ const { chromium } = require("playwright-core"),
     }
     assert.deepEqual(await page.evaluate(() => overview().settings), priorSettings);
     console.log("PASS local refusals", refusalCases.length);
+    await page.evaluate(() => { tab = 5; report = ""; render(); });
+    await page.click('[data-do="x:presets:list"]');
+    const removePreset = '[data-do="x:presets:delete:0"]';
+    await page.waitForSelector(removePreset);
+    assert.equal(await page.locator("#badPreset").count(), 0);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(report).items),
+      [{ name: preset.name, generation: 12, packages: [pkg] }]);
+    await page.click(removePreset);
+    await page.waitForSelector("dialog[open]");
+    await page.evaluate(() => { d.meta.profileGenerations[10] = 77; });
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !busy);
+    assert.equal(await page.evaluate(async (preset) => {
+      try { await extra("presets", { ...preset, action: "load" }); }
+      catch (e) { return String(e); }
+    }, preset), "Android profile was replaced");
+    await page.evaluate(() => { d.meta.profileGenerations[10] = 12; });
+    await page.click('[data-do="x:presets:load:0"]');
+    await page.waitForFunction(() => tab === 0 && !busy);
+    await page.evaluate(() => { tab = 5; render(); });
+    await page.click('[data-do="x:presets:list"]');
+    await page.click(removePreset);
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !busy);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(report).items), []);
+    assert.deepEqual(await page.evaluate(() => pref.endpoints), [addr]);
+    await page.evaluate((preset) => {
+      window.presetKey = "presets:" + JSON.stringify([serial, user.id]);
+      localStorage[window.presetKey] = JSON.stringify([{ name: preset.name, packages: preset.packages }]);
+      window.remote = window.clientRequest({
+        payload: { id: 601, name: "presets", args: { ...preset, action: "load" } },
+      });
+    }, preset);
+    await page.waitForSelector("dialog[open]");
+    assert.match(await page.innerText("dialog"), /Original profile identity is unverified/);
+    await page.evaluate(() => { localStorage[window.presetKey] = "[]"; });
+    await page.click("dialog [data-do=yes]");
+    assert.deepEqual(await page.evaluate(async () => {
+      await window.remote;
+      return window.lastReply;
+    }), { id: 601, failed: true, output: "Profile or list changed" });
+    await page.click('[data-do="x:wireless:list"]');
+    await page.waitForFunction(() => report === JSON.stringify(pref.endpoints, null, 2));
+    await page.selectOption("#zknown", addr);
+    await page.click('[data-do="x:wireless:forget"]');
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !busy);
+    assert.deepEqual(await page.evaluate(() => pref.endpoints), []);
+    await page.evaluate(() => { delete pref.endpoints; report = ""; render(); });
+    console.log("PASS preset list, escaping, profile replacement, load and confirmed deletion");
     for (const [kind, name, args] of [
       ["Reboot", "reboot", {serial:target.serial}],
       ["Policy", "policy", {serial:target.serial, mode:"expert"}],

@@ -387,7 +387,15 @@ fn main() {
         }
         "-s A shell ps -A -o PID,RSS,NAME" => println!("PID RSS NAME\n55 4 app.offline"),
         "-s A shell dumpsys package demo" => println!("Package [demo]\n  Failed to compile: historical"),
-        "pair localhost:1234 987654" => {eprintln!("Error: invalid code 987654");}
+        "pair localhost:1234" => {
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line).unwrap();
+            match line.as_str() {
+                "987654\n" => eprintln!("Error: invalid code 987654"),
+                "012345\n" => println!("Paired 012345"),
+                _ => panic!("unexpected pairing input"),
+            }
+        }
         "-s A shell logcat" => eprintln!("Permission Denial: private message"),
         "-s A install-multiple a b" => std::process::exit(255),
         "-s A pull data" => std::thread::sleep(std::time::Duration::from_secs(5)),
@@ -458,6 +466,12 @@ fn main() {
         shell(&mut transport, "A", "unexpected").unwrap_err(),
         "failure"
     );
+    assert_eq!(
+        transport
+            .run(&["pair", "localhost:1234", "012345"])
+            .unwrap(),
+        "Paired ******"
+    );
     cancel_running.set(true);
     assert_eq!(
         transport.run(&["-s", "A", "pull", "data"]).unwrap_err(),
@@ -465,10 +479,12 @@ fn main() {
     );
     assert_eq!(devices(&mut transport).unwrap_err(), "cancelled");
     let recorded = events.borrow();
-    assert_eq!(recorded.len(), 11);
+    assert_eq!(recorded.len(), 12);
     assert_eq!(recorded[5].0, "pair");
     assert_eq!(recorded[7].0, "install-multiple");
-    assert_eq!(recorded[9].0, "pull");
+    assert_eq!(recorded[9].0, "pair");
+    assert_eq!(recorded[10].0, "pull");
+    assert!(!format!("{recorded:?}").contains("012345"));
     assert!(!format!("{recorded:?}").contains("987654"));
     assert!(!format!("{recorded:?}").contains("private message"));
     std::fs::remove_file(bin).unwrap();

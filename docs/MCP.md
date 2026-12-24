@@ -94,9 +94,9 @@ CLI использует начальное устройство и выбран
 | verify_apk | package и необязательный archiveId. Проверяет выбранную копию (по умолчанию последнюю), SHA-256, ID, минимальный SDK и прошивку. Установка не выполняется |
 | restore_selected | Только указанные packages в одном профиле. Нужны serial, user, action и ровно один ID — snapshot или batch. Допускается expectedDigest из предварительного просмотра |
 | rollback | action list, preview или apply. Параметр user ограничивает запрос активным профилем. Без user учитываются все профили партии. batch строкой, по умолчанию последняя подходящая партия. Для apply нужны serial и локальное подтверждение |
-| presets | action list, save, load или delete. name и необязательные packages. Загрузка меняет выделение |
+| presets | action list, save, load или delete. name и необязательные packages. Перезапись и удаление требуют подтверждения. generation хранит серийный номер профиля Android. Загрузка заменяет выделение, блокируется при несовпадении поколения и требует подтверждения при неизвестном поколении |
 | health_check | Повторный опрос, доступность профилей, батарея и роли |
-| wireless | action discover, pair, connect, disconnect, list или forget. addr в формате IP:порт, pin для pair. PIN проходит через клиент и аргументы ADB |
+| wireless | action discover, pair, connect, disconnect, list или forget. addr в формате IP:порт, pin для pair. После подтверждения forget удаляет только локальную запись адреса, сохраняя сопряжение. Приложение передаёт PIN в стандартный ввод ADB. Клиент MCP видит код, а при вызове через CLI он может попасть в аргументы приложения и историю оболочки. Для ввода кода предпочтительно окно приложения |
 | ota_report | Аргументы как у changes. Сравнение прошивки и состояния пакетов, повторные активации и свидетельства испытаний для целевой сборки. Только чтение |
 | changes | id и other для двух снимков. По умолчанию последний и текущее состояние. versions и ratings равны null при отсутствии данных |
 | view | sort, secondary, width, compact, favorite с ID пакета, favorites, hideCategory, hideRisk |
