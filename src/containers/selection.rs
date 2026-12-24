@@ -8,6 +8,7 @@ struct Device {
     features: BTreeMap<String, u64>,
     abis: Vec<String>,
     density: Option<i64>,
+    textures: Option<Vec<&'static str>>,
 }
 
 pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value> {
@@ -54,6 +55,18 @@ pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value>
         .collect();
     let display = shell(t, serial, "wm density").unwrap_or_default();
     let density = screen_density(&display);
+    let needs_textures = ["variants", "files"].iter().any(|key| {
+        report[*key]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|v| !v["targeting"]["texture"].is_null()))
+    });
+    let textures = if needs_textures {
+        shell(t, serial, "am get-config --device")
+            .ok()
+            .and_then(|s| texture_formats(&s))
+    } else {
+        None
+    };
     let physical = display
         .lines()
         .find(|line| line.trim().starts_with("Physical density:"))
@@ -67,6 +80,7 @@ pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value>
         features,
         abis,
         density,
+        textures,
     };
     let evaluate = |d: &Device| {
         let mut v =
@@ -79,6 +93,9 @@ pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value>
     result["sdk"] = json!(sdk);
     result["languages"] = json!(d.languages);
     result["deviceAbis"] = json!(d.abis);
+    if needs_textures {
+        result["textureFormats"] = json!(d.textures);
+    }
     if physical.is_some() && physical != density {
         d.density = physical;
         result["physicalDisplay"] = evaluate(&d);
@@ -108,13 +125,48 @@ fn better_density(a: i64, b: i64, desired: i64) -> i64 {
     }
 }
 
+fn texture_formats(output: &str) -> Option<Vec<&'static str>> {
+    let version = output
+        .lines()
+        .find_map(|s| s.trim().strip_prefix("opengl-version: 0x"))?;
+    let gles = u32::from_str_radix(version.trim(), 16).ok()?;
+    let extensions = output
+        .lines()
+        .filter_map(|s| s.trim().strip_prefix("opengl-extensions: "))
+        .flat_map(str::split_whitespace)
+        .collect::<BTreeSet<_>>();
+    if extensions.is_empty() || gles == 0 {
+        return None;
+    }
+    // Descending bundletool format preference. ETC2 is core in GLES 3.0.
+    Some(
+        [
+            ("astc", "GL_KHR_texture_compression_astc_ldr"),
+            ("pvrtc", "GL_IMG_texture_compression_pvrtc"),
+            ("s3tc", "GL_EXT_texture_compression_s3tc"),
+            ("dxt1", "GL_EXT_texture_compression_dxt1"),
+            ("latc", "GL_EXT_texture_compression_latc"),
+            ("atc", "GL_AMD_compressed_ATC_texture"),
+            ("3dc", "GL_AMD_compressed_3DC_texture"),
+            ("etc2", ""),
+            ("etc1", "GL_OES_compressed_ETC1_RGB8_texture"),
+            ("paletted", "GL_OES_compressed_paletted_texture"),
+        ]
+        .into_iter()
+        .filter_map(|(name, ext)| {
+            (extensions.contains(ext) || (name == "etc2" && gles >= 0x30000)).then_some(name)
+        })
+        .collect(),
+    )
+}
+
 fn choices<'a>(target: &'a Value, dimension: &str) -> R<(&'a [Value], &'a [Value])> {
     let v = &target[dimension];
     let values = v["values"].as_array().ok_or("unsupported-targeting")?;
     let others = v["alternatives"]
         .as_array()
         .ok_or("unsupported-targeting")?;
-    if values.is_empty()
+    if (values.is_empty() && (dimension != "texture" || others.is_empty()))
         || values.len() + others.len() > 1024
         || values.iter().chain(others).any(Value::is_null)
         || others.iter().any(|a| values.contains(a))
@@ -124,9 +176,67 @@ fn choices<'a>(target: &'a Value, dimension: &str) -> R<(&'a [Value], &'a [Value
     Ok((values, others))
 }
 
+fn multi_matches(target: &Value, abis: &[String]) -> R<bool> {
+    use super::toc::delivery::ABIS;
+    if abis.is_empty() {
+        return Err("unknown-abis".into());
+    }
+    let (values, others) = choices(target, "multiAbi")?;
+    // A bit per architecture in bundletool order compares exactly like
+    // lexicographic comparison of descending distinct ABI lists.
+    let supported = ABIS.iter().enumerate().fold(0u16, |mask, (i, a)| {
+        if abis.iter().any(|s| s == a) {
+            mask | (1 << i)
+        } else {
+            mask
+        }
+    });
+    let mut matched = 0;
+    let mut alternative = 0;
+    let mut seen = BTreeSet::new();
+    for (items, best) in [(values, &mut matched), (others, &mut alternative)] {
+        for item in items {
+            let group = item.as_array().ok_or("invalid-multi-abi")?;
+            let mut mask = 0u16;
+            for name in group {
+                let i = ABIS
+                    .iter()
+                    .position(|abi| name == *abi)
+                    .ok_or("unknown-abi")?;
+                mask |= 1 << i;
+            }
+            if mask == 0 || mask.count_ones() as usize != group.len() || !seen.insert(mask) {
+                return Err("invalid-multi-abi".into());
+            }
+            if supported & mask == mask {
+                *best = (*best).max(mask)
+            }
+        }
+    }
+    Ok(matched > alternative)
+}
+
 fn matches_device(target: &Value, d: &Device) -> R<bool> {
     if !sdk_matches(target, d.sdk)? {
         return Ok(false);
+    }
+    if !target["multiAbi"].is_null() && !multi_matches(target, &d.abis)? {
+        return Ok(false);
+    }
+    if !target["texture"].is_null() {
+        let (values, others) = choices(target, "texture")?;
+        let formats = d.textures.as_ref().ok_or("unknown-texture-support")?;
+        let best = formats
+            .iter()
+            .find(|f| values.iter().chain(others).any(|x| x == **f));
+        // bundletool checks compatibility of each explicit target even when
+        // another APK has a fallback-only target.
+        if best.is_none() && !values.is_empty() {
+            return Err("texture-mismatch".into());
+        }
+        if !best.map_or_else(|| values.is_empty(), |f| values.iter().any(|x| x == *f)) {
+            return Ok(false);
+        }
     }
     if !target["abi"].is_null() {
         let (values, others) = choices(target, "abi")?;
@@ -244,6 +354,8 @@ fn select(d: &Device, r: &Value) -> R<Value> {
     let mut masters = BTreeSet::new();
     let mut splits = BTreeSet::new();
     let mut required = BTreeSet::new();
+    let mut targeted = BTreeSet::new();
+    let mut delivered = BTreeSet::new();
     let mut paths = Vec::new();
     for f in r["files"]
         .as_array()
@@ -256,6 +368,11 @@ fn select(d: &Device, r: &Value) -> R<Value> {
             continue;
         }
         let target = &f["targeting"];
+        for key in ["texture", "multiAbi"] {
+            if !target[key].is_null() {
+                targeted.insert((name, key));
+            }
+        }
         if !matches_device(target, d)? {
             continue;
         }
@@ -285,6 +402,14 @@ fn select(d: &Device, r: &Value) -> R<Value> {
             required.extend(deps.iter().filter_map(Value::as_str));
         }
         paths.push(&f["name"]);
+        for key in ["texture", "multiAbi"] {
+            if !target[key].is_null() {
+                delivered.insert((name, key));
+            }
+        }
+    }
+    if targeted != delivered {
+        return Err("missing-compatible-split".into());
     }
     if masters != included {
         return Err("missing-module-master".into());
@@ -298,6 +423,87 @@ fn select(d: &Device, r: &Value) -> R<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "Run docs/build-bundle-corpus.py"]
+    fn bundletool_multi_abi() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let rows = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("target/apk-corpus/multi-abi.txt"),
+        )
+        .unwrap();
+        let mut matched = 0;
+        assert_eq!(rows.lines().count(), 225);
+        for line in rows.lines() {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            let abis = fields[0].split(',').map(String::from).collect::<Vec<_>>();
+            let expected = fields[1].parse::<bool>().unwrap();
+            matched += usize::from(expected);
+            for (variant, input) in [(true, fields[2]), (false, fields[3])] {
+                let target = toc::delivery::target(&STANDARD.decode(input).unwrap(), variant);
+                assert_eq!(
+                    multi_matches(&target, &abis).unwrap(),
+                    expected,
+                    "{abis:?} {target}"
+                );
+            }
+        }
+        assert_eq!(matched, 15);
+    }
+
+    #[test]
+    fn invalid_multi_abi_and_graphics() {
+        for value in [json!([]), json!(["x86", "x86"]), json!([null])] {
+            let t = json!({"multiAbi":{"values":[value],"alternatives":[]}});
+            assert!(multi_matches(&t, &["x86".into()]).is_err());
+        }
+        assert!(texture_formats("opengl-version: 0x30000").is_none());
+        assert!(
+            texture_formats("opengl-extensions: GL_KHR_texture_compression_astc_ldr").is_none()
+        );
+    }
+
+    #[test]
+    #[ignore = "Run docs/build-apk-corpus.py and docs/build-bundle-corpus.py"]
+    fn signed_texture_delivery() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut r = inspect(
+            tmp.path(),
+            &[Path::new(env!("CARGO_MANIFEST_DIR")).join("target/apk-corpus/texture.apks")],
+        )
+        .unwrap();
+        let mut d = Device {
+            sdk: 36,
+            languages: ["en".into()].into(),
+            features: BTreeMap::new(),
+            abis: vec!["x86_64".into()],
+            density: Some(420),
+            textures: None,
+        };
+        assert_eq!(select(&d, &r).unwrap_err(), "unknown-texture-support");
+        for (version, extension, expected) in [
+            ("30000", "GL_KHR_texture_compression_astc_ldr", "astc"),
+            ("30000", "GL_OES_compressed_ETC1_RGB8_texture", "etc2"),
+        ] {
+            d.textures = texture_formats(&format!(
+                "opengl-version: 0x{version}\nopengl-extensions: {extension}"
+            ));
+            let result = select(&d, &r).unwrap();
+            let paths = result["paths"].as_array().unwrap();
+            assert_eq!(paths.len(), 3);
+            assert!(paths.contains(&json!(format!("splits/base-{expected}_3.apk"))));
+        }
+        d.textures = texture_formats(
+            "opengl-version: 0x20000\nopengl-extensions: GL_OES_compressed_ETC1_RGB8_texture",
+        );
+        assert_eq!(select(&d, &r).unwrap_err(), "texture-mismatch");
+        d.textures = Some(vec!["etc2"]);
+        r["files"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|f| !f["name"].as_str().unwrap().contains("base-etc2"));
+        assert_eq!(select(&d, &r).unwrap_err(), "missing-compatible-split");
+    }
 
     #[test]
     fn density_override_and_crossover() {
@@ -337,6 +543,7 @@ mod tests {
             languages: ["en".into()].into(),
             features: BTreeMap::new(),
             abis: vec!["x86_64".into(), "arm64-v8a".into()],
+            textures: None,
             density: None,
         };
         assert_eq!(select(&d, &r).unwrap_err(), "unknown-density");
@@ -391,6 +598,7 @@ mod tests {
             languages: BTreeSet::new(),
             features: [("camera".into(), 2)].into(),
             abis: vec![],
+            textures: None,
             density: None,
         };
         let mut m = json!({"delivery":"install-time","typeId":1,"knownConditions":true,
@@ -421,6 +629,7 @@ mod tests {
             languages: ["ru".into(), "fr".into()].into(),
             features: BTreeMap::new(),
             abis: vec![],
+            textures: None,
             density: None,
         };
         assert!(select(&d, &r).is_err());

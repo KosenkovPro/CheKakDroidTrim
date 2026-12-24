@@ -1124,6 +1124,8 @@ function analysisPanel(data, raw) {
             ? "API " + esc(data.selection.sdk) + " · " +
               esc(data.selection.languages.join(", ")) + "<br>" +
               (data.selection.deviceAbis?.length ? "ABI · " + esc(data.selection.deviceAbis.join(" → ")) + "<br>" : "") +
+              (data.selection.textureFormats ? T("Текстуры", "Textures") + " · " +
+                esc(data.selection.textureFormats.join(" → ").toUpperCase() || "—") + "<br>" : "") +
               (data.selection.densityDpi ? T("Текущая плотность", "Effective density") + " · " + esc(data.selection.densityDpi) + " dpi<br>" : "") +
               data.selection.paths.map((path) => esc(path)).join("<br>") +
               "<br>"

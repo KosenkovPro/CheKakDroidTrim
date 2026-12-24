@@ -102,7 +102,7 @@ if "--device-preview" in sys.argv:
     serial = "emulator-5584"
     jar = Path("target/bundletool-all-1.18.3.jar")
     assert hashlib.sha256(jar.read_bytes()).hexdigest() == "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
-    fixture = "hardware.apks" if "--hardware" in sys.argv else "features.apks"
+    fixture = "texture.apks" if "--texture" in sys.argv else "hardware.apks" if "--hardware" in sys.argv else "features.apks"
     bundle = Path("target/apk-corpus", fixture).resolve()
     with tempfile.TemporaryDirectory() as work:
         spec = Path(work)/"device.json"
@@ -118,6 +118,10 @@ if "--device-preview" in sys.argv:
         preview = report["selection"]
         print(preview, flush=True)
         assert preview["status"] == "preview" and preview["modules"] == ["base","photos"]
+        if fixture == "texture.apks":
+            assert len(report["files"]) == 24
+            assert preview["textureFormats"][0] == "astc" and "etc2" in preview["textureFormats"]
+            assert "splits/base-astc_3.apk" in preview["paths"]
         if fixture == "hardware.apks":
             actual = json.loads(spec.read_text(encoding="utf-8"))
             if "--override" in sys.argv:

@@ -222,7 +222,7 @@ const { chromium } = require("playwright-core"),
                 format: "APKS",
                 package: "org.example.external",
                 selection: a.serial ? {status:"preview", serial:a.serial, sdk:36, languages:["en"], deviceAbis:["x86_64","<img src=arch>"], densityDpi:320, paths:["<img src=chosen>.apk"],
-                  physicalDisplay:{status:"preview", densityDpi:420, paths:["<img src=physical>.apk"]}} : undefined,
+                  textureFormats:["astc","etc2","<img src=texture>"],physicalDisplay:{status:"preview", densityDpi:420, paths:["<img src=physical>.apk"]}} : undefined,
                 skipped: 2,
                 variants: [{number: 0, standalone: true, count: 1, verification: {abis: ["<img src=abi>"]},
                   modules: [{name:"<img src=module>", delivery:"on-demand", dependencies:["base"], conditional:true,
@@ -1600,6 +1600,7 @@ const { chromium } = require("playwright-core"),
     assert((await page.locator("#archiveCheck").innerText()).includes("x86_64 → <img src=arch>"));
     assert((await page.locator("#archiveCheck").innerText()).includes("420 dpi"));
     assert((await page.locator("#archiveCheck").innerText()).includes("320 dpi"));
+    assert((await page.locator("#archiveCheck").innerText()).includes("ASTC → ETC2 → <IMG SRC=TEXTURE>"));
     assert((await page.locator("#archiveCheck").innerText()).includes("<img src=physical>.apk"));
     assert.equal(await page.locator("#archiveCheck img").count(), 0);
     const expansion = await page.evaluate(() => {

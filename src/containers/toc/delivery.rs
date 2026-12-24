@@ -163,6 +163,10 @@ struct VariantTarget {
     abi: Option<Choices>,
     #[prost(message, optional, tag = "3")]
     density: Option<Choices>,
+    #[prost(message, optional, tag = "4")]
+    multi: Option<MultiTarget>,
+    #[prost(message, optional, tag = "5")]
+    texture: Option<Choices>,
 }
 
 #[derive(Clone, Message)]
@@ -175,6 +179,32 @@ struct ApkTarget {
     density: Option<Choices>,
     #[prost(message, optional, tag = "5")]
     sdk: Option<SdkRange>,
+    #[prost(message, optional, tag = "6")]
+    texture: Option<Choices>,
+    #[prost(message, optional, tag = "7")]
+    multi: Option<MultiTarget>,
+}
+
+#[derive(Clone, Message)]
+struct MultiTarget {
+    #[prost(message, repeated, tag = "1")]
+    values: Vec<Multi>,
+    #[prost(message, repeated, tag = "2")]
+    alternatives: Vec<Multi>,
+}
+
+#[derive(Clone, Message)]
+struct Multi {
+    #[prost(message, repeated, tag = "1")]
+    abi: Vec<Choice>,
+}
+
+impl MultiTarget {
+    fn describe(self) -> Value {
+        let convert = |m: Multi| m.abi.into_iter().map(Choice::abi_name).collect::<Vec<_>>();
+        json!({"values":self.values.into_iter().map(convert).collect::<Vec<_>>(),
+            "alternatives":self.alternatives.into_iter().map(convert).collect::<Vec<_>>()})
+    }
 }
 
 // AbiTargeting and ScreenDensityTargeting both encode values and alternatives.
@@ -195,25 +225,47 @@ struct Choice {
     dpi: Option<i32>,
 }
 
+pub(in crate::containers) const ABIS: [&str; 8] = [
+    "armeabi",
+    "armeabi-v7a",
+    "arm64-v8a",
+    "x86",
+    "x86_64",
+    "mips",
+    "mips64",
+    "riscv64",
+];
+
+impl Choice {
+    fn abi_name(self) -> Option<&'static str> {
+        match (self.alias, self.dpi) {
+            (Some(n @ 1..=8), None) => Some(ABIS[n as usize - 1]),
+            _ => None,
+        }
+    }
+}
+
 impl Choices {
+    fn textures(self) -> Value {
+        let convert = |v: Choice| match (v.alias, v.dpi) {
+            (Some(n @ 1..=10), None) => Some(
+                [
+                    "etc1", "paletted", "3dc", "atc", "latc", "dxt1", "s3tc", "pvrtc", "astc",
+                    "etc2",
+                ][n as usize - 1],
+            ),
+            _ => None,
+        };
+        json!({"values":self.values.into_iter().map(convert).collect::<Vec<_>>(),
+            "alternatives":self.alternatives.into_iter().map(convert).collect::<Vec<_>>()})
+    }
     fn describe(self, density: bool) -> Value {
         let convert = |item: Choice| match (density, item.alias, item.dpi) {
             (true, None, Some(n @ 1..=65534)) => json!(n),
             (true, Some(n @ 2..=8), None) => {
                 json!([120, 160, 213, 240, 320, 480, 640][n as usize - 2])
             }
-            (false, Some(n @ 1..=8), None) => json!(
-                [
-                    "armeabi",
-                    "armeabi-v7a",
-                    "arm64-v8a",
-                    "x86",
-                    "x86_64",
-                    "mips",
-                    "mips64",
-                    "riscv64"
-                ][n as usize - 1]
-            ),
+            (false, _, _) => json!(item.abi_name()),
             _ => Value::Null,
         };
         json!({"values":self.values.into_iter().map(convert).collect::<Vec<_>>(),
@@ -227,16 +279,16 @@ struct Languages {
     values: Vec<String>,
 }
 
-pub(super) fn target(raw: &[u8], variant: bool) -> Value {
+pub(in crate::containers) fn target(raw: &[u8], variant: bool) -> Value {
     // Unknown dimensions must not silently turn into unconditional matches.
-    let (sdk, languages, abi, density) = if variant {
+    let (sdk, languages, abi, density, multi, texture) = if variant {
         let Some(t) = VariantTarget::decode(raw)
             .ok()
             .filter(|v| v.encode_to_vec() == raw)
         else {
             return Value::Null;
         };
-        (t.sdk, None, t.abi, t.density)
+        (t.sdk, None, t.abi, t.density, t.multi, t.texture)
     } else {
         let Some(t) = ApkTarget::decode(raw)
             .ok()
@@ -244,12 +296,13 @@ pub(super) fn target(raw: &[u8], variant: bool) -> Value {
         else {
             return Value::Null;
         };
-        (t.sdk, t.languages, t.abi, t.density)
+        (t.sdk, t.languages, t.abi, t.density, t.multi, t.texture)
     };
     let sdk = sdk.unwrap_or_default();
     let vals = |v: Vec<Sdk>| v.into_iter().map(|s| s.min).collect::<Vec<_>>();
     json!({"minimum":vals(sdk.values),"alternatives":vals(sdk.alternatives),"languages":languages.unwrap_or_default().values,
-        "abi":abi.map(|v|v.describe(false)), "density":density.map(|v|v.describe(true))})
+        "abi":abi.map(|v|v.describe(false)), "density":density.map(|v|v.describe(true)),
+        "multiAbi":multi.map(MultiTarget::describe),"texture":texture.map(Choices::textures)})
 }
 
 #[cfg(test)]

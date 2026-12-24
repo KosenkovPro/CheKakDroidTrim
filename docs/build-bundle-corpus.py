@@ -1,5 +1,6 @@
 """Generate signed bundletool fixture sets. No ADB or device access."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import runpy
@@ -23,6 +24,9 @@ def build(tmp):
         jar = local
     if hashlib.sha256(jar.read_bytes()).hexdigest() != SHA:
         raise ValueError("Invalid bundletool SHA-256")
+    with (OUT/"multi-abi.txt").open("wb") as cases:
+        subprocess.run(["java", "-cp", jar, Path(__file__).with_name("MultiAbiCases.java")],
+                       stdout=cases, check=True, timeout=60)
 
     def run(*cmd):
         subprocess.run(cmd, check=True, cwd=tmp, timeout=120)
@@ -86,6 +90,34 @@ def build(tmp):
     bundle("build-apks", "--bundle=features.aab", "--ks=normal", "--ks-key-alias=fixture",
            "--ks-pass=pass:"+PASSWORD, "--key-pass=pass:"+PASSWORD, "--output=features.apks")
     os.replace(tmp/"features.apks", OUT/"features.apks")
+    with ZipFile(tmp/"base.zip", "a") as out:
+        for suffix in ("", "#tcf_astc", "#tcf_etc2"):
+            out.writestr(f"assets/tiles{suffix}/marker.txt", suffix or "fallback")
+    (tmp/"texture.json").write_text(
+        '{"optimizations":{"splitsConfig":{"splitDimension":['
+        '{"value":"TEXTURE_COMPRESSION_FORMAT","negate":false,'
+        '"suffixStripping":{"enabled":true,"defaultSuffix":""}}]}}}',encoding="ascii")
+    bundle("build-bundle", "--modules="+",".join(modules), "--config=texture.json", "--output=texture.aab")
+    bundle("build-apks", "--bundle=texture.aab", "--ks=normal", "--ks-key-alias=fixture",
+           "--ks-pass=pass:"+PASSWORD, "--key-pass=pass:"+PASSWORD, "--output=texture.apks")
+    os.replace(tmp/"texture.apks", OUT/"texture.apks")
+    # Cross-check the signed_texture_delivery expectations with the pinned CLI.
+    for level in ("0x30000", "0x20000"):
+        spec = dict(supportedAbis=["x86_64"], supportedLocales=["en-US"], sdkVersion=36,
+                    screenDensity=420, glExtensions=["GL_OES_compressed_ETC1_RGB8_texture"],
+                    deviceFeatures=["reqGlEsVersion="+level])
+        (tmp/"gles.json").write_text(json.dumps(spec), encoding="utf-8")
+        result = subprocess.run(["java", "-jar", jar, "extract-apks",
+                                 "--apks="+str(OUT/"texture.apks"), "--device-spec=gles.json",
+                                 "--output-dir="+level], cwd=tmp, capture_output=True, timeout=60)
+        if level == "0x30000":
+            result.check_returncode()
+            if {p.name for p in (tmp/level).glob("*.apk")} != {
+                "base-master_3.apk", "base-etc2_3.apk", "photos-master_3.apk"
+            }:
+                raise ValueError("Unexpected ETC2 selection")
+        elif not result.returncode or b"doesn't support texture compression formats" not in result.stderr+result.stdout:
+            raise ValueError("Expected bundletool texture mismatch on ETC1-only profile")
     (tmp/"AndroidManifest.xml").write_bytes(base_manifest)
     for density in ("hdpi", "xhdpi", "xxhdpi"):
         folder = tmp/"res"/("xml-"+density)

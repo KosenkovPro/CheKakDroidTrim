@@ -3,7 +3,7 @@
 use super::*;
 use prost::Message;
 use std::collections::BTreeMap;
-mod delivery;
+pub(super) mod delivery;
 
 #[derive(Clone, Message)]
 struct Index {
