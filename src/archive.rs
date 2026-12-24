@@ -277,9 +277,19 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
     report["splitRules"] = identity["splitRules"].clone();
     Ok(report)
 }
-// Keep profile names out of the report. Bind approval to the observed target
-// and foreground user, including when restoring into a background profile.
-fn install_context(t: &mut impl Transport, d: &Scan, user: u32) -> Option<(String, u32)> {
+// No profile names or third-party profile serials in the public report.
+#[derive(PartialEq)]
+struct InstallContext {
+    digest: String,
+    generation: u32,
+    others: std::collections::BTreeMap<u32, Status>,
+}
+fn install_context(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    package: &str,
+) -> Option<InstallContext> {
     let profile = d
         .users
         .iter()
@@ -290,8 +300,9 @@ fn install_context(t: &mut impl Transport, d: &Scan, user: u32) -> Option<(Strin
         .filter(|v| !v.is_empty())?;
     let active = d.current?;
     let generations = identity::generations(t, &d.serial).ok()?;
-    Some((
-        hash(
+    let others = identity::other_package_states(d, &generations, user, package)?;
+    Some(InstallContext {
+        digest: hash(
             &serde_json::to_vec(&(
                 &d.serial,
                 build,
@@ -299,14 +310,16 @@ fn install_context(t: &mut impl Transport, d: &Scan, user: u32) -> Option<(Strin
                 active,
                 generations.get(&active)?,
                 user,
-                generations.get(&user)?,
+                &generations,
+                &others,
                 &profile.name,
                 profile.work,
             ))
             .ok()?,
         ),
-        *generations.get(&user)?,
-    ))
+        generation: *generations.get(&user)?,
+        others,
+    })
 }
 
 pub fn verify(
@@ -338,9 +351,11 @@ pub fn verify(
     report["abiSupported"] = json!(compatible);
     let digest = hash(manifest["files"].to_string().as_bytes());
     report["archiveDigest"] = json!(digest);
-    let context = install_context(t, d, user);
+    let context = install_context(t, d, user, p);
     let saved = vault::saved_generation(&manifest)?;
-    let live = context.as_ref().map(|(_, generation)| *generation);
+    let live = context.as_ref().map(|c| c.generation);
+    report["targetUser"] = json!(user);
+    report["otherProfiles"] = json!(context.as_ref().map(|c| &c.others));
     let identity = match (saved, live) {
         (None, _) => "legacy",
         (_, None) => "unknown",
@@ -357,7 +372,7 @@ pub fn verify(
             p,
             report["archiveId"],
             manifest,
-            context.as_ref().map(|c| &c.0)
+            context.as_ref().map(|c| &c.digest)
         ])
         .to_string()
         .as_bytes(),
@@ -409,14 +424,14 @@ pub fn verify(
             return Err("Device certificate mismatch".into());
         }
         let fresh = scan(t, &d.serial)?;
-        if install_context(t, &fresh, user) != context || !removed(&fresh) {
+        if install_context(t, &fresh, user, p) != context || !removed(&fresh) {
             return Err("Device or profile changed before install".into());
         }
         backup(dir, &fresh, inventory_meta(t, &fresh, dir))?;
         // Snapshot metadata reads may be slow. A change during backup must
         // invalidate the pending install even when the archive is unchanged.
         let latest = scan(t, &d.serial)?;
-        if install_context(t, &latest, user) != context || !removed(&latest) {
+        if install_context(t, &latest, user, p) != context || !removed(&latest) {
             return Err("Device or profile changed during backup".into());
         }
         if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert") {
@@ -458,8 +473,13 @@ pub fn verify(
         if lab::apk_paths(t, &d.serial, user, p)? != actual {
             return Err("Installed APK set changed during verification".into());
         }
+        // A successful installation can leave the package stopped, or enabled
+        // by default rather than explicitly enabled. Never launch it implicitly.
+        let flags = package_flags(t, &d.serial, user, p)
+            .ok()
+            .filter(|f| f.get("installed").is_some_and(|s| s == "true"));
         let after = scan(t, &d.serial)?;
-        if install_context(t, &after, user) != context
+        if install_context(t, &after, user, p) != context
             || !after.users.iter().any(|u| {
                 u.id == Some(user)
                     && u.issues.is_empty()
@@ -468,6 +488,26 @@ pub fn verify(
         {
             return Err("Install not verified".into());
         }
+        report["installedState"] = json!(
+            after
+                .users
+                .iter()
+                .find(|u| u.id == Some(user))
+                .and_then(|u| u.rows.get(p))
+        );
+        report["enabledSetting"] = json!(
+            flags
+                .as_ref()
+                .and_then(|f| f.get("enabled"))
+                .and_then(|s| s.parse::<u8>().ok())
+                .filter(|v| *v <= 4)
+        );
+        report["stopped"] = json!(
+            flags
+                .as_ref()
+                .and_then(|f| f.get("stopped"))
+                .and_then(|s| s.parse::<bool>().ok())
+        );
         report["verifiedInstalledFiles"] = json!(hashes.len());
         report["pathsRechecked"] = json!(true);
         report["installed"] = json!(result);

@@ -124,6 +124,7 @@ fn reject_inconsistent_parts() {
 
 #[derive(Default)]
 struct Sim {
+    peer: bool,
     disabled: bool,
     single: bool,
     removed: bool,
@@ -188,6 +189,8 @@ impl Transport for Sim {
             _ => panic!("Unexpected operation {a:?}"),
         }
         let cmd = a[3..].join(" ");
+        let peer_disabled = self.fault == "peer_change" && self.scans >= 2
+            || self.fault == "peer_late" && self.installs > 0;
         Ok(match cmd.as_str() {
             "getprop sys.boot_completed"=>"1",
             "pm list features"=>"feature:android.hardware.camera",
@@ -213,16 +216,24 @@ impl Transport for Sim {
             "getprop ro.build.fingerprint"=>"lab",
             s if s.starts_with("getprop ")=>"fixture",
             "dumpsys user | grep 'UserInfo.*serialNo='" => match self.fault {
+                "peer_reused" if self.scans >= 2 => "UserInfo{0:Owner:13} serialNo=77\nUserInfo{10:Lab:10} serialNo=42",
+                _ if self.peer => "UserInfo{0:Owner:13} serialNo=0\nUserInfo{10:Lab:10} serialNo=42",
                 "denied_serial" => return Err("denied".into()),
                 "missing_serial" => "UserInfo{0:Owner:13} serialNo=0",
                 "replaced" => "UserInfo{10:Lab:10} serialNo=43",
                 "reused_id" if self.scans >= 2 => "UserInfo{10:Lab:10} serialNo=43",
                 "late_reuse" if self.installs > 0 => "UserInfo{10:Lab:10} serialNo=43",
-                _ => "UserInfo{0:Owner:13} serialNo=0\nUserInfo{10:Lab:10} serialNo=42",
+                _ => "UserInfo{10:Lab:10} serialNo=42",
             },
             "am get-current-user" if self.fault=="switch" && self.scans >= 2=>"0",
             "am get-current-user" if self.fault=="late_switch" && self.installs > 0=>"0",
             "am get-current-user"=>"10",
+            "pm list users" if self.peer=>"UserInfo{0:Owner:13}\nUserInfo{10:Lab:10}",
+            "pm list packages -s -u --show-versioncode --user 0"=>"package:org.trim.lab0 versionCode:100",
+            "pm list packages -s -d --user 0" if peer_disabled=>"package:org.trim.lab0",
+            "pm list packages -s -e --user 0" if peer_disabled=>"package:android",
+            "pm list packages -s -d --user 0"=>"",
+            "pm list packages -s -u --user 0"|"pm list packages -s --user 0"|"pm list packages -s -e --user 0"=>"package:android\npackage:org.trim.lab0",
             "pm list users" if self.fault=="rename"=>"UserInfo{10:Replacement:10}",
             "pm list users" if self.fault=="work"=>"UserInfo{10:Lab:20}",
             "pm list users"=>"UserInfo{10:Lab:10}",
@@ -234,6 +245,7 @@ impl Transport for Sim {
             "pm list packages -s -d --user 10"=>"",
             "pm list packages -s -u --show-versioncode --user 10"=>"package:org.trim.lab0 versionCode:100",
             "pm list packages -s -u -f --user 10 org.trim.lab0"=>"package:/system/fixture/base.apk=org.trim.lab0",
+            "dumpsys package org.trim.lab0" if self.peer && self.installs > 0=>"Package [org.trim.lab0] (123):\n User 0: installed=true enabled=1 stopped=false\n User 10: installed=true enabled=0 stopped=true",
             "dumpsys package org.trim.lab0"=>"versionCode=100\nUser 10:\n android.permission.INTERNET: granted=true\nUser 11:\n android.permission.CAMERA: granted=true",
             "pm path --user 10 org.trim.lab0"=>{
                 self.reads+=1;
@@ -342,7 +354,7 @@ fn backup_and_reinstall() {
         assert!(rejection.contains("Archive changed"));
         assert_eq!(sim.installs, 0);
         switched.current = None;
-        assert!(install_context(&mut sim, &switched, 10).is_none());
+        assert!(install_context(&mut sim, &switched, 10, PACKAGE).is_none());
         let bad = verify(&mut sim, dir, &d, 10, PACKAGE, id, Some("incorrect")).unwrap_err();
         assert!(bad.contains("Archive changed"));
         if !single {
@@ -407,8 +419,60 @@ fn backup_and_reinstall() {
                 assert_eq!(broken.installs, writes, "{fault}");
             }
         }
+        if !single {
+            let mut peer = Sim {
+                peer: true,
+                removed: true,
+                ..Default::default()
+            };
+            let both = scan(&mut peer, DEVICE).unwrap();
+            let preview = verify(&mut peer, dir, &both, 10, PACKAGE, id, None).unwrap();
+            assert_eq!(preview["otherProfiles"], json!({"0":"Enabled"}));
+            assert_ne!(preview["approvalDigest"], check["approvalDigest"]);
+            assert!(
+                verify(&mut peer, dir, &both, 10, PACKAGE, id, approved)
+                    .unwrap_err()
+                    .contains("Archive changed")
+            );
+            assert_eq!(peer.installs, 0);
+            for (fault, reason, writes) in [
+                ("peer_change", "Device or profile changed during backup", 0),
+                ("peer_reused", "Device or profile changed during backup", 0),
+                ("peer_late", "Install not verified", 1),
+                ("", "", 1),
+            ] {
+                let mut client = Sim {
+                    peer: true,
+                    removed: true,
+                    fault,
+                    ..Default::default()
+                };
+                let result = verify(
+                    &mut client,
+                    dir,
+                    &both,
+                    10,
+                    PACKAGE,
+                    id,
+                    preview["approvalDigest"].as_str(),
+                );
+                assert_eq!(client.installs, writes, "{fault}");
+                if reason.is_empty() {
+                    let restored = result.unwrap();
+                    assert_eq!(restored["verifiedInstalledFiles"], 3);
+                    assert_eq!(restored["installedState"], "Enabled");
+                    assert_eq!(restored["enabledSetting"], 0);
+                    assert_eq!(restored["stopped"], true);
+                } else {
+                    assert!(result.unwrap_err().contains(reason), "{fault}");
+                }
+            }
+        }
         let restored = install(&mut sim).unwrap();
         assert_eq!(sim.installs, 1);
+        assert_eq!(restored["installedState"], "Enabled");
+        assert_eq!(restored.get("enabledSetting"), Some(&Value::Null));
+        assert_eq!(restored.get("stopped"), Some(&Value::Null));
         assert_eq!(restored["verifiedInstalledFiles"], parts);
         assert_eq!(restored["pathsRechecked"], true);
         assert!(

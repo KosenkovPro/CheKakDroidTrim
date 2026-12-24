@@ -1209,7 +1209,7 @@ const { chromium } = require("playwright-core"),
         package: "<pkg>",
         archiveId: "123",
         approvalDigest: "abc",
-        installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
+        targetUser: 0, otherProfiles: {10:"Disabled"}, installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
         versionCode: "42",
         versionCodeMajor: "2",
         verifiedFiles: 2,
@@ -1222,6 +1222,7 @@ const { chromium } = require("playwright-core"),
       };
       const installed = {
         ...report,
+        installedState: "Enabled", enabledSetting: 0, stopped: true,
         verifiedInstalledFiles: 2,
         pathsRechecked: true,
       };
@@ -1236,10 +1237,15 @@ const { chromium } = require("playwright-core"),
         { ...report, profileIdentity: "replaced", targetGeneration: 17 },
       ].map((r) => analysisPanel(r, ""));
     });
+    assert(archiveReports[0].includes("#10 Отключено"));
+    assert(archiveReports[5].includes("Установка заблокирована"));
     assert(archiveReports[6].includes("нет серийного номера профиля"));
     assert(archiveReports[7].includes("12 → 17"));
     assert(archiveReports[0].includes("Архив совместим"));
     assert(archiveReports[1].includes("Установка проверена"));
+    assert(archiveReports[1].includes("После установки · Активно · По умолчанию"));
+    assert(archiveReports[1].includes("«остановлено» · Да"));
+    assert(!archiveReports[0].includes("После установки"));
     assert(
       archiveReports.slice(2).every((x) => x.includes("Требуется проверка")),
     );
@@ -2344,7 +2350,7 @@ const { chromium } = require("playwright-core"),
         package: removed.p, versionCode: "1", signers: ["test"],
         archiveId: "123", approvalDigest: "a".repeat(64),
         sameBuild: true, abiSupported: true, sdkSupported: true,
-        packageMatches: true, installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
+        packageMatches: true, targetUser: 10, otherProfiles: {0:"Disabled"}, installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
       };
       window.oldPackageState = removed.s;
       removed.s = user.rows[removed.p] = "Uninstalled";
@@ -2352,6 +2358,8 @@ const { chromium } = require("playwright-core"),
     const install = { ...target, package: "org.example.app0004", archiveId: "123" };
     for (const change of [
       { installContextAvailable: false }, { package: "other" },
+      { targetUser: 0 }, { otherProfiles: null }, { otherProfiles: {10:"Enabled"} },
+      { otherProfiles: {0:"Unknown"} }, { otherProfiles: {"<bad>":"Disabled"} },
       { profileIdentity: "unknown" }, {sourceGeneration: 15}, {targetGeneration: 15},
       {profileIdentity: "legacy",sourceGeneration: 12},
       { archiveId: "124" }, { approvalDigest: "" }, { sameBuild: false },
@@ -2391,6 +2399,7 @@ const { chromium } = require("playwright-core"),
     },install);
     await page.waitForSelector("dialog[open]");
     assert.match(await page.innerText("dialog"),/Original profile identity is unverified/);
+    assert.match(await page.innerText("dialog"),/Package in other profiles · #0 Disabled/);
     assert.equal(await page.evaluate(() => overview().confirmationStage), "installApk");
     await page.click("dialog [data-do=no]");
     assert.deepEqual(await page.evaluate(async ()=>{

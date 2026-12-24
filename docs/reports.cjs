@@ -488,7 +488,7 @@ module.exports = async function reports(page) {
         package: root,
         archiveId: "123",
         approvalDigest: child,
-        installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
+        targetUser: 0, otherProfiles: {10:"Disabled"}, installContextAvailable: true, profileIdentity: "matched", sourceGeneration: 12, targetGeneration: 12,
         versionCode: "42",
         verifiedFiles: 2,
         splitNames: [title],
@@ -498,7 +498,7 @@ module.exports = async function reports(page) {
         sdkSupported: true,
         sameBuild: true,
         ...(installed
-          ? { verifiedInstalledFiles: 2, pathsRechecked: true }
+          ? { verifiedInstalledFiles: 2, pathsRechecked: true, installedState:"Enabled", enabledSetting:1, stopped:false }
           : {}),
       })),
       ...["unknown", "replaced", "empty", "diff"].map((kind) => ({

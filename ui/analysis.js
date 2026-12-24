@@ -1089,6 +1089,40 @@ function splitRulesPanel(verification) {
     T("Требования частей APK", "APK split requirements") +
     "</summary>" + rows.join("") + "</details>" : "";
 }
+function installedPackageSummary(data) {
+  const unknown = T("Неизвестно", "Unknown");
+  const effective = ["Enabled", "Disabled"].includes(data.installedState)
+    ? stateName(data.installedState) : unknown;
+  const setting = [
+    T("По умолчанию", "Default"),
+    T("Включено явно", "Explicitly enabled"),
+    T("Отключено явно", "Explicitly disabled"),
+    T("Отключено пользователем", "Disabled by user"),
+    T("Отключено до использования", "Disabled until used"),
+  ];
+  const mode = Number.isInteger(data.enabledSetting) ? setting[data.enabledSetting] : null;
+  const stopped = data.stopped === true ? T("Да", "Yes")
+    : data.stopped === false ? T("Нет", "No") : unknown;
+  return "<p>" + T("После установки", "After installation") + " · " +
+    effective + " · " + (mode ?? unknown) + "</p><p>" +
+    T("Отметка Android «остановлено»", "Android stopped flag") + " · " + stopped + "</p>";
+}
+function archivePeers(data) {
+  const others = data.otherProfiles;
+  if (!data.installContextAvailable || !Number.isSafeInteger(data.targetUser) ||
+      data.targetUser < 0 || !others || typeof others !== "object" || Array.isArray(others))
+    return null;
+  const rows = [];
+  for (const [id, state] of Object.entries(others)) {
+    if (!/^(0|[1-9]\d*)$/.test(id) || Number(id) > 2147483647 ||
+        Number(id) === data.targetUser || !["Enabled", "Disabled", "Uninstalled"].includes(state))
+      return null;
+    rows.push("#" + id + " " + stateName(state));
+  }
+  return rows.length
+    ? T("Пакет в других профилях", "Package in other profiles") + " · " + rows.join(", ")
+    : T("Других профилей нет", "No other profiles");
+}
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
   if (data?.installed && data.noticeFile)
@@ -1400,10 +1434,11 @@ function analysisPanel(data, raw) {
     Array.isArray(data.splitNames)
   ) {
     const installed = data.verifiedInstalledFiles !== undefined;
+    const peers = archivePeers(data);
     const checks = [
       [T("Пакет", "Package"), data.packageMatches],
       [T("Сборка Android", "Android build"), data.sameBuild],
-      [T("Профили устройства проверены", "Current profiles verified"), data.installContextAvailable],
+      [T("Профили устройства проверены", "Current profiles verified"), peers !== null],
       [T("Исходный профиль архива совпадает", "Archive profile matches"),
         data.profileIdentity === "matched" ? true : data.profileIdentity === "replaced" ? false : null],
       ["SDK", data.sdkSupported],
@@ -1445,6 +1480,11 @@ function analysisPanel(data, raw) {
       esc(data.verifiedFiles) +
       " APK</p>" +
       splitRulesPanel(data) +
+      (installed ? installedPackageSummary(data) : "") +
+      (peers === null
+        ? '<p class="warn">' + T("Не удалось проверить все профили. Установка заблокирована.",
+          "Cannot verify all profiles. Installation blocked.") + "</p>"
+        : "<p>#" + esc(data.targetUser) + " · " + esc(peers) + "</p>") +
       (data.profileIdentity === "legacy"
         ? '<p class="warn">' + T("В архиве нет серийного номера профиля.", "Archive has no profile serial.") + "</p>"
         : "<p>" + T("Серийный номер профиля", "Profile serial") + " · " +

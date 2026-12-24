@@ -470,6 +470,10 @@ Open the sources under a Knowledge result, or request `knowledge` with `detailed
 
 Reboot, access elevation and APK backup bind the confirmation to the selected device, build, SDK and foreground profile serial. APK backup also binds the destination profile and rechecks its serial, the build fingerprint and the foreground user after copying the files. Sync again after an identity change. Revoking write access remains available offline.
 
+In development builds, `verify_apk` and `install_apk` return `targetUser` and `otherProfiles`. Other profile IDs map to Enabled, Disabled or Uninstalled. For example, `{"10":"Disabled"}` means the app is installed but disabled in profile 10. An empty object means there are no other profiles. A null value means the roster or inventory is incomplete and installation is blocked. Review the list in the confirmation window. APK code is shared across profiles. Changes to the roster, profile serials or package state in other profiles invalidate approval before installation. If verification fails after installation, check each profile before taking further action. The app does not retry the install.
+
+After installation, `installedState` reports the package state in the target profile. `enabledSetting` is the Android setting (0 default, 1 explicitly enabled, 2 disabled, 3 disabled by user, 4 disabled until used). `stopped` reports the Android flag and does not indicate whether a process is running. Unavailable settings or flags return null. CheKakDroidTrim does not launch the installed app.
+
 New backups retain the Android profile serial in `profileGeneration`, including encrypted transfers. The `verify_apk` result includes `sourceGeneration`, `targetGeneration` and `profileIdentity`. A match is reported as `matched`. A reused numeric profile ID (`replaced`) or unavailable current identity (`unknown`) blocks installation. Older archives without a saved serial (`legacy`) trigger a local warning and still require a verifiable current profile. A local manifest can be edited. These consistency checks do not prove archive provenance or recover app data.
 
 ## Sharing diagnostics

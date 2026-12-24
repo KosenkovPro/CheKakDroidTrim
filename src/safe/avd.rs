@@ -109,6 +109,137 @@ impl<T: Transport> Transport for Link<'_, T> {
     }
 }
 
+// Native dispatch integration only. The WebView confirmation and MCP reply
+// are deliberately outside this test and need separate end-to-end coverage.
+#[test]
+#[ignore = "TRIM_APK_AVD=emulator-5584 and TRIM_SAFE_AVD, disposable two-profile Api36 only"]
+fn archive_install_two_profiles() {
+    use crate::dispatch::{Context, Job, run};
+    let _exclusive = AVD.lock().unwrap();
+    assert_eq!(std::env::var("TRIM_APK_AVD").as_deref(), Ok(S));
+    for (pkg, parts) in [(A, 1), ("com.android.vending", 7)] {
+        let d = inspect([Enabled; 2]);
+        assert_eq!(d.current, Some(0));
+        let generations = identity::generations(&mut adb(), S).unwrap();
+        assert_eq!(generations.keys().copied().collect::<Vec<_>>(), [0, 10]);
+        for id in [0, 10] {
+            assert_eq!(profile(&d, id).unwrap().rows.get(pkg), Some(&Enabled));
+        }
+        let hashes = |id| {
+            let paths = lab::apk_paths(&mut adb(), S, id, pkg).unwrap();
+            assert_eq!(paths.len(), parts);
+            let mut digests = paths
+                .iter()
+                .map(|p| {
+                    let output = shell(&mut adb(), S, &format!("sha256sum {p}")).unwrap();
+                    let hash = output.split_whitespace().next().unwrap();
+                    assert!(hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()));
+                    hash.to_owned()
+                })
+                .collect::<Vec<_>>();
+            digests.sort();
+            digests
+        };
+        let original = hashes(0);
+        assert_eq!(hashes(10), original);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::create_dir(dir.join("logs")).unwrap();
+        guard::change(dir, S, "advanced").unwrap();
+        let probe = |op: &str, archive: Option<String>, approved: Option<String>| {
+            run(
+                Context {
+                    id: 1,
+                    dir,
+                    serial: S,
+                    adb_path: "adb",
+                    event: &|_| {},
+                    confirm: &|_, _, _| unreachable!(),
+                },
+                Job::Probe {
+                    user: 0,
+                    package: pkg.into(),
+                    op: op.into(),
+                    archive,
+                    approved,
+                    context: Some(PlanContext::fixture(&d, generations.clone())),
+                },
+                &mut adb(),
+                &mut adb(),
+            )
+        };
+        let saved = probe("backup_apk", None, None).unwrap();
+        let id = saved["archiveId"].as_str().unwrap();
+        let mut files = saved["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["sha256"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        files.sort();
+        assert_eq!(files, original);
+        let check = || {
+            let v = probe("verify_apk", Some(id.into()), None).unwrap();
+            assert_eq!(v["profileIdentity"], "matched");
+            assert_eq!(v["otherProfiles"], json!({"10":"Enabled"}));
+            assert_eq!(v["verifiedFiles"], parts);
+            for flag in [
+                "packageMatches",
+                "sameBuild",
+                "installContextAvailable",
+                "sdkSupported",
+                "abiSupported",
+            ] {
+                assert_eq!(v[flag], true, "{flag}");
+            }
+            v
+        };
+        let before = check();
+        inspect([Enabled; 2]);
+        assert_eq!(
+            shell(&mut adb(), S, &format!("pm uninstall -k --user 0 {pkg}")).unwrap(),
+            "Success"
+        );
+        let removed = scan(&mut adb(), S).unwrap();
+        assert_eq!(
+            profile(&removed, 0).unwrap().rows.get(pkg),
+            Some(&Uninstalled)
+        );
+        assert_eq!(hashes(10), original);
+        let verified = check();
+        assert_eq!(verified["archiveDigest"], before["archiveDigest"]);
+        let restored = probe(
+            "install_apk",
+            Some(id.into()),
+            Some(verified["approvalDigest"].as_str().unwrap().into()),
+        )
+        .unwrap();
+        assert_eq!(restored["verifiedInstalledFiles"], parts);
+        assert_eq!(restored["pathsRechecked"], true);
+        assert_eq!(restored["installedState"], "Enabled");
+        let flags = package_flags(&mut adb(), S, 0, pkg).unwrap();
+        assert_eq!(
+            restored["enabledSetting"],
+            flags["enabled"].parse::<u8>().unwrap()
+        );
+        assert_eq!(
+            restored["stopped"],
+            flags["stopped"].parse::<bool>().unwrap()
+        );
+        println!(
+            "Installed flags for {pkg}: enabled={} stopped={}",
+            flags["enabled"], flags["stopped"]
+        );
+        assert!(restored["installed"].as_str().unwrap().contains("Success"));
+        let after = inspect([Enabled; 2]);
+        for user in [0, 10] {
+            assert_eq!(profile(&after, user).unwrap().rows.get(pkg), Some(&Enabled));
+            assert_eq!(hashes(user), original);
+        }
+        println!("PASS native install {pkg}, {parts} APK hashes verified for both profiles");
+    }
+}
+
 #[test]
 #[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36 only, changes profile 0"]
 fn drift_and_lost_write_reply() {

@@ -1,4 +1,5 @@
-// Read-only for Android. The three manifests are lab fixtures, not Android profile changes.
+// Read-only unless --peer-change temporarily disables the test package on Api36.
+// The three manifests are lab fixtures, not Android profile changes.
 const {main,guard,serial} = require("./tasks-lab.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -13,6 +14,20 @@ guard();
 const pkg = "com.android.egg";
 const root = path.join(process.env.LOCALAPPDATA,app,"apk",hash(serial),"0",hash(pkg));
 const adb = (...args) => execFileSync("adb",["-s",serial,...args],{encoding:"utf8",timeout:30000}).trim();
+const peerChange = process.argv.includes("--peer-change");
+const users = [...adb("shell","pm","list","users").matchAll(/UserInfo\{(\d+):/g)].map(m=>Number(m[1]));
+assert.deepEqual(users,peerChange || users.length===2 ? [0,10] : [0]);
+const peers = users.length===2 ? {"10":"Enabled"} : {};
+const digests = [];
+function checkRegistration(mode) {
+  guard();
+  const dump=adb("shell","dumpsys","package",pkg);
+  for(const [id,value] of [[0,1],[10,mode]]) {
+    const row=dump.split(/\r?\n/).find(line=>line.trim().startsWith("User "+id+": ") && line.includes("installed="));
+    assert(row && /\binstalled=true\b/.test(row));
+    assert.equal(Number(row.match(/\benabled=(\d+)\b/)[1]), value);
+  }
+}
 const fingerprint = adb("shell","getprop","ro.build.fingerprint");
 const remote = adb("shell","pm","path","--user","0",pkg);
 assert.match(remote,/^package:\/[^\r\n]+\.apk$/);
@@ -51,11 +66,33 @@ main({
       const generation=[0,99,null][i];
       assert.equal(versions.versions.find(v=>v.archiveId===ids[i]).profileGeneration,generation);
       const mcp=await tool("verify_apk",args);
+      assert.equal(mcp.targetUser,0);
+      assert.deepEqual(mcp.otherProfiles,peers);
+      digests.push(mcp.approvalDigest);
       assert.equal(mcp.sourceGeneration,generation);
       assert.equal(mcp.targetGeneration,0);
       assert.equal(mcp.profileIdentity,expected);
       assert(mcp.sameBuild && mcp.installContextAvailable && mcp.packageMatches);
       console.log("PASS MCP",expected);
+      if (i===0 && peerChange) {
+        checkRegistration(0);
+        try {
+          adb("shell","pm","disable-user","--user","10",pkg);
+          checkRegistration(3);
+          const changed=await tool("verify_apk",args);
+          assert.deepEqual(changed.otherProfiles,{"10":"Disabled"});
+          assert.equal(changed.archiveDigest,mcp.archiveDigest);
+          assert.notEqual(changed.approvalDigest,mcp.approvalDigest);
+        } finally {
+          guard();
+          adb("shell","pm","default-state","--user","10",pkg);
+          checkRegistration(0);
+        }
+        const again=await tool("verify_apk",args);
+        assert.deepEqual(again.otherProfiles,peers);
+        assert.equal(again.approvalDigest,mcp.approvalDigest);
+        console.log("PASS peer disabled and restored, only approval changed");
+      }
     }
   },
 }).then(()=>{
@@ -66,6 +103,9 @@ main({
     assert.equal(cli.profileIdentity,expected);
     assert.equal(cli.sourceGeneration,[0,99,null][i]);
     assert.equal(cli.targetGeneration,0);
+    assert.equal(cli.targetUser,0);
+    assert.deepEqual(cli.otherProfiles,peers);
+    assert.equal(cli.approvalDigest,digests[i]);
     console.log("PASS CLI",expected);
   }
 }).catch(e=>{console.error(e);process.exitCode=1;});

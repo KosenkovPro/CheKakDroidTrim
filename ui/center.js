@@ -685,6 +685,8 @@ async function extra(name, a = {}) {
         throw T("Профиль Android заменён. Восстановление заблокировано.", "Android profile was replaced. Restore blocked.");
       if (
         r.installContextAvailable !== true ||
+        r.targetUser !== profile ||
+        archivePeers(r) === null ||
         r.targetGeneration !== context.generations[profile] ||
         !(r.profileIdentity === "matched" && r.sourceGeneration === r.targetGeneration ||
           r.profileIdentity === "legacy" && r.sourceGeneration === null) ||
@@ -713,6 +715,7 @@ async function extra(name, a = {}) {
               ? T("В архиве нет серийного номера профиля. Исходный профиль не подтверждён.",
                   "Archive has no profile serial. Original profile identity is unverified.") + "\n"
               : "") +
+            archivePeers(r) + "\n" +
             r.signers.join("\n") +
             "\n" +
             T(
