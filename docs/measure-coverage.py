@@ -65,12 +65,12 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
     if corpus:
         extra = tmp / "corpus.profraw"
         try:
-            log = run(binary, "--ignored", "archive::corpus::", "containers::tests::signed_corpus_formats", "containers::toc::tests::signed_bundletool", "containers::xapk::tests::signed_xapk",
+            log = run(binary, "--ignored", "archive::corpus::", "containers::tests::signed_corpus_formats", "containers::toc::tests::signed_bundletool", "containers::selection::tests::signed_feature_delivery", "containers::xapk::tests::signed_xapk",
                       env={**os.environ, "LLVM_PROFILE_FILE":str(extra)})
         except subprocess.CalledProcessError as exc:
             print(exc.output)
             raise
-        if "test containers::xapk::tests::signed_xapk ... ok" not in log or "test containers::toc::tests::signed_bundletool ... ok" not in log or not re.search(r"test result: ok\. [1-9]\d* passed", log):
+        if "test containers::selection::tests::signed_feature_delivery ... ok" not in log or "test containers::xapk::tests::signed_xapk ... ok" not in log or "test containers::toc::tests::signed_bundletool ... ok" not in log or not re.search(r"test result: ok\. [1-9]\d* passed", log):
             raise RuntimeError("Missing APK corpus tests")
         print(log.strip().splitlines()[-1])
         profiles.append(extra)

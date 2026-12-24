@@ -176,7 +176,11 @@ pub(super) fn run(
         return reactivation::history(dir, s, acknowledge.as_deref());
     }
     if let Job::InspectArchive = job {
-        return containers::choose(dir);
+        let mut report = containers::choose(dir)?;
+        if !s.is_empty() {
+            report["selection"] = containers::selection::preview(t, s, &report)?;
+        }
+        return Ok(report);
     }
     if let Job::Transfer { request } = job {
         let _lease = acquire_device(dir)?;

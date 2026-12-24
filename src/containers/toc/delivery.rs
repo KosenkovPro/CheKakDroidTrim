@@ -89,6 +89,7 @@ impl Metadata {
         };
         let c =
             Conditions::decode(self.targeting.as_slice()).map_err(|_| "Invalid APKS targeting")?;
+        let known = c.encode_to_vec() == self.targeting;
         let mut features = Vec::new();
         for req in c.features {
             let f = req
@@ -107,7 +108,7 @@ impl Metadata {
         let groups = c.groups.map(|s| json!({"values":s.values}));
         Ok(
             json!({"name":self.name,"delivery":delivery,"instant":self.instant,
-            "typeId":self.kind,"dependencies":self.dependencies,"conditional":!self.targeting.is_empty(),
+            "typeId":self.kind,"dependencies":self.dependencies,"conditional":!self.targeting.is_empty(),"knownConditions":known,
             "conditions":{"sdk":sdk,"features":features,"countries":countries,"deviceGroups":groups}}),
         )
     }
@@ -152,6 +153,50 @@ pub(super) fn describe(modules: &[Module]) -> R<Vec<Value>> {
         }
     }
     Ok(reports)
+}
+
+#[derive(Clone, Message)]
+struct VariantTarget {
+    #[prost(message, optional, tag = "1")]
+    sdk: Option<SdkRange>,
+}
+
+#[derive(Clone, Message)]
+struct ApkTarget {
+    #[prost(message, optional, tag = "3")]
+    languages: Option<Languages>,
+    #[prost(message, optional, tag = "5")]
+    sdk: Option<SdkRange>,
+}
+
+#[derive(Clone, Message)]
+struct Languages {
+    #[prost(string, repeated, tag = "1")]
+    values: Vec<String>,
+}
+
+pub(super) fn target(raw: &[u8], variant: bool) -> Value {
+    // Unknown dimensions must not silently turn into unconditional matches.
+    let (sdk, languages) = if variant {
+        let Some(t) = VariantTarget::decode(raw)
+            .ok()
+            .filter(|v| v.encode_to_vec() == raw)
+        else {
+            return Value::Null;
+        };
+        (t.sdk, None)
+    } else {
+        let Some(t) = ApkTarget::decode(raw)
+            .ok()
+            .filter(|v| v.encode_to_vec() == raw)
+        else {
+            return Value::Null;
+        };
+        (t.sdk, t.languages)
+    };
+    let sdk = sdk.unwrap_or_default();
+    let vals = |v: Vec<Sdk>| v.into_iter().map(|s| s.min).collect::<Vec<_>>();
+    json!({"minimum":vals(sdk.values),"alternatives":vals(sdk.alternatives),"languages":languages.unwrap_or_default().values})
 }
 
 #[cfg(test)]

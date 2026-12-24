@@ -240,7 +240,7 @@ async function extra(name, a = {}) {
   if (name === "inspect_archive")
     return invoke("run", {
       id: ++op,
-      serial: "",
+      serial: a.serial || "",
       job: { kind: "InspectArchive" },
     });
   if (name === "archive_transfer") return transferArchive(a);
@@ -1218,7 +1218,8 @@ function center(card) {
           "Select one APK, all split APKs or one APKS, APKM or XAPK. No installation.",
         ) +
         "</p>",
-      b("inspect_archive", T("Выбрать файлы", "Choose files")),
+      b("inspect_archive", T("Выбрать файлы", "Choose files")) +
+        (d ? b("inspect_archive:device", T("Подобрать APKS для устройства", "Match APKS to device")) : ""),
     ) +
     pane(
       T("Зашифрованная копия APK", "Encrypted APK backup"),
@@ -1448,6 +1449,7 @@ async function centerAction(k) {
     if (action === "graph") a.package = field("graphRoot");
     a.query = "";
   }
+  if (name === "inspect_archive" && action !== "device") a.serial = "";
   if (name === "reactivation_history" && action === "ack") {
     const prev = JSON.parse(report);
     if (prev.mode !== "reactivation_history") throw "History required";

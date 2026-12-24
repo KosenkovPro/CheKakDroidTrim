@@ -63,6 +63,28 @@ def build(tmp):
             with ZipFile(tmp/name) as result:
                 print(name, result.namelist())
             os.replace(tmp/name, OUT/name)
+    run(AAPT, "link", "-I", ANDROID, "--manifest", "AndroidManifest.xml", "-o", "refs.apk", "compiled.zip")
+    modules = ["base.zip"]
+    for feature, delivery in (("photos", '<dist:install-time><dist:conditions>'
+                               '<dist:min-sdk dist:value="30"/></dist:conditions></dist:install-time>'),
+                              ("bonus", "<dist:on-demand/>")):
+        (tmp/"AndroidManifest.xml").write_text(
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+            'xmlns:dist="http://schemas.android.com/apk/distribution" '
+            f'package="org.trim.lab0" split="{feature}" android:versionCode="100" android:isFeatureSplit="true">'
+            '<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>'
+            f'<dist:module dist:title="@string/app_name"><dist:delivery>{delivery}</dist:delivery>'
+            '<dist:fusing dist:include="true"/></dist:module>'
+            '<application android:hasCode="false"/></manifest>', encoding="utf-8")
+        run(AAPT, "link", "-I", ANDROID, "-I", "refs.apk", "--manifest", "AndroidManifest.xml",
+            "--proto-format", "-o", "feature.apk")
+        with ZipFile(tmp/(feature+".zip"), "w") as out, ZipFile(tmp/"feature.apk") as proto:
+            out.writestr("manifest/AndroidManifest.xml", proto.read("AndroidManifest.xml"))
+        modules.append(feature+".zip")
+    bundle("build-bundle", "--modules="+",".join(modules), "--output=features.aab")
+    bundle("build-apks", "--bundle=features.aab", "--ks=normal", "--ks-key-alias=fixture",
+           "--ks-pass=pass:"+PASSWORD, "--key-pass=pass:"+PASSWORD, "--output=features.apks")
+    os.replace(tmp/"features.apks", OUT/"features.apks")
 
 
 if __name__ == "__main__":

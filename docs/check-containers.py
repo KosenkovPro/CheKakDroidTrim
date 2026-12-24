@@ -43,9 +43,10 @@ def pick(pid, path):
     raise RuntimeError("Lab file picker missing")
 
 
-def run(path, mcp):
+def run(path, mcp, arguments=None):
+    arguments = arguments or {}
     app = "target/lab.exe"
-    args = ["--mcp"] if mcp else ["--call", "inspect_archive", "{}"]
+    args = ["--mcp"] if mcp else ["--call", "inspect_archive", json.dumps(arguments)]
     proc = subprocess.Popen([app, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             text=True, encoding="utf-8")
     timeout = Timer(90, proc.kill)
@@ -74,7 +75,7 @@ def run(path, mcp):
             assert tools == json.loads(Path("mcp-tools.json").read_text(encoding="utf-8"))
             send(3, "tools/call", dict(name="inspect_archive", arguments=dict(path="reject")))
             assert read(3)["error"]["code"] == -32602
-            send(4, "tools/call", dict(name="inspect_archive", arguments={}))
+            send(4, "tools/call", dict(name="inspect_archive", arguments=arguments))
         pick(proc.pid, path)
         if mcp:
             result = read(4)["result"]
@@ -90,6 +91,36 @@ def run(path, mcp):
             proc.kill()
             proc.wait()
 
+
+if "--device-preview" in sys.argv:
+    import hashlib
+    import shutil
+    from zipfile import ZipFile
+    def guard():
+        subprocess.run(["node", "-e", "require('./docs/tasks-lab.cjs').guard()"], check=True)
+    guard()
+    serial = "emulator-5584"
+    jar = Path("target/bundletool-all-1.18.3.jar")
+    assert hashlib.sha256(jar.read_bytes()).hexdigest() == "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
+    bundle = Path("target/apk-corpus/features.apks").resolve()
+    with tempfile.TemporaryDirectory() as work:
+        spec = Path(work)/"device.json"
+        out = Path(work)/"selected"
+        subprocess.run(["java", "-jar", jar, "get-device-spec", "--device-id="+serial,
+                        "--adb="+shutil.which("adb"), "--output="+str(spec)], check=True, timeout=60)
+        subprocess.run(["java","-jar",jar,"extract-apks","--apks="+str(bundle),
+                        "--device-spec="+str(spec),"--output-dir="+str(out)], check=True,timeout=60)
+        guard()
+        report = run(bundle, False, dict(serial=serial))
+        guard()
+        assert report == run(bundle, True, dict(serial=serial))
+        preview = report["selection"]
+        print(preview, flush=True)
+        assert preview["status"] == "preview" and preview["modules"] == ["base","photos"]
+        with ZipFile(bundle) as z:
+            assert {Path(p).name: z.read(p) for p in preview["paths"]} == {p.name:p.read_bytes() for p in out.glob("*.apk")}
+        print("PASS matching bundletool extraction, CLI and MCP")
+    sys.exit(0)
 
 if subprocess.check_output(["adb", "devices"]).decode().strip().splitlines()[1:]:
     sys.exit("Offline lab only")

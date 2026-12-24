@@ -14,6 +14,8 @@ struct Index {
 }
 #[derive(Clone, Message)]
 struct Variant {
+    #[prost(bytes, tag = "1")]
+    targeting: Vec<u8>,
     #[prost(message, repeated, tag = "2")]
     sets: Vec<Module>,
     #[prost(uint32, tag = "3")]
@@ -28,6 +30,8 @@ struct Module {
 }
 #[derive(Clone, Message)]
 struct Part {
+    #[prost(bytes, tag = "1")]
+    targeting: Vec<u8>,
     #[prost(string, tag = "2")]
     path: String,
     #[prost(message, optional, tag = "3")]
@@ -91,6 +95,7 @@ pub(super) fn verify(set: Set<'_>, bytes: &[u8]) -> R<Value> {
                     .remove(&part.path)
                     .ok_or("Missing or repeated APKS path")?;
                 file["variant"] = json!(number);
+                file["targeting"] = delivery::target(&part.targeting, false);
                 file["module"] = json!(name);
                 file["declaredSplit"] = json!(id);
                 fs::rename(
@@ -118,7 +123,7 @@ pub(super) fn verify(set: Set<'_>, bytes: &[u8]) -> R<Value> {
             return Err("APKS variant version or signer mismatch".into());
         }
         all.extend_from_slice(files);
-        variants.push(json!({"number":number,"standalone":standalone,"count":files.len(),"verification":checked,"modules":modules}));
+        variants.push(json!({"number":number,"standalone":standalone,"count":files.len(),"verification":checked,"modules":modules,"targeting":delivery::target(&variant.targeting,true)}));
     }
     if !available.is_empty() {
         return Err("Unlisted APKS files".into());
@@ -183,10 +188,12 @@ mod tests {
                 .into_iter()
                 .enumerate()
                 .map(|(i, name)| Variant {
+                    targeting: vec![],
                     number: i as u32,
                     sets: vec![Module {
                         metadata: Some(delivery::Metadata::base()),
                         files: vec![Part {
+                            targeting: vec![],
                             path: name.into(),
                             standalone: Some(vec![]),
                             split: None,
@@ -215,6 +222,7 @@ mod tests {
         index.variants.pop();
         reject(&index, &sample, "Unlisted");
         index.variants[0].sets[0].files[0] = Part {
+            targeting: vec![],
             path: "first.apk".into(),
             split: Some(Split {
                 id: "config.fr".into(),

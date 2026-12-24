@@ -1090,10 +1090,10 @@
   },
   {
     "name": "inspect_archive",
-    "description": "Open a local file picker to verify one APK, a selected split set or one APKS (including indexed variants) or single-set APKM/XAPK ZIP. Check APK signatures and manifests offline. No installation or archive changes.",
+    "description": "Verify APKs or APKS/APKM/XAPK via a local file picker. Omit serial for offline checks. Supply serial to preview indexed APKS delivery using read-only device queries. No installation or archive changes.",
     "inputSchema": {
       "type": "object",
-      "properties": {},
+      "properties": {"serial":{"type":"string","minLength":1}},
       "required": [],
       "additionalProperties": false
     }

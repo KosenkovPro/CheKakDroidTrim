@@ -1117,6 +1117,17 @@ function analysisPanel(data, raw) {
       " · " +
       data.skipped +
       "</p>" +
+      (data.selection
+        ? "<p><b>" + T("Предварительный подбор", "Delivery preview") + " · " +
+          esc(data.selection.serial || "") + "</b><br>" +
+          (data.selection.status === "preview"
+            ? "API " + esc(data.selection.sdk) + " · " +
+              esc(data.selection.languages.join(", ")) + "<br>" +
+              data.selection.paths.map((path) => esc(path)).join("<br>") +
+              "<br>" + T("По условиям неподписанного индекса. Установка не выполнялась.",
+                          "Based on unsigned index conditions. No installation performed.")
+            : T("Подбор недоступен", "Selection unavailable") + " · " + esc(data.selection.reason)) +
+          "</p>" : "") +
       (data.xapk
         ? "<p>" +
           T("Манифест XAPK сверен с APK", "XAPK manifest cross-checked against APKs") +

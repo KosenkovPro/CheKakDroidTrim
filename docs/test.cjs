@@ -221,6 +221,7 @@ const { chromium } = require("playwright-core"),
                 mode: "inspect_archive",
                 format: "APKS",
                 package: "org.example.external",
+                selection: a.serial ? {status:"preview", serial:a.serial, sdk:36, languages:["en"], paths:["<img src=chosen>.apk"]} : undefined,
                 skipped: 2,
                 variants: [{number: 0, standalone: true, count: 1, verification: {abis: ["<img src=abi>"]},
                   modules: [{name:"<img src=module>", delivery:"on-demand", dependencies:["base"], conditional:true,
@@ -1591,6 +1592,10 @@ const { chromium } = require("playwright-core"),
     for (const text of ["<img src=module>", "SDK min · 28", "<img src=feature> ≥ 2", "DE", "tablet"])
       assert(inspected.includes(text), text);
     assert.equal(inspected.match(/(?:Variant|Вариант) 0/g)?.length, 2);
+    assert.equal(await page.locator("#archiveCheck img").count(), 0);
+    assert(!inspected.includes("src=chosen"));
+    await page.click('[data-do="x:inspect_archive:device"]');
+    await page.waitForFunction(() => document.querySelector("#archiveCheck")?.textContent.includes("<img src=chosen>.apk"));
     assert.equal(await page.locator("#archiveCheck img").count(), 0);
     const expansion = await page.evaluate(() => {
       const area = document.createElement("section");

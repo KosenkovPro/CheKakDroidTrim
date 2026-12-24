@@ -1,4 +1,5 @@
 //! Verify a locally selected APK set without enrolling it as a device backup.
+pub mod selection;
 mod toc;
 mod xapk;
 use super::*;
@@ -149,6 +150,23 @@ impl Set<'_> {
                 return Err("Duplicate split".into());
             }
             file["split"] = json!(split);
+            if file.get("module").is_some() {
+                file["minSdk"] = json!(
+                    root.children
+                        .iter()
+                        .find(|c| c.tag == "uses-sdk")
+                        .and_then(|c| c.attrs.get("android:minSdkVersion"))
+                );
+                file["requiresSplits"] = json!(
+                    root.children
+                        .iter()
+                        .filter(|c| c.tag == "uses-split")
+                        .filter_map(|c| c.attrs.get("android:name"))
+                        .chain(root.attrs.get("configForSplit"))
+                        .filter(|id| !id.is_empty())
+                        .collect::<BTreeSet<_>>()
+                );
+            }
         }
         let base = base.ok_or("Missing base APK")?;
         self.files.swap(0, base);
