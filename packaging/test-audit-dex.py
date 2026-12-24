@@ -21,6 +21,28 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_upstream_pins_require_one_entry_per_artifact(self):
+        audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx-upstream.py")))
+        pins = audit["pins"]
+        rows = pins()
+        records = audit["sources"]()
+        with patch.dict(pins.__globals__, sources=lambda: records):
+            for data in [rows[:-1], rows + rows[:1], [rows[0] | {"commit": "HEAD"}, *rows[1:]]]:
+                with patch.object(audit["json"], "loads", return_value=data), self.assertRaises(ValueError):
+                    pins()
+
+    def test_upstream_notice_and_source_bytes_are_checked(self):
+        check = runpy.run_path(str(Path(__file__).with_name("audit-jadx-upstream.py")))["check"]
+        row = dict(repo="a/b", commit="abc", file="LICENSE", coordinates=["lib"],
+                   sha256=sha256(b"notice").hexdigest())
+        records = {"lib": dict(url="test", sha256="test", sourceFiles=1)}
+        for notice, code in [(b"changed", b"code"), (b"notice", b"changed")]:
+            tree = jar({"b-abc/LICENSE": notice, "b-abc/src/C.java": code})
+            lib = jar({"C.java": b"code"})
+            with patch.dict(check.__globals__, archive=lambda url, *args: ZipFile(
+                    BytesIO(lib if url == "test" else tree))), self.assertRaises(ValueError):
+                check(row, records)
+
     def test_upstream_comparison_allows_only_the_two_version_constants(self):
         audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx-fallbacks.py")))
         compare = audit["compare_dates"]
@@ -71,7 +93,9 @@ class AuditTest(unittest.TestCase):
         notices = runpy.run_path(str(Path(__file__).with_name("jadx-notices.py")))
         data = notices["OUT"].read_bytes()
         notices["check"](data)
-        self.assertEqual(sum(map(len, notices["index"]().values())), 57)
+        self.assertEqual(sum(map(len, notices["index"]().values())), 67)
+        self.assertEqual(len(notices["index"]()), 51)
+        self.assertIn(b"com.fifesoft:autocomplete:4.0.0 / upstream / ", data)
         self.assertIn(b"antlr:antlr:2.7.7 / upstream LICENSE.txt", data)
         self.assertIn(b"Declared by parent POM ch.qos.logback:logback-parent:1.6.7", data)
         for malformed in (data[:-1], data + b"x", data[:-3] + b"??\n",

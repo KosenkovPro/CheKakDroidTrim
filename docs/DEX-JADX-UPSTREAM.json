@@ -1,0 +1,84 @@
+[
+  {
+    "repo": "bobbylight/AutoComplete",
+    "tag": "4.0.0",
+    "commit": "6a6563b3ab165effbb35d36a14382c27410680cb",
+    "coordinates": [
+      "com.fifesoft:autocomplete:4.0.0"
+    ],
+    "file": "LICENSE.md",
+    "sha256": "ad28a644b986a728d40c7b58d0104300150ecb5ee2f22cccbd3d72de10c084de"
+  },
+  {
+    "repo": "kazocsaba/imageviewer",
+    "tag": "image-viewer-1.2.3",
+    "commit": "ebe304ad99ae1d5d1cbf4f5b5dc80ed39a9f3be6",
+    "coordinates": [
+      "hu.kazocsaba:image-viewer:1.2.3"
+    ],
+    "file": "LICENSE",
+    "sha256": "5147f3fb7b174142de8e0a3cd068540f32206a6145e411f495b87db8c9a1220b"
+  },
+  {
+    "repo": "coursier/jni-utils",
+    "tag": "v0.5.0",
+    "commit": "4857a5763db0bf267187ef5b8cc6e7941add274f",
+    "coordinates": [
+      "io.get-coursier.jniutils:windows-jni-utils:0.5.0"
+    ],
+    "file": "LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "repo": "coursier/directories-jvm",
+    "tag": "v0.2.0",
+    "commit": "ae960a5014dd6adcbb1b79d2f2c04a7f38427b32",
+    "coordinates": [
+      "io.get-coursier.util:directories-jni:0.2.0",
+      "io.get-coursier.util:directories:0.2.0"
+    ],
+    "file": "LICENSE",
+    "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+  },
+  {
+    "repo": "skylot/jdwp",
+    "tag": "v2.0.0",
+    "commit": "7990de27c2252bf53c52aea52ba91424d0c0989e",
+    "coordinates": [
+      "io.github.skylot:jdwp:2.0.0"
+    ],
+    "file": "LICENSE",
+    "sha256": "29b942858f2c215f3c79df13ad6429283028fbe10beb7ef06e2c1b68ec6759ac"
+  },
+  {
+    "repo": "skylot/raung",
+    "tag": "v0.1.1",
+    "commit": "0ca47c267bca4e770bf94ac42fcb47e75e1117f6",
+    "coordinates": [
+      "io.github.skylot:raung-common:0.1.1",
+      "io.github.skylot:raung-disasm:0.1.1"
+    ],
+    "file": "LICENSE",
+    "sha256": "3f4ce5092a550dde8fa65e97a476629664d0bc4b02106b3ef5fb716341648cb7"
+  },
+  {
+    "repo": "reactive-streams/reactive-streams-jvm",
+    "tag": "v1.0.4",
+    "commit": "944163a4b2477a2bebaaada86b0ba910b6302f2f",
+    "coordinates": [
+      "org.reactivestreams:reactive-streams:1.0.4"
+    ],
+    "file": "LICENSE",
+    "sha256": "96a3b2d45af72054d0676e8eb9a944a096812a7f8ff1b71bd82dadbc60ce0444"
+  },
+  {
+    "repo": "hidekatsu-izuno/nashorn-promise",
+    "tag": null,
+    "commit": "298a82ed6cfe4f79989c3a45fc92b30ecc013043",
+    "coordinates": [
+      "net.arnx:nashorn-promise:0.1.1"
+    ],
+    "file": "LICENSE",
+    "sha256": "30ec0f3128ab133361c6f92d8a2237d6f72425b67f4e805b23a6324122e7cdf3"
+  }
+]

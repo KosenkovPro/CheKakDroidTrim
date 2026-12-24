@@ -28,6 +28,13 @@ def index():
     groups[upstream["LICENSE"]] = [
         ("antlr:antlr:2.7.7 / upstream LICENSE.txt / " + upstream["URL"], upstream["EXPORT"])
     ]
+    audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx-upstream.py")))
+    for row in audit["pins"]():
+        url = f'https://github.com/{row["repo"]}/blob/{row["commit"]}/{row["file"]}'
+        digest = row["sha256"]
+        for coordinate in row["coordinates"]:
+            groups.setdefault(digest, []).append(
+                (coordinate + " / upstream / " + url, "upstream/" + digest + ".txt"))
     return groups
 
 
