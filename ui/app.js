@@ -1421,6 +1421,21 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   if (!busy) exploreAction("find").catch(toast);
 });
+// A partially visible table header can take focus behind the pinned first column.
+document.addEventListener("focusin", (e) => {
+  const button = e.target;
+  if (!button.matches(".cmpScroll thead button:focus-visible")) return;
+  const region = button.closest(".cmpScroll");
+  const corner = region.querySelector("thead th");
+  const bounds = region.getBoundingClientRect();
+  const left = getComputedStyle(corner).left === "auto"
+    ? bounds.left + region.clientLeft
+    : corner.getBoundingClientRect().right;
+  const right = bounds.left + region.clientLeft + region.clientWidth;
+  const cell = button.closest("th").getBoundingClientRect();
+  if (cell.left < left) region.scrollLeft += cell.left - left;
+  else if (cell.right > right) region.scrollLeft += cell.right - right;
+});
 document.addEventListener("click", (e) => {
   let k = e.target.closest("button")?.dataset.do;
   if (k) return action(k).catch(toast);

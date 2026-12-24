@@ -80,7 +80,8 @@ function guard() {
   assert.match(adb("pm", "list", "users"), /UserInfo\{10:TrimLab:/);
 }
 guard();
-const app = spawn("target/lab.exe", ["--mcp"], {
+const exe = process.env.TRIM_COVERAGE_EXE || "target/lab.exe";
+const app = spawn(exe, ["--mcp"], {
   stdio: ["pipe", "pipe", "inherit"],
 });
 const reader = require("node:readline").createInterface({ input: app.stdout });
@@ -201,6 +202,32 @@ async function main() {
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
   if (process.argv.includes("--compare-only")) {
+    const cliCompare = (input) => {
+      guard();
+      return JSON.parse(
+        execFileSync(
+          exe,
+          ["--call", "compare_packages", JSON.stringify(input)],
+          { timeout: 120000, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+        ),
+      );
+    };
+    if (process.argv.includes("--long-names")) {
+      const packages = adb("pm", "list", "packages", "-s", "--user", "0")
+        .split(/\r?\n/)
+        .filter((name) => name.startsWith("package:") && name.includes("_rro") && name.length > 34)
+        .map((name) => name.slice(8)).sort().slice(0, 4);
+      assert.equal(packages.length, 4);
+      const input = { serial, user: 0, packages };
+      const matrix = await tool("compare_packages", input);
+      assert.equal(matrix.partial, false);
+      assert.deepEqual(matrix.packages.map((p) => p.package), packages);
+      assert(matrix.rows.length && matrix.rows.every((row) => row.values.length === 4));
+      assert.deepEqual(cliCompare(input), matrix);
+      assert.deepEqual((await tool("status", {})).selected, s.selected);
+      console.log("PASS four long package names", packages, matrix.rows.length);
+      return;
+    }
     const packages = [pkg, "com.android.vending"];
     const args = { serial, user: 0, packages };
     const compare = (opts = {}) =>
@@ -273,15 +300,7 @@ async function main() {
       full.rows.filter((r) => r.comparison !== "same"),
     );
     assert(diff.rows.length < full.rows.length);
-    guard();
-    const cli = JSON.parse(
-      execFileSync(
-        "target/lab.exe",
-        ["--call", "compare_packages", JSON.stringify(args)],
-        { timeout: 120000, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
-      ),
-    );
-    assert.deepEqual(cli, full);
+    assert.deepEqual(cliCompare(args), full);
     assert.deepEqual((await tool("status", {})).selected, s.selected);
     console.log(
       "PASS compare_packages",
@@ -318,7 +337,7 @@ async function main() {
     guard();
     const cli = JSON.parse(
       execFileSync(
-        "target/lab.exe",
+        exe,
         [
           "--call",
           "packages",
@@ -1473,7 +1492,7 @@ async function main() {
     if (healthOnly) {
       const cli = JSON.parse(
         execFileSync(
-          "target/lab.exe",
+          exe,
           ["--call", "system_health", JSON.stringify(args)],
           { encoding: "utf8", timeout: 120000 },
         ),
@@ -1666,17 +1685,15 @@ async function main() {
             ),
         ),
       );
-      if (mode === "dependency_tree") {
-        guard();
-        const cli = JSON.parse(
-          execFileSync(
-            "target/lab.exe",
-            ["--call", mode, JSON.stringify(args)],
-            { encoding: "utf8", timeout: 90000, maxBuffer: 16 * 1024 * 1024 },
-          ),
-        );
-        assert.deepEqual(cli.explorer, next.explorer);
-      }
+      guard();
+      const cli = JSON.parse(
+        execFileSync(exe, ["--call", mode, JSON.stringify(args)], {
+          encoding: "utf8", timeout: 90000, maxBuffer: 16 * 1024 * 1024,
+        }),
+      );
+      assert.deepEqual(cli.explorer, next.explorer);
+      assert.deepEqual(cli.nodes, next.nodes);
+      assert.deepEqual(cli.dependencies, next.dependencies);
       console.log(
         mode,
         result.root,

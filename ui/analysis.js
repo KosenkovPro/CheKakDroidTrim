@@ -1576,7 +1576,8 @@ function analysisPanel(data, raw) {
                   esc(alt.versions[key]) +
                   " · " +
                   esc(alt[key].status) +
-                  "</h4><pre>" +
+                  '</h4><pre tabindex="0" role="region" aria-label="' +
+                  (key === "cfr" ? "CFR" : "Vineflower") + '">' +
                   esc(alt[key].source || alt[key].failure) +
                   "</pre>" +
                   (key === "vineflower"
@@ -1615,7 +1616,7 @@ function analysisPanel(data, raw) {
           ? T("Ошибки", "Errors") + " " + data.jadxErrors + " · "
           : "") +
         esc(data.quality) +
-        "</h4><pre>" +
+        '</h4><pre tabindex="0" role="region" aria-label="JADX">' +
         esc(data.java || T("Нет точного соответствия", "No exact match")) +
         "</pre>" +
         second +
@@ -1628,7 +1629,7 @@ function analysisPanel(data, raw) {
           ) + "</pre>"
         ).join("") +
         (data.allocationScanLimited ? "<p>" + T("Проверка выделений ограничена.", "Allocation scan limited.") + "</p>" : "") +
-        "<h4>Baksmali</h4><pre>" +
+        '<h4>Baksmali</h4><pre tabindex="0" role="region" aria-label="Baksmali">' +
         esc(data.smali) +
         "</pre>" +
         (data.javaTruncated || data.smaliTruncated

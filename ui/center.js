@@ -1034,7 +1034,7 @@ function resultView() {
   const list = items.filter(
     (x) => x?.package && user && Object.hasOwn(user.rows, x.package),
   );
-  const raw = '<pre id="result">' + esc(report) + "</pre>";
+  const raw = '<pre id="result" tabindex="0" role="region" aria-label="JSON">' + esc(report) + "</pre>";
   const analysis = analysisPanel(data, raw);
   if (analysis) return analysis;
   if (!list.length) return raw;
@@ -1241,7 +1241,8 @@ function center(card) {
     (report
       ? card(
           T("Результат", "Result"),
-          resultView() + b("close", T("Закрыть", "Close")),
+          '<div id="centerReport">' + resultView() + "</div>" +
+            b("close", T("Закрыть", "Close")),
         )
       : "") +
     (d

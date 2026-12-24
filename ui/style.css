@@ -451,11 +451,24 @@ dialog > section:focus-visible,
   font-size: 13px;
   font-weight: 400;
 }
+#centerReport {
+  overflow-wrap: anywhere;
+}
+#centerReport button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#centerReport pre[tabindex="0"],
 #result {
   max-height: 45vh;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  user-select: text;
+}
+#centerReport pre[tabindex="0"]:focus-visible,
+.cmpScroll:focus-visible {
+  outline-offset: -2px;
 }
 .apk {
   height: 28px;
@@ -765,6 +778,7 @@ main {
 .cmpScroll {
   max-height: 58dvh;
   overflow: auto;
+  scroll-padding-inline-start: 175px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -816,6 +830,9 @@ main {
   color: var(--blue);
 }
 @media (max-width: 440px) {
+  .cmpScroll {
+    scroll-padding-inline-start: 0;
+  }
   .cmpScroll th[scope="row"],
   .cmpScroll thead th:first-child {
     left: auto;

@@ -523,6 +523,7 @@ const { chromium } = require("playwright-core"),
     const key = (name) => page.keyboard.press(name);
     await require("./navigation.cjs")(page);
     await require("./dialogs.cjs")(page);
+    await require("./reports.cjs")(page);
     const activeOption = () =>
       page.evaluate(() => {
         const list = document.querySelector("#scroll");

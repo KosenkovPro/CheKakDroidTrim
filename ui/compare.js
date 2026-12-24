@@ -235,14 +235,32 @@ function comparisonPanel(data, page = 0) {
       row.values.map((v) => "<td>" + cell(row.key, v) + "</td>").join("") +
       "</tr>";
   }
+  const numbered = data.packages.some((p) => p.package.length > 26);
   const headers = data.packages
-    .map(
-      (p) =>
-        '<th scope="col">' +
-        btn("x:open:" + encodeURIComponent(p.package), p.package, "accent") +
-        "</th>",
-    )
+    .map(({ package: id }, i) => {
+      const name = numbered ? i + 1 + " · " + id : id;
+      const label =
+        numbered && id.length > 20 ? i + 1 + " · …" + id.slice(-18) : name;
+      return (
+        '<th scope="col"><button class="accent" data-do="x:open:' +
+        esc(encodeURIComponent(id)) +
+        '" title="' +
+        esc(id) +
+        '" aria-label="' +
+        esc(name) +
+        '">' +
+        esc(label) +
+        "</button></th>"
+      );
+    })
     .join("");
+  const legend = numbered
+    ? '<details class="cmpLegend"><summary>' +
+      T("Полные имена пакетов", "Full package names") +
+      "</summary><ol>" +
+      data.packages.map((p) => "<li>" + esc(p.package) + "</li>").join("") +
+      "</ol></details>"
+    : "";
   const issues = data.packages
     .filter((p) => p.error !== null)
     .map((p) => '<p class="warn">' + esc(p.package + " · " + p.error) + "</p>")
@@ -288,7 +306,9 @@ function comparisonPanel(data, page = 0) {
           page + 1 === pages,
         )
       : "") +
-    '</div><div class="cmpScroll" tabindex="0" role="region" aria-label="' +
+    "</div>" +
+    legend +
+    '<div class="cmpScroll" tabindex="0" role="region" aria-label="' +
     T("Таблица сравнения", "Comparison table") +
     '"><table style="min-width:' +
     (data.packages.length + 1) * 175 +

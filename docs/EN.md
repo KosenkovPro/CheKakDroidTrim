@@ -275,6 +275,8 @@ In MCP and CLI, packages with an in-range offset moves the list cursor without s
 
 ## Side-by-side app comparison
 
+When package names are long, expand Full package names above the table to match each numbered column to its full identifier. Tab and Shift+Tab bring the focused column into view. Enter opens that package. MCP and CLI keep the full identifiers. In DEX comparison reports, tab into a code region to scroll that engine's text independently.
+
 Select two to four distinct system packages in one profile, including any selections hidden by filters. Open Center → Compare → Compare selected apps. Column headers open package details. MCP and CLI accept explicit serial, user and ordered packages. PowerShell 7 example
 
 ```powershell
