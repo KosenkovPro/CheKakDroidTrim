@@ -40,6 +40,7 @@ function guard() {
     process.argv.includes("--restore-only") ||
     process.argv.includes("--archive-only") ||
     process.argv.includes("--oem-only") ||
+    process.argv.includes("--plan-only") ||
     process.argv.includes("--engines-only") ||
     process.argv.includes("--library-only") ||
     process.argv.includes("--apk-view-only") ||
@@ -223,6 +224,30 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.includes("--plan-only")) {
+    // The test only previews. Never upgrade the user's local policy.
+    const cli = (name, args) => JSON.parse(execFileSync(
+      exe, ["--call", name, JSON.stringify(args)], {encoding:"utf8",timeout:90000},
+    ));
+    for (const user of [10,0]) {
+      guard();
+      const profile = {serial, user};
+      const enabled = () => adb("pm","list","packages","-e","--user",String(user),pkg);
+      assert.equal(enabled(), "package:" + pkg);
+      const args = {...profile,packages:[pkg],to:"Disabled",all:false};
+      assert.equal((await tool("profile", profile)).profile,user);
+      const preview = await tool("preview",args);
+      assert.equal(preview.summary.length,1);
+      assert(preview.summary[0].includes("#" + user + " · " + pkg));
+      assert.equal(cli("profile",profile).profile,user);
+      const other = cli("preview",args);
+      assert.deepEqual(other.applicable,preview.applicable);
+      assert.deepEqual(other.summary,preview.summary);
+      assert.equal(enabled(), "package:" + pkg);
+      console.log("PASS preview CLI and MCP",user,preview.applicable.length);
+    }
+    return;
+  }
   if (process.argv.includes("--compare-only")) {
     const cliCompare = (input) => {
       guard();

@@ -483,6 +483,7 @@ const { chromium } = require("playwright-core"),
                 Ok: ["pm disable-user --user 10 org.example.app4999"],
               }));
             if (cmd === "run" && a.job.kind === "Apply") {
+              window.appliedContext = a.job.context;
               window.applied = a.job.goals;
               window.selectionConfirmation = a.job.selection;
               return a.job.goals.map((goal) => ({
@@ -502,6 +503,7 @@ const { chromium } = require("playwright-core"),
                 : {
                     props: {
                       "ro.product.model": "Android Test",
+                      "ro.build.fingerprint": "test-build",
                       "ro.build.version.release": "16",
                     },
                     oem: {
@@ -511,6 +513,8 @@ const { chromium } = require("playwright-core"),
                       components: {},
                     },
                     sdk: 36,
+                    current: 10,
+                    meta: { profileGenerations: { 10: 12, 11: 15, 13: 16 } },
                     users: [
                       ...(window.batchRows ? [{
                         id: 11, rows: { "org.example.app0002": "Enabled" },

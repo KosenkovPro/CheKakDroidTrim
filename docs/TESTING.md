@@ -273,6 +273,16 @@ python docs/measure-coverage.py --apk-corpus
 cargo test --locked dispatch::tests
 ~~~
 
+Для одноразового Api36 с двумя профилями 0 и 10 на emulator-5584 доступен тест `node docs/mcp-lab.cjs --plan-only`. Переменная TRIM_COVERAGE_EXE задаёт путь к отдельной лабораторной сборке. Нужен включённый com.android.egg в обоих профилях. Сценарий сравнивает результаты preview в CLI и MCP, завершает проверку в профиле 0 и не повышает права.
+
+Следующие два теста **изменяют состояние пакетов профиля 0**. Запускайте только на этом одноразовом эмуляторе при отсутствии других устройств. Перед запуском оба пакета com.android.egg и com.android.dreams.basic должны быть включены. После каждого успешного сценария проверяется их возврат в состояние Enabled. Обработчик Rust вызывается с локальным временным хранилищем без диалога WebView.
+
+~~~powershell
+$env:TRIM_SAFE_AVD = 'emulator-5584'
+cargo test --locked --release --bin CheKakDroidTrim safe::avd::confirmed_plan_and_selected_restore -- --ignored --exact --nocapture
+cargo test --locked --release --bin CheKakDroidTrim safe::avd::drift_and_lost_write_reply -- --ignored --exact --nocapture
+~~~
+
 Транспорт в памяти имитирует смену прошивки, активного пользователя, состояния пакета и клавиатуры, отказ чтения роли и смену пользователя между отключением и остановкой. Проверяются команды записи, события и снимки. Для проверки через MCP используйте описанный выше изолированный Api36 на порту 5584 без дополнительных пользователей и команду `node docs/mcp-lab.cjs --restore-only`. Она меняет состояния com.android.egg и com.android.dreams.basic только в тестовом профиле 0.
 
 ## Проверка обновления приложения

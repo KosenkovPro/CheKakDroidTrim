@@ -5,6 +5,7 @@ use std::cell::Cell;
 const S: &str = "emulator-5584";
 const A: &str = "com.android.egg";
 const B: &str = "com.android.dreams.basic";
+static AVD: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn adb() -> impl Transport {
     Adb {
@@ -107,6 +108,7 @@ impl<T: Transport> Transport for Link<'_, T> {
 #[test]
 #[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36 only, changes profile 0"]
 fn drift_and_lost_write_reply() {
+    let _exclusive = AVD.lock().unwrap();
     for case in [
         Case::Cancel,
         Case::Drift,
@@ -116,6 +118,86 @@ fn drift_and_lost_write_reply() {
     ] {
         exercise(case);
     }
+}
+
+#[test]
+#[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36 only, disables and restores egg"]
+fn confirmed_plan_and_selected_restore() {
+    let _exclusive = AVD.lock().unwrap();
+    inspect([Enabled; 2]);
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("logs")).unwrap();
+    guard::change(dir, S, "safe").unwrap();
+    let online = Cell::new(true);
+    let mut t = Link {
+        inner: adb(),
+        online: &online,
+        drop_reply: false,
+        cancel_client: false,
+        writes: vec![],
+    };
+    let mut call = |job: Value| {
+        crate::dispatch::run(
+            crate::dispatch::Context {
+                id: 1,
+                dir,
+                serial: S,
+                adb_path: "adb",
+                event: &|_| {},
+                confirm: &|_, _, _| unreachable!(),
+            },
+            serde_json::from_value(job).unwrap(),
+            &mut t,
+            &mut adb(),
+        )
+    };
+    let binding = |scan: Value| {
+        assert_eq!(scan["current"], 0);
+        assert_eq!(scan["meta"]["profileGenerations"]["0"], 0);
+        json!({"serial":S,"current":0,"sdk":scan["sdk"],
+            "fingerprint":scan["props"]["ro.build.fingerprint"],"generations":{"0":0}})
+    };
+    let context = binding(call(json!({"kind":"Scan"})).unwrap());
+    let goals = [goal(0, A, Enabled, Disabled)];
+    let preview = call(json!({"kind":"Preview","context":context,"goals":goals})).unwrap();
+    assert_eq!(
+        preview[0]["Ok"][0],
+        format!("pm disable-user --user 0 {A}"),
+        "{preview}"
+    );
+    let apply = json!({"kind":"Apply","context":context,"goals":goals,"expert":false});
+    for (field, invalid, reason) in [
+        (
+            "generations",
+            json!({"0":1}),
+            "Android profile was replaced",
+        ),
+        ("fingerprint", json!("different-build"), "Firmware changed"),
+    ] {
+        let mut stale = apply.clone();
+        stale["context"][field] = invalid;
+        assert_eq!(call(stale).unwrap_err(), reason);
+        assert!(snapshots(dir, S).unwrap().is_empty());
+        inspect([Enabled; 2]);
+    }
+    let result = call(apply).unwrap();
+    assert_eq!(result[0]["result"]["Ok"], "Disabled", "{result}");
+    inspect([Disabled, Enabled]);
+    let context = binding(call(json!({"kind":"Scan"})).unwrap());
+    let request =
+        json!({"serial":S,"user":0,"packages":[A],"snapshot":snapshots(dir,S).unwrap()[0]});
+    let plan = call(json!({"kind":"RestorePlan","request":request})).unwrap();
+    assert_eq!(plan["profileIdentity"], "matched");
+    let restored = call(
+        json!({"kind":"Apply","context":context,"goals":plan["goals"],
+        "selection":{"request":request,"digest":plan["digest"]},"expert":false}),
+    )
+    .unwrap();
+    assert_eq!(restored[0]["result"]["Ok"], "Enabled", "{restored}");
+    inspect([Enabled; 2]);
+    assert_eq!(t.writes, [format!("pm disable-user --user 0 {A}")]);
+    println!("PASS rejected stale profile and build, disabled and restored {A}");
 }
 
 #[derive(Debug, PartialEq)]
@@ -156,7 +238,8 @@ fn exercise(case: Case) {
         to: Uninstalled,
         snapshot: None,
     };
-    let report = run(&mut t, &mut rollback, &d, dir.path(), req, |_| {
+    let expected = generation(&mut t, &d, req.user).unwrap();
+    let report = run(&mut t, &mut rollback, &d, dir.path(), req, expected, |_| {
         assert!(!lose);
         inspect([Disabled; 2]);
         if case == Reject {
@@ -198,6 +281,7 @@ fn exercise(case: Case) {
             &current,
             dir.path(),
             req,
+            expected,
             |_| unreachable!(),
         )
         .unwrap();

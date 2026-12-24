@@ -84,8 +84,7 @@ fn profile(d: &Scan, user: u32) -> R<&Profile> {
 fn build(d: &Scan) -> R<&str> {
     d.props
         .get("ro.build.fingerprint")
-        .map(String::as_str)
-        .filter(|x| !x.is_empty())
+        .and_then(|v| firmware::readable(v))
         .ok_or_else(|| "Build unavailable".into())
 }
 fn check_scope(d: &Scan, req: &Request) -> R<()> {
@@ -321,6 +320,7 @@ pub fn run(
     d: &Scan,
     dir: &Path,
     req: Request,
+    expected: u32,
     confirm: impl Fn(&str) -> R<()>,
 ) -> R<Value> {
     check_scope(d, &req)?;
@@ -329,7 +329,9 @@ pub fn run(
     if guard::mode(dir, &d.serial) == "read" {
         return Err("Read only".into());
     }
-    let expected = generation(t, d, user)?;
+    if generation(t, d, user)? != expected {
+        return Err("Android profile was replaced".into());
+    }
     if let Some(point) = &req.snapshot {
         let saved = load_snapshot(dir, &d.serial, point)?;
         original(d, &req, &saved)?;

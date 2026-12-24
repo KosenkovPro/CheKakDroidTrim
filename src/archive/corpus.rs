@@ -432,6 +432,7 @@ fn guarded_split_roundtrip() {
             &d,
             dir,
             request(Status::Uninstalled, None),
+            42,
             |point| {
                 assert!(rollback_state.0.borrow().disabled);
                 assert!(load_snapshot(dir, DEVICE, point).is_ok());
@@ -456,6 +457,7 @@ fn guarded_split_roundtrip() {
                 &removed,
                 dir,
                 request(Status::Enabled, Some(point.clone())),
+                42,
                 |_| panic!(),
             )
             .unwrap_err();
@@ -468,6 +470,7 @@ fn guarded_split_roundtrip() {
                 &removed,
                 dir,
                 request(Status::Enabled, Some(point)),
+                42,
                 |_| panic!(),
             )
             .unwrap();

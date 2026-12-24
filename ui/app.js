@@ -981,6 +981,21 @@ function goal(u, p, to, restore = false) {
             (d.sdk < 21 && u.rows[p] === "Uninstalled" && to === "Enabled")))),
   };
 }
+function planContext(profiles) {
+  const { current, sdk } = d;
+  const fingerprint = buildInfo(d).fingerprint;
+  const generations = {};
+  for (const id of new Set([current, ...profiles])) {
+    const generation = profileGeneration(d, id);
+    if (!Number.isInteger(id) || generation === null || !fingerprint || !Number.isInteger(sdk))
+      throw T(
+        "Не удалось подтвердить профиль или сборку Android. Повторите синхронизацию.",
+        "Cannot verify the profile or Android build. Sync again.",
+      );
+    generations[id] = generation;
+  }
+  return { serial, current, sdk, fingerprint, generations };
+}
 async function perform(
   goals,
   notes = [],
@@ -988,7 +1003,8 @@ async function perform(
   selection = undefined,
   identities = undefined,
 ) {
-  let plans = await run("Preview", { goals }),
+  const context = planContext(goals.map((g) => g.user));
+  let plans = await run("Preview", { goals, context }),
     ok = [];
   if (stop) throw "cancelled";
   let summary = goals.map((g, i) => {
@@ -1090,6 +1106,7 @@ async function perform(
   if (opts().archive) {
     for (let g of ok.filter((x) => x.to === "Uninstalled"))
       await run("Probe", {
+        context,
         user: g.user,
         package: g.package,
         op: "backup_apk",
@@ -1097,6 +1114,7 @@ async function perform(
   }
   stale = true;
   let result = await run("Apply", {
+    context,
     goals: ok,
     expert: !!opts().expert,
     selection,

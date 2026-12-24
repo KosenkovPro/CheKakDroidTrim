@@ -1,5 +1,56 @@
 //! Route Android jobs independently of the desktop window and IPC.
 use super::*;
+use std::collections::BTreeMap;
+
+// Captured before preview, never reconstructed from the post-confirmation scan.
+#[derive(Deserialize)]
+pub(super) struct PlanContext {
+    serial: String,
+    current: u32,
+    sdk: u32,
+    fingerprint: String,
+    #[serde(deserialize_with = "profile_map")]
+    generations: BTreeMap<u32, u32>,
+}
+
+// Internally tagged jobs buffer JSON keys as strings before decoding the payload.
+fn profile_map<'de, D: serde::Deserializer<'de>>(input: D) -> Result<BTreeMap<u32, u32>, D::Error> {
+    serde_json::from_value(Value::deserialize(input)?).map_err(serde::de::Error::custom)
+}
+
+impl PlanContext {
+    fn check_profiles(&self, live: &BTreeMap<u32, u32>) -> R<()> {
+        if !self.generations.contains_key(&self.current) {
+            return Err("Missing profile identity".into());
+        }
+        if self
+            .generations
+            .iter()
+            .any(|(id, generation)| live.get(id) != Some(generation))
+        {
+            return Err("Android profile was replaced".into());
+        }
+        Ok(())
+    }
+
+    fn check_scan(&self, d: &Scan) -> R<()> {
+        if self.serial != d.serial {
+            return Err("Device mismatch".into());
+        }
+        if d.current != Some(self.current) {
+            return Err("Active user changed or unavailable".into());
+        }
+        if d.sdk != Some(self.sdk)
+            || d.props
+                .get("ro.build.fingerprint")
+                .and_then(|v| firmware::readable(v))
+                != Some(self.fingerprint.as_str())
+        {
+            return Err("Firmware changed".into());
+        }
+        Ok(())
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
@@ -27,6 +78,7 @@ pub(super) enum Job {
     },
     Guarded {
         request: safe::Request,
+        context: PlanContext,
     },
     SystemHealth {
         user: u32,
@@ -53,6 +105,7 @@ pub(super) enum Job {
         op: String,
         approved: Option<String>,
         archive: Option<String>,
+        context: Option<PlanContext>,
     },
     Wireless {
         op: String,
@@ -76,12 +129,14 @@ pub(super) enum Job {
     },
     Preview {
         goals: Vec<Goal>,
+        context: PlanContext,
     },
     RestorePlan {
         request: selection::Request,
     },
     Apply {
         goals: Vec<Goal>,
+        context: PlanContext,
         selection: Option<selection::Approval>,
         expert: bool,
     },
@@ -123,7 +178,7 @@ fn revalidate(
     let fingerprint = d
         .props
         .get("ro.build.fingerprint")
-        .filter(|f| !matches!(f.trim(), "" | "?" | "unknown"))
+        .filter(|f| firmware::readable(f).is_some())
         .ok_or("Firmware unavailable")?;
     if live.props.get("ro.build.fingerprint") != Some(fingerprint) || live.sdk != d.sdk {
         return Err("Firmware changed".into());
@@ -267,10 +322,45 @@ pub(super) fn run(
         }
         return Ok(json!(report));
     }
+    let context = match &job {
+        Job::Apply { context, goals, .. } | Job::Preview { context, goals } => {
+            if goals
+                .iter()
+                .any(|g| !context.generations.contains_key(&g.user))
+            {
+                return Err("Missing profile identity".into());
+            }
+            Some(context)
+        }
+        Job::Guarded { context, request } => {
+            if !context.generations.contains_key(&request.user) {
+                return Err("Missing profile identity".into());
+            }
+            Some(context)
+        }
+        Job::Probe {
+            context: Some(context),
+            user,
+            ..
+        } => {
+            if !context.generations.contains_key(user) {
+                return Err("Missing profile identity".into());
+            }
+            Some(context)
+        }
+        _ => None,
+    };
+    if let Some(context) = context {
+        context.check_profiles(&identity::generations(t, s)?)?;
+    }
     let initial_ids = matches!(job, Job::Scan | Job::Backup)
         .then(|| identity::generations(t, s).ok())
         .flatten();
     let d = scan(t, s)?;
+    if let Some(context) = context {
+        context.check_scan(&d)?;
+        context.check_profiles(&identity::generations(t, s)?)?;
+    }
     if stopped() {
         return Err("cancelled".into());
     }
@@ -295,12 +385,18 @@ pub(super) fn run(
         Job::PrivacyProfile { request, digest } => {
             privacy_profile::run(t, dir, &d, request, digest)
         }
-        Job::Guarded { request } => {
+        Job::Guarded { request, context } => {
             let user = request.user;
             let ids = request.packages.clone();
-            safe::run(t, rollback, &d, dir, request, |point| {
-                confirm(user, &ids, point)
-            })
+            safe::run(
+                t,
+                rollback,
+                &d,
+                dir,
+                request,
+                context.generations[&user],
+                |point| confirm(user, &ids, point),
+            )
         }
         Job::Reactivations { .. }
         | Job::InspectArchive
@@ -328,6 +424,7 @@ pub(super) fn run(
             op,
             approved,
             archive,
+            ..
         } if op == "verify_apk" || op == "install_apk" => archive::verify(
             t,
             dir,
@@ -473,7 +570,7 @@ pub(super) fn run(
             live["profile"] = json!(user);
             Ok(live)
         }
-        Job::Preview { goals } => {
+        Job::Preview { goals, .. } => {
             let cats = catalogs(dir);
             let caps = Caps::read(t, s);
             Ok(json!(
@@ -501,6 +598,7 @@ pub(super) fn run(
         }
         Job::Apply {
             goals,
+            context,
             expert,
             selection,
         } => {
@@ -518,15 +616,11 @@ pub(super) fn run(
             } else {
                 &policy
             };
-            let generations = identity::generations(t, s)?;
-            if goals.iter().any(|g| !generations.contains_key(&g.user)) {
-                return Err("Missing profile identity".into());
-            }
             if let Some(confirmation) = &selection {
                 let saved = confirmation.recheck(dir, &d, &goals)?;
                 if saved
                     .iter()
-                    .any(|(id, expected)| generations.get(id) != Some(expected))
+                    .any(|(id, expected)| context.generations.get(id) != Some(expected))
                 {
                     return Err("Android profile was replaced".into());
                 }
@@ -540,7 +634,11 @@ pub(super) fn run(
                     plan(&d, g, &caps)?;
                 }
             }
-            let point = backup(dir, &d, inventory_meta(t, &d, dir))?;
+            let meta = inventory_meta(t, &d, dir);
+            let ids = serde_json::from_value(meta["profileGenerations"].clone())
+                .map_err(|_| "Missing profile identity")?;
+            context.check_profiles(&ids)?;
+            let point = backup(dir, &d, meta)?;
             let batch = now();
             log(
                 dir,
@@ -565,11 +663,7 @@ pub(super) fn run(
                 } else {
                     execute_checked(t, &d, &g, &caps, |t, expected| {
                         revalidate(t, &d, &g, expected, effective, &cats)?;
-                        let latest = identity::generations(t, s)?;
-                        if latest.get(&g.user) != generations.get(&g.user) {
-                            return Err("Android profile was replaced".into());
-                        }
-                        Ok(())
+                        context.check_profiles(&identity::generations(t, s)?)
                     })
                 };
                 let row = json!({"goal":g,"result":res,"batch":batch});
@@ -597,6 +691,7 @@ mod tests {
     #[derive(Default)]
     struct Sim {
         scans: usize,
+        identity_reads: usize,
         fault: &'static str,
         disabled: bool,
         writes: Vec<String>,
@@ -618,6 +713,9 @@ mod tests {
                 _ => panic!("{args:?}"),
             }
             let cmd = args[3..].join(" ");
+            if cmd == "dumpsys user | grep 'UserInfo.*serialNo='" {
+                self.identity_reads += 1;
+            }
             let changed = self.scans >= 2;
             let response = match cmd.as_str() {
                 "getprop ro.build.version.sdk" => "36",
@@ -676,11 +774,15 @@ mod tests {
                 }
                 "dumpsys user | grep 'UserInfo.*serialNo='"
                     if self.fault == "reused"
+                        || (self.fault == "scan_reuse" && self.identity_reads >= 2)
+                        || (self.fault == "backup_reuse" && self.identity_reads >= 3)
                         || (self.fault == "late_reuse" && self.scans >= 2) =>
                 {
                     "UserInfo{10:Lab:10} serialNo=13"
                 }
-                "dumpsys user | grep 'UserInfo.*serialNo='" => "UserInfo{10:Lab:10} serialNo=12",
+                "dumpsys user | grep 'UserInfo.*serialNo='" => {
+                    "UserInfo{0:Owner:13} serialNo=0\nUserInfo{10:Lab:10} serialNo=12"
+                }
                 "pm disable-user --user 10 org.test.app" | "pm enable --user 10 org.test.app" => {
                     self.disabled = cmd.contains("disable-user");
                     self.writes.push(cmd);
@@ -729,13 +831,108 @@ mod tests {
             clear: false,
         }
     }
+    fn context() -> PlanContext {
+        PlanContext {
+            serial: "sim".into(),
+            current: 10,
+            sdk: 36,
+            fingerprint: "lab".into(),
+            generations: [(10, 12)].into(),
+        }
+    }
     fn apply(goals: Vec<Goal>) -> Job {
         Job::Apply {
             goals,
+            context: context(),
             expert: false,
             selection: None,
         }
     }
+    #[test]
+    fn confirmation_does_not_follow_recycled_ids_or_new_builds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        guard::change(dir, "sim", "safe").unwrap();
+        let mut t = Sim::default();
+        let preview = invoke(
+            dir,
+            &mut t,
+            Job::Preview {
+                goals: vec![goal()],
+                context: context(),
+            },
+        )
+        .unwrap();
+        assert!(preview[0]["Ok"].is_array());
+        t.fault = "reused";
+        let archive = Job::Probe {
+            user: 10,
+            package: goal().package,
+            op: "backup_apk".into(),
+            approved: None,
+            archive: None,
+            context: Some(context()),
+        };
+        assert_eq!(
+            invoke(dir, &mut t, archive).unwrap_err(),
+            "Android profile was replaced"
+        );
+        let guarded = Job::Guarded {
+            request: safe::Request {
+                user: 10,
+                packages: vec![goal().package],
+                to: Status::Disabled,
+                snapshot: None,
+            },
+            context: context(),
+        };
+        assert_eq!(
+            invoke(dir, &mut t, guarded).unwrap_err(),
+            "Android profile was replaced"
+        );
+        assert_eq!(
+            invoke(dir, &mut t, apply(vec![goal()])).unwrap_err(),
+            "Android profile was replaced"
+        );
+        for fault in ["scan_reuse", "backup_reuse"] {
+            let mut probe = Sim {
+                fault,
+                ..Default::default()
+            };
+            assert_eq!(
+                invoke(dir, &mut probe, apply(vec![goal()])).unwrap_err(),
+                "Android profile was replaced"
+            );
+            assert!(probe.writes.is_empty());
+        }
+        t.fault = "";
+        for (field, reason) in [
+            ("serial", "Device mismatch"),
+            ("foreground", "Active user changed or unavailable"),
+            ("build", "Firmware changed"),
+            ("sdk", "Firmware changed"),
+            ("profile", "Missing profile identity"),
+        ] {
+            let mut job = apply(vec![goal()]);
+            let Job::Apply { context, .. } = &mut job else {
+                unreachable!()
+            };
+            match field {
+                "serial" => context.serial = "other".into(),
+                "foreground" => {
+                    context.current = 0;
+                    context.generations.insert(0, 0);
+                }
+                "build" => context.fingerprint = "old".into(),
+                "sdk" => context.sdk = 35,
+                _ => context.generations.clear(),
+            }
+            assert_eq!(invoke(dir, &mut t, job).unwrap_err(), reason);
+        }
+        assert!(t.writes.is_empty());
+        assert!(snapshots(dir, "sim").unwrap().is_empty());
+    }
+
     #[test]
     fn drift_aborts_batch_before_writing() {
         for (fault, reason) in [
@@ -834,6 +1031,7 @@ mod tests {
             &mut t,
             Job::Preview {
                 goals: vec![goal()],
+                context: context(),
             },
         )
         .unwrap();
@@ -937,6 +1135,7 @@ mod tests {
         let job = |profiles: Value| {
             serde_json::from_value::<Job>(json!({
                 "kind":"Apply", "expert":false, "goals":plan["goals"],
+                "context":{"serial":"sim","current":10,"sdk":36,"fingerprint":"lab","generations":{"10":12}},
                 "selection":{"profiles":profiles}
             }))
             .unwrap()
@@ -972,6 +1171,7 @@ mod tests {
         let preview = invoke(dir, &mut t, Job::RestorePlan { request: request() }).unwrap();
         assert_eq!(preview["profileIdentity"], "matched");
         let restore = |digest: String| Job::Apply {
+            context: context(),
             goals: serde_json::from_value(preview["goals"].clone()).unwrap(),
             selection: Some(selection::Approval::Single(selection::Confirmation {
                 request: request(),

@@ -523,6 +523,7 @@ async function extra(name, a = {}) {
         throw "Select enabled packages";
       if (to === "Uninstalled" && !["advanced", "expert"].includes(access()))
         throw "Requires advanced mode";
+      const context = planContext([profile]);
       const message = restore
         ? T(
             "Вернуть выбранные пакеты в состояние «Включено»? Данные приложений не восстанавливаются.",
@@ -548,6 +549,7 @@ async function extra(name, a = {}) {
       stale = true;
       try {
         return await run("Guarded", {
+          context,
           request: { user: profile, packages, to, snapshot },
         });
       } finally {

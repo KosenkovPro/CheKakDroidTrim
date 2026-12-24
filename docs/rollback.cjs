@@ -110,6 +110,11 @@ module.exports = async function rollback(page) {
     const text = await page.innerText("dialog");
     assert(text.includes("#10 · org.example.app0002"));
     assert.equal(text.includes("#11 · org.example.app0002"), all);
+    // The confirmation belongs to the scan that produced the preview.
+    if (all) await page.evaluate(() => {
+      d.meta.profileGenerations[11] = 99;
+      d.props["ro.build.fingerprint"] = "different-build";
+    });
     await page.click(all ? "dialog [data-do=yes]" : "dialog [data-do=no]");
     await page.evaluate(() => window.remote);
     if (!all) {
@@ -120,6 +125,10 @@ module.exports = async function rollback(page) {
       });
       assert(!(await page.evaluate(() => window.auditCalls)).includes("Apply"));
     } else {
+      assert.deepEqual(await page.evaluate(() => window.appliedContext), {
+        current: 10, generations: {10:12,11:15}, serial:"TEST-A",
+        sdk:36, fingerprint:"test-build",
+      });
       assert.deepEqual(
         await page.evaluate(() => window.applied.map((g) => g.user)),
         [10, 11],
@@ -138,6 +147,33 @@ module.exports = async function rollback(page) {
         ],
       );
     }
+  }
+  const missing = await page.evaluate(async () => {
+    const saved = d.meta.profileGenerations;
+    const fingerprint = d.props["ro.build.fingerprint"];
+    const refusals = [];
+    try {
+      for (const [ids, build] of [[{}, fingerprint], [saved," NULL "], [{10:12,11:12},fingerprint]]) {
+        d.meta.profileGenerations = ids;
+        d.props["ro.build.fingerprint"] = build;
+        window.auditCalls = [];
+        try {
+          await perform([{user:10,package:"org.example.app0002",from:"Enabled",to:"Disabled"}],[],true);
+        } catch (error) {
+          refusals.push([String(error), window.auditCalls, $("dialog").open]);
+        }
+      }
+    } finally {
+      d.meta.profileGenerations = saved;
+      d.props["ro.build.fingerprint"] = fingerprint;
+    }
+    return refusals;
+  });
+  assert.equal(missing.length,3);
+  for (const [error,calls,open] of missing) {
+    assert.match(error,/Cannot verify/);
+    assert.deepEqual(calls,[]);
+    assert.equal(open,false);
   }
   const revoked = await page.evaluate(async () => {
     d.policy = "safe";
@@ -159,6 +195,7 @@ module.exports = async function rollback(page) {
       "auditCalls",
       "batchRows",
       "applied",
+      "appliedContext",
       "selectionConfirmation",
       "remote",
     ])
