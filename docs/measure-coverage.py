@@ -21,7 +21,7 @@ CRITICAL = {
     "src/containers/apkm.rs", "src/mcp/status.rs",
     "src/containers/selection.rs", "src/containers/toc/delivery.rs",
     "src/firmware.rs", "src/reactivation.rs", "src/links.rs", "src/mcp/reference.rs",
-    *(["src/mcp/browser.rs"] if os.name == "nt" else []),
+    *(["src/mcp/browser.rs", "src/picker.rs"] if os.name == "nt" else []),
 }
 
 
@@ -99,7 +99,8 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         if faults:
             cases.extend(["safe::avd::confirmed_plan_and_selected_restore",
                           "safe::avd::confirmed_plan_and_full_restore",
-                          "safe::avd::drift_and_lost_write_reply"])
+                          "safe::avd::drift_and_lost_write_reply",
+                          "safe::avd::default_setting_after_cancel_and_emergency"])
         for case in cases:
             print("Starting", case, flush=True)
             extra = tmp / (case.split("::")[-1] + ".profraw")
@@ -135,6 +136,8 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         elif recovery:
             suites.extend(["bridge-loss", "safe-cli"])
         commands = {s: ["node", f"docs/{s}.cjs"] for s in suites}
+        if fresh:
+            commands["picker-loss"] = ["node", "docs/bridge-loss.cjs", "--picker", "--avd"]
         for flag in ("ping", "eof", "full-eof", "overflow", "stalled-eof", "disconnect"):
             commands[f"reader-{flag}"] = [sys.executable, "-I", "docs/slow-reader.py", "--"+flag]
         for suite, command in commands.items():

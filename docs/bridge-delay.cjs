@@ -7,7 +7,11 @@ main({
   async session({ status, rpc, pause }) {
     guard();
     const start = Date.now();
-    const slow = assert.rejects(status(), /-32001 WebView status timeout/);
+    const slow = assert.rejects(status(), (error) => {
+      assert.match(error.message, /-32001 WebView status timeout/);
+      assert.deepEqual(error.data, { lastStage: "Received" });
+      return true;
+    });
     await pause(500);
     assert.deepEqual(await rpc("ping"), {});
     await slow;
@@ -34,7 +38,9 @@ main({
   );
   if (result.error) throw result.error;
   assert.equal(result.status, 5, result.stderr);
-  assert.equal(JSON.parse(result.stdout).error.code, -32001);
+  const error = JSON.parse(result.stdout).error;
+  assert.equal(error.code, -32001);
+  assert.deepEqual(error.data, { lastStage: "Received" });
   console.log("PASS CLI timeout and exit 5");
 }).catch((e) => {
   console.error(e);

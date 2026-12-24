@@ -6,7 +6,8 @@ const { once } = require("node:events");
 const assert = require("node:assert/strict");
 async function exercise() {
   const picker = process.argv.includes("--picker");
-  if (picker) {
+  const coveragePicker = picker && process.argv.includes("--avd");
+  if (picker && !coveragePicker) {
     assert.equal(execFileSync("adb", ["devices"], {encoding:"utf8"}).trim(), "List of devices attached");
   } else guard();
   const exe = resolve(process.env.TRIM_COVERAGE_EXE || "target/lab.exe");
@@ -23,7 +24,11 @@ async function exercise() {
     assert.equal(dirname(exe), resolve("target/coverage", id));
     assert(require("node:fs").readFileSync(exe).includes(Buffer.from(id)));
   }
-  if (picker) assert(id.includes(".transfertest"));
+  if (coveragePicker) {
+    assert(id.includes(".coveragetest"));
+    assert.equal(dirname(dirname(exe)), resolve("target/coverage"));
+    assert(require("node:fs").readFileSync(exe).includes(Buffer.from(id)));
+  } else if (picker) assert(id.includes(".transfertest"));
   const ready = process.argv.includes("--ready");
   const count = process.argv.includes("--exhaust") ? 3 : process.argv.includes("--twice") ? 2 : 1;
   const triggers = picker ? ["Dispatch"] : ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);

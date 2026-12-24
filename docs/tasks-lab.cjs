@@ -48,7 +48,7 @@ async function main(matrix) {
     assert(entry, "Unexpected response " + msg.id);
     pending.delete(msg.id);
     if (msg.error)
-      entry.reject(Error(String(msg.error.code) + " " + msg.error.message));
+      entry.reject(Object.assign(Error(String(msg.error.code) + " " + msg.error.message), { data: msg.error.data }));
     else entry.resolve(msg.result);
   });
   const rpc = (method, params = {}) =>
