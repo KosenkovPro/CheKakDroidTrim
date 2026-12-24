@@ -480,6 +480,7 @@ async function main() {
       assert.equal(run.samples.length, 3);
       for (const row of run.samples) {
         assert.deepEqual(row.missing, []);
+        assert.deepEqual(row.counterIssues, {});
         assert.equal(Object.keys(row.metrics).length, 10);
         assert(row.metrics.cpuPct >= 0 && row.metrics.cpuPct <= 100);
         assert(row.metrics.availableMiB > 0 && row.metrics.dataFreeMiB > 0);

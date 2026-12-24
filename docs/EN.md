@@ -249,6 +249,10 @@ Presets are background (RUN_ANY_IN_BACKGROUND), camera (CAMERA), microphone (REC
 
 After sync, choose the sample count and minimum interval in the control center and select Record series. Repeat under comparable load after your change. In Measurement history select the baseline and choose Compare as after on the later run. Open a single run to view graphs.
 
+For each sample, `performance` returns `counterIssues` with reasons for missing `cpuPct`, `rxKiBs` or `txKiBs`. An empty object means all three were measured. Older recordings may omit the field. The charts group gaps by reason and show sample numbers starting at 1.
+
+The codes are `denied` (permission), `unavailable` (read failed or no usable source), `malformed` (unexpected format), `counterReset` (a counter decreased), `noTicks` (no CPU ticks), `interfacesChanged` (network interfaces changed), `badInterval` (no elapsed time) and `overflow` (sum too large). Each source resumes independently after two consecutive valid readings. A measured rate of zero counts toward the median.
+
 MCP and CLI use performance with the active device serial. PowerShell 7 examples
 
 ```powershell

@@ -435,9 +435,12 @@ pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
             let mut event = p.clone();
             event["cliTask"] = json!(call.task);
             status::emit(&app, event)
-        }) && send(&app, reply)
-        {
-            finish_app(&app, 2);
+        }) {
+            queue_output(app, move |app| {
+                if send(&app, reply) {
+                    finish_app(&app, 2);
+                }
+            });
         }
         return true;
     }
@@ -451,18 +454,30 @@ pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
                 Err(_) => Some(error(&Value::Null, -32700, "Parse error")),
             };
             if let Some(value) = reply
-                && !send(&app, value)
+                && !queue_output(app.clone(), move |app| {
+                    send(&app, value);
+                })
             {
                 return;
             }
         }
         cancel();
-        finish_app(&app, 0);
+        // A pipe client may close stdin immediately after its last ping.
+        // Flush replies already accepted, but bound shutdown if stdout stalls.
+        let (done, drained) = std::sync::mpsc::channel();
+        if queue_output(app.clone(), move |_| {
+            let _ = done.send(());
+        }) {
+            let ok = drained
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .is_ok();
+            finish_app(&app, if ok { 0 } else { 3 });
+        }
     });
     true
 }
 // A client may stop draining stdout while a large response is in flight.
-// Never serialize or flush it on the WebView event loop or a Tokio worker.
+// Never flush it on the input thread, WebView event loop or a Tokio worker.
 // Keep callback order (including the terminal CLI task reply) and bound
 // pending output if the reader disappears without closing the pipe.
 type OutputJob = Box<dyn FnOnce() + Send>;
@@ -475,18 +490,20 @@ fn output_queue(capacity: usize) -> std::sync::mpsc::SyncSender<OutputJob> {
     });
     writer
 }
-fn write_from_webview(app: AppHandle, work: impl FnOnce(AppHandle) + Send + 'static) {
+fn queue_output(app: AppHandle, work: impl FnOnce(AppHandle) + Send + 'static) -> bool {
     static WRITER: std::sync::LazyLock<std::sync::mpsc::SyncSender<OutputJob>> =
         std::sync::LazyLock::new(|| output_queue(64));
     let handle = app.clone();
     if WRITER.try_send(Box::new(move || work(handle))).is_err() {
         cancel();
         finish_app(&app, 3);
+        return false;
     }
+    true
 }
 #[tauri::command]
 pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, terminal: bool) {
-    write_from_webview(app, move |app| task_reply(app, id, result, code, terminal));
+    queue_output(app, move |app| task_reply(app, id, result, code, terminal));
 }
 fn task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, terminal: bool) {
     if BRIDGE.get() != Some(&Bridge::Ready) {
@@ -524,7 +541,7 @@ pub fn mcp_reply(
         return;
     }
     milestone(Milestone::Reply);
-    write_from_webview(app, move |app| reply(app, id, output, failed));
+    queue_output(app, move |app| reply(app, id, output, failed));
 }
 fn reply(app: AppHandle, id: Value, output: Value, failed: bool) {
     if CALL.get().is_some_and(|c| !c.task) {

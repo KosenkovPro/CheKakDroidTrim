@@ -34,9 +34,26 @@ def main():
                                     clientInfo=dict(name="slow-reader", version="1")), id=1)
             assert "result" in json.loads(server.stdout.readline())
             send("notifications/initialized", {})
+            if "--eof" in sys.argv:
+                for number in range(2, 34):
+                    send("ping", {}, id=number)
+                server.stdin.close()
+                for number in range(2, 34):
+                    assert json.loads(server.stdout.readline()) == dict(jsonrpc="2.0", id=number, result={})
+                assert server.wait(timeout=10) == 0
+                print("PASS 32 ordered pings at EOF")
+                return
             send("tools/call", dict(name="packages", arguments=dict(limit=500)), id=2)
             first = server.stdout.read(1)
             assert first == b"{"
+            if "--stalled-eof" in sys.argv:
+                server.stdin.close()
+                assert server.wait(timeout=12) == 3
+                print("PASS EOF with unread output, exit code 3")
+                return
+            ping = "--ping" in sys.argv
+            if ping:
+                send("ping", {}, id=4)
             send("tools/call", dict(name="status", arguments={}), id=3)
             responsive = synced.wait(5)
             if "--disconnect" in sys.argv:
@@ -47,6 +64,8 @@ def main():
                 return
             page = first + server.stdout.readline()
             assert len(page) > 16384, len(page)
+            if ping:
+                assert json.loads(server.stdout.readline()) == dict(jsonrpc="2.0", id=4, result={})
             for expected, line in [(2, page), (3, server.stdout.readline())]:
                 reply = json.loads(line)
                 assert reply["id"] == expected and not reply["result"]["isError"]
@@ -55,7 +74,7 @@ def main():
             server.stdin.close()
             assert server.wait(timeout=10) == 0
             print("Page bytes", len(page), "status processed before drain", responsive)
-            assert responsive, "WebView blocked while the client paused stdout"
+            assert responsive, "Status failed to reach Synced while the client paused stdout"
         finally:
             timeout.cancel()
             if server.poll() is None:

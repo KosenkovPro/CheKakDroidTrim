@@ -484,6 +484,47 @@ pub fn run(
 mod tests {
     use super::*;
     #[test]
+    fn interrupted_sources_leave_gaps_until_two_valid_readings() {
+        struct Fixture(u32);
+        impl Transport for Fixture {
+            fn run(&mut self, args: &[&str]) -> R<String> {
+                match args.last().copied() {
+                    Some("/proc/stat") if self.0 == 1 => Err("Permission denied: private diagnostic".into()),
+                    Some("/proc/stat") => Ok(format!("cpu {} 0 0 0 0 0 0 0", self.0)),
+                    Some("/proc/net/dev") if self.0 == 1 => Ok("unexpected".into()),
+                    Some("/proc/net/dev") => Ok("Inter-| Receive | Transmit\n face |bytes |bytes\n eth0: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0".into()),
+                    Some("/proc/meminfo") => Ok("MemAvailable: 2048 kB".into()),
+                    _ => Err("unavailable".into()),
+                }
+            }
+        }
+        let mut old = counters(&mut Fixture(0), "test");
+        let mut rows = vec![];
+        for i in 1..=3 {
+            let (row, next) = sample(&mut Fixture(i), "test", &old, 1, None).unwrap();
+            if i < 3 {
+                assert_eq!(
+                    row["counterIssues"],
+                    json!({"cpuPct":"denied","rxKiBs":"malformed","txKiBs":"malformed"})
+                );
+                assert!(!row.to_string().contains("private diagnostic"));
+                for key in ["cpuPct", "rxKiBs", "txKiBs"] {
+                    assert!(row["missing"].as_array().unwrap().contains(&json!(key)));
+                    assert!(row["metrics"].get(key).is_none());
+                }
+            } else {
+                assert_eq!(row["counterIssues"], json!({}));
+            }
+            rows.push(row);
+            old = next;
+        }
+        let stats = summary(&rows);
+        assert_eq!(stats["cpuPct"]["median"], 100.);
+        assert_eq!(stats["rxKiBs"]["count"], 1);
+        assert_eq!(stats["rxKiBs"]["median"], 0.);
+        assert_eq!(stats["availableMiB"]["count"], 3);
+    }
+    #[test]
     fn package_metrics_require_complete_sources_and_exact_ownership() {
         let t = Target {
             package: "org.app".into(),

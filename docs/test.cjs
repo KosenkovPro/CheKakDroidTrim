@@ -361,6 +361,9 @@ const { chromium } = require("playwright-core"),
                   at: 1000 + i * 1100,
                   elapsedMs: 1100,
                   metrics: { cpuPct: n },
+                  counterIssues: n === null
+                    ? { cpuPct: "counterReset", rxKiBs: "denied", txKiBs: "<test>" }
+                    : undefined,
                   app: r.package
                     ? {
                         processes: [{ name: "<proc>", pid: 123, rssKiB: 128 }],
@@ -1520,6 +1523,22 @@ const { chromium } = require("playwright-core"),
     await page.waitForSelector(".perfGrid");
     assert.equal(await page.locator(".perfGraph circle").count(), 2);
     assert.equal(await page.locator(".perfGraph line").count(), 0);
+    const gapText = await page.innerText(".perfGrid");
+    assert.match(gapText, /Счётчик уменьшился · № 2/);
+    assert.match(gapText, /Нет доступа · № 2/);
+    assert.match(gapText, /Причина неизвестна · № 2/);
+    assert(!gapText.includes("<test>"));
+    assert.match(await page.evaluate(() => {
+      const saved = pref.en;
+      try {
+        pref.en = true;
+        return performancePanel({
+          summary: {}, samples: [{counterIssues: {cpuPct: "denied"}}],
+        });
+      } finally {
+        pref.en = saved;
+      }
+    }), /Access denied · № 1/);
     assert.equal(await page.locator("main test").count(), 0);
     await page.locator('[data-do="x:performance:history"]').last().click();
     await page.waitForSelector("#zperfBefore");

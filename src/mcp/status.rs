@@ -56,7 +56,7 @@ pub(super) fn emit(app: &AppHandle, mut event: Value) -> bool {
                 let ok = write_reply(io::stdout().lock(), &result).is_ok();
                 finish_cli(if ok { 5 } else { 3 });
             } else {
-                write_from_webview(handle, move |app| {
+                queue_output(handle, move |app| {
                     send(&app, result);
                 });
             }

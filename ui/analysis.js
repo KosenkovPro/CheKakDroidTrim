@@ -517,7 +517,28 @@ function performancePanel(data) {
         .join("") +
       history
     );
+  const causes = new Map([
+    ["denied", T("Нет доступа", "Access denied")],
+    ["unavailable", T("Источник недоступен", "Source unavailable")],
+    ["malformed", T("Неизвестный формат", "Unrecognized format")],
+    ["counterReset", T("Счётчик уменьшился", "Counter decreased")],
+    ["noTicks", T("Нет тактов CPU", "No CPU ticks")],
+    ["interfacesChanged", T("Изменился набор интерфейсов", "Interfaces changed")],
+    ["badInterval", T("Некорректный интервал", "Invalid interval")],
+    ["overflow", T("Переполнение счётчика", "Counter overflow")],
+  ]);
   const graph = (key, label) => {
+    const gaps = new Map();
+    data.samples.forEach((row, i) => {
+      const code = row.counterIssues?.[key];
+      if (!code || Number.isFinite(row.metrics?.[key])) return;
+      const reason = causes.get(code) ?? T("Причина неизвестна", "Unknown reason");
+      if (!gaps.has(reason)) gaps.set(reason, []);
+      gaps.get(reason).push(i + 1);
+    });
+    const notes = Array.from(gaps, ([reason, indices]) =>
+      "<p>" + reason + " · № " + indices.join(", ") + "</p>",
+    ).join("");
     const stats = data.summary[key];
     if (!stats)
       return (
@@ -525,6 +546,7 @@ function performancePanel(data) {
         label +
         " · " +
         T("Нет данных", "Unavailable") +
+        notes +
         "</div>"
       );
     let last = null;
@@ -591,7 +613,9 @@ function performancePanel(data) {
       fmt(stats.min) +
       " · max " +
       fmt(stats.max) +
-      "</small></div>"
+      "</small>" +
+      notes +
+      "</div>"
     );
   };
   return (
