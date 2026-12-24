@@ -11,7 +11,7 @@ for version in 1.6.0 1.6.1; do
         1.6.0) commit=dbc13487526ec32d1f6676a034b870b8a70a1bc8 ;;
         1.6.1) commit=387468e6fd052e31a3069793a4e9cd9b3595e4bc ;;
     esac
-    for suffix in "$cpu.deb" "$cpu.AppImage" "$(uname -m).rpm"; do
+    for suffix in "$cpu.deb" "$cpu.AppImage" "$(uname -m).rpm" "$cpu.flatpak"; do
         name="CheKakDroidTrim_${version}_$suffix"
         gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"
         gh attestation verify "$work/$name" --repo "$repo" --source-ref refs/heads/main \
@@ -62,3 +62,11 @@ for version in 1.6.0 1.6.1 1.6.0; do
     if [[ $operation == install ]]; then operation=upgrade; else operation=downgrade; fi
 done
 FEDORA
+sudo apt-get install -y flatpak dbus-x11
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user --noninteractive --no-related flathub org.gnome.Platform//50
+for version in 1.6.0 1.6.1 1.6.0; do
+    flatpak install --user --noninteractive --no-deps --bundle "$work/CheKakDroidTrim_${version}_$cpu.flatpak"
+    dbus-run-session -- python3 -I "$work/$version/packaging/check-reference.py" flatpak run --user store.chekak.droidtrim
+    echo "PASS $cpu Flatpak $version"
+done

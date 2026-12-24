@@ -7,6 +7,7 @@ on:
       - .github/workflows/package-transition.yml
       - packaging/windows/test-transition.ps1
       - packaging/linux/test-transition.sh
+      - packaging/macos/test-transition.sh
 permissions:
   contents: read
   attestations: read
@@ -24,6 +25,10 @@ jobs:
             cpu: amd64
           - os: ubuntu-22.04-arm
             cpu: arm64
+          - os: macos-15
+            cpu: aarch64
+          - os: macos-15-intel
+            cpu: x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -52,7 +57,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./packaging/windows/test-transition.ps1 -Architecture ${{ matrix.cpu }}
-      - name: Verify published binaries and test DEB, AppImage and RPM
+      - name: Verify published binaries and test DMG replacement
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/macos/test-transition.sh ${{ matrix.cpu }}
+      - name: Verify published binaries and test DEB, AppImage, RPM and Flatpak
         if: runner.os == 'Linux'
         env:
           GH_TOKEN: ${{ github.token }}
