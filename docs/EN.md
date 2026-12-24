@@ -231,6 +231,8 @@ This read-only inspection temporarily copies the APKs, checks the package paths 
 
 ## Restricting and restoring access
 
+In the `privacy_profile` plan and result, `identity.profileGeneration` holds the Android user serial. Both the confirmation and the saved permission or AppOps state include this number. A new profile cannot inherit rollback permissions from a previous user with the same ID. Legacy records without a serial support automatic rollback only for system user 0. Review other users' current permissions in Android settings.
+
 Open the privacy report and select Preview or Preview rollback. MCP and CLI expose privacy_profile. Specify serial, user, package, preset and action for the active device and profile. PowerShell 7 example
 
 ```powershell

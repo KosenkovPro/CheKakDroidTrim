@@ -76,6 +76,7 @@ fn reject_obsolete_restore() {
     };
     let token = |v: &Value| Some(v["digest"].as_str().unwrap().to_owned());
     let before = run(&mut t, dir, &d, req(false), None).unwrap();
+    assert_eq!(before["identity"]["profileGeneration"], 0);
     assert_eq!(before["identity"]["version"], "100");
     check(&mut t);
     assert_eq!(
@@ -146,6 +147,10 @@ fn secondary_background_rollback() {
     let token = |v: &Value| Some(v["digest"].as_str().unwrap().to_owned());
     let owner = observe(&mut t, &d, &req(0, false)).unwrap();
     let before = run(&mut t, dir, &d, req(10, false), None).unwrap();
+    let ids = identity::generations(&mut t, SERIAL).unwrap();
+    assert_eq!(before["identity"]["profileGeneration"], ids[&10]);
+    assert_eq!(owner["identity"]["profileGeneration"], ids[&0]);
+    assert_ne!(ids[&0], ids[&10]);
     assert_ne!(before["identity"]["uid"], owner["identity"]["uid"]);
     check(&mut t);
     assert_eq!(

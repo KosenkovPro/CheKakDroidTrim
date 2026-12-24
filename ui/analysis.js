@@ -964,6 +964,9 @@ function analysisPanel(data, raw) {
       esc(data.package) +
       " · #" +
       data.profile +
+      " · " +
+      T("Серийный номер профиля", "Profile serial") +
+      " " + esc(data.identity?.profileGeneration ?? "—") +
       "</p><p>" +
       esc(data.setting) +
       " · " +

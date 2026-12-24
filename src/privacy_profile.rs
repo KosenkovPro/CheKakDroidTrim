@@ -135,6 +135,10 @@ fn background(output: &str) -> R<&'static str> {
 fn observe(t: &mut impl Transport, d: &Scan, r: &Request) -> R<Value> {
     let p = &r.package;
     let user = r.user;
+    let generation = identity::generations(t, &d.serial)?
+        .get(&user)
+        .copied()
+        .ok_or("Missing profile identity")?;
     let build = d
         .props
         .get("ro.build.fingerprint")
@@ -178,7 +182,7 @@ fn observe(t: &mut impl Transport, d: &Scan, r: &Request) -> R<Value> {
         runtime(&lines, user, r.preset.name())?
     };
     Ok(
-        json!({"identity":{"serial":d.serial,"build":build,"package":p,"user":user,"uid":id,"version":version,"updated":updated,"preset":r.preset,"flags":flags},"state":state}),
+        json!({"identity":{"serial":d.serial,"build":build,"package":p,"user":user,"profileGeneration":generation,"uid":id,"version":version,"updated":updated,"preset":r.preset,"flags":flags},"state":state}),
     )
 }
 
@@ -250,7 +254,7 @@ pub fn run(
             .as_bytes(),
     );
     let file = dir.join(format!("privacy-{scope}.json"));
-    let saved: Option<Value> = if r.rollback {
+    let mut saved: Option<Value> = if r.rollback {
         Some(
             serde_json::from_slice(&fs::read(&file).map_err(|_| "No saved restriction")?)
                 .map_err(err)?,
@@ -259,6 +263,14 @@ pub fn run(
         None
     };
     let live = observe(t, d, &r)?;
+    if r.user == 0
+        && let Some(identity) = saved
+            .as_mut()
+            .and_then(|v| v.get_mut("identity"))
+            .and_then(Value::as_object_mut)
+    {
+        identity.entry("profileGeneration").or_insert(json!(0));
+    }
     let mut result = plan(&r, &live, saved.as_ref())?;
     let Some(expected) = digest else {
         return Ok(result);
@@ -274,6 +286,13 @@ pub fn run(
     }
     if stopped() {
         return Err("cancelled".into());
+    }
+    let ids = identity::generations(t, &d.serial)?;
+    if ids.get(&r.user).copied().map(u64::from) != live["identity"]["profileGeneration"].as_u64() {
+        return Err("Android profile was replaced".into());
+    }
+    if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert") {
+        return Err("Access revoked before privacy change".into());
     }
     let out = shell(t, &d.serial, &command(&r))?;
     if !out.trim().is_empty() {
@@ -314,6 +333,7 @@ mod tests {
     #[test]
     fn rechecks_live_plan_and_recovers_after_interrupted_verification() {
         struct Fake {
+            generation: u32,
             mode: &'static str,
             version: u32,
             writes: usize,
@@ -323,6 +343,10 @@ mod tests {
             fn run(&mut self, args: &[&str]) -> R<String> {
                 let cmd = args[3..].join(" ");
                 match cmd.as_str() {
+                    "dumpsys user | grep 'UserInfo.*serialNo='" => Ok(format!(
+                        "UserInfo{{10:Lab:10}} serialNo={}",
+                        self.generation
+                    )),
                     "pm list packages -U --user 10" => Ok("package:org.example uid:1010200".into()),
                     "dumpsys package org.example" => Ok(format!(
                         "Packages:\n  Package [org.example] (123):\n    versionCode={} minSdk=29\n    lastUpdateTime=2026-01-01\n    User 10: installed=true",
@@ -367,6 +391,7 @@ mod tests {
         profile.rows.insert("org.example".into(), Status::Enabled);
         d.users.push(profile);
         let mut fake = Fake {
+            generation: 42,
             mode: "allow",
             version: 1,
             writes: 0,
@@ -381,6 +406,14 @@ mod tests {
         let token = || Some(preview["digest"].as_str().unwrap().to_owned());
         assert!(call(&mut fake, false, token()).is_err());
         guard::change(dir, &d.serial, "advanced").unwrap();
+        fake.generation = 43;
+        assert!(
+            call(&mut fake, false, token())
+                .unwrap_err()
+                .contains("plan changed")
+        );
+        assert_eq!(fake.writes, 0);
+        fake.generation = 42;
         fake.version = 2;
         assert!(
             call(&mut fake, false, token())
@@ -392,6 +425,13 @@ mod tests {
         assert_eq!(call(&mut fake, false, token()).unwrap_err(), "offline");
         assert_eq!(fake.writes, 1);
         fake.disconnect = false;
+        fake.generation = 43;
+        assert_eq!(
+            call(&mut fake, true, None).unwrap_err(),
+            "Rollback identity or baseline changed"
+        );
+        assert_eq!(fake.writes, 1);
+        fake.generation = 42;
         fake.version = 2;
         assert!(call(&mut fake, true, None).is_err());
         fake.version = 1;
@@ -457,7 +497,8 @@ mod tests {
         ] {
             let mut r = request(preset);
             let (prior, next) = preset.values();
-            let before = json!({"identity":{"version":"1","user":10},"state":prior});
+            let before =
+                json!({"identity":{"version":"1","user":10,"profileGeneration":42},"state":prior});
             let after = json!({"identity":before["identity"],"state":next});
             let first = plan(&r, &before, None).unwrap();
             assert_eq!(first["to"], next);
@@ -470,6 +511,9 @@ mod tests {
             assert_eq!(reverse["to"], prior);
             assert_ne!(reverse["digest"], first["digest"]);
             let mut changed = after.clone();
+            changed["identity"]["profileGeneration"] = json!(43);
+            assert!(plan(&r, &changed, Some(&before)).is_err());
+            changed = after.clone();
             changed["identity"]["version"] = json!("2");
             assert!(plan(&r, &changed, Some(&before)).is_err());
             assert!(plan(&r, &after, Some(&after)).is_err());
