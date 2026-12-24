@@ -13,7 +13,11 @@ main({
     await slow;
     const elapsed = Date.now() - start;
     assert(elapsed >= 29000 && elapsed < 40000);
+    const retry = Date.now();
     assert.equal((await status()).policy, "read");
+    const recovered = Date.now() - retry;
+    assert(recovered >= 1900 && recovered < 10000);
+    console.log("PASS dropped status redelivered", recovered);
     await pause(6000);
     assert.deepEqual(await rpc("ping"), {});
     console.log(

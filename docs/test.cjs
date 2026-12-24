@@ -151,7 +151,15 @@ const { chromium } = require("playwright-core"),
                 throw Error("Unexpected APK operation " + a.job.op);
               return window.restoreFixture;
             }
+            if (cmd === "mcp_status_stage") {
+              if (a.synced) return true;
+              window.receipts ??= new Set();
+              if (window.receipts.has(a.token)) return false;
+              window.receipts.add(a.token);
+              return true;
+            }
             if (cmd === "mcp_reply") {
+              if (a.statusToken) window.statusReplies?.push(a.statusToken);
               window.lastReply = a;
               return;
             }
@@ -584,6 +592,16 @@ const { chromium } = require("playwright-core"),
       require("url").pathToFileURL(process.cwd() + "/ui/index.html").href,
     );
     await page.waitForSelector(".item", { timeout: 4000 });
+    assert.deepEqual(await page.evaluate(async () => {
+      window.statusReplies = [];
+      const request = (statusToken) => window.clientRequest({
+        payload: { id: 700, name: "status", args: {}, statusToken },
+      });
+      await Promise.all([request("1"), request("1")]);
+      await request("2");
+      await request("1");
+      return window.statusReplies;
+    }), ["1", "2"]);
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
     const key = (name) => page.keyboard.press(name);
     await require("./selection.cjs")(page);

@@ -59,6 +59,7 @@ pub(super) enum Milestone {
     Ready,
     Dispatch,
     Emitted,
+    Redelivery,
     Received,
     Synced,
     StatusTimeout,
@@ -579,12 +580,20 @@ fn task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, termi
     }
 }
 #[tauri::command]
-pub fn mcp_status_stage(synced: bool) {
+pub fn mcp_status_stage(synced: bool, token: Option<String>) -> bool {
+    if !synced
+        && !token
+            .and_then(|t| t.parse().ok())
+            .is_some_and(status::receive)
+    {
+        return false;
+    }
     milestone(if synced {
         Milestone::Synced
     } else {
         Milestone::Received
     });
+    true
 }
 #[tauri::command]
 pub fn mcp_reply(

@@ -14,11 +14,17 @@ with tempfile.TemporaryDirectory(dir=target) as tmp:
     shutil.copytree(root / "ui", ui)
     script = ui / "mcp.js"
     source = script.read_text(encoding="utf-8")
-    mark = 'if (p.statusToken) void invoke("mcp_status_stage", { synced: false });'
+    mark = 'if (p.statusToken) {'
     if source.count(mark) != 1:
         raise ValueError("Missing or repeated status handler")
     script.write_text(source.replace(mark,
-        'if (p.statusToken === "1") await new Promise(resolve => setTimeout(resolve,34000));'),
+        '''if (p.statusToken === "2" && !window.lost) {
+            window.lost = true;
+            return;
+        }
+        if (p.statusToken) {''').replace('if (!accepted) return;',
+        '''if (!accepted) return;
+        if (p.statusToken === "1") await new Promise(resolve => setTimeout(resolve,34000));'''),
         encoding="utf-8")
     cfg = folder / "slow.json"
     cfg.write_text(json.dumps({"identifier":"store.chekak.droidtrim.slow",

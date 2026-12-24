@@ -312,6 +312,13 @@ async function connectMcp(first) {
       return;
     }
     if (p.taskMethod) return receiveTask(p, first);
+    if (p.statusToken) {
+      const accepted = await invoke("mcp_status_stage", {
+        synced: false,
+        token: p.statusToken,
+      });
+      if (!accepted) return;
+    }
     activity.unshift({ time: new Date().toISOString(), name: p.name });
     activity.splice(100);
     if (p.task) return receiveTask(p, first);
@@ -330,7 +337,6 @@ async function connectMcp(first) {
       }
       if (p.name === "cancel") output = await cancelRequest();
       else {
-        if (p.statusToken) void invoke("mcp_status_stage", { synced: false });
         await first;
         if (p.statusToken) void invoke("mcp_status_stage", { synced: true });
         if (owned) {

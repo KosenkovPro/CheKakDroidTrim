@@ -1,0 +1,15 @@
+trim-bridge Configured 0ms
+trim-bridge Setup 574ms
+trim-bridge Navigation 589ms
+trim-bridge Loaded 635ms
+trim-bridge Ready 7724ms
+trim-bridge Dispatch 7993ms
+trim-bridge Emitted 7993ms
+trim-bridge Received 7995ms
+trim-bridge StatusTimeout 38004ms
+trim-bridge Redelivery 40013ms
+trim-bridge Synced 40019ms
+trim-bridge Reply 40021ms
+PASS dropped status redelivered 2016
+trim-bridge Synced 41997ms
+PASS timeout, second status, discarded late reply, ping 30014
