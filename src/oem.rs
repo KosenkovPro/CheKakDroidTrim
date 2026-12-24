@@ -231,7 +231,6 @@ pub fn catalog() -> Value {
 
 pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
     let mut evidence = json!({});
-    let mut matched = None;
     let mut signals = vec![];
     let mut missing = vec![];
     let mut unreadable = vec![];
@@ -248,7 +247,7 @@ pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
                     None
                 }
             })
-            .filter(|v| !matches!(v.trim(), "" | "?"))
+            .filter(|v| firmware::readable(v.split('/').next().unwrap_or_default()).is_some())
         else {
             missing.push(key);
             continue;
@@ -256,32 +255,45 @@ pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
         let brand = value.split('/').next().unwrap_or("").trim();
         let family = identify(brand);
         if let Some(f) = family {
-            matched.get_or_insert(f);
             families.insert(f.name);
             evidence[key] = json!(brand.to_ascii_lowercase());
         }
         signals.push(json!({"key":key,"value":brand,"family":family.map(|f|f.name)}));
     }
-    if matched.is_none() {
-        matched = FAMILIES.iter().find(|f| {
-            f.keys
-                .iter()
-                .any(|k| d.props.get(*k).is_some_and(|s| !s.is_empty() && s != "?"))
-        });
-    }
-    if let Some(f) = matched {
+    // Scan already collected a few skin properties. Probe the full allowlist
+    // only when there is no brand, otherwise read just the candidate families.
+    let mut skins = std::collections::BTreeSet::new();
+    let mut skin_errors = vec![];
+    for f in FAMILIES {
         for &k in f.keys {
-            if let Some(v) = d
-                .props
-                .get(k)
-                .cloned()
-                .or_else(|| shell(t, &d.serial, &format!("getprop {k}")).ok())
-                .filter(|v| !v.is_empty() && v != "?")
-            {
-                evidence[k] = json!(v)
+            let raw = if let Some(v) = d.props.get(k) {
+                v.clone()
+            } else if families.is_empty() || families.contains(f.name) {
+                match shell(t, &d.serial, &format!("getprop {k}")) {
+                    Ok(v) => v,
+                    Err(_) => {
+                        skin_errors.push(k);
+                        continue;
+                    }
+                }
+            } else {
+                continue;
+            };
+            if let Some(value) = firmware::readable(&raw) {
+                skins.insert(f.name);
+                evidence[k] = json!(value);
             }
         }
     }
+    let candidates = if families.is_empty() {
+        &skins
+    } else {
+        &families
+    };
+    let matched = FAMILIES
+        .iter()
+        .find(|f| candidates.len() == 1 && candidates.contains(f.name));
+    let mismatch = !families.is_empty() && !skins.is_subset(&families);
     let mut components = json!({});
     for p in d.users.iter().flat_map(|u| u.rows.keys()) {
         if let Some(reason) = component(p) {
@@ -289,14 +301,14 @@ pub fn detect(t: &mut impl Transport, d: &Scan) -> Value {
         }
     }
     let matches = signals.iter().filter(|v| v["family"].is_string()).count();
-    let basis = match (families.len(), matches, matched.is_some()) {
-        (0, _, false) => "unknown",
-        (0, _, true) => "firmwareProperty",
+    let basis = match (families.len(), matches, skins.len()) {
+        (0, _, 0) => "unknown",
+        (0, _, 1) => "firmwareProperty",
         (1, 1, _) => "single",
         (1, _, _) => "consistent",
         _ => "conflict",
     };
-    json!({"family":matched.map_or("Unknown",|f|f.name),"evidence":evidence,"prefixes":matched.map(|f|f.prefixes).unwrap_or_default(),"components":components,"signals":signals,"families":families,"conflict":families.len()>1,"basis":basis,"missing":missing,"unreadable":unreadable})
+    json!({"family":matched.map_or("Unknown",|f|f.name),"evidence":evidence,"prefixes":matched.map(|f|f.prefixes).unwrap_or_default(),"components":components,"signals":signals,"families":families,"conflict":candidates.len()>1,"firmwareFamilies":skins,"firmwareMismatch":mismatch,"firmwareUnreadable":skin_errors,"basis":basis,"missing":missing,"unreadable":unreadable})
 }
 fn identify(value: &str) -> Option<&'static Family> {
     let id = value.split('/').next()?.trim().to_ascii_lowercase();
@@ -326,7 +338,7 @@ pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
         }
         profiles.push(json!({"user":u.id,"complete":complete,"work":u.work,"issues":u.issues,"protected":protected,"roles":roles,"unavailableRoles":unavailable,"roleProbeSkipped":!complete}));
     }
-    json!({"firmware":firmware::read(t,d),"family":detected["family"],"signals":detected["signals"],"missing":detected["missing"],"unreadable":detected["unreadable"],"families":detected["families"],"conflict":detected["conflict"],"basis":detected["basis"],"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
+    json!({"firmware":firmware::read(t,d),"family":detected["family"],"firmwareFamilies":detected["firmwareFamilies"],"firmwareMismatch":detected["firmwareMismatch"],"firmwareUnreadable":detected["firmwareUnreadable"],"evidence":detected["evidence"],"signals":detected["signals"],"missing":detected["missing"],"unreadable":detected["unreadable"],"families":detected["families"],"conflict":detected["conflict"],"basis":detected["basis"],"profiles":profiles,"sdk":d.sdk,"scope":"OEM audit"})
 }
 
 #[cfg(test)]
@@ -336,7 +348,7 @@ mod tests {
     impl Transport for Stub {
         fn run(&mut self, a: &[&str]) -> R<String> {
             assert_eq!(a[3], "getprop");
-            Ok("test".into())
+            Ok(" UNKNOWN ".into())
         }
     }
     #[test]
@@ -405,6 +417,53 @@ mod tests {
         assert_eq!(detect(&mut Stub, &d)["family"], "Samsung");
         d.props.insert("ro.product.brand".into(), "HONOR".into());
         assert_eq!(detect(&mut Stub, &d)["family"], "Honor");
+    }
+    #[test]
+    fn ambiguous_sources_do_not_select_prefixes() {
+        let mut d = Scan::default();
+        for (k, v) in [
+            ("ro.product.brand", " NULL "),
+            ("ro.build.fingerprint", "unknown/sim"),
+            ("ro.build.version.oneui", " ? "),
+            ("ro.build.version.magic", " 8 "),
+            ("ro.oxygen.version", "15"),
+        ] {
+            d.props.insert(k.into(), v.into());
+        }
+        let v = detect(&mut Stub, &d);
+        assert_eq!(v["family"], "Unknown");
+        assert_eq!(v["signals"], json!([]));
+        assert_eq!(v["firmwareFamilies"], json!(["Honor", "OnePlus"]));
+        assert_eq!(v["evidence"]["ro.build.version.magic"], "8");
+        assert_eq!(v["basis"], "conflict");
+        assert_eq!(v["conflict"], true);
+        assert_eq!(v["prefixes"], json!([]));
+        d.props.insert("ro.product.brand".into(), "Samsung".into());
+        let v = detect(&mut Stub, &d);
+        assert_eq!(v["family"], "Samsung");
+        assert_eq!(v["firmwareMismatch"], true);
+        d.props
+            .insert("ro.product.vendor.brand".into(), "Honor".into());
+        let v = detect(&mut Stub, &d);
+        assert_eq!(v["family"], "Unknown");
+        assert_eq!(v["prefixes"], json!([]));
+    }
+    #[test]
+    fn fallback_reads_uncached_markers_and_reports_failures() {
+        struct Skin;
+        impl Transport for Skin {
+            fn run(&mut self, a: &[&str]) -> R<String> {
+                match a[4] {
+                    "ro.oxygen.version" => Ok("15".into()),
+                    "ro.mi.os.version.name" => Err("denied".into()),
+                    _ => Ok(String::new()),
+                }
+            }
+        }
+        let v = audit(&mut Skin, &Scan::default());
+        assert_eq!(v["basis"], "firmwareProperty");
+        assert_eq!(v["family"], "OnePlus");
+        assert_eq!(v["firmwareUnreadable"], json!(["ro.mi.os.version.name"]));
     }
     #[test]
     fn protect_exact_ids_only() {

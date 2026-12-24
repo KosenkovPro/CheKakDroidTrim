@@ -925,6 +925,10 @@ async function main() {
         "basis",
         "conflict",
         "families",
+        "firmwareFamilies",
+        "firmwareMismatch",
+        "firmwareUnreadable",
+        "evidence",
         "missing",
         "unreadable",
       ]) {

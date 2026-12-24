@@ -1378,11 +1378,22 @@ const { chromium } = require("playwright-core"),
         },
         "",
       );
+      const wasEnglish = pref.en;
+      pref.en = true;
+      const mixed = analysisPanel({
+        family: "Unknown", components: {}, packages: [], evidence: {},
+        families: ["Samsung","Google"], conflict: true, basis: "conflict",
+      }, "");
+      pref.en = wasEnglish;
       const audit = analysisPanel(
         {
           scope: "OEM audit",
           basis: "conflict",
-          family: "Samsung",
+          family: "Unknown",
+          families: ["Samsung", "Google"],
+          firmwareFamilies: ["Honor"],
+          firmwareMismatch: true,
+          firmwareUnreadable: ["<test>"],
           signals: [{ key: "vendor", value: "<test>", family: "Google" }],
           profiles: [
             {
@@ -1537,8 +1548,13 @@ const { chromium } = require("playwright-core"),
           "",
         ).includes("x:dex_methods:target:0"),
         ![index, compare].some((v) => /<bad>|<script>/.test(v)),
-        audit.includes("Разные семейства"),
-        !audit.includes("<test>"),
+        audit.includes("Разные семейства") &&
+          audit.includes("Samsung, Google") &&
+          audit.includes("Подсказки по префиксам отключены") &&
+          audit.includes("Honor") &&
+          audit.includes("расходятся") &&
+          audit.includes(esc("<test>")),
+        !audit.includes("<test>") && mixed.includes("Package prefix hints are disabled"),
         offlineKit,
         offlineCatalog,
         versions.includes("x:archive_transfer:export:123") &&

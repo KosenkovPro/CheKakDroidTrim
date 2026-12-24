@@ -221,13 +221,27 @@ fn matrix() {
                 };
                 let d = scan(&mut replay, &serial).unwrap();
                 let result = oem::audit(&mut replay, &d);
-                assert_eq!(result["family"], family);
                 let (basis, keys) = match identity {
                     Identity::All => ("consistent", oem::IDENTITY.to_vec()),
                     Identity::Single(key) => ("single", vec![key]),
                     Identity::Pair(a, b, true) => ("conflict", vec![a, b]),
                     Identity::Pair(a, b, false) => ("consistent", vec![a, b]),
                 };
+                assert_eq!(
+                    result["family"],
+                    if basis == "conflict" {
+                        "Unknown"
+                    } else {
+                        family
+                    }
+                );
+                assert!(
+                    result["families"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|v| v == family)
+                );
                 assert_eq!(result["conflict"], basis == "conflict");
                 assert_eq!(result["basis"], basis);
                 assert_eq!(

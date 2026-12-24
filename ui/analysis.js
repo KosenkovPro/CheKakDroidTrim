@@ -1025,6 +1025,35 @@ function archiveSelectionReason(code) {
     ? T(...messages[code]) + " · <code>" + esc(code) + "</code>"
     : esc(code);
 }
+function oemWarnings(data) {
+  const hints = [];
+  if (data.conflict) {
+    hints.push(
+      T(
+        "Разные семейства в разделах прошивки. Подсказки по префиксам отключены.",
+        "Mixed firmware families. Package prefix hints are disabled.",
+      ) + " " + (data.families || []).join(", "),
+    );
+  }
+  if (data.firmwareMismatch)
+    hints.push(T(
+      "Признаки оболочки расходятся с маркой устройства.",
+      "Skin properties differ from the device brand.",
+    ));
+  if (data.firmwareUnreadable?.length)
+    hints.push(
+      T("Не удалось прочитать", "Could not read") +
+        " · " + data.firmwareUnreadable.join(", "),
+    );
+  return (
+    (data.firmwareFamilies?.length
+      ? "<p>" + T("Признаки оболочки", "Skin indicators") + " · " +
+        esc(data.firmwareFamilies.join(", ")) + "</p>"
+      : "") +
+    hints.map((hint) => '<p class="warn">' + esc(hint.trim()) + "</p>").join("")
+  );
+}
+
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
   if (data?.mode === "compare_packages") return comparisonPanel(data) + detail;
@@ -2677,14 +2706,10 @@ function analysisPanel(data, raw) {
       esc(data.family) +
       "</h3>" +
       firmwarePanel(data.firmware) +
+      oemWarnings(data) +
       "<p>" +
       esc(basis) +
       "</p>" +
-      (data.conflict
-        ? '<p class="warn">' +
-          T("Разные семейства в разделах прошивки", "Mixed firmware families") +
-          "</p>"
-        : "") +
       (data.missing?.length
         ? "<p>" +
           T("Нет сведений", "Missing") +
@@ -2766,6 +2791,7 @@ function analysisPanel(data, raw) {
       esc(data.family) +
       "</h3>" +
       firmwarePanel(data.firmware) +
+      oemWarnings(data) +
       "<p>" +
       esc(basis) +
       " · " +

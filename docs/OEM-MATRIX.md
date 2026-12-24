@@ -34,3 +34,15 @@ node docs/mcp-lab.cjs --oem-only
 Итого 9 360 комбинаций по 36 семействам, 28 080 прогонов на трёх наборах ответов. Предварительные прогоны меньшей матрицы в сумму не включены. Проверка не подтверждает работу на серийных прошивках и не моделирует установку OTA.
 
 В лабораторной сборке проверены три команды OEM через CLI на каждом AVD. На Api36 через MCP проверены sync, oem_catalog, oem_profile и oem_audit, а также соответствие списка из 70 инструментов схеме. Без подключений CLI вернул 36 семейств. Edge проверил доступность кнопки без устройства, экранирование разметки и отображение конфликта. Полный прогон всех команд MCP ещё предстоит.
+
+## Противоречивые признаки
+
+В отчётах `oem_profile` и `oem_audit` поле `families` перечисляет семейства, найденные по марке, производителю и отпечаткам разделов. Если найдено несколько, `family` равно `Unknown`, `basis` равно `conflict`, а `prefixes` в профиле пуст. Защита по ролям и точным идентификаторам остаётся в силе. Значения `unknown`, `null`, `?` и пробельные строки не считаются свидетельством.
+
+В `firmwareFamilies` попадают признаки оболочки из базового сканирования и свойств найденных семейств. При отсутствии распознанной марки проверяются ключи всех семейств из `oem_catalog`. Допускается только одно семейство для вывода по свойству оболочки. Несколько совпадений дают конфликт. Поле `firmwareMismatch` предупреждает о признаках другой оболочки без подмены известной марки. `firmwareUnreadable` перечисляет ошибки дополнительных запросов. Это ограниченная выборка свойств.
+
+Проверена лабораторная сборка Windows x64 SHA-256 `39A6CE5D0440F11C80FA3FA9D7121E7E3BF08335AE5CF70531583785E0305F5C`. На Api36 с двумя профилями CLI и MCP вернули Google, восемь согласованных сигналов и пустой список оболочек. Через `node docs/mcp-lab.cjs --oem-only` сверены также доказательства, ошибки чтения и отчёты по снимкам. Из 9 360 симуляций 4 032 конфликтных варианта проверяют отказ от выбора первого семейства. Edge проверил предупреждения на обоих языках. Это повтор только на API 36.
+
+### Mixed OEM signals
+
+Both reports return `family: "Unknown"` when several brands disagree or fallback skin indicators are ambiguous. The profile then has no prefix hints. Exact component and role safeguards still apply. Inspect `families`, `firmwareFamilies`, `firmwareMismatch`, `firmwareUnreadable` and `evidence` before drawing conclusions. Only the fallback probes the entire catalog of skin keys. The API 36 replay covers 36 simulated families, including 4,032 conflicting cases. The emulator itself reported Google.
