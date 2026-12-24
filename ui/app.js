@@ -26,6 +26,7 @@ let serial = "",
   stale = false,
   op = 0,
   phase = "",
+  transferProgress = null,
   tab = 0,
   cats = [],
   selected = new Set(),
@@ -146,6 +147,7 @@ async function task(fn) {
     if (mcpActive !== null) throw e;
   } finally {
     busy = false;
+    transferProgress = null;
     waiting = false;
     render();
   }
@@ -787,8 +789,32 @@ function details() {
       .join("") || T("Нет описания", "No description")) +
     `<p class="warn">${r.unsafe && !opts().expert ? T("Нужен экспертный режим", "Expert mode required") : T("Оценка не гарантирует безопасность. Может потребоваться замена.", "Ratings cannot guarantee safety. A replacement may be required.")}</p><div class="row">${buttons([r], "single")}</div><textarea id="note" placeholder="${T("Личная заметка", "Local note")}">${esc(localStorage["note:" + r.p])}</textarea>`;
 }
+function transferLabel(e) {
+  const name = e.transfer === "import" ? T("Импорт", "Import") : T("Экспорт", "Export");
+  const stage = {
+    prepare: T("Подготовка", "Preparing"),
+    choose: T("Выбор файла", "Choosing file"),
+    lock: T("Проверка блокировки", "Checking lock"),
+    stage: T("Чтение копии", "Reading backup"),
+    open: T("Открытие файла", "Opening file"),
+    unlock: T("Проверка пароля", "Unlocking archive"),
+    unpack: T("Расшифровка и распаковка", "Decrypting and unpacking"),
+    verify: T("Проверка частей APK", "Verifying APK parts"),
+    metadata: T("Чтение метаданных", "Reading metadata"),
+    store: T("Сохранение в архив", "Saving to archive"),
+    encrypt: T("Шифрование и запись", "Encrypting and saving"),
+  }[e.stage] || e.stage;
+  const status = {
+    ok: T("Готово", "Done"),
+    failed: T("Ошибка", "Failed"),
+    cancelled: T("Отменено", "Cancelled"),
+  }[e.status];
+  return [name, stage, status, e.ms + T(" мс", " ms")].filter(Boolean).join(" · ");
+}
 function logLine(v) {
   const e = v.entry;
+  if (e.transfer)
+    return "<pre>" + esc(new Date(v.time).toLocaleString() + " · " + transferLabel(e)) + "</pre>";
   const head = new Date(v.time).toLocaleString() + " · " + v.serial + " · ";
   if (!e.stage) return "<pre>" + esc(head + JSON.stringify(e)) + "</pre>";
   const reason =
@@ -1754,7 +1780,7 @@ async function start() {
     },
   );
   await window.__TAURI__.event.listen("progress", ({ payload: v }) => {
-    if (v.id !== op || v.serial !== serial) return;
+    if (v.id !== op || (v.entry.transfer ? !busy : v.serial !== serial)) return;
     if (v.entry.goal && v.entry.result.Ok) {
       const g = v.entry.goal,
         u = d.users.find((x) => x.id === g.user);
@@ -1768,7 +1794,8 @@ async function start() {
     events.push(v);
     if (events.length > 1500) events.shift();
     let e = v.entry;
-    phase = e.stage
+    if (e.transfer) transferProgress = e;
+    phase = e.transfer ? transferLabel(e) : e.stage
       ? e.stage + " · " + e.ms + " ms · " + e.lines + " · " + e.status
       : e.goal.package + " · " + JSON.stringify(e.result);
     taskProgress(phase);

@@ -225,7 +225,8 @@ fn dispatch_job(app: AppHandle, id: u64, serial: String, job: Job) -> R<Value> {
     let s = serial.as_str();
     let adb_path = path();
     let event = |v: Value| {
-        let v = json!({"id":id,"serial":s,"time":now(),"entry":v});
+        let serial = if v.get("transfer").is_some() { "" } else { s };
+        let v = json!({"id":id,"serial":serial,"time":now(),"entry":v});
         let _ = app.emit("progress", &v);
         let _ = log(&dir, &v);
     };

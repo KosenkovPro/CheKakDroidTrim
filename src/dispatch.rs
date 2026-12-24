@@ -265,8 +265,7 @@ pub(super) fn run(
         return Ok(report);
     }
     if let Job::Transfer { request } = job {
-        let _lease = acquire_device(dir)?;
-        return transfer::run(dir, s, request);
+        return transfer::run(dir, s, request, event);
     }
     if let Job::RecoveryKit {
         user,

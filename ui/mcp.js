@@ -45,6 +45,7 @@ const overview = () => ({
   awaitingConfirmation: clientConfirmation() && $("dialog").open,
   confirmationStage: clientConfirmation() && $("dialog").open ? $("dialog").confirmStage : null,
   phase,
+  ...(typeof transferProgress !== "undefined" && transferProgress ? { transferProgress } : {}),
   tab,
   settings: {
     en: !!pref.en,

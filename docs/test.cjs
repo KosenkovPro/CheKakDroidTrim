@@ -114,6 +114,7 @@ const { chromium } = require("playwright-core"),
         event: {
           listen: async (name, handler) => {
             if (name === "mcp-request") window.clientRequest = handler;
+            if (name === "progress") window.progressEvent = handler;
             if (name === "safe-confirm") window.safeConfirm = handler;
           },
         },
@@ -387,6 +388,14 @@ const { chromium } = require("playwright-core"),
                   topRss: [{ name: "<test>", pid: 1, rssKiB: 1024 }],
                 })),
               };
+            }
+            if (cmd === "run" && a.job.kind === "Transfer") {
+              if (a.job.request.action !== "import") throw Error("Unexpected transfer");
+              const entry = {transfer:"import", stage:"unlock", status:"running", ms:120};
+              window.progressEvent({payload:{id:a.id, serial:"", time:Date.now(), entry}});
+              return new Promise(resolve => {
+                window.finishTransfer = () => resolve({mode:"archive_transfer",action:"import"});
+              });
             }
             if (cmd === "run" && a.job.kind === "PrivacyProfile") {
               if (a.job.digest) window.privacyWrite = a.job.digest;
@@ -1992,6 +2001,41 @@ const { chromium } = require("playwright-core"),
     await page.click("dialog [data-do=no]");
     await page.waitForFunction(() => !busy);
     assert.equal(await secretFields.count(), 0);
+    await page.evaluate(() => {
+      window.remote = window.clientRequest({payload: {
+        id: 488, name: "archive_transfer", args: {serial:"offline-lab", user:0, package:"org.example.app0002",action:"import"},
+      }});
+    });
+    await secretFields.first().fill("transfer-test-value");
+    await page.click("dialog [data-do=yes]");
+    await page.waitForFunction(() => !!window.finishTransfer);
+    assert.equal(await secretFields.count(), 0);
+    const during = await page.evaluate(async () => {
+      window.progressEvent({payload:{id:op-1,serial:"",entry:{transfer:"import",stage:"store"}}});
+      await window.clientRequest({payload:{id:489,name:"status",args:{}}});
+      const result = window.lastReply.output;
+      const prior = pref.en;
+      pref.en = true;
+      const english = logLine(events.at(-1));
+      pref.en = false;
+      const russian = logLine(events.at(-1));
+      pref.en = prior;
+      return [result, english, russian, JSON.stringify(events.at(-1))];
+    });
+    assert.equal(during[0].busy, true);
+    assert.deepEqual(during[0].transferProgress, {transfer:"import",stage:"unlock",status:"running",ms:120});
+    assert.match(during[0].phase, /Проверка пароля|Unlocking archive/);
+    assert.match(during[1], /Unlocking archive/);
+    assert.match(during[2], /Проверка пароля/);
+    assert(!JSON.stringify(during).includes("transfer-test-value"));
+    assert(!during[3].includes("offline-lab"));
+    await page.evaluate(async () => {
+      window.finishTransfer();
+      await window.remote;
+      delete window.finishTransfer;
+    });
+    assert.equal(await page.evaluate(() => overview().transferProgress), undefined);
+    console.log("PASS offline import stage, stale event, status, RU/EN and redaction");
     await page.click('[data-do="x:analyze_device"]');
     await page.waitForSelector("#result");
     await page.click('[data-do="x:close"]');

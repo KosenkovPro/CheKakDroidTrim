@@ -166,6 +166,7 @@ fn unpack(input: impl Read, stage: &Path, serial: &str, user: u32, p: &str) -> R
     Ok(m)
 }
 
+#[cfg(test)]
 fn open(
     input: impl Read,
     stage: &Path,
@@ -173,6 +174,18 @@ fn open(
     user: u32,
     p: &str,
     secret: SecretString,
+) -> R<Value> {
+    open_reported(input, stage, serial, user, p, secret, || Ok(()))
+}
+
+fn open_reported(
+    input: impl Read,
+    stage: &Path,
+    serial: &str,
+    user: u32,
+    p: &str,
+    secret: SecretString,
+    unlocked: impl FnOnce() -> R<()>,
 ) -> R<Value> {
     let decrypt =
         age::Decryptor::new_buffered(BufReader::new(input)).map_err(|_| "Invalid age archive")?;
@@ -184,6 +197,7 @@ fn open(
     let reader = decrypt
         .decrypt(std::iter::once(&key as &dyn age::Identity))
         .map_err(|_| "Wrong passphrase or damaged archive")?;
+    unlocked()?;
     unpack(reader, stage, serial, user, p)
 }
 
@@ -274,7 +288,61 @@ fn publish_named(
     Ok((token, path))
 }
 
-pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
+pub fn run(dir: &Path, serial: &str, r: Request, event: &dyn Fn(Value)) -> R<Value> {
+    run_with_picker(dir, serial, r, event, || {
+        rfd::FileDialog::new()
+            .add_filter("CheKakDroidTrim", &["age"])
+            .pick_file()
+    })
+}
+
+fn run_with_picker(
+    dir: &Path,
+    serial: &str,
+    r: Request,
+    event: &dyn Fn(Value),
+    pick: impl FnOnce() -> Option<PathBuf>,
+) -> R<Value> {
+    let action = match r.action.as_str() {
+        "export" => "export",
+        "import" => "import",
+        _ => return Err("Invalid transfer arguments".into()),
+    };
+    // Report only fixed labels and elapsed time. Errors can include paths.
+    let start = std::time::Instant::now();
+    let report = |stage: &'static str, status: &str| {
+        event(
+            json!({"transfer":action,"stage":stage,"ms":start.elapsed().as_millis(),"status":status}),
+        );
+    };
+    let current = std::cell::Cell::new("prepare");
+    let step = |stage| {
+        current.set(stage);
+        report(stage, "running");
+        if stopped() {
+            Err("cancelled".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    let result = execute(dir, serial, r, pick, &step);
+    let status = match &result {
+        Ok(_) => "ok",
+        Err(e) if e == "cancelled" => "cancelled",
+        Err(_) => "failed",
+    };
+    report(current.get(), status);
+    result
+}
+
+fn execute(
+    dir: &Path,
+    serial: &str,
+    r: Request,
+    pick: impl FnOnce() -> Option<PathBuf>,
+    step: &dyn Fn(&'static str) -> R<()>,
+) -> R<Value> {
+    step("prepare")?;
     let secret = SecretString::from(r.passphrase);
     let user = r.user;
     let p = &r.package;
@@ -287,12 +355,17 @@ pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
     match r.action.as_str() {
         "export" if r.transfer_id.is_none() => {
             let id = r.archive_id.as_deref().ok_or("Select an archive ID")?;
+            step("lock")?;
+            let _lease = acquire_device(dir)?;
+            step("stage")?;
             let saved = vault::portable_stage(dir, serial, user, p, id, stage)?;
+            step("verify")?;
             let checked = archive::check_parts(stage, p, parts(&saved)?.len())?;
             let mut m = json!({"format":FORMAT,"device":hash(serial.as_bytes()),"profile":user,"package":p,"fingerprint":saved["fingerprint"],"source":id,"files":saved["files"]});
             if let Some(generation) = vault::saved_generation(&saved)? {
                 m["profileGeneration"] = json!(generation);
             }
+            step("encrypt")?;
             let (token, path) = publish(&exports, |file| seal(file, stage, &m, secret))?;
             Ok(
                 json!({"mode":"archive_transfer","action":"export","archiveId":id,"transferId":token,"path":path,"package":p,"profileGeneration":m["profileGeneration"],"files":m["files"],"verification":checked}),
@@ -301,23 +374,32 @@ pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
         "import" if r.archive_id.is_none() => {
             let path = match r.transfer_id {
                 Some(token) => exports.join(filename(&token)?),
-                None => rfd::FileDialog::new()
-                    .add_filter("CheKakDroidTrim", &["age"])
-                    .pick_file()
-                    .ok_or("cancelled")?,
+                None => {
+                    step("choose")?;
+                    pick().ok_or("cancelled")?
+                }
             };
+            step("lock")?;
+            let _lease = acquire_device(dir)?;
+            step("open")?;
             if !fs::symlink_metadata(&path).map_err(err)?.is_file() {
                 return Err("Expected regular input file".into());
             }
             let mut input = Hashed(fs::File::open(&path).map_err(err)?, Sha256::new());
-            let m = open(&mut input, stage, serial, user, p, secret)?;
+            step("unlock")?;
+            let m = open_reported(&mut input, stage, serial, user, p, secret, || {
+                step("unpack")
+            })?;
+            step("verify")?;
             let checked = archive::check_parts(stage, p, parts(&m)?.len())?;
+            step("metadata")?;
             let meta = lab::metadata(&stage.join("0.apk"))?;
             let mut v = json!({"package":p,"profile":user,"files":m["files"],"fingerprint":m["fingerprint"],"metadata":meta});
             if let Some(generation) = vault::saved_generation(&m)? {
                 v["profileGeneration"] = json!(generation);
             }
             let key = format!("{:x}", input.1.finalize());
+            step("store")?;
             let replayed =
                 vault::import_once(&vault::root(dir, serial, user, p), stage, &mut v, &key)?;
             Ok(
@@ -331,6 +413,53 @@ pub fn run(dir: &Path, serial: &str, r: Request) -> R<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn picker_runs_outside_device_lock_and_trace_excludes_input() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let events = std::cell::RefCell::new(Vec::new());
+        let observer = |v| events.borrow_mut().push(v);
+        let request = || {
+            serde_json::from_value(json!({
+                "action":"import","user":10,"package":"example.secret","passphrase":"private value"
+            }))
+            .unwrap()
+        };
+        let run = |picker: &dyn Fn() -> Option<PathBuf>| {
+            run_with_picker(dir, "private serial", request(), &observer, picker)
+        };
+        assert_eq!(
+            run(&|| {
+                let _other = acquire_device(dir).unwrap();
+                None
+            })
+            .unwrap_err(),
+            "cancelled"
+        );
+        let trace = events.take();
+        assert_eq!(trace.len(), 3);
+        assert_eq!(trace[1]["stage"], "choose");
+        assert_eq!(trace[2]["status"], "cancelled");
+        let path = dir.join("private filename");
+        let lock = acquire_device(dir).unwrap();
+        assert!(
+            run(&|| Some(path.clone()))
+                .unwrap_err()
+                .contains("device lock")
+        );
+        let trace = events.take();
+        assert_eq!(trace.last().unwrap()["stage"], "lock");
+        drop(lock);
+        fs::write(&path, b"private input").unwrap();
+        assert!(run(&|| Some(path.clone())).is_err());
+        let trace = events.take();
+        assert_eq!(trace.last().unwrap()["stage"], "unlock");
+        assert_eq!(trace.last().unwrap()["status"], "failed");
+        let encoded = json!(trace).to_string();
+        assert!(!encoded.contains("private") && !encoded.contains("secret"));
+        assert!(!dir.join("apk").exists());
+    }
+
     fn fixture() -> Value {
         json!({"format":FORMAT,"device":hash(b"lab"),"profile":10,"package":"example.test","files":[
         {"name":"0.apk","bytes":4,"sha256":hash(b"base")},{"name":"1.apk","bytes":5,"sha256":hash(b"split")}]})

@@ -433,6 +433,8 @@ Set TRIM_BRIDGE_TRACE=1 for one run and capture stderr separately from stdout. E
 
 ### Interrupted backup transfers
 
+During archive_transfer, status exposes transferProgress from the first event until completion. The transfer, stage, status and ms fields record the direction, stage, outcome and elapsed milliseconds at each event. Use history through MCP or `--call history '{}'` to see the last recorded stage. Transfer events omit the serial, package, password, path and error text. The choose stage waits for a native file picker without holding the cross-process device lock. Close the picker after requesting cancellation. Import stages include unlock, unpack, verify, metadata and store. A repeated import reports replayed.
+
 archive_transfer publishes a .tar.age export after encryption and file synchronization. Linux uses unnamed temporary storage when supported. A fallback .trim-export-*.partial file may remain after a forced exit on other filesystems or platforms. Do not rename or rely on it as a valid backup. After freeing space, retry the export. For import retries, select the same encrypted file so that the app can recognize a completed import.
 
 ### APKM inspection

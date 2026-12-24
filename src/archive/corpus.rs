@@ -517,7 +517,40 @@ fn encrypted_split_transfer_replay() {
         let request = serde_json::from_value(json!({"action":action,"user":user,"package":PACKAGE,
             "archiveId":archive,"transferId":token,"passphrase":"test-only local transfer"}))
         .unwrap();
-        crate::transfer::run(dir, DEVICE, request)
+        let trace = std::cell::RefCell::new(vec![]);
+        let result = crate::transfer::run(dir, DEVICE, request, &|v| trace.borrow_mut().push(v));
+        let trace = trace.into_inner();
+        for entry in &trace {
+            assert_eq!(entry["transfer"], action);
+            assert_eq!(entry.as_object().unwrap().len(), 4);
+        }
+        assert!(
+            trace
+                .windows(2)
+                .all(|pair| pair[0]["ms"].as_u64() <= pair[1]["ms"].as_u64())
+        );
+        if result.is_ok() {
+            let stages = trace
+                .iter()
+                .filter(|v| v["status"] == "running")
+                .map(|v| v["stage"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            if action == "export" {
+                assert_eq!(stages, ["prepare", "lock", "stage", "verify", "encrypt"]);
+            } else {
+                assert_eq!(
+                    stages,
+                    [
+                        "prepare", "lock", "open", "unlock", "unpack", "verify", "metadata",
+                        "store"
+                    ]
+                );
+            }
+            assert_eq!(trace.last().unwrap()["status"], "ok");
+        } else {
+            assert_eq!(trace.last().unwrap()["status"], "failed");
+        }
+        result
     };
     let null = Value::Null;
     let export = transfer("export", 10, &saved["archiveId"], &null).unwrap();
