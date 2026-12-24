@@ -310,7 +310,9 @@ fn valid_apk_path(x: &str) -> bool {
 // serial and file; never restart the ADB server or repeat a mutation.
 fn retry_digest(t: &mut impl Transport, s: &str, remote: &str) -> R<String> {
     let command = format!("sha256sum {remote}");
-    for delay in [0, 150, 400, 900] {
+    let mut offline = false;
+    let mut last = String::new();
+    for delay in [0, 150, 400, 900, 1500, 2000] {
         for _ in 0..delay / 50 {
             if stopped() {
                 return Err("cancelled".into());
@@ -321,7 +323,13 @@ fn retry_digest(t: &mut impl Transport, s: &str, remote: &str) -> R<String> {
             return Err("cancelled".into());
         }
         match shell(t, s, &command) {
-            Err(e) if e == "offline" => continue,
+            Err(e) if e == "offline" => {
+                offline = true;
+                last = e;
+            }
+            // ADB 37 may briefly drop an offline AVD from its device list.
+            // An initial missing file/device is not evidence of this transition.
+            Err(e) if offline && s.starts_with("emulator-") && e == "not found" => last = e,
             Err(e) => return Err(e),
             Ok(output) => {
                 let digest = output.split_whitespace().next().unwrap_or_default();
@@ -332,7 +340,7 @@ fn retry_digest(t: &mut impl Transport, s: &str, remote: &str) -> R<String> {
             }
         }
     }
-    Err("offline".into())
+    Err(last)
 }
 pub(super) fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Path) -> R<()> {
     if !valid_apk_path(remote) {
@@ -480,7 +488,8 @@ mod apk_tests {
                 assert_eq!(&a[2..], ["shell", "sha256sum", "/system/base.apk"]);
                 self.probes += 1;
                 match self.status {
-                    "recover" if self.probes == 1 => Err("offline".into()),
+                    "recover" if self.probes <= 2 => Err("offline".into()),
+                    "recover" if self.probes == 3 => Err("not found".into()),
                     "recover" => Ok(format!("{}  /system/base.apk", hash(b"complete"))),
                     "invalid" => Ok("bad  /system/base.apk".into()),
                     other => Err(other.into()),
@@ -489,8 +498,9 @@ mod apk_tests {
         }
         let dir = tempfile::tempdir().unwrap();
         for (status, probes) in [
-            ("recover", 2),
-            ("offline", 4),
+            ("recover", 4),
+            ("offline", 6),
+            ("not found", 1),
             ("invalid", 1),
             ("denied", 1),
             ("cancelled", 1),

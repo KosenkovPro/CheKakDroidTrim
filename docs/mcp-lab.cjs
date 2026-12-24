@@ -81,6 +81,28 @@ function guard() {
 }
 guard();
 const exe = process.env.TRIM_COVERAGE_EXE || "target/lab.exe";
+// Optional fresh Windows fixture for the full run. Test policy escalation
+// separately. Keep every operation's local confirmation in this run.
+const fresh = process.env.TRIM_FULL_TEST !== undefined;
+if (fresh) {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  assert.equal(process.platform, "win32");
+  assert.equal(process.argv.length, 2);
+  assert.equal(process.env.TRIM_FULL_TEST, serial);
+  const id = JSON.parse(process.env.TAURI_CONFIG).identifier;
+  assert.match(id, /^store\.chekak\.droidtrim\.fulltest\d+$/);
+  assert(fs.readFileSync(exe).includes(Buffer.from(id)));
+  const root = path.join(process.env.LOCALAPPDATA, id);
+  fs.mkdirSync(root);
+  const key = require("node:crypto").createHash("sha256").update(serial).digest("hex");
+  const mode = path.join(root, "mode-" + key);
+  fs.writeFileSync(mode, "advanced", { flag: "wx" });
+  process.on("exit", () => {
+    if (fs.readFileSync(mode, "utf8") === "advanced") fs.writeFileSync(mode, "read");
+  });
+  console.log("Fresh fixture, advanced preset. Policy upgrades excluded.");
+}
 const app = spawn(exe, ["--mcp"], {
   stdio: ["pipe", "pipe", "inherit"],
 });
@@ -1823,9 +1845,13 @@ async function main() {
   const path = await tool("snapshot", { action: "save", serial });
   const id = require("node:path").basename(path);
   assert((await tool("snapshot", { action: "list", serial })).includes(id));
-  await tool("policy", { mode: "read", serial });
-  assert.equal((await tool("preview", target)).applicable.length, 0);
-  assert.equal((await tool("policy", { mode: "safe", serial })).mode, "safe");
+  if (fresh) {
+    assert.equal((await tool("status")).policy, "advanced");
+  } else {
+    await tool("policy", { mode: "read", serial });
+    assert.equal((await tool("preview", target)).applicable.length, 0);
+    assert.equal((await tool("policy", { mode: "safe", serial })).mode, "safe");
+  }
   assert.equal(
     (await tool("preview", { ...target, packages: ["com.android.systemui"] }))
       .applicable.length,
@@ -1993,7 +2019,7 @@ async function main() {
       verified.sdkSupported &&
       verified.sameBuild,
   );
-  await tool("wireless", { action: "discover" });
+  if (!fresh) await tool("wireless", { action: "discover" });
   assert(Array.isArray(await tool("wireless", { action: "list" })));
   assert.equal(
     (await tool("reactivation_history", { serial })).mode,
@@ -2097,7 +2123,7 @@ async function main() {
       })
     ).recovery.verified,
   );
-  await tool("policy", { mode: "advanced", serial });
+  if (!fresh) await tool("policy", { mode: "advanced", serial });
   assert.equal(
     (await tool("apply", { ...target, all: false, to: "Uninstalled" })).counts
       .verified,

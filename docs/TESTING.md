@@ -310,6 +310,23 @@ python docs/measure-coverage.py --apk-corpus --public-release --avd --recovery -
 
 [Отчёт 82 инструментов](MCP-82.md) относится к Windows x64. Для полного прогона подготовьте отдельную сборку target/lab.exe с идентификатором store.chekak.droidtrim.lab, два одноразовых Api36 на 5584 и 5588, дополнительный профиль TrimLab с ID 10 на первом. Проверьте отсутствие других целей. Запустите node docs/mcp-lab.cjs. Нужны сеть на компьютере для каталогов и движков, JDK и Build Tools. Подтверждайте только ожидаемые действия на одноразовых AVD. Для inspect_archive выберите APK тестового приложения com.android.egg. Для переноса используйте отдельную тестовую фразу в локальном окне. Тест меняет состояние пакета в обоих профилях, удаляет и переустанавливает его для профиля 0 и перезагружает 5584. После проверки убедитесь, что приложение включено в обоих профилях. Для отдельных запусков python docs/check-engines.py и node docs/mcp-lab.cjs --engines-only оставьте единственный Api36 на 5584.
 
+### Изолированный прогон с заданным режимом доступа
+
+Для нового хранилища Windows можно использовать вариант полного прогона с заранее заданным advanced. Нужны оба одноразовых Api36 из предыдущего абзаца, без других устройств, с дополнительным профилем TrimLab только на 5584. Не используйте постоянный AVD. Сетевой поиск пропускается, wireless вызывается с list. Вместо переходов read → safe → advanced проверяются начальный advanced и возврат в read. Сам переход на более высокий уровень этот вариант не проверяет. Подтверждения отдельных действий остаются обязательными.
+
+```powershell
+$id = 'store.chekak.droidtrim.fulltest' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$env:TAURI_CONFIG = @{identifier=$id} | ConvertTo-Json -Compress
+$env:TRIM_FULL_TEST = 'emulator-5584'
+cargo build --release --locked --bin CheKakDroidTrim
+if ($LASTEXITCODE) { throw 'Build failed' }
+$target = $env:CARGO_TARGET_DIR ?? 'target'
+$env:TRIM_COVERAGE_EXE = (Resolve-Path "$target/release/CheKakDroidTrim.exe").Path
+node docs/mcp-lab.cjs
+```
+
+Для каждого прогона используйте новый идентификатор. Тест проверяет его наличие в бинарном файле и отказывает при существующем каталоге. Закройте временные AVD без сохранения и используйте новую оболочку для обычной сборки.
+
 ## DEX behavior
 
 Нужны JDK 21, Python 3, ANDROID_HOME и Build Tools 36.0.0. Для другой версии задайте TRIM_BUILD_TOOLS. Переменная TRIM_TEST_ENGINE_HOME указывает на каталог с ранее установленными JADX и engines. Без неё тест загружает закреплённые версии во временный каталог. Проверка SHA-256 обязательна в обоих случаях.
