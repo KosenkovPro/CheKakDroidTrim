@@ -169,3 +169,16 @@ test("knowledge observations are scoped to a complete profile and never persist"
     assert.throws(() => run(args, scan, {...user, ...change}), /sync required/);
   assert(!("observation" in c.knowledgeRecord(id)));
 });
+
+test("catalog change labels cover both languages and legacy previews", () => {
+  const change = { fields: ["ru.name", "en.impact", "updated", "source", "evidence"] };
+  for (const [language, labels] of [
+    [0, "Название RU, Назначение EN, Дата, Источник, Степень проверки"],
+    [1, "Name RU, Purpose EN, Date, Source, Evidence"],
+  ]) {
+    const view = vm.createContext({ T: (...names) => names[language] });
+    vm.runInContext(read("../ui/knowledge.js"), view);
+    assert.equal(view.catalogFields(change), labels);
+    assert.equal(view.catalogFields({}), "");
+  }
+});

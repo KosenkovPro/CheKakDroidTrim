@@ -3,7 +3,8 @@ const { spawn, execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 const recoveryOnly = process.argv.includes("--recovery-only");
 const rebootOnly = process.argv.includes("--reboot-only");
-const isolatedOwner = recoveryOnly || rebootOnly;
+const installOnly = process.argv.includes("--install-only");
+const isolatedOwner = recoveryOnly || rebootOnly || installOnly;
 if (isolatedOwner) {
   assert.equal(process.argv.length, 3);
   assert.equal(process.env.TRIM_FULL_TEST, "emulator-5584");
@@ -146,6 +147,8 @@ reader.on("line", (line) => {
 });
 function call(method, params) {
   return new Promise((resolve, reject) => {
+    if (!app.stdin.writable || app.exitCode !== null)
+      return reject(Error("MCP process ended"));
     let id = ++seq;
     pending.set(id, { resolve, reject });
     app.stdin.write(
@@ -181,9 +184,11 @@ const watchdog = setTimeout(() => {
   app.stdin.end();
   process.exitCode = 1;
 }, 1200000);
-app.on("exit", () => {
+app.on("close", (code) => {
   clearTimeout(watchdog);
-  if (pending.size) process.exitCode = 1;
+  if (code !== 0 || pending.size) process.exitCode = 1;
+  for (const { reject } of pending.values()) reject(Error("MCP process ended"));
+  pending.clear();
 });
 async function checkLibrary(run) {
   const base = { serial, user: 0, package: pkg, run };
@@ -307,6 +312,89 @@ async function verifyRecovery(target) {
   await tool("policy", { mode: "read", serial });
 }
 
+async function verifyInstallConsent() {
+  const target = { serial, user: 0, package: pkg };
+  const enabled = () =>
+    adb("pm", "list", "packages", "-e", "--user", "0", pkg) === "package:" + pkg;
+  const absent = () => adb("pm", "list", "packages", "--user", "0", pkg) === "";
+  function hashes(user) {
+    guard();
+    const paths = adb("pm", "path", "--user", String(user), pkg).split(/\r?\n/);
+    return paths.map((line) => {
+      assert.match(line, /^package:\/[\w./=+~-]+\.apk$/);
+      const hash = adb("sha256sum", line.slice(8)).split(/\s/)[0];
+      assert.match(hash, /^[a-f0-9]{64}$/);
+      return hash;
+    }).sort();
+  }
+  assert.equal((await tool("status")).policy, "advanced");
+  assert(enabled());
+  const original = hashes(0);
+  assert.deepEqual(hashes(10), original);
+  const [backup] = await tool("backup_apk", { packages: [pkg] });
+  assert.deepEqual(backup.files.map((file) => file.sha256).sort(), original);
+  assert.match(backup.archiveId, /^\d+$/);
+  const args = { ...target, archiveId: backup.archiveId };
+  const verified = await tool("verify_apk", args);
+  assert.equal(verified.profileIdentity, "matched");
+  assert.equal(verified.archiveId, args.archiveId);
+  assert(verified.packageMatches && verified.sameBuild &&
+    verified.abiSupported && verified.sdkSupported && verified.signers.length);
+  await assert.rejects(tool("install_apk", args), /removed packages/);
+  guard();
+  assert.match(adb("pm", "list", "packages", "-s", "--user", "0", pkg),
+    /^package:com\.android\.egg$/);
+  try {
+    assert.equal(adb("pm", "uninstall", "-k", "--user", "0", pkg), "Success");
+    assert(absent());
+    await tool("sync", { serial });
+    const request = tool("install_apk", args)
+      .then(() => new Error("unexpected approval"), (error) => error);
+    let observed = false;
+    try {
+      for (let i = 0; i < 200; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const s = await call("tools/call", { name: "status", arguments: {} });
+        if (s.awaitingConfirmation) {
+          assert.equal(s.confirmationStage, "installApk");
+          observed = true;
+          break;
+        }
+        if (!s.busy) break;
+      }
+    } finally {
+      const canceled = await tool("cancel");
+      assert.match((await request).message, /cancelled/);
+      assert(observed && canceled.stopRequested);
+    }
+    const after = await tool("status");
+    assert(!after.busy && !after.awaitingConfirmation && !after.confirmationStage);
+    assert(absent());
+    assert.deepEqual(hashes(10), original);
+    console.log("PASS installApk cancelled, still absent in profile 0");
+    console.log("Review installation from archive", backup.archiveId, original);
+    const result = await tool("install_apk", args);
+    assert(result.installed.includes("Success"));
+    assert.equal(result.verifiedInstalledFiles, original.length);
+    assert.equal(result.pathsRechecked, true);
+    assert(enabled());
+    assert.deepEqual(hashes(0), original);
+    assert.deepEqual(hashes(10), original);
+    console.log("PASS verified install_apk and hashes in both profiles");
+  } finally {
+    guard();
+    if (absent()) {
+      console.log("Fallback registration only, not an install_apk success");
+      adb("cmd", "package", "install-existing", "--user", "0", pkg);
+    }
+    assert(enabled());
+    if (app.stdin.writable && app.exitCode === null) {
+      await tool("policy", { mode: "read", serial });
+      assert.equal((await tool("status")).policy, "read");
+    }
+  }
+}
+
 async function verifyRebootPersistence() {
   const bootId = () => {
     const value = adb("cat", "/proc/sys/kernel/random/boot_id");
@@ -411,6 +499,7 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (installOnly) return verifyInstallConsent();
   if (rebootOnly) return verifyRebootPersistence();
   if (recoveryOnly) {
     assert.equal((await tool("status")).policy, "advanced");

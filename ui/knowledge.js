@@ -298,6 +298,19 @@ function knowledgePanel(data) {
   );
 }
 
+function catalogFields(change) {
+  const labels = {
+    "ru.name": T("Название RU", "Name RU"),
+    "ru.impact": T("Назначение RU", "Purpose RU"),
+    "en.name": T("Название EN", "Name EN"),
+    "en.impact": T("Назначение EN", "Purpose EN"),
+    updated: T("Дата", "Date"),
+    source: T("Источник", "Source"),
+    evidence: T("Степень проверки", "Evidence"),
+  };
+  return (change.fields || []).map((key) =>
+    Object.hasOwn(labels, key) ? labels[key] : key).join(", ");
+}
 function catalogDiff(plan) {
   const labels = {
     added: T("Добавлено", "Added"),
@@ -405,6 +418,7 @@ function catalogPanel(v) {
             esc({ added: "+", removed: "−", changed: "±" }[x.kind]) +
             " " +
             esc(x.package) +
+            (x.fields?.length ? " · " + esc(catalogFields(x)) : "") +
             "</p>",
         )
         .join("") +

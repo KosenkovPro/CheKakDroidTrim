@@ -182,7 +182,7 @@ const { chromium } = require("playwright-core"),
               const plan = {
                 ...state,
                 available: reset ? !!updated : !updated,
-                changes: [{ package: "com.android.egg", kind: "changed" }],
+                changes: [{ package: "com.android.egg", kind: "changed", fields: ["en.impact", "updated"] }],
                 target: reset ? knowledge.version : "2099.01.01.1",
                 digest: (reset ? "b" : "a").repeat(64),
               };
@@ -1017,6 +1017,8 @@ const { chromium } = require("playwright-core"),
     await page.click('[data-do="x:knowledge_update:check"]');
     await page.waitForSelector('[data-do="x:knowledge_update:install"]');
     assert.match(await page.innerText("#catalogStatus"), /2099.01.01.1/);
+    await page.click("#catalogStatus summary");
+    assert.match(await page.innerText("#catalogStatus details"), /com\.android\.egg · (Назначение EN, Дата|Purpose EN, Date)/);
     await page.click('[data-do="x:knowledge_update:install"]');
     await page.waitForSelector("dialog[open]");
     assert.match(await page.innerText("dialog"), /SHA-256 a{64}/);

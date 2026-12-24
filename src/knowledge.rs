@@ -202,6 +202,7 @@ mod tests {
         let preview = store.plan(Some(&bytes), false).unwrap();
         assert_eq!(preview["changes"].as_array().unwrap().len(), 1);
         assert_eq!(preview["changes"][0]["kind"], "changed");
+        assert_eq!(preview["changes"][0]["fields"], json!(["en.impact"]));
         assert!(store.commit(Some(&bytes), false, &Value::Null).is_err());
         let installed = store.commit(Some(&bytes), false, &preview).unwrap();
         assert_eq!(installed["state"], "updated");

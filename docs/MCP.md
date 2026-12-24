@@ -714,7 +714,7 @@ In the Center, use Knowledge to search package IDs, names and descriptions in ei
 | knowledge_update · action | Результат |
 |---|---|
 | status | Локальные current, currentDigest, builtin, source и state. Возможные состояния builtin, updated, invalid, obsolete. В последних двух случаях используется встроенная версия. |
-| check | Сетевая проверка с полями target, digest, changes и available. Изменения содержат package и kind со значением added, changed или removed. |
+| check | Сетевая проверка с полями target, digest, changes и available. Изменения содержат package и kind со значением added, changed или removed. Для changed массив fields перечисляет изменённые поля карточки в порядке ru.name, ru.impact, en.name, en.impact, updated, source, evidence. Эти же поля показаны в Центре в разделе «Изменения». |
 | install | Передайте digest из check. Повторная загрузка должна дать тот же отпечаток. Требуется более новая версия. |
 | reset | Удалить локальное обновление после подтверждения. Работает без сети. |
 

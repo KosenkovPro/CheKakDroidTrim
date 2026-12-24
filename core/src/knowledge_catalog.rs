@@ -152,7 +152,24 @@ pub fn changes(current: &Value, next: &Value) -> R<Value> {
             (Some(a), Some(b)) if a != b => "changed",
             _ => continue,
         };
-        changes.push(json!({"package":p,"kind":kind}));
+        let mut change = json!({"package":p,"kind":kind});
+        if let (Some(a), Some(b)) = (old.get(p), new.get(p)) {
+            let mut fields = Vec::new();
+            for lang in ["ru", "en"] {
+                for key in ["name", "impact"] {
+                    if a[lang][key] != b[lang][key] {
+                        fields.push(format!("{lang}.{key}"));
+                    }
+                }
+            }
+            for key in ["updated", "source", "evidence"] {
+                if a[key] != b[key] {
+                    fields.push(key.to_string());
+                }
+            }
+            change["fields"] = json!(fields);
+        }
+        changes.push(change);
     }
 
     Ok(Value::Array(changes))
@@ -236,14 +253,15 @@ mod tests {
 
     #[test]
     fn package_changes_are_sorted_and_skip_identical_rows() {
-        let row = |p: &str, n: u8| json!({"package":p,"value":n});
+        let row =
+            |p: &str, n: u8| json!({"package":p,"ru":{"name":n},"en":{"impact":n},"updated":n});
         let old = json!({"entries":[row("z",1),row("b",2),row("c",1)]});
         let new = json!({"entries":[row("b",3),row("a",1),row("c",1)]});
         assert_eq!(
             changes(&old, &new).unwrap(),
             json!([
                 {"package":"a","kind":"added"},
-                {"package":"b","kind":"changed"},
+                {"package":"b","kind":"changed","fields":["ru.name","en.impact","updated"]},
                 {"package":"z","kind":"removed"}
             ])
         );

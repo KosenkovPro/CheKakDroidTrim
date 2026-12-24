@@ -474,6 +474,10 @@ New backups retain the Android profile serial in `profileGeneration`, including 
 
 Use `files` with `{"action":"report","inline":true}` or save the report from Settings. Both use the same filter. Versions, numeric profile IDs, counts, timing, command categories and error categories remain visible. Command arguments, paths, package names, warning text and raw errors are excluded. Unknown categories become other. History and selection exports can contain identifiers. Review the report before sharing.
 
+## Knowledge catalog changes
+
+In Center, check the knowledge catalog for updates and expand Changes. Use the same `knowledge_update` request with `{"action":"check"}` via MCP or CLI. This downloads a candidate for review. Each item in `changes` identifies the package and a kind of `added`, `removed` or `changed`. Changed entries also include a `fields` array listing affected names, descriptions and metadata in the order `ru.name`, `ru.impact`, `en.name`, `en.impact`, `updated`, `source`, `evidence`. Installation requires local confirmation and a matching digest. Duplicate JSON keys invalidate the candidate.
+
 ## Settings recovery
 
 MCP and CLI status include settingsStorage when startup preferences required repair or saving failed. The value recovered means the original text was preserved locally in settings.recovery. The value memory means settings changes apply only to this session. The field is absent during normal operation. Unreadable JSON disables automatic update checks. Review Settings and the selected profile before applying changes. The backup may contain device and app identifiers and is never included in status.
