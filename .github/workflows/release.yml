@@ -90,6 +90,7 @@ jobs:
           python -I packaging/linux/test-deb-epoch.py
           bash packaging/linux/test-fedora.sh
           python -I docs/test-bridge-trace.py
+          python -I docs/test-xapk-download.py
       - name: Test diagnostics, firmware, comparison, dependencies, impact, DEX navigation, tasks and knowledge
         run: node --test docs/preferences.test.cjs docs/diagnostics.test.cjs docs/firmware.test.cjs docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
       - if: matrix.os == 'windows-2022'
@@ -103,6 +104,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Cache pinned XAPK Configurator for corpus tests
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        uses: actions/cache@v4
+        with:
+          path: target/xapk_config.py
+          key: xapk-config-${{ hashFiles('docs/build-xapk-corpus.py') }}
       - name: Test signed APK corpus and split recovery with simulated PackageManager
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: pwsh
