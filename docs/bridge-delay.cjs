@@ -25,6 +25,17 @@ main({
       elapsed,
     );
   },
+}).then(() => {
+  guard();
+  const result = require("node:child_process").spawnSync(
+    process.env.TRIM_COVERAGE_EXE,
+    ["--call", "status", "{}", "--access", "inspect"],
+    { encoding: "utf8", timeout: 95000 },
+  );
+  if (result.error) throw result.error;
+  assert.equal(result.status, 5, result.stderr);
+  assert.equal(JSON.parse(result.stdout).error.code, -32001);
+  console.log("PASS CLI timeout and exit 5");
 }).catch((e) => {
   console.error(e);
   process.exitCode = 1;

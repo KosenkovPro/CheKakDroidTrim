@@ -1,0 +1,21 @@
+PASS picker cancellation and next status tool 216 ms
+PASS picker cancellation and next status notification 188 ms
+PASS picker cancellation and next status tool 188 ms
+PASS picker cancellation and next status notification 195 ms
+PASS picker cancellation and next status tool 196 ms
+PASS picker cancellation and next status notification 250 ms
+PASS picker cancellation and next status tool 192 ms
+PASS picker cancellation and next status notification 203 ms
+PASS picker cancellation and next status tool 188 ms
+PASS picker cancellation and next status notification 188 ms
+PASS picker cancellation and next status tool 193 ms
+PASS picker cancellation and next status notification 209 ms
+PASS picker cancellation and next status tool 201 ms
+PASS picker cancellation and next status notification 202 ms
+PASS picker cancellation and next status tool 205 ms
+PASS picker cancellation and next status notification 200 ms
+PASS picker cancellation and next status tool 203 ms
+PASS picker cancellation and next status notification 187 ms
+PASS picker cancellation and next status tool 186 ms
+PASS picker cancellation and next status notification 186 ms
+PASS session exit after cancellation

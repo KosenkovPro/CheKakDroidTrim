@@ -10,7 +10,7 @@ def report(path, *, after_failure=False, extended=False):
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if not line.startswith("trim-bridge"):
             continue
-        entry = re.fullmatch(r"trim-bridge (Configured|Recovery|RecoveryLoaded|FinalRecovery|FinalLoaded|Setup|Navigation|Loaded|Ready|Dispatch|Emitted|Received|Synced|Reply) (\d+)ms", line)
+        entry = re.fullmatch(r"trim-bridge (Configured|Recovery|RecoveryLoaded|FinalRecovery|FinalLoaded|Setup|Navigation|Loaded|Ready|Dispatch|Emitted|Redelivery|Received|Synced|Reply) (\d+)ms", line)
         if not entry:
             raise ValueError("Unexpected bridge output or expired session")
         name, ms = entry.groups()
@@ -33,6 +33,9 @@ def report(path, *, after_failure=False, extended=False):
             raise ValueError(f"Unexpected dispatch order in run {number}")
         if not row["Dispatch"] <= row["Emitted"] <= row["Reply"]:
             raise ValueError(f"Unexpected emission time in run {number}")
+        if "Redelivery" in row:
+            if not row["Dispatch"] + 1999 <= row["Redelivery"] <= row["Received"]:
+                raise ValueError(f"Unexpected redelivery in run {number}")
         for start, loaded in (("Recovery", "RecoveryLoaded"), ("FinalRecovery", "FinalLoaded")):
             if loaded in row and (start not in row or not row[start] <= row[loaded] <= row["Ready"]):
                 raise ValueError(f"Unexpected {loaded} in run {number}")
@@ -44,6 +47,7 @@ def report(path, *, after_failure=False, extended=False):
             start = row.get("FinalRecovery", row.get("Recovery", row["Setup"]))
             if row["Ready"] - start < 5000 or row["Ready"] >= 60000:
                 raise ValueError(f"Unexpected readiness delay in run {number}")
+    print("Status redeliveries:", sum("Redelivery" in row for row in runs))
     print("Elapsed ms, min / median / max")
     print("Starts requiring recovery:", sum("Recovery" in row for row in runs),
           "including second attempts:", sum("FinalRecovery" in row for row in runs))

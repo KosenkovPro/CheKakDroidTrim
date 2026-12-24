@@ -4,7 +4,7 @@ const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { readFileSync } = require("node:fs");
 const tools = require("../mcp-tools.json");
-const exe = "target/lab.exe";
+const exe = process.env.TRIM_COVERAGE_EXE || "target/lab.exe";
 function cli(method, params = {}, code = 0) {
   const r = spawnSync(exe, ["--reference", method, JSON.stringify(params)], {
     encoding: "utf8",
