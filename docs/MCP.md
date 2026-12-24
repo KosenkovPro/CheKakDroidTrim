@@ -661,7 +661,7 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 .\CheKakDroidTrim.exe --call knowledge '{"query":"systemui","evidence":"guard","detailed":true}' --access inspect
 ```
 
-В ветке разработки при `detailed=true` каждая запись содержит `packageReference`. Такую же запись возвращает `explain_package` в `knowledgeRecord`. Поля `url`, `kind` и `checked` указывают на источник точного идентификатора пакета и дату сверки. Вид `aospManifest` обозначает манифест конкретной версии Android, `playListing` — страницу приложения в Google Play. Для остальных записей возвращается null. Справочник встроен в приложение. Сетевой запрос при поиске не выполняется.
+В ветке разработки при `detailed=true` каждая запись содержит `packageReference`. Такую же запись возвращает `explain_package` в `knowledgeRecord`. Поля `url`, `kind` и `checked` указывают на источник точного идентификатора пакета и дату сверки. Вид `aospManifest` обозначает манифест конкретной версии Android, `aospSource` указывает на код или метку выпуска AOSP, `playListing` ведёт на страницу приложения в Google Play, `vendorDocumentation` указывает на документацию производителя. Для записей без внешней ссылки возвращается null. Справочник встроен в приложение. Сетевой запрос при поиске не выполняется.
 
 По умолчанию сохраняется ответ в виде массива пар `[package, [nameRu, nameEn, impactRu, impactEn]]`. С `detailed=true` результат содержит версию, общее число записей до фильтрации, запрос, фильтр и массив entries. В каждой записи есть дата редакции updated, источник текста source и при наличии правило ruleSource. Для `explain_package` поле knowledgeRecord содержит ту же запись или null. Поле knowledge сохраняет прежний формат.
 

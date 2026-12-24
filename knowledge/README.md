@@ -24,6 +24,25 @@ Publish a reviewed catalog by merging it into main. Retain schema 1, the exact s
 
 ## Package ID sources
 
+В 14 дополнительных источниках сверено написание идентификатора. Семь страниц Huawei и HONOR проверены с включённым JavaScript в Edge, включая главу AIDL в руководстве HMS Core. Для остальных семи источников проверен текст страниц по указанным адресам. Метка AOSP перечисляет компоненты выпуска. Ссылки на код показывают, где Android использует идентификатор. Эти свидетельства не подтверждают наличие приложения в конкретной прошивке.
+
+| Пакет | Источник |
+|---|---|
+| `com.android.vending` | [Google Play · Intent.setPackage](https://developer.android.com/distribute/marketing-tools/linking-to-google-play?hl=en) |
+| `com.huawei.appmarket` | [AppGallery · Intent](https://developer.huawei.com/consumer/en/doc/AppGallery-connect-Guides/agc-comments-develop-0000001062858332) |
+| `com.huawei.health` | [Huawei Health · AndroidManifest](https://developer.huawei.com/consumer/en/doc/connectivity-guides/integrating-phone-sdk-0000001051137958/) |
+| `com.huawei.android.launcher` | [Huawei · темы EMUI](https://developer.huawei.com/consumer/en/doc/themes-specification9) |
+| `com.huawei.systemmanager` | [Huawei · исключения MDM](https://developer.huawei.com/consumer/cn/doc/system-Guides/faq-0000001359736761/) |
+| `com.hihonor.android.launcher` | [HONOR · темы рабочего стола](https://developer.honor.com/en/doc/guides/100794) |
+| `com.hihonor.appmarket` | [HONOR · Intent](https://developer.honor.com/en/doc/guides/100889) |
+| `com.sec.android.app.launcher` | [Samsung Knox Configure](https://www.samsung.com/ae/b2b-faqs/samsung-knox/how-do-i-set-a-custom-launcher-with-the-navigation-bar-using-knox-configure/) |
+| `com.samsung.android.honeyboard` | [Samsung Knox Manage · клавиатура](https://docs.samsungknox.com/admin/knox-manage/kbas/kba-671-how-to-add-keyboard-language-kiosk/) |
+| `com.miui.securitycenter` | [Xiaomi · пример проверки устройства](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2255) |
+| `com.google.android.packageinstaller` | [AOSP · AppIntegrityManagerServiceImpl](https://android.googlesource.com/platform/frameworks/base/%2B/0fd43f11e8718c43346e5af5b2b08a949347e352/services/core/java/com/android/server/integrity/AppIntegrityManagerServiceImpl.java) |
+| `com.google.android.apps.nexuslauncher` | [AOSP · NexusLauncherStrategy](https://android.googlesource.com/platform/platform_testing/%2B/0cc3725d598665548a2b7576558ce6b06b1abec3/libraries/launcher-helper/src/android/support/test/launcherhelper/NexusLauncherStrategy.java) |
+| `com.google.android.permissioncontroller` | [AOSP · метка aml_per_341011100](https://android.googlesource.com/platform/prebuilts/devtools/%2B/refs/tags/aml_per_341011100) |
+| `com.huawei.hwid` | [Huawei · HMS Core Install Referrer](https://developer.huawei.com/consumer/en/codelab/HMSAdsTransformOAID-Kotlin/#4) |
+
 [Встроенные ссылки](../ui/knowledge.js) проверены 24 декабря 2026 года. В 15 манифестах Android 14 и одном манифесте Android 10 сверено точное значение атрибута package. Например, [MediaProvider Android 10](https://android.googlesource.com/platform/packages/providers/MediaProvider/+/android-10.0.0_r1/AndroidManifest.xml) содержит com.android.providers.media, а в [Android 14](https://android.googlesource.com/platform/packages/providers/MediaProvider/+/android-14.0.0_r1/AndroidManifest.xml) у этого модуля другой идентификатор. При обновлении ссылки сверяйте именно атрибут манифеста. В Gitiles для чтения XML можно добавить к адресу `?format=TEXT` и декодировать Base64.
 
 С Google Play сверены [Chrome](https://play.google.com/store/apps/details?id=com.android.chrome), [YouTube](https://play.google.com/store/apps/details?id=com.google.android.youtube), [Google Play services](https://play.google.com/store/apps/details?id=com.google.android.gms), [Gboard](https://play.google.com/store/apps/details?id=com.google.android.inputmethod.latin) и [XOS Launcher](https://play.google.com/store/apps/details?id=com.transsion.XOSLauncher). Сверка идентификатора не устанавливает подлинность APK, влияние удаления или совместимость с прошивкой.

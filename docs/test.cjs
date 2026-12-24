@@ -894,6 +894,17 @@ const { chromium } = require("playwright-core"),
     assert.match(await page.innerText("#knowledgeResults"), /System UI/);
     assert.match(await page.innerText("#knowledgeResults"), /src\/guard\.rs/);
     assert.match(await page.innerText("#knowledgeResults"), /SystemUI\/AndroidManifest\.xml/);
+    await page.selectOption("#zevidence", "all");
+    for (const [id, label, site] of [
+      ["com.samsung.android.honeyboard", "Документация производителя", "docs.samsungknox.com"],
+      ["com.google.android.apps.nexuslauncher", "Исходники и метки AOSP", "NexusLauncherStrategy.java"],
+    ]) {
+      await page.fill("#zsearch", id);
+      await page.click('[data-do="x:knowledge"]');
+      await page.locator("#knowledgeResults article").filter({ hasText: id }).locator("summary").click();
+      const detail = await page.innerText("#knowledgeResults");
+      assert(detail.includes(label) && detail.includes(site));
+    }
     await page.fill("#zsearch", "<img>");
     await page.click('[data-do="x:knowledge"]');
     await page.waitForSelector("#knowledgeResults [role=status]");

@@ -6,6 +6,20 @@ const knowledgeIndex = new Map();
 // These links document the exact package identifier only. Catalog updates
 // cannot supply or override links to external sites.
 const packageReferences = new Map(Object.entries({
+  "com.android.vending": "https://developer.android.com/distribute/marketing-tools/linking-to-google-play?hl=en",
+  "com.google.android.apps.nexuslauncher": "https://android.googlesource.com/platform/platform_testing/%2B/0cc3725d598665548a2b7576558ce6b06b1abec3/libraries/launcher-helper/src/android/support/test/launcherhelper/NexusLauncherStrategy.java",
+  "com.google.android.packageinstaller": "https://android.googlesource.com/platform/frameworks/base/%2B/0fd43f11e8718c43346e5af5b2b08a949347e352/services/core/java/com/android/server/integrity/AppIntegrityManagerServiceImpl.java",
+  "com.google.android.permissioncontroller": "https://android.googlesource.com/platform/prebuilts/devtools/%2B/refs/tags/aml_per_341011100",
+  "com.hihonor.android.launcher": "https://developer.honor.com/en/doc/guides/100794",
+  "com.hihonor.appmarket": "https://developer.honor.com/en/doc/guides/100889",
+  "com.huawei.android.launcher": "https://developer.huawei.com/consumer/en/doc/themes-specification9",
+  "com.huawei.appmarket": "https://developer.huawei.com/consumer/en/doc/AppGallery-connect-Guides/agc-comments-develop-0000001062858332",
+  "com.huawei.health": "https://developer.huawei.com/consumer/en/doc/connectivity-guides/integrating-phone-sdk-0000001051137958/",
+  "com.huawei.hwid": "https://developer.huawei.com/consumer/en/codelab/HMSAdsTransformOAID-Kotlin/#4",
+  "com.huawei.systemmanager": "https://developer.huawei.com/consumer/cn/doc/system-Guides/faq-0000001359736761/",
+  "com.miui.securitycenter": "https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2255",
+  "com.samsung.android.honeyboard": "https://docs.samsungknox.com/admin/knox-manage/kbas/kba-671-how-to-add-keyboard-language-kiosk/",
+  "com.sec.android.app.launcher": "https://www.samsung.com/ae/b2b-faqs/samsung-knox/how-do-i-set-a-custom-launcher-with-the-navigation-bar-using-knox-configure/",
   "android": "https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/core/res/AndroidManifest.xml",
   "com.android.bluetooth": "https://android.googlesource.com/platform/packages/modules/Bluetooth/+/android-14.0.0_r1/android/app/AndroidManifest.xml",
   "com.android.chrome": "https://play.google.com/store/apps/details?id=com.android.chrome",
@@ -33,7 +47,11 @@ function packageReference(id) {
   if (!url) return null;
   return {
     url,
-    kind: url.startsWith("https://play.google.com/") ? "playListing" : "aospManifest",
+    kind: url.startsWith("https://play.google.com/")
+      ? "playListing"
+      : url.startsWith("https://android.googlesource.com/")
+        ? url.endsWith("/AndroidManifest.xml") ? "aospManifest" : "aospSource"
+        : "vendorDocumentation",
     checked: "2026-12-24",
   };
 }
@@ -92,7 +110,12 @@ function knowledgeSources(entry) {
     (ref
       ? "<p>" +
         T("Источник идентификатора пакета", "Package ID source") +
-        " · " + (ref.kind === "aospManifest" ? "AOSP" : "Google Play") +
+        " · " + esc({
+          aospManifest: "AOSP",
+          playListing: "Google Play",
+          aospSource: T("Исходники и метки AOSP", "AOSP source and tags"),
+          vendorDocumentation: T("Документация производителя", "Vendor documentation"),
+        }[ref.kind]) +
         " · " + esc(ref.checked) +
         "</p><code>" + esc(ref.url) + "</code>"
       : "")

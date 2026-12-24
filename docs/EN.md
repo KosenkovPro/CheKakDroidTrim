@@ -434,7 +434,7 @@ With a root manifest.json of up to 512 KiB, inspect_archive checks package_name,
 
 ## Package ID sources
 
-Open the sources under a Knowledge result, or request `knowledge` with `detailed=true` through MCP or CLI. Where available, `packageReference` gives the URL, kind (`aospManifest` or `playListing`) and date checked. Otherwise it is null. The app uses a bundled exact-ID lookup without contacting the source. These sources identify packages only. They do not certify a firmware, verify installed binaries or authorize removal.
+Open the sources under a Knowledge result, or request `knowledge` with `detailed=true` through MCP or CLI. Where available, `packageReference` gives the URL, kind (`aospManifest`, `aospSource`, `playListing` or `vendorDocumentation`) and date checked. Otherwise it is null. The app uses a bundled exact-ID lookup without contacting the source. These sources identify packages only. They do not certify a firmware, verify installed binaries or authorize removal.
 
 ## Device approvals and archived profile identity
 

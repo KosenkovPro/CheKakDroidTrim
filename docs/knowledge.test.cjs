@@ -91,7 +91,10 @@ test("legacy shape, bilingual queries and evidence filters", () => {
 test("exact package references remain separate from protection and catalog updates", () => {
   const entries = query({ detailed: true }).entries;
   const refs = entries.filter((row) => row.packageReference);
-  assert.equal(refs.length, 21);
+  assert.equal(refs.length, 35);
+  const sources = read("../knowledge/README.md");
+  assert.equal(refs.filter((r) => r.packageReference.kind === "aospSource").length, 3);
+  assert.equal(refs.filter((r) => r.packageReference.kind === "vendorDocumentation").length, 11);
   const aosp = refs.filter((row) => row.packageReference.kind === "aospManifest");
   assert.equal(aosp.length, 16);
   for (const row of refs) {
@@ -104,9 +107,20 @@ test("exact package references remain separate from protection and catalog updat
       const tag = row.package === "com.android.providers.media" ? "10" : "14";
       assert(link.pathname.includes("/+/android-" + tag + ".0.0_r1/"));
       assert(link.pathname.endsWith("/AndroidManifest.xml"));
-    } else {
+    } else if (kind === "playListing") {
       assert.equal(link.host, "play.google.com");
       assert.equal(link.searchParams.get("id"), row.package);
+    } else {
+      const line = sources.split(/\r?\n/).find((s) => s.startsWith("| `" + row.package + "` |"));
+      assert(line?.endsWith("](" + url + ") |"), row.package);
+      if (kind === "aospSource") {
+        assert.equal(link.host, "android.googlesource.com");
+        assert.match(link.pathname, /\/(?:[a-f0-9]{40}\/.*\.java|refs\/tags\/aml_per_341011100)$/);
+      } else {
+        assert.equal(kind, "vendorDocumentation");
+        assert(["developer.android.com", "developer.huawei.com", "developer.honor.com",
+          "dev.mi.com", "docs.samsungknox.com", "www.samsung.com"].includes(link.host));
+      }
     }
   }
   for (const name of ["com.android.egg.other", "__proto__", "com.android.Egg"])

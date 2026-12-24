@@ -1,6 +1,8 @@
 """Compare the desktop MCP and CLI package references without any Android devices."""
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
 import threading
 
@@ -48,6 +50,16 @@ def main():
     refs = [row["packageReference"] for row in cli["entries"] if row["packageReference"]]
     assert sum(r["kind"] == "aospManifest" for r in refs) == 16
     assert sum(r["kind"] == "playListing" for r in refs) == 5
+    assert sum(r["kind"] == "aospSource" for r in refs) == 3
+    assert sum(r["kind"] == "vendorDocumentation" for r in refs) == 11
+    assert len(cli["entries"]) == 44 and len(refs) == 35
+    guide = (Path(__file__).resolve().parents[1] / "knowledge" / "README.md").read_text("utf-8")
+    expected = dict(re.findall(r"^\| `([^\x60]+)` \| \[.+?\]\((https://\S+)\) \|$", guide, re.M))
+    actual = {
+        row["package"]: ref["url"] for row in cli["entries"]
+        if (ref := row["packageReference"]) and ref["kind"] in {"vendorDocumentation", "aospSource"}
+    }
+    assert len(expected) == 14 and expected == actual
     print("PASS offline CLI and MCP", len(cli["entries"]), "records,", len(refs), "package references")
 
 
