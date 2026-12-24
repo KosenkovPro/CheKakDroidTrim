@@ -892,6 +892,7 @@ function page() {
               ) +
               "</p><pre>SHA-256 " +
               esc(releasePlan.sha256) +
+              (releasePlan.commit ? "\n" + T("Коммит ", "Commit ") + esc(releasePlan.commit) : "") +
               "</pre>" +
               btn(
                 "install",
@@ -1362,6 +1363,7 @@ async function installRelease(channel, expectedDigest) {
         releaseLabel(channel),
         plan.name,
         "SHA-256 " + plan.sha256,
+        plan.commit && T("Коммит ", "Commit ") + plan.commit,
         warning,
         T(
           "После проверки GitHub Attestations откроется установщик. Приложение закроется.",

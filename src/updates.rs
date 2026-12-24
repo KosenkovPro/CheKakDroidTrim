@@ -81,7 +81,13 @@ pub async fn update(
     let (bytes, bundles) = download(&asset).await?;
     let _guard = BUSY.try_lock().map_err(|_| "busy")?;
     let _lease = acquire_device(&dir)?;
-    stage(&dir, &asset, &bytes, |p| attest(p, &bundles), launch)?;
+    stage(
+        &dir,
+        &asset,
+        &bytes,
+        |p| attest(p, &bundles, asset.commit),
+        launch,
+    )?;
     if let Some(id) = client_id {
         mcp::exit_after_reply(id);
     } else {
@@ -170,7 +176,7 @@ fn bundle_lines(bytes: &[u8]) -> R<Vec<u8>> {
     }
     Ok(output)
 }
-fn attest(p: &Path, bundles: &[u8]) -> R<()> {
+fn attest(p: &Path, bundles: &[u8], commit: &str) -> R<()> {
     let mut tmp = tempfile::Builder::new()
         .suffix(".jsonl")
         .tempfile_in(p.parent().ok_or("path")?)
@@ -184,7 +190,7 @@ fn attest(p: &Path, bundles: &[u8]) -> R<()> {
         use std::os::windows::process::CommandExt;
         verify.creation_flags(0x08000000);
     }
-    if !verify
+    let child = verify
         .args(["attestation", "verify"])
         .arg(p)
         .arg("--bundle")
@@ -194,10 +200,18 @@ fn attest(p: &Path, bundles: &[u8]) -> R<()> {
             REPO,
             "--signer-workflow",
             "KosenkovPro/CheKakDroidTrim/.github/workflows/release.yml",
+            "--source-ref",
+            "refs/heads/main",
+            "--source-digest",
+            commit,
         ])
-        .output()
-        .is_ok_and(|o| o.status.success())
-    {
+        .env("GH_PROMPT_DISABLED", "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| "GitHub CLI unavailable")?;
+    if !verify_exit(child, std::time::Duration::from_secs(120))? {
         return Err(
             "GitHub attestation verification failed. Check GitHub CLI availability or use GitHub Releases."
                 .into(),
@@ -205,6 +219,26 @@ fn attest(p: &Path, bundles: &[u8]) -> R<()> {
     }
     Ok(())
 }
+fn verify_exit(mut child: std::process::Child, timeout: std::time::Duration) -> R<bool> {
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status.success()),
+            Ok(None) if start.elapsed() < timeout => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            result => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(result
+                    .err()
+                    .map(err)
+                    .unwrap_or_else(|| "GitHub attestation verification timed out".into()));
+            }
+        }
+    }
+}
+
 fn launch(p: &Path) -> R<()> {
     #[cfg(windows)]
     if p.extension().is_some_and(|ext| ext == "msi") {
@@ -223,6 +257,7 @@ fn launch(p: &Path) -> R<()> {
 }
 struct Release<'a> {
     tag: &'a str,
+    commit: &'a str,
     name: String,
     url: String,
     digest: &'a str,
@@ -231,7 +266,7 @@ struct Release<'a> {
 
 impl Release<'_> {
     fn plan(&self, channel: &str) -> Value {
-        let mut v = json!({"channel":channel,"tag":self.tag,"name":self.name,"sha256":self.digest,"size":self.size,"url":self.url});
+        let mut v = json!({"channel":channel,"tag":self.tag,"commit":self.commit,"name":self.name,"sha256":self.digest,"size":self.size,"url":self.url});
         v["digest"] = json!(hash(v.to_string().as_bytes()));
         v
     }
@@ -370,8 +405,15 @@ fn select<'a>(
         .as_u64()
         .filter(|n| (1..=200 << 20).contains(n))
         .ok_or("size")?;
+    // release.yml publishes with --target "$GITHUB_SHA". Never treat a
+    // mutable branch name as the approved release's source revision.
+    let commit = v["target_commitish"]
+        .as_str()
+        .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or("Missing release source commit")?;
     Ok(Some(Release {
         tag,
+        commit,
         name,
         url,
         digest,
@@ -385,7 +427,7 @@ fn stable_asset() {
             .map(|r| r.map(|asset| (asset.size, asset.digest.to_string())))
     };
     let name = "CheKakDroidTrim_9.0.0_x64-setup.exe";
-    let v = json!({"tag_name":"v9.0.0","draft":false,"prerelease":false,"assets":[{"name":name,"browser_download_url":format!("https://github.com/{REPO}/releases/download/v9.0.0/{name}"),"size":4,"digest":format!("sha256:{}",hash(b"test"))}]});
+    let v = json!({"target_commitish":"a".repeat(40),"tag_name":"v9.0.0","draft":false,"prerelease":false,"assets":[{"name":name,"browser_download_url":format!("https://github.com/{REPO}/releases/download/v9.0.0/{name}"),"size":4,"digest":format!("sha256:{}",hash(b"test"))}]});
     let r = release(&v).unwrap().unwrap();
     assert!(verified(b"test", Some(r.0), &r.1));
     for key in ["name", "size", "digest", "browser_download_url"] {
@@ -455,7 +497,7 @@ mod tests {
     }
     fn fixture(version: &str) -> Value {
         let name = format!("CheKakDroidTrim_{version}_amd64.deb");
-        json!({"tag_name":format!("v{version}"),"draft":false,"prerelease":version.contains('-'),"assets":[{"name":name,"browser_download_url":format!("https://github.com/{REPO}/releases/download/v{version}/{name}"),"size":4,"digest":format!("sha256:{}",hash(b"test"))}]})
+        json!({"target_commitish":"a".repeat(40),"tag_name":format!("v{version}"),"draft":false,"prerelease":version.contains('-'),"assets":[{"name":name,"browser_download_url":format!("https://github.com/{REPO}/releases/download/v{version}/{name}"),"size":4,"digest":format!("sha256:{}",hash(b"test"))}]})
     }
     #[test]
     fn channels_ignore_drafts_and_sort_semantically() {
@@ -503,6 +545,19 @@ mod tests {
                 .plan("stable")
         };
         let original = plan(&v);
+        assert_eq!(original["commit"], "a".repeat(40));
+        for invalid in [
+            Value::Null,
+            json!("main"),
+            json!("b".repeat(39)),
+            json!("z".repeat(40)),
+        ] {
+            v["target_commitish"] = invalid;
+            assert!(select(&v, "stable", "amd64.deb", "1.0.0").is_err());
+        }
+        v["target_commitish"] = json!("b".repeat(40));
+        assert_ne!(plan(&v)["digest"], original["digest"]);
+        v["target_commitish"] = original["commit"].clone();
         v["assets"][0]["digest"] = json!(format!("sha256:{}", hash(b"else")));
         assert_ne!(plan(&v)["digest"], original["digest"]);
         let asset = v["assets"][0].clone();
@@ -575,6 +630,65 @@ mod tests {
     }
 
     #[test]
+    fn hung_verifier_is_bounded() {
+        use std::time::Duration;
+        const KEY: &str = "TRIM_TEST_SLEEP_VERIFIER";
+        if std::env::var_os(KEY).is_some() {
+            std::thread::sleep(Duration::from_secs(30));
+            return;
+        }
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "updates::tests::hung_verifier_is_bounded"])
+            .env(KEY, "1")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert_eq!(
+            verify_exit(child, Duration::from_millis(200)).unwrap_err(),
+            "GitHub attestation verification timed out"
+        );
+    }
+
+    #[test]
+    #[ignore = "Requires public v1.6.1 metadata, packages and attestation bundle. No installer is launched."]
+    fn verify_release_matrix_without_launch() {
+        let root = Path::new("target/github-v1.6.1");
+        let v: Value =
+            serde_json::from_slice(&fs::read(root.join("metadata.json")).unwrap()).unwrap();
+        let bundles = bundle_lines(&fs::read(root.join("bundles.json")).unwrap()).unwrap();
+        assert_eq!(
+            v["target_commitish"],
+            "387468e6fd052e31a3069793a4e9cd9b3595e4bc"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        use tauri::utils::config::BundleType;
+        for arch in ["x86_64", "aarch64"] {
+            for suffix in [
+                windows_asset(arch, false, false, None).unwrap(),
+                windows_asset(arch, false, true, Some("ru-RU")).unwrap(),
+                windows_asset(arch, false, true, Some("en-US")).unwrap(),
+                unix_asset("linux", arch, Some(BundleType::Deb), true, false).unwrap(),
+                unix_asset("linux", arch, Some(BundleType::Rpm), false, false).unwrap(),
+                unix_asset("macos", arch, None, false, false).unwrap(),
+            ] {
+                let asset = select(&v, "stable", suffix, "1.6.0").unwrap().unwrap();
+                let file = root.join("dist").join(&asset.name);
+                let bytes = fs::read(&file).unwrap();
+                stage(
+                    dir.path(),
+                    &asset,
+                    &bytes,
+                    |p| attest(p, &bundles, asset.commit),
+                    |_| Ok(()),
+                )
+                .unwrap();
+                assert!(attest(&file, &bundles, &"a".repeat(40)).is_err());
+                println!("PASS {suffix} verified and rejected mismatched source");
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "Uses public GitHub releases and gh. Does not launch installers."]
     fn verify_published_installer_without_launch() {
         tauri::async_runtime::block_on(async {
@@ -590,7 +704,7 @@ mod tests {
                 dir.path(),
                 &asset,
                 &bytes,
-                |p| attest(p, &bundles),
+                |p| attest(p, &bundles, asset.commit),
                 |p| {
                     assert_eq!(fs::metadata(p).unwrap().len(), asset.size);
                     Ok(())
@@ -601,7 +715,7 @@ mod tests {
             altered[0] ^= 1;
             let file = dir.path().join("altered.bin");
             fs::write(&file, altered).unwrap();
-            assert!(attest(&file, &bundles).is_err());
+            assert!(attest(&file, &bundles, asset.commit).is_err());
         });
     }
 }

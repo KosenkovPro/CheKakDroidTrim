@@ -24,6 +24,7 @@ async function run() {
         if (channel === "rollback") previous = r.release;
         if (r.release) {
           assert.equal(r.latest, r.release.tag);
+          assert.match(r.release.commit, /^[a-f0-9]{40}$/);
           assert.equal(r.release.channel, channel);
           for (const field of ["sha256", "digest"])
             assert.match(r.release[field], /^[a-f0-9]{64}$/);

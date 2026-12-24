@@ -758,6 +758,8 @@ Archive checks compare manifest identity, version including versionCodeMajor, sp
 CheKakDroidTrim.exe --call update '{"target":"check","channel":"rollback"}'
 ~~~
 
+В ветке разработки в план входит `release.commit`. Для установки требуется полный идентификатор коммита в target_commitish. Проверка аттестации через GitHub CLI сопоставляет коммит и ветку refs/heads/main в дополнение к репозиторию и workflow. Если проверка не завершилась за 120 секунд, установщик не запускается. При переходе между версиями получите план заново.
+
 Проверьте `release.tag`, `release.name`, `release.size` и `release.sha256`. Если `release` равно null, подходящего выпуска нет. Для установки передайте тот же канал и значение `release.digest` в `expectedDigest`. Это идентификатор всего плана. В новом процессе CLI и для нестабильного канала или возврата он обязателен. Для стабильного обновления в том же сеансе MCP достаточно ранее проверенного плана.
 
 ~~~json

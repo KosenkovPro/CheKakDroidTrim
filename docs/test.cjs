@@ -2221,6 +2221,7 @@ const { chromium } = require("playwright-core"),
           name: "old.exe",
           digest: "a".repeat(64),
           sha256: "c".repeat(64),
+          commit: "a".repeat(40),
         },
         preview: {
           tag: "v2.0.0-rc.2",
@@ -2228,6 +2229,7 @@ const { chromium } = require("playwright-core"),
           name: "rc.exe",
           digest: "b".repeat(64),
           sha256: "d".repeat(64),
+          commit: "b".repeat(40),
         },
       };
       releasePlan = { tag: "2.0.1", channel: "stable", digest: "e".repeat(64) };
@@ -2262,6 +2264,7 @@ const { chromium } = require("playwright-core"),
     await page.click('[data-do="install"]');
     await page.waitForSelector("dialog[open]");
     assert.match(await page.innerText("dialog"), /unstable/);
+    assert.match(await page.innerText("dialog"), /Commit b{40}/);
     await page.click("dialog [data-do=no]");
     await page.waitForFunction(() => !document.querySelector("dialog").onclose);
     await page.evaluate(async () => {
@@ -2307,6 +2310,7 @@ const { chromium } = require("playwright-core"),
     });
     await page.waitForSelector("dialog[open]");
     assert.match(await page.innerText("dialog"), /Downgrading/);
+    assert.match(await page.innerText("dialog"), /Commit a{40}/);
     assert.match(await page.innerText("dialog"), /c{64}/);
     await page.click("dialog [data-do=yes]");
     await page.evaluate(async () => {
