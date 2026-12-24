@@ -1935,6 +1935,7 @@ function analysisPanel(data, raw) {
         " · " +
         T("Серийный номер профиля", "Profile serial") +
         " " + esc(kit.manifest.profileGeneration ?? "—") +
+        " · SDK " + esc(kit.manifest.sdk ?? "—") +
         " · " +
         esc(kit.manifest.packages.join(", ")) +
         "</p><p>" +

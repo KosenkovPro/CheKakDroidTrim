@@ -48,6 +48,7 @@ function preview(kit, changed) {
       .replaceAll("\r\n", "\n")
       .replaceAll("@USER@", String(user))
       .replaceAll("@GENERATION@", String(saved))
+      .replaceAll("@SDK@", "36")
       .replaceAll("@SERIAL@", serial)
       .replaceAll("@BUILD@", build)
       .replaceAll("@PACKAGES@", pkg);
@@ -77,7 +78,36 @@ function preview(kit, changed) {
 }
 
 const previous = process.argv[2];
-if (previous) {
+if (previous === "--compare-owner") {
+  const expected = JSON.parse(readFileSync(0, "utf8"));
+  const { snapshot, packages } = expected.manifest;
+  assert.deepEqual(packages, [pkg]);
+  assert.equal(expected.manifest.sdk, 36);
+  main({
+    names: ["recovery_kit"],
+    async session({ rpc, status }) {
+      assert.equal((await status()).serial, serial);
+      const reply = await rpc("tools/call", {
+        name: "recovery_kit",
+        arguments: { serial, user: 0, snapshot, packages },
+      });
+      assert(!reply.isError, reply.content[0].text);
+      const kit = JSON.parse(reply.content[0].text);
+      assert.notEqual(kit.folder, expected.folder);
+      assert.deepEqual(kit.manifest, expected.manifest);
+      assert.deepEqual(kit.sha256, expected.sha256);
+      for (const file of ["manifest.json", "restore.sh", "restore.ps1", "README.md"]) {
+        const digest = require("node:crypto").createHash("sha256")
+          .update(readFileSync(join(kit.folder, file))).digest("hex");
+        assert.equal(digest, expected.sha256[file]);
+      }
+      console.log("PASS CLI/MCP kit manifests and all four SHA-256 digests");
+    },
+  }).catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+} else if (previous) {
   const manifest = JSON.parse(readFileSync(join(previous, "manifest.json")));
   preview({ folder: previous, manifest }, true);
   const args = {

@@ -1,5 +1,7 @@
 # CheKakDroidTrim · Аварийное восстановление
 
+Сверьте SDK и отпечаток сборки со снимком. Не переключайте активный профиль во время восстановления. Если состояние пакета изменилось после просмотра, скрипт остановится. Ранее выполненные команды сохраняют силу. Только сообщение `Batch verified` означает, что повторная проверка всего списка прошла.
+
 Поле profileGeneration в manifest.json содержит серийный номер профиля Android. Скрипты сверяют его с данными Android. При ошибке проверки остановитесь. Android может повторно использовать ID удалённого пользователя. Не меняйте номер вручную.
 
 Сохраните папку целиком. В manifest.json указаны устройство, сборка, профиль и выбранные пакеты. Сверьте SHA-256 с исходным отчётом приложения. Идентификаторы и названия пакетов хранятся открыто.
@@ -12,6 +14,8 @@
 Введите запрошенную строку только после сверки плана. Скрипт возвращает системные пакеты через install-existing и enable и проверяет результат. При ошибке он останавливается. Устраните причину и повторите просмотр. Данные приложений и отсутствующие в системе APK восстановить этим способом нельзя.
 
 # Emergency recovery
+
+Check the SDK and build fingerprint against the snapshot. Keep the same foreground profile throughout the operation. If a package state has changed since preview, the script stops. Earlier writes remain in effect. Wait for `Batch verified` to confirm that the entire list passed a second check.
 
 The profileGeneration field in manifest.json holds the Android profile serial number. Stop if the check fails. Android can reuse a deleted user's ID. Do not edit the number manually.
 

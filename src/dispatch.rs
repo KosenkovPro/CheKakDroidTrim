@@ -19,7 +19,25 @@ fn profile_map<'de, D: serde::Deserializer<'de>>(input: D) -> Result<BTreeMap<u3
 }
 
 impl PlanContext {
-    fn check_profiles(&self, live: &BTreeMap<u32, u32>) -> R<()> {
+    pub(super) fn generation(&self, user: u32) -> R<u32> {
+        self.generations
+            .get(&user)
+            .copied()
+            .ok_or_else(|| "Missing profile identity".into())
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture(d: &Scan, generations: BTreeMap<u32, u32>) -> Self {
+        Self {
+            serial: d.serial.clone(),
+            current: d.current.unwrap(),
+            sdk: d.sdk.unwrap(),
+            fingerprint: d.props["ro.build.fingerprint"].clone(),
+            generations,
+        }
+    }
+
+    pub(super) fn check_profiles(&self, live: &BTreeMap<u32, u32>) -> R<()> {
         if !self.generations.contains_key(&self.current) {
             return Err("Missing profile identity".into());
         }
@@ -33,7 +51,7 @@ impl PlanContext {
         Ok(())
     }
 
-    fn check_scan(&self, d: &Scan) -> R<()> {
+    pub(super) fn check_scan(&self, d: &Scan) -> R<()> {
         if self.serial != d.serial {
             return Err("Device mismatch".into());
         }
@@ -406,15 +424,9 @@ pub(super) fn run(
         Job::Guarded { request, context } => {
             let user = request.user;
             let ids = request.packages.clone();
-            safe::run(
-                t,
-                rollback,
-                &d,
-                dir,
-                request,
-                context.generations[&user],
-                |point| confirm(user, &ids, point),
-            )
+            safe::run(t, rollback, &d, dir, request, &context, |point| {
+                confirm(user, &ids, point)
+            })
         }
         Job::Reactivations { .. }
         | Job::InspectArchive { .. }

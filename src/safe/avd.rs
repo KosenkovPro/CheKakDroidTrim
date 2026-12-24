@@ -39,6 +39,7 @@ fn inspect(expected: [Status; 2]) -> Scan {
 
 struct Link<'a, T> {
     inner: T,
+    changed_sdk: &'a Cell<bool>,
     online: &'a Cell<bool>,
     drop_reply: bool,
     cancel_client: bool,
@@ -51,6 +52,9 @@ impl<T: Transport> Transport for Link<'_, T> {
             return Err("lab offline".into());
         }
         assert!(args.starts_with(&["-s", S]) || args == ["devices", "-l"]);
+        if self.changed_sdk.get() && args == ["-s", S, "shell", "getprop", "ro.build.version.sdk"] {
+            return Ok("35".into());
+        }
         if let ["-s", S, "shell", "pm", op, ..] = args
             && matches!(*op, "uninstall" | "clear" | "disable-user")
         {
@@ -113,6 +117,7 @@ fn drift_and_lost_write_reply() {
         Case::Cancel,
         Case::Drift,
         Case::Reject,
+        Case::ChangedSdk,
         Case::LostReply,
         Case::Offline,
     ] {
@@ -142,6 +147,7 @@ fn confirmed_restore(full: bool) {
     let online = Cell::new(true);
     let mut t = Link {
         inner: adb(),
+        changed_sdk: &Cell::new(false),
         online: &online,
         drop_reply: false,
         cancel_client: false,
@@ -228,6 +234,7 @@ fn confirmed_restore(full: bool) {
 #[derive(Debug, PartialEq)]
 enum Case {
     Drift,
+    ChangedSdk,
     Reject,
     LostReply,
     Offline,
@@ -243,8 +250,10 @@ fn exercise(case: Case) {
     guard::change(dir.path(), S, "advanced").unwrap();
     let online = Cell::new(true);
     let connected = Cell::new(true);
+    let changed_sdk = Cell::new(false);
     let mut t = Link {
         inner: adb(),
+        changed_sdk: &changed_sdk,
         online: &online,
         drop_reply: matches!(case, LostReply | Offline),
         cancel_client: case == Cancel,
@@ -252,6 +261,7 @@ fn exercise(case: Case) {
     };
     let mut rollback = Link {
         inner: adb(),
+        changed_sdk: &Cell::new(false),
         online: if offline { &online } else { &connected },
         drop_reply: false,
         cancel_client: false,
@@ -263,12 +273,18 @@ fn exercise(case: Case) {
         to: Uninstalled,
         snapshot: None,
     };
-    let expected = generation(&mut t, &d, req.user).unwrap();
-    let report = run(&mut t, &mut rollback, &d, dir.path(), req, expected, |_| {
+    let context = PlanContext::fixture(&d, [(0, 0)].into());
+    let report = run(&mut t, &mut rollback, &d, dir.path(), req, &context, |_| {
         assert!(!lose);
         inspect([Disabled; 2]);
         if case == Reject {
             return Err("lab rejected removal".into());
+        }
+        if case == ChangedSdk {
+            // Only the transport reading the post-confirmation scan sees drift.
+            // Rollback must re-read the real SDK before restoring either package.
+            changed_sdk.set(true);
+            return Ok(());
         }
         shell(&mut adb(), S, &format!("pm enable --user 0 {B}"))?;
         inspect([Disabled, Enabled]);
@@ -284,6 +300,8 @@ fn exercise(case: Case) {
             "lab lost write reply"
         } else if case == Reject {
             "lab rejected removal"
+        } else if case == ChangedSdk {
+            "Firmware changed"
         } else {
             "Batch state changed: com.android.dreams.basic"
         }
@@ -306,7 +324,7 @@ fn exercise(case: Case) {
             &current,
             dir.path(),
             req,
-            expected,
+            &context,
             |_| unreachable!(),
         )
         .unwrap();

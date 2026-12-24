@@ -81,6 +81,10 @@ pub fn create(dir: &Path, serial: &str, user: u32, id: &str, packages: &[String]
     let v = load_snapshot(dir, serial, id)?;
     let build = validate_source(&v, serial, user, packages)?;
     let generation = saved_generation(&v, user)?;
+    let sdk = v["sdk"]
+        .as_u64()
+        .filter(|n| (1..=i32::MAX as u64).contains(n))
+        .ok_or("Snapshot lacks Android SDK")?;
     let root = dir.join("recovery");
     fs::create_dir_all(&root).map_err(err)?;
     let tmp = tempfile::Builder::new()
@@ -109,12 +113,13 @@ pub fn create(dir: &Path, serial: &str, user: u32, id: &str, packages: &[String]
             .replace("@SERIAL@", serial)
             .replace("@USER@", &user.to_string())
             .replace("@GENERATION@", &generation.to_string())
+            .replace("@SDK@", &sdk.to_string())
             .replace("@BUILD@", build)
             .replace("@PACKAGES@", &packages.join(" "));
         write(name, &text)?;
     }
     write("README.md", &README.replace("\r\n", "\n"))?;
-    let info = json!({"format":1,"serial":serial,"profile":user,"profileGeneration":generation,"snapshot":id,"fingerprint":build,"packages":packages,"target":"Enabled"});
+    let info = json!({"format":1,"serial":serial,"profile":user,"profileGeneration":generation,"sdk":sdk,"snapshot":id,"fingerprint":build,"packages":packages,"target":"Enabled"});
     write("manifest.json", &info.to_string())?;
     save(&tmp.path().join("SHA256SUMS"), sums.as_bytes())?;
     let suffix = tmp

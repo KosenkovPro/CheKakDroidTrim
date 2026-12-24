@@ -426,6 +426,7 @@ fn guarded_split_roundtrip() {
             to,
             snapshot,
         };
+        let context = crate::dispatch::PlanContext::fixture(&d, [(10, 42)].into());
         let rollback_state = t.clone();
         let report = safe::run(
             &mut t,
@@ -433,7 +434,7 @@ fn guarded_split_roundtrip() {
             &d,
             dir,
             request(Status::Uninstalled, None),
-            42,
+            &context,
             |point| {
                 assert!(rollback_state.0.borrow().disabled);
                 assert!(load_snapshot(dir, DEVICE, point).is_ok());
@@ -458,7 +459,7 @@ fn guarded_split_roundtrip() {
                 &removed,
                 dir,
                 request(Status::Enabled, Some(point.clone())),
-                42,
+                &context,
                 |_| panic!(),
             )
             .unwrap_err();
@@ -471,7 +472,7 @@ fn guarded_split_roundtrip() {
                 &removed,
                 dir,
                 request(Status::Enabled, Some(point)),
-                42,
+                &context,
                 |_| panic!(),
             )
             .unwrap();

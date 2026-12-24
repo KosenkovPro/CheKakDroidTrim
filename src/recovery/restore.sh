@@ -4,6 +4,7 @@ set -eu
 serial='@SERIAL@'
 profile='@USER@'
 generation='@GENERATION@'
+sdk='@SDK@'
 build='@BUILD@'
 packages='@PACKAGES@'
 mode=${1:-preview}
@@ -15,26 +16,37 @@ device() {
     reply=$(adb -s "$serial" "$@" </dev/null) || fail "ADB failed: $*"
     printf '%s\n' "$reply" | tr -d '\r'
 }
-check_target() {
-    target=$(device get-state) || exit 1
-    [ "$target" = device ] || fail "Device unavailable"
-    actual=$(device shell getprop ro.build.fingerprint) || exit 1
-    [ "$actual" = "$build" ] || fail "Build mismatch"
-    users=$(device shell pm list users) || exit 1
-    printf '%s\n' "$users" | grep -F "UserInfo{$profile:" >/dev/null || fail "Profile unavailable"
-    identities=$(device shell dumpsys user) || exit 1
-    printf '%s\n' "$identities" | awk -v id="$profile" -v expected="$generation" '
+profile_serial() {
+    printf '%s\n' "$identities" | awk -v id="$1" '
         { sub(/^[[:space:]]+/, "") }
         index($0, "UserInfo{" id ":") == 1 {
             rows++
             if (!sub(/^.*\}/, "")) exit 1
             for (i=1; i<=NF; i++) if ($i ~ /^serialNo=/) {
                 fields++
-                if ($i == "serialNo=" expected) matched++
+                if ($i ~ /^serialNo=[0-9]+$/) number=substr($i,10)
             }
         }
-        END { if (rows != 1 || fields != 1 || matched != 1) exit 1 }
-    ' || fail "Profile identity unavailable or changed"
+        END { if (rows != 1 || fields != 1 || !length(number)) exit 1; print number }
+    '
+}
+check_target() {
+    target=$(device get-state) || exit 1
+    [ "$target" = device ] || fail "Device unavailable"
+    actual=$(device shell getprop ro.build.fingerprint) || exit 1
+    [ "$actual" = "$build" ] || fail "Build mismatch"
+    actual_sdk=$(device shell getprop ro.build.version.sdk) || exit 1
+    [ "$actual_sdk" = "$sdk" ] || fail "SDK mismatch"
+    active=$(device shell am get-current-user) || exit 1
+    case "$active" in ''|*[!0-9]*) fail "Foreground profile unavailable" ;; esac
+    users=$(device shell pm list users) || exit 1
+    printf '%s\n' "$users" | grep -F "UserInfo{$profile:" >/dev/null || fail "Profile unavailable"
+    identities=$(device shell dumpsys user) || exit 1
+    profile_serial_value=$(profile_serial "$profile") || fail "Profile identity unavailable or changed"
+    [ "$profile_serial_value" = "$generation" ] || fail "Profile identity unavailable or changed"
+    active_serial=$(profile_serial "$active") || fail "Foreground profile unavailable"
+    [ "$foreground" = "$active/$active_serial" ] || [ -z "$foreground" ] || fail "Foreground profile changed"
+    foreground="$active/$active_serial"
 }
 listed() {
     rows=$(device shell pm list packages -s "$@" --user "$profile" "$pkg") || exit 1
@@ -56,10 +68,14 @@ state() {
         *) fail "Unclear system package state: $pkg" ;;
     esac
 }
+foreground=''
 check_target
+printf 'SDK %s, foreground profile/serial %s\n' "$sdk" "$foreground"
+set --
 printf 'Target %s #%s\nBuild %s\n' "$serial" "$profile" "$build"
 for pkg in $packages; do
     current=$(state) || exit 1
+    set -- "$@" "$current"
     printf '%s %s -> Enabled\n' "$pkg" "$current"
 done
 [ "$mode" = --apply ] || { printf 'Preview only. To restore run sh restore.sh --apply\n'; exit 0; }
@@ -69,6 +85,8 @@ IFS= read -r answer || fail "Cancelled"
 for pkg in $packages; do
     check_target
     current=$(state) || exit 1
+    [ "$current" = "$1" ] || fail "Package state changed: $pkg"
+    shift
     if [ "$current" = Uninstalled ]; then
         check_target
         device shell pm install-existing --user "$profile" "$pkg"
@@ -83,3 +101,9 @@ for pkg in $packages; do
     check_target
     printf 'Verified Enabled %s\n' "$pkg"
 done
+for pkg in $packages; do
+    current=$(state) || exit 1
+    [ "$current" = Enabled ] || fail "Final verification failed: $pkg"
+done
+check_target
+printf 'Batch verified\n'

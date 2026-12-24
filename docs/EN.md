@@ -147,6 +147,8 @@ The `installContextAvailable` flag indicates whether the target profile, foregro
 
 APK installation also requires stable Android User Manager serial numbers for both the foreground and target profiles. Ambiguous, missing or changed numbers block installation. Snapshots record `meta.profileGenerations`. Safe apply, emergency restore and newly generated PowerShell and shell kits check the target profile serial. Stop and review the user if the number changes. Legacy snapshots without this map support emergency restore and new kits only for system user 0 with serial 0. Existing scripts remain unchanged.
 
+Emergency restore and new kits require a numeric snapshot SDK matching the device. Safe apply and emergency restore recheck the SDK, build and both profile identities through rollback. If the foreground profile changes, review recovery.items and finalScanError, return to the original profile and sync again. Both standalone scripts compare package states with the preview and recheck all packages before reporting `Batch verified`. Earlier writes remain in effect if the script stops.
+
 The `restore_selected` preview reports `profileIdentity` as `matched`, `replaced` or `unknown`. Only a match allows changes. A single mismatch or missing serial blocks the entire selected `rollback` batch. A legacy secondary user snapshot without a serial is preview-only. Each write in the apply sequence checks the profile serial against the one read at the beginning of that sequence.
 
 ```powershell

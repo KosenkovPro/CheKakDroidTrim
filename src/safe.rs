@@ -1,5 +1,6 @@
 //! Locked, recoverable operations for enabled system packages in one profile.
 use super::*;
+use crate::dispatch::PlanContext;
 use Status::{Disabled, Enabled, Uninstalled};
 use std::collections::BTreeSet;
 use std::sync::mpsc::{self, Sender};
@@ -118,6 +119,7 @@ fn goal(user: u32, id: &str, from: Status, to: Status) -> Goal {
 fn original(d: &Scan, req: &Request, point: &Value) -> R<()> {
     if point["device_id"] != d.serial
         || point["props"]["ro.build.fingerprint"] != build(d)?
+        || point["sdk"] != d.sdk.ok_or("SDK unavailable")?
         || point["meta"]["safe"]["user"] != req.user
     {
         return Err("Device, build or profile mismatch".into());
@@ -142,20 +144,14 @@ fn original(d: &Scan, req: &Request, point: &Value) -> R<()> {
     }
     Ok(())
 }
-fn generation(t: &mut impl Transport, d: &Scan, user: u32) -> R<u32> {
-    identity::generations(t, &d.serial)?
-        .get(&user)
-        .copied()
-        .ok_or_else(|| "Missing profile identity".into())
-}
-fn refresh(t: &mut impl Transport, d: &Scan, user: u32, expected: u32) -> R<Scan> {
+fn refresh(t: &mut impl Transport, d: &Scan, user: u32, context: &PlanContext) -> R<Scan> {
+    // Recovery may span install-existing and enable. Never carry the second
+    // write over to another profile or firmware after the first command.
+    context.generation(user)?;
+    context.check_profiles(&identity::generations(t, &d.serial)?)?;
     let fresh = scan(t, &d.serial)?;
-    if build(&fresh)? != build(d)? {
-        return Err("Build changed".into());
-    }
-    if generation(t, &fresh, user)? != expected {
-        return Err("Android profile was replaced".into());
-    }
+    context.check_scan(&fresh)?;
+    context.check_profiles(&identity::generations(t, &d.serial)?)?;
     profile(&fresh, user)?;
     Ok(fresh)
 }
@@ -179,11 +175,11 @@ fn restore_one(
     t: &mut impl Transport,
     d: &Scan,
     user: u32,
-    expected: u32,
+    context: &PlanContext,
     id: &str,
     caps: &Caps,
 ) -> R<()> {
-    let mut state = refresh(t, d, user, expected)?;
+    let mut state = refresh(t, d, user, context)?;
     for _ in 0..2 {
         let from = *profile(&state, user)?
             .rows
@@ -194,7 +190,7 @@ fn restore_one(
         }
         let g = goal(user, id, from, Enabled);
         let result = execute(t, &state, &g, caps);
-        state = refresh(t, d, user, expected)?;
+        state = refresh(t, d, user, context)?;
         let observed = profile(&state, user)?.rows.get(id).copied();
         if observed == Some(Enabled) {
             return Ok(());
@@ -212,19 +208,19 @@ fn restore(
     t: &mut impl Transport,
     d: &Scan,
     user: u32,
-    expected: u32,
+    context: &PlanContext,
     packages: &[String],
 ) -> Value {
     let caps = Caps::read(t, &d.serial);
     let mut rows = vec![];
     for id in packages.iter().rev() {
-        let result = restore_one(t, d, user, expected, id, &caps);
+        let result = restore_one(t, d, user, context, id, &caps);
         rows.push(json!({"package":id,"verified":result.is_ok(),"error":result.err()}));
     }
-    let health = refresh(t, d, user, expected).map(|fresh| health::inspect(t, &fresh, user));
+    let health = refresh(t, d, user, context).map(|fresh| health::inspect(t, &fresh, user));
     // A package can change again while we restore the rest of the batch.
     // Re-read the complete profile after diagnostics, even if a command failed.
-    let final_scan = refresh(t, d, user, expected);
+    let final_scan = refresh(t, d, user, context);
     let observed = final_scan
         .as_ref()
         .map_err(Clone::clone)
@@ -320,7 +316,7 @@ pub fn run(
     d: &Scan,
     dir: &Path,
     req: Request,
-    expected: u32,
+    context: &PlanContext,
     confirm: impl Fn(&str) -> R<()>,
 ) -> R<Value> {
     check_scope(d, &req)?;
@@ -329,16 +325,16 @@ pub fn run(
     if guard::mode(dir, &d.serial) == "read" {
         return Err("Read only".into());
     }
-    if generation(t, d, user)? != expected {
-        return Err("Android profile was replaced".into());
-    }
+    let expected = context.generation(user)?;
+    context.check_scan(d)?;
+    context.check_profiles(&identity::generations(t, &d.serial)?)?;
     if let Some(point) = &req.snapshot {
         let saved = load_snapshot(dir, &d.serial, point)?;
         original(d, &req, &saved)?;
         if recovery::saved_generation(&saved, user)? != expected {
             return Err("Android profile was replaced".into());
         }
-        let recovery = restore(t, d, user, expected, ids);
+        let recovery = restore(t, d, user, context, ids);
         let _ = log(
             dir,
             &json!({"time":now(),"serial":d.serial,"entry":{"emergency":point,"user":user,"recovery":recovery}}),
@@ -411,7 +407,7 @@ pub fn run(
                 if stopped() {
                     return Err("cancelled".into());
                 }
-                let state = refresh(t, d, user, expected)?;
+                let state = refresh(t, d, user, context)?;
                 check_batch(d, &state, &req, to, index)?;
                 let current = lab::inspect(t, &state, user, id, dir, "apk_manifest")?;
                 check_apks(&current, archive)?;
@@ -419,7 +415,7 @@ pub fn run(
                 permitted(t, &state, user, std::slice::from_ref(id), to, dir, &caps)?;
                 // Manifest and health probes may take seconds. Never use the
                 // pre-probe scan to authorize a write or mark a target touched.
-                let state = refresh(t, d, user, expected)?;
+                let state = refresh(t, d, user, context)?;
                 check_batch(d, &state, &req, to, index)?;
                 let g = goal(user, id, from, to);
                 plan(&state, &g, &caps)?;
@@ -435,7 +431,7 @@ pub fn run(
                 }
                 execute(t, &state, &g, &caps)?;
                 std::thread::sleep(Duration::from_secs(2));
-                let next = refresh(t, d, user, expected)?;
+                let next = refresh(t, d, user, context)?;
                 check_batch(d, &next, &req, to, index + 1)?;
                 let health = healthy(t, &next, user)?;
                 steps.push(json!({"package":id,"to":to,"health":health}));
@@ -445,7 +441,7 @@ pub fn run(
     })();
     let mut report = json!({"mode":"safe_apply","kit":kit,"snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
     if report["applied"] == false && !touched.is_empty() {
-        report["recovery"] = restore(rollback, d, user, expected, &touched);
+        report["recovery"] = restore(rollback, d, user, context, &touched);
     }
     let _ = log(
         dir,
@@ -463,6 +459,8 @@ mod tests {
     fn fixture() -> (Scan, Request, Value) {
         let d = Scan {
             serial: "emulator-5584".into(),
+            sdk: Some(36),
+            current: Some(10),
             props: [("ro.build.fingerprint".into(), "lab".into())].into(),
             users: vec![Profile {
                 id: Some(10),
@@ -534,8 +532,12 @@ mod tests {
             assert!(original(&d, &req, &v).is_err());
         }
         let (d, req, v) = fixture();
+        let mut wrong_sdk = v.clone();
+        wrong_sdk["sdk"] = json!(35);
+        assert!(original(&d, &req, &wrong_sdk).is_err());
         for path in [
             "/device_id",
+            "/sdk",
             "/meta/safe/user",
             "/props/ro.build.fingerprint",
             "/users/0/issues",
@@ -568,7 +570,35 @@ mod tests {
             assert!(check_scope(&d, &req).is_err());
         }
     }
+    #[test]
+    fn recovery_rechecks_approval_between_install_and_enable() {
+        for drift in ["sdk", "switch", "replacement", "active_replacement"] {
+            let (mut d, _, _) = fixture();
+            if drift == "active_replacement" {
+                d.current = Some(0);
+            }
+            let context = PlanContext::fixture(&d, [(10, 42), (0, 0)].into());
+            let mut t = RecoveryDevice {
+                state: Uninstalled,
+                online: true,
+                writes: vec![],
+                drift,
+            };
+            let caps = Caps::read(&mut t, &d.serial);
+            let error = restore_one(&mut t, &d, 10, &context, "one", &caps).unwrap_err();
+            assert_eq!(
+                error,
+                match drift {
+                    "sdk" => "Firmware changed",
+                    "switch" => "Active user changed or unavailable",
+                    _ => "Android profile was replaced",
+                }
+            );
+            assert_eq!(t.writes, ["pm install-existing --user 10 one"]);
+        }
+    }
     struct RecoveryDevice {
+        drift: &'static str,
         state: Status,
         online: bool,
         writes: Vec<String>,
@@ -588,7 +618,26 @@ mod tests {
             Ok(match cmd.as_str() {
                 "pm help" => "install-existing --user USER PACKAGE\nenable --user USER PACKAGE",
                 "cmd package help" | "cmd activity help" => "",
-                "dumpsys user | grep 'UserInfo.*serialNo='" => "UserInfo{10:Lab:10} serialNo=42",
+                "dumpsys user | grep 'UserInfo.*serialNo='" => match self.drift {
+                    "replacement" if !self.writes.is_empty() => {
+                        "UserInfo{0:Owner:13} serialNo=0\nUserInfo{10:Lab:10} serialNo=43"
+                    }
+                    "active_replacement" if !self.writes.is_empty() => {
+                        "UserInfo{0:Owner:13} serialNo=1\nUserInfo{10:Lab:10} serialNo=42"
+                    }
+                    _ => "UserInfo{0:Owner:13} serialNo=0\nUserInfo{10:Lab:10} serialNo=42",
+                },
+                "am get-current-user"
+                    if self.drift == "active_replacement"
+                        || (self.drift == "switch" && !self.writes.is_empty()) =>
+                {
+                    "0"
+                }
+                "getprop ro.build.version.sdk"
+                    if self.drift == "sdk" && !self.writes.is_empty() =>
+                {
+                    "35"
+                }
                 "am get-current-user" => "10",
                 "getprop ro.build.version.sdk" => "36",
                 "getprop ro.build.fingerprint" => "lab",
@@ -630,17 +679,29 @@ mod tests {
     fn offline_recovery_is_not_verified_and_disabled_install_is_reenabled() {
         let (d, _, _) = fixture();
         let mut t = RecoveryDevice {
+            drift: "",
             state: Uninstalled,
             online: false,
             writes: vec![],
         };
+        let context = PlanContext::fixture(&d, [(10, 42)].into());
         let caps = Caps::read(&mut t, &d.serial);
-        assert!(restore_one(&mut t, &d, 10, 42, "one", &caps).is_err());
+        assert!(restore_one(&mut t, &d, 10, &context, "one", &caps).is_err());
         assert!(t.writes.is_empty());
         t.online = true;
-        assert!(restore_one(&mut t, &d, 10, 41, "one", &caps).is_err());
+        assert!(
+            restore_one(
+                &mut t,
+                &d,
+                10,
+                &PlanContext::fixture(&d, [(10, 41)].into()),
+                "one",
+                &caps
+            )
+            .is_err()
+        );
         assert!(t.writes.is_empty());
-        restore_one(&mut t, &d, 10, 42, "one", &caps).unwrap();
+        restore_one(&mut t, &d, 10, &context, "one", &caps).unwrap();
         assert_eq!(t.state, Enabled);
         assert_eq!(
             t.writes,
@@ -649,7 +710,7 @@ mod tests {
                 "pm enable --user 10 one"
             ]
         );
-        restore_one(&mut t, &d, 10, 42, "one", &caps).unwrap();
+        restore_one(&mut t, &d, 10, &context, "one", &caps).unwrap();
         assert_eq!(t.writes.len(), 2);
     }
     #[test]
@@ -702,11 +763,18 @@ mod tests {
     fn offline_recovery_never_reports_a_verified_batch() {
         let (d, _, _) = fixture();
         let mut t = RecoveryDevice {
+            drift: "",
             state: Enabled,
             online: false,
             writes: vec![],
         };
-        let report = restore(&mut t, &d, 10, 42, &["one".into(), "two".into()]);
+        let report = restore(
+            &mut t,
+            &d,
+            10,
+            &PlanContext::fixture(&d, [(10, 42)].into()),
+            &["one".into(), "two".into()],
+        );
         assert_eq!(report["items"][0]["package"], "two");
         assert_eq!(report["items"][1]["package"], "one");
         assert_eq!(report["verified"], false);

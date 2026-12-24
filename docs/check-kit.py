@@ -6,6 +6,12 @@ import os
 import shutil
 import tempfile
 import subprocess
+import argparse
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--enable-only", action="store_true",
+                    help="Test disable and enable only, allowing a secondary profile on Api36")
+enable_only = parser.parse_args().enable_only
 
 
 def run(*args):
@@ -20,6 +26,8 @@ def guard():
     if (run("adb", "devices").splitlines()[1:] != [serial + "\tdevice"] or
             run("adb", "-s", serial, "emu", "avd", "name").splitlines()[0] != "Api36" or
             run("adb", "-s", serial, "shell", "getprop", "ro.kernel.qemu") != "1" or
+            run("adb", "-s", serial, "shell", "getprop", "ro.build.version.sdk") != "36" or
+            run("adb", "-s", serial, "shell", "am", "get-current-user") != "0" or
             run("adb", "-s", serial, "shell", "getprop", "sys.boot_completed") != "1"):
         raise SystemExit("Expected only the disposable Api36 AVD")
 
@@ -27,7 +35,8 @@ def guard():
 def call(name, **args):
     guard()
     target = dict(serial=serial, **args)
-    return json.loads(run("target/lab.exe", "--call", name, json.dumps(target)))
+    exe = os.environ.get("TRIM_COVERAGE_EXE", "target/lab.exe")
+    return json.loads(run(exe, "--call", name, json.dumps(target)))
 
 
 def shell(*args):
@@ -40,12 +49,13 @@ def enabled():
 
 
 
-if not enabled() or shell("pm","list","users").count("UserInfo{")!=1:
-    raise SystemExit("Expected one profile with EasterEgg enabled")
+if not enabled() or (not enable_only and shell("pm","list","users").count("UserInfo{")!=1):
+    raise SystemExit("Expected EasterEgg enabled and a single profile for uninstall tests")
 snapshot = Path(call("snapshot", action="save")).name
 args = dict(user=0, snapshot=snapshot, packages=[package])
 kit = call("recovery_kit", **args)
 assert kit["manifest"]["packages"] == [package]
+assert kit["manifest"]["sdk"] == 36
 assert kit["manifest"]["serial"] == serial and kit["manifest"]["profile"] == 0
 assert kit["manifest"]["fingerprint"] == shell("getprop","ro.build.fingerprint")
 folder = Path(kit["folder"])
@@ -54,6 +64,9 @@ for name, sha in kit["sha256"].items():
     assert hashlib.sha256((folder/name).read_bytes()).hexdigest() == sha
 assert json.loads((folder/"manifest.json").read_bytes()) == kit["manifest"]
 print("Verified CLI kit", snapshot, flush=True)
+if enable_only:
+    subprocess.run(["node", Path(__file__).with_name("profile-kit-lab.cjs"), "--compare-owner"],
+                   input=json.dumps(kit).encode(), timeout=120, check=True)
 if os.name == "nt":
     sh = Path(shutil.which("git")).resolve().parents[1]/"bin"/"sh.exe"
 else:
@@ -83,8 +96,11 @@ def exercise(cmd, apply, script):
     assert "Disabled -> Enabled" in invoke()
     invoke(True, "NO\n", "Cancelled")
     assert not enabled()
-    assert "Verified Enabled" in invoke(True,confirm) and enabled()
+    assert "Batch verified" in invoke(True,confirm) and enabled()
     assert "Enabled -> Enabled" in invoke()
+    if enable_only:
+        print("PASS", script, "mismatch preview cancel enable idempotence", flush=True)
+        return
     assert shell("pm","uninstall","-k","--user","0",package) == "Success"
     assert "Uninstalled -> Enabled" in invoke()
     assert "Verified Enabled" in invoke(True,confirm) and enabled()
@@ -98,7 +114,8 @@ with tempfile.TemporaryDirectory(prefix="recovery kit ") as temp:
         exercise([str(sh),"restore.sh"],"--apply","restore.sh")
     finally:
         if not enabled():
-            shell("pm","install-existing","--user","0",package)
+            if not enable_only:
+                shell("pm","install-existing","--user","0",package)
             shell("pm","enable","--user","0",package)
         if not enabled():
             raise SystemExit("Emergency cleanup failed")
