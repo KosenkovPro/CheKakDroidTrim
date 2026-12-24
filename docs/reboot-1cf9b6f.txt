@@ -1,0 +1,45 @@
+Fresh fixture, advanced preset. Policy upgrades excluded.
+{ name: 'CheKakDroidTrim', version: '1.6.1' }
+> sync
+OK sync
+> status
+OK status
+PASS owner enabled 1
+> preview
+OK preview
+Review only. Choose Next once. Never approve clear
+> apply
+> cancel
+OK cancel
+> status
+OK status
+PASS owner enabled 1
+PASS cancelled second dialog clear
+> preview
+OK preview
+Review only. Choose Next once. Never approve remove
+> apply
+> cancel
+OK cancel
+> status
+OK status
+PASS owner enabled 1
+PASS cancelled second dialog remove
+> preview
+OK preview
+> apply
+OK apply
+PASS owner enabled 3
+> reboot
+OK reboot
+PASS owner enabled 3
+> preview
+OK preview
+> apply
+OK apply
+PASS owner enabled 1
+> policy
+OK policy
+> status
+OK status
+PASS reboot persistence and restore

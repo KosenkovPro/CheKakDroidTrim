@@ -2,8 +2,10 @@
 const { spawn, execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 const recoveryOnly = process.argv.includes("--recovery-only");
-if (recoveryOnly) {
-  assert.deepEqual(process.argv.slice(2), ["--recovery-only"]);
+const rebootOnly = process.argv.includes("--reboot-only");
+const isolatedOwner = recoveryOnly || rebootOnly;
+if (isolatedOwner) {
+  assert.equal(process.argv.length, 3);
   assert.equal(process.env.TRIM_FULL_TEST, "emulator-5584");
 }
 const safeOnly = process.argv.includes("--safe-only");
@@ -35,7 +37,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
-    recoveryOnly ||
+    isolatedOwner ||
     process.argv.includes("--desktop-only") ||
     process.argv.includes("--privacy-profiles-only") ||
     process.argv.includes("--reactivation-only") ||
@@ -60,7 +62,7 @@ function guard() {
     process.argv.includes("--manifest-only")
   ) {
     assert.equal(adb("getprop", "sys.boot_completed"), "1");
-    if (recoveryOnly) {
+    if (isolatedOwner) {
       assert.equal(adb("getprop", "ro.build.version.sdk"), "36");
       assert.equal(adb("am", "get-current-user"), "0");
       const users = adb("pm", "list", "users");
@@ -108,7 +110,7 @@ if (fresh) {
   const fs = require("node:fs");
   const path = require("node:path");
   assert.equal(process.platform, "win32");
-  assert.equal(process.argv.length, recoveryOnly ? 3 : 2);
+  assert.equal(process.argv.length, isolatedOwner ? 3 : 2);
   assert.equal(process.env.TRIM_FULL_TEST, serial);
   const id = JSON.parse(process.env.TAURI_CONFIG).identifier;
   assert.match(id, /^store\.chekak\.droidtrim\.fulltest\d+$/);
@@ -305,6 +307,93 @@ async function verifyRecovery(target) {
   await tool("policy", { mode: "read", serial });
 }
 
+async function verifyRebootPersistence() {
+  const bootId = () => {
+    const value = adb("cat", "/proc/sys/kernel/random/boot_id");
+    assert.match(value, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+    return value;
+  };
+  function checkPackage(mode) {
+    guard();
+    const row = adb("dumpsys", "package", pkg)
+      .split(/\r?\n/).find((s) => /User 0: .*installed=true /.test(s));
+    assert(row);
+    assert.equal(row.match(/\benabled=(\d+)\b/)?.[1], mode);
+    console.log("PASS owner enabled", mode);
+  }
+  async function change(to) {
+    const target = {
+      serial, user: 0, packages: [pkg], all: false, stop: false, clear: false, to,
+    };
+    const plan = await tool("preview", target);
+    assert.match(plan.digest, /^[a-f0-9]{64}$/);
+    assert.deepEqual(plan.applicable.map((g) => [g.package, g.user, g.to]), [
+      [pkg, 0, to],
+    ]);
+    const result = await tool("apply", { ...target, expectedDigest: plan.digest });
+    assert.equal(result.digest, plan.digest);
+    assert.equal(result.counts.verified, 1);
+    assert(!result.stale && !result.cancelled);
+  }
+  assert.equal((await tool("status")).policy, "advanced");
+  const original = bootId();
+  checkPackage("1");
+  for (const stage of ["clear", "remove"]) {
+    const target = {
+      serial, user: 0, packages: [pkg], all: false, stop: false,
+      clear: stage === "clear", to: stage === "clear" ? "Disabled" : "Uninstalled",
+    };
+    const plan = await tool("preview", target);
+    assert.match(plan.digest, /^[a-f0-9]{64}$/);
+    assert.equal(plan.applicable.length, 1);
+    console.log("Review only. Choose Next once. Never approve", stage);
+    const pending = tool("apply", { ...target, expectedDigest: plan.digest })
+      .then(() => new Error("unexpected approval"), (error) => error);
+    let sawReview = false;
+    const deadline = Date.now() + 120000;
+    try {
+      while (Date.now() < deadline) {
+        const status = await call("tools/call", { name: "status", arguments: {} });
+        if (status.confirmationStage === "review") sawReview = true;
+        if (status.confirmationStage === stage) {
+          assert(status.busy && status.awaitingConfirmation && sawReview);
+          break;
+        }
+        if (sawReview && !status.busy) throw await pending;
+        assert(!status.confirmationStage || status.confirmationStage === "review");
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      assert(Date.now() < deadline, "second dialog not observed");
+    } finally {
+      const cancel = await tool("cancel");
+      assert.match((await pending).message, /cancelled/);
+      assert.equal(cancel.stopRequested, true);
+    }
+    const after = await tool("status");
+    assert(!after.busy && !after.awaitingConfirmation);
+    assert.equal(after.confirmationStage, null);
+    checkPackage("1");
+    assert.equal(bootId(), original);
+    console.log("PASS cancelled second dialog", stage);
+  }
+  await change("Disabled");
+  checkPackage("3");
+  assert.equal(bootId(), original);
+  const state = await tool("reboot", { serial });
+  assert.equal(state.serial, serial);
+  assert(!state.stale);
+  assert.equal(state.profiles.length, 2);
+  checkPackage("3");
+  const restarted = bootId();
+  assert.notEqual(restarted, original);
+  await change("Enabled");
+  checkPackage("1");
+  assert.equal(bootId(), restarted);
+  await tool("policy", { mode: "read", serial });
+  assert.equal((await tool("status")).policy, "read");
+  console.log("PASS reboot persistence and restore");
+}
+
 async function main() {
   const init = await call("initialize", {
     protocolVersion: "2025-11-25",
@@ -322,6 +411,7 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (rebootOnly) return verifyRebootPersistence();
   if (recoveryOnly) {
     assert.equal((await tool("status")).policy, "advanced");
     const enabled = () => assert.equal(
