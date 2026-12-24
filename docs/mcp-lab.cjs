@@ -326,7 +326,7 @@ async function verifyRecovery(target) {
 
 // In CI, a separate desktop client exercises the same visible controls as a
 // local reviewer. No approval messages, test hooks or changes to the app.
-async function reviewedInstallCall(name, args, verified) {
+async function reviewedCall(name, args, verified = {}, refuse = false) {
   if (!hostedInstall) return tool(name,args);
   const request = tool(name,args);
   let settled = false;
@@ -340,10 +340,35 @@ async function reviewedInstallCall(name, args, verified) {
       }
       const state = await call("tools/call",{name:"status",arguments:{}});
       if (!state.awaitingConfirmation) continue;
-      assert.equal(state.confirmationStage,verified ? "installApk" : "confirm");
+      const expected = {
+        backup_apk:"confirm", install_apk:"installApk", safe_apply:"guardedApply",
+        emergency_restore:"emergencyRestore", reboot:"confirm", apply:"review",
+        privacy_profile: args.action === "apply" ? "privacyApply" : "privacyRollback",
+      }[name];
+      assert(expected && state.confirmationStage === expected, "Unexpected confirmation " + state.confirmationStage);
       guard();
-      execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),name],
-        {timeout:30000,input:JSON.stringify(verified || {}),stdio:["pipe","inherit","inherit"]});
+      if (!refuse) {
+        execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),name],
+          {timeout:30000,input:JSON.stringify(verified),stdio:["pipe","inherit","inherit"]});
+      }
+      if (name === "apply") {
+        const second = args.clear ? "clear" : "remove";
+        for (let attempt=0; ; attempt++) {
+          assert(attempt < 50 && !settled, "Second confirmation missing");
+          await new Promise(resolve => setTimeout(resolve,150));
+          const info = await call("tools/call",{name:"status",arguments:{}});
+          if (info.awaitingConfirmation && info.confirmationStage === second) break;
+          assert(!info.confirmationStage || info.confirmationStage === "review");
+        }
+        console.log("Observed second confirmation", second);
+      }
+      if (name === "apply" || refuse) {
+        assert((await tool("cancel")).stopRequested);
+        await assert.rejects(request, /cancelled/);
+        const idle = await tool("status");
+        assert(!idle.busy && !idle.awaitingConfirmation);
+        return;
+      }
       return await request;
     }
     throw Error("No local confirmation");
@@ -351,6 +376,60 @@ async function reviewedInstallCall(name, args, verified) {
     if (!settled) await tool("cancel").catch(()=>{});
     throw error;
   }
+}
+
+async function hostedRecovery() {
+  assert(hostedInstall);
+  guard();
+  const target = { serial, user:0, packages:[pkg] };
+  const enabled = () => {
+    guard();
+    const row = adb("dumpsys","package",pkg).split(/\r?\n/).find(s=>/User 0: .*installed=true /.test(s));
+    assert(row);
+    return row.match(/\benabled=(\d+)\b/)[1];
+  };
+  const initial = enabled();
+  assert(["0","1"].includes(initial));
+  for (const clear of [true,false]) {
+    const goal = {...target, all:false, stop:false, clear, to:clear ? "Disabled" : "Uninstalled"};
+    const plan = await tool("preview",goal);
+    assert.deepEqual(plan.applicable.map(g=>[g.package,g.user,g.to]), [[pkg,0,goal.to]]);
+    await reviewedCall("apply",{...goal,expectedDigest:plan.digest},{digest:plan.digest});
+    assert.equal(enabled(),initial);
+    console.log("PASS refused",clear ? "clear" : "remove");
+  }
+  const privacy = {serial, user:0, package:pkg, preset:"background"};
+  const mode = () => adb("cmd","appops","get","--user","0",pkg,"RUN_ANY_IN_BACKGROUND")
+    .split(";")[0].trim().split(/:\s*/).at(-1);
+  assert.equal(mode(),"allow");
+  const plan = await tool("privacy_profile",{...privacy,action:"preview"});
+  const change = await reviewedCall("privacy_profile",{...privacy,action:"apply"},plan);
+  assert(change.verified && mode()==="ignore");
+  const rollback = {...privacy,action:"rollback"};
+  const reverse = await tool("privacy_profile",{...privacy,action:"preview_rollback"});
+  await reviewedCall("privacy_profile",rollback,reverse,true);
+  assert.equal(mode(),"ignore");
+  const restored = await reviewedCall("privacy_profile",rollback,reverse);
+  assert(restored.verified && mode()==="allow");
+  console.log("PASS background profile, rollback cancellation and confirmed restore");
+  const guarded = await reviewedCall("safe_apply",{...target,to:"Disabled"});
+  assert(guarded.applied && guarded.kit.manifest.snapshot === guarded.snapshot);
+  assert.equal(enabled(),"3");
+  const restore = {...target,snapshot:guarded.snapshot};
+  const kit = await tool("recovery_kit",restore);
+  assert.deepEqual(kit.sha256,guarded.kit.sha256);
+  const boot = () => adb("cat","/proc/sys/kernel/random/boot_id");
+  const before = boot();
+  assert(before);
+  const state = await reviewedCall("reboot",{serial});
+  assert.equal(state.serial,serial);
+  guard();
+  assert(!state.stale && boot() && before !== boot());
+  assert.equal(enabled(),"3");
+  const result = await reviewedCall("emergency_restore",restore,{snapshot:guarded.snapshot});
+  assert(result.recovery.verified);
+  assert.equal(enabled(),initial);
+  console.log("PASS safe_apply, recovery_kit, reboot and emergency_restore to enabled",initial);
 }
 
 async function verifyInstallConsent() {
@@ -371,8 +450,12 @@ async function verifyInstallConsent() {
   assert.equal((await tool("status")).policy, "advanced");
   assert(enabled());
   const original = hashes(0);
+  if (hostedInstall) {
+    await hostedRecovery();
+    assert.deepEqual(hashes(0),original);
+  }
   assert.deepEqual(hashes(10), original);
-  const [backup] = await reviewedInstallCall("backup_apk", { packages: [pkg] });
+  const [backup] = await reviewedCall("backup_apk", { packages: [pkg] });
   assert.deepEqual(backup.files.map((file) => file.sha256).sort(), original);
   assert.match(backup.archiveId, /^\d+$/);
   const args = { ...target, archiveId: backup.archiveId };
@@ -420,7 +503,7 @@ async function verifyInstallConsent() {
     assert.deepEqual(current.otherProfiles,{"10":"Enabled"});
     assert.equal(current.archiveId, args.archiveId);
     assert.deepEqual(current.signers,verified.signers);
-    const result = await reviewedInstallCall("install_apk", args, current);
+    const result = await reviewedCall("install_apk", args, current);
     assert.equal(result.approvalDigest,current.approvalDigest);
     assert.equal(result.installedState,"Enabled");
     assert.deepEqual(result.otherProfiles,current.otherProfiles);
@@ -431,6 +514,7 @@ async function verifyInstallConsent() {
     assert.deepEqual(hashes(0), original);
     assert.deepEqual(hashes(10), original);
     console.log("PASS verified install_apk and hashes in both profiles");
+
   } finally {
     guard();
     if (absent()) {

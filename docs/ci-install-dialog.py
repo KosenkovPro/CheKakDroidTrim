@@ -28,7 +28,31 @@ def review(pid, operation, report):
     assert Path(f"/proc/{pid}/cmdline").read_bytes() == b"/usr/bin/CheKakDroidTrim\0--mcp\0"
     assert Path(f"/proc/{pid}/stat").read_text().split()[3] == str(os.getppid())
     required = ["MCP", "emulator-5584", "#0", "com.android.egg"]
-    if operation == "backup_apk":
+    if operation == "reboot":
+        assert report == {}
+        required = ["MCP", "emulator-5584", "12"]
+        labels = ("Подтвердить", "Confirm")
+    elif operation == "apply":
+        assert re.fullmatch(r"[a-f0-9]{64}", report["digest"])
+        required.append(report["digest"])
+        # This tester can advance to review only. Never accept clear/remove.
+        labels = ("Далее", "Next")
+    elif operation == "privacy_profile":
+        assert report["package"] == "com.android.egg" and report["profile"] == 0
+        assert report["preset"] == "background" and report["setting"] == "RUN_ANY_IN_BACKGROUND"
+        assert re.fullmatch(r"[a-f0-9]{64}", report["digest"])
+        mode = "allow" if report["rollback"] else "ignore"
+        required.extend([f"cmd appops set --user 0 com.android.egg RUN_ANY_IN_BACKGROUND {mode}", report["digest"]])
+        labels = ("Подтвердить", "Confirm")
+    elif operation == "safe_apply":
+        assert report == {}
+        required.append("#0 → Disabled")
+        labels = ("Подтвердить", "Confirm")
+    elif operation == "emergency_restore":
+        assert report["snapshot"]
+        required.extend(["#0 → Enabled", report["snapshot"]])
+        labels = ("Подтвердить", "Confirm")
+    elif operation == "backup_apk":
         assert report == {}
         required.append("APK → PC")
         labels = ("Подтвердить", "Confirm")
