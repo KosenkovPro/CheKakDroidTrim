@@ -55,6 +55,7 @@ fn system_inventory_and_health() {
             .trim(),
         format!("TrimMatrix{api}")
     );
+    check_counters(&mut t, serial, api);
     let d = scan(&mut t, serial).unwrap();
     assert_eq!(d.sdk, Some(api));
     assert_eq!(d.current, Some(0));
@@ -117,4 +118,44 @@ fn system_inventory_and_health() {
     assert_eq!(evidence["inventory"][0]["profile"], 0);
     assert_eq!(evidence["inventory"][0]["conflicts"]["1111"], 1);
     assert_eq!(evidence["inventory"][0]["recheck"], "consistent");
+}
+
+struct Denied<'a, T>(&'a mut T, &'static str);
+impl<T: Transport> Transport for Denied<'_, T> {
+    fn run(&mut self, args: &[&str]) -> trim_core::R<String> {
+        if args.last() == Some(&self.1) {
+            return Err("Permission denied".into());
+        }
+        self.0.run(args)
+    }
+}
+fn check_counters(t: &mut impl Transport, s: &str, api: u32) {
+    use trim_core::counters::{Issue, read};
+    let first = read(t, s);
+    let no_cpu = read(&mut Denied(t, "/proc/stat"), s);
+    let no_net = read(&mut Denied(t, "/proc/net/dev"), s);
+    let clean = read(t, s);
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let end = read(t, s);
+    assert_eq!(first.utilization(&no_cpu), Err(Issue::Denied));
+    assert_eq!(no_cpu.utilization(&clean), Err(Issue::Denied));
+    assert_eq!(no_net.rates(&clean), Err(Issue::Denied));
+    let cpu = clean.utilization(&end);
+    let net = clean.rates(&end);
+    println!("API {api} counters CPU {cpu:?} network {net:?}");
+    match cpu {
+        Ok(v) => {
+            assert!((0.0..=100.0).contains(&v));
+            assert!(no_net.utilization(&end).is_ok())
+        }
+        Err(e) => assert!(matches!(e, Issue::Denied | Issue::Unavailable)),
+    }
+    match net {
+        Ok((a, b)) => {
+            assert!(a.is_finite() && b.is_finite() && a >= 0. && b >= 0.);
+            assert!(no_cpu.rates(&end).is_ok())
+        }
+        Err(e) => assert!(matches!(e, Issue::Denied | Issue::Unavailable)),
+    }
+    assert!(cpu.is_ok() || net.is_ok());
 }

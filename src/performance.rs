@@ -1,7 +1,8 @@
 //! System and optional package measurements. Counter deltas never span boots or interface resets.
 use super::*;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use trim_core::counters::{Counters, read as counters};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -125,59 +126,6 @@ fn app_jobs(text: &str, target: &Target) -> Option<usize> {
     }
     (count == expected).then_some(matches)
 }
-type Network = BTreeMap<String, (u64, u64)>;
-fn network(text: &str) -> Option<Network> {
-    let mut rows = Network::new();
-    for line in text.lines().skip(2) {
-        let (name, values) = line.split_once(':')?;
-        let name = name.trim();
-        if name == "lo" {
-            continue;
-        }
-        let mut fields = values.split_whitespace();
-        let rx = fields.next()?.parse().ok()?;
-        let tx = fields.nth(7)?.parse().ok()?;
-        if name.is_empty() || rows.insert(name.to_owned(), (rx, tx)).is_some() {
-            return None;
-        }
-    }
-    (!rows.is_empty()).then_some(rows)
-}
-fn rate(a: &Network, b: &Network, elapsed: f64) -> Option<(f64, f64)> {
-    if a.len() != b.len() || elapsed <= 0.0 {
-        return None;
-    }
-    let mut rx = 0u64;
-    let mut tx = 0u64;
-    for (name, (r, t)) in a {
-        let (r2, t2) = b.get(name)?;
-        rx = rx.checked_add(r2.checked_sub(*r)?)?;
-        tx = tx.checked_add(t2.checked_sub(*t)?)?;
-    }
-    Some((rx as f64 / elapsed / 1024., tx as f64 / elapsed / 1024.))
-}
-fn cpu(text: &str) -> Option<(u64, u64)> {
-    let mut fields = text.split_whitespace();
-    if fields.next()? != "cpu" {
-        return None;
-    }
-    let mut idle = 0u64;
-    let mut busy = 0u64;
-    for i in 0..8 {
-        let n = fields.next()?.parse::<u64>().ok()?;
-        if matches!(i, 3 | 4) {
-            idle = idle.checked_add(n)?
-        } else {
-            busy = busy.checked_add(n)?
-        }
-    }
-    Some((busy, idle))
-}
-fn utilization(a: (u64, u64), b: (u64, u64)) -> Option<f64> {
-    let busy = b.0.checked_sub(a.0)?;
-    let total = busy.checked_add(b.1.checked_sub(a.1)?)?;
-    (total > 0).then(|| 100. * busy as f64 / total as f64)
-}
 fn field(text: &str, key: &str) -> Option<f64> {
     text.lines()
         .find_map(|line| line.trim().strip_prefix(key))?
@@ -220,22 +168,6 @@ fn processes(text: &str) -> Option<(usize, Vec<Value>)> {
     let count = rows.len();
     rows.sort_unstable_by_key(|r| std::cmp::Reverse(r.0));
     Some((count,rows.into_iter().take(12).map(|(rss,pid,name)|json!({"rssKiB":rss,"pid":pid,"name":name.chars().take(160).collect::<String>()})).collect()))
-}
-struct Counters {
-    cpu: Option<(u64, u64)>,
-    net: Option<Network>,
-    at: Instant,
-}
-fn counters(t: &mut impl Transport, s: &str) -> Counters {
-    let cpu = shell(t, s, "head -1 /proc/stat").ok().and_then(|v| cpu(&v));
-    let net = shell(t, s, "cat /proc/net/dev")
-        .ok()
-        .and_then(|v| network(&v));
-    Counters {
-        cpu,
-        net,
-        at: Instant::now(),
-    }
 }
 fn boot(t: &mut impl Transport, s: &str) -> R<String> {
     let id = shell(t, s, "cat /proc/sys/kernel/random/boot_id")?;
@@ -349,19 +281,19 @@ fn sample(
     }
     let current = counters(t, s);
     let elapsed = current.at.duration_since(old.at).as_secs_f64();
-    add(
-        "cpuPct",
-        old.cpu
-            .zip(current.cpu)
-            .and_then(|(a, b)| utilization(a, b)),
-    );
-    let rates = old
-        .net
-        .as_ref()
-        .zip(current.net.as_ref())
-        .and_then(|(a, b)| rate(a, b, elapsed));
-    add("rxKiBs", rates.map(|v| v.0));
-    add("txKiBs", rates.map(|v| v.1));
+    let cpu = old.utilization(&current);
+    let rates = old.rates(&current);
+    let mut issues = BTreeMap::new();
+    if let Err(issue) = cpu {
+        issues.insert("cpuPct", issue);
+    }
+    if let Err(issue) = rates {
+        issues.insert("rxKiBs", issue);
+        issues.insert("txKiBs", issue);
+    }
+    add("cpuPct", cpu.ok());
+    add("rxKiBs", rates.ok().map(|v| v.0));
+    add("txKiBs", rates.ok().map(|v| v.1));
     if stopped() {
         return Err("cancelled".into());
     }
@@ -369,7 +301,7 @@ fn sample(
         return Err("No performance readings".into());
     }
     Ok((
-        json!({"at":now(),"elapsedMs":(elapsed*1000.).round() as u64,"metrics":values,"missing":missing,"batteryStatus":charging,"app":app,"topRss":ps.map(|p|p.1)}),
+        json!({"at":now(),"elapsedMs":(elapsed*1000.).round() as u64,"metrics":values,"missing":missing,"counterIssues":issues,"batteryStatus":charging,"app":app,"topRss":ps.map(|p|p.1)}),
         current,
     ))
 }
@@ -584,22 +516,6 @@ mod tests {
         let jobs = "Registered 3 jobs:\n    Source: uid=u0a123 user=0 pkg=org.app\n    Source: uid=u10a123 user=10 pkg=org.app\n    Source: uid=u0a124 user=0 pkg=org.app.other";
         assert_eq!(app_jobs(jobs, &t), Some(1));
         assert_eq!(app_jobs(&jobs.replace("3 jobs", "4 jobs"), &t), None);
-    }
-    #[test]
-    fn rejects_counter_resets_and_excludes_loopback() {
-        let a = cpu("cpu  10 5 5 60 10 5 5 0 7 0").unwrap();
-        let b = cpu("cpu  20 5 15 90 10 5 5 0 9 0").unwrap();
-        assert_eq!(utilization(a, b), Some(40.0));
-        assert_eq!(utilization(b, a), None);
-        assert_eq!(utilization(a, a), None);
-        assert!(cpu("cpu 1 2 3").is_none());
-        let data = "header\ncolumns\n lo: 30 0 0 0 0 0 0 0 20\n eth0: 1024 0 0 0 0 0 0 0 2048";
-        let base = network(data).unwrap();
-        let next = network(&data.replace("1024", "3072").replace("2048", "6144")).unwrap();
-        assert_eq!(base.len(), 1);
-        assert_eq!(rate(&base, &next, 2.), Some((1., 2.)));
-        assert!(rate(&next, &base, 2.).is_none());
-        assert!(rate(&base, &network(&data.replace("eth0", "wlan0")).unwrap(), 2.).is_none());
     }
     #[test]
     fn service_scope_rss_and_battery() {
