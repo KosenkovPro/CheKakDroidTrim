@@ -47,6 +47,9 @@ const overview = () => ({
   phase,
   ...(typeof transferProgress !== "undefined" && transferProgress ? { transferProgress } : {}),
   tab,
+  ...(typeof preferences !== "undefined" && preferences.state
+    ? { settingsStorage: preferences.state }
+    : {}),
   settings: {
     en: !!pref.en,
     light: !!pref.light,

@@ -465,3 +465,7 @@ New backups retain the Android profile serial in `profileGeneration`, including 
 ## Sharing diagnostics
 
 Use `files` with `{"action":"report","inline":true}` or save the report from Settings. Both use the same filter. Versions, numeric profile IDs, counts, timing, command categories and error categories remain visible. Command arguments, paths, package names, warning text and raw errors are excluded. Unknown categories become other. History and selection exports can contain identifiers. Review the report before sharing.
+
+## Settings recovery
+
+MCP and CLI status include settingsStorage when startup preferences required repair or saving failed. The value recovered means the original text was preserved locally in settings.recovery. The value memory means settings changes apply only to this session. The field is absent during normal operation. Unreadable JSON disables automatic update checks. Review Settings and the selected profile before applying changes. The backup may contain device and app identifiers and is never included in status.

@@ -2900,6 +2900,31 @@ const { chromium } = require("playwright-core"),
       assert((await page.innerText("main")).includes(msg));
     }
     assert.deepEqual(errors, []);
+    for (const [raw, state] of [
+      ['{"bad":"PRIVATE-SENTINEL"', "recovered"],
+      ['{"bad":"PRIVATE-SENTINEL-2"', "memory"],
+    ]) {
+      await page.evaluate((value) => { localStorage.settings = value; }, raw);
+      await page.reload();
+      await page.waitForFunction(() => !!window.clientRequest);
+      const data = await page.evaluate(async () => {
+        await window.clientRequest({payload:{id:702,name:"status",args:{}}});
+        return { result:window.lastReply.output, original:localStorage.settings,
+          backup:localStorage["settings.recovery"] };
+      });
+      assert.equal(data.result.settingsStorage, state);
+      assert.equal(data.result.settings.manual, true);
+      assert.equal(data.result.settings.disable, true);
+      assert(!data.result.settings.wipe && !data.result.settings.all);
+      assert(!JSON.stringify(data.result).includes("PRIVATE-SENTINEL"));
+      assert.equal(data.backup, '{"bad":"PRIVATE-SENTINEL"');
+      if (state === "memory") assert.equal(data.original, raw);
+      await page.click('[data-do="tab3"]');
+      const warning = await page.innerText("main [role=alert]");
+      assert.match(warning, state === "recovered" ? /settings.recovery/ : /до закрытия/);
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS startup with damaged preferences, preserved backup and MCP status");
     console.log("UI OK");
   } finally {
     await b.close();

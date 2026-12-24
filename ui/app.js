@@ -2,8 +2,17 @@
 const $ = (q) => document.querySelector(q),
   invoke = window.__TAURI__.core.invoke;
 const file = (op, value = "") => invoke("files", { op, value });
-const pref = JSON.parse(localStorage.settings || "{}"),
-  save = () => (localStorage.settings = JSON.stringify(pref));
+const preferences = openPreferences(() => localStorage);
+const { pref, save } = preferences;
+function preferencesNotice() {
+  if (preferences.state === "memory")
+    return T("Настройки действуют только до закрытия приложения. Не удалось сохранить изменения. Проверьте локальное хранилище.",
+      "Settings apply only to this session. Changes could not be saved. Check local storage.");
+  if (preferences.state === "recovered")
+    return T("Повреждённые настройки восстановлены. Исходная запись сохранена локально в settings.recovery. Проверьте параметры перед применением.",
+      "Damaged settings were repaired. The original is saved locally in settings.recovery. Review your settings before applying changes.");
+  return "";
+}
 const T = (ru, en) => (pref.en ? en : ru),
   esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (x) => "&#" + x.charCodeAt(0) + ";");
@@ -412,7 +421,7 @@ function render() {
       .map((x, i) =>
         btn(
           "tab" + i,
-          x,
+          i === 3 && preferences.state ? "⚠ " + x : x,
           i === tab ? "on" : "",
           ["grid", "book", "list", "tool", "code", "phone"][i],
         ),
@@ -848,6 +857,7 @@ function page() {
     return (
       card(
         T("Интерфейс", "Interface"),
+        (preferences.state ? '<p role="alert" class="warn">' + esc(preferencesNotice()) + '</p>' : "") +
         box("light", T("Светлая тема", "Light theme"), pref.light) +
           box("en", "English", pref.en) +
           box(
@@ -1782,6 +1792,7 @@ async function start() {
   // Complete initial inventory before handing the stdio session to this window.
   await first;
   await connectMcp(first);
+  if (preferences.state) toast(preferencesNotice());
   if (!mcpEnabled) {
     update();
     setInterval(() => update(), 21600000);
