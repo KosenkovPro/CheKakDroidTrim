@@ -22,7 +22,7 @@ jobs:
           - os: windows-11-arm
             bundles: nsis,msi
             target: aarch64-pc-windows-msvc
-          - os: macos-15
+          - os: macos-26
             bundles: app,dmg
             target: aarch64-apple-darwin
           - os: macos-15-intel
