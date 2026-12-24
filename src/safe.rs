@@ -143,10 +143,19 @@ fn original(d: &Scan, req: &Request, point: &Value) -> R<()> {
     }
     Ok(())
 }
-fn refresh(t: &mut impl Transport, d: &Scan, user: u32) -> R<Scan> {
+fn generation(t: &mut impl Transport, d: &Scan, user: u32) -> R<u32> {
+    identity::generations(t, &d.serial)?
+        .get(&user)
+        .copied()
+        .ok_or_else(|| "Missing profile identity".into())
+}
+fn refresh(t: &mut impl Transport, d: &Scan, user: u32, expected: u32) -> R<Scan> {
     let fresh = scan(t, &d.serial)?;
     if build(&fresh)? != build(d)? {
         return Err("Build changed".into());
+    }
+    if generation(t, &fresh, user)? != expected {
+        return Err("Android profile was replaced".into());
     }
     profile(&fresh, user)?;
     Ok(fresh)
@@ -167,8 +176,15 @@ fn check_batch(initial: &Scan, live: &Scan, req: &Request, to: Status, done: usi
     }
     Ok(())
 }
-fn restore_one(t: &mut impl Transport, d: &Scan, user: u32, id: &str, caps: &Caps) -> R<()> {
-    let mut state = refresh(t, d, user)?;
+fn restore_one(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    expected: u32,
+    id: &str,
+    caps: &Caps,
+) -> R<()> {
+    let mut state = refresh(t, d, user, expected)?;
     for _ in 0..2 {
         let from = *profile(&state, user)?
             .rows
@@ -179,7 +195,7 @@ fn restore_one(t: &mut impl Transport, d: &Scan, user: u32, id: &str, caps: &Cap
         }
         let g = goal(user, id, from, Enabled);
         let result = execute(t, &state, &g, caps);
-        state = refresh(t, d, user)?;
+        state = refresh(t, d, user, expected)?;
         let observed = profile(&state, user)?.rows.get(id).copied();
         if observed == Some(Enabled) {
             return Ok(());
@@ -193,17 +209,23 @@ fn restore_one(t: &mut impl Transport, d: &Scan, user: u32, id: &str, caps: &Cap
     }
     Err("Restore not verified".into())
 }
-fn restore(t: &mut impl Transport, d: &Scan, user: u32, packages: &[String]) -> Value {
+fn restore(
+    t: &mut impl Transport,
+    d: &Scan,
+    user: u32,
+    expected: u32,
+    packages: &[String],
+) -> Value {
     let caps = Caps::read(t, &d.serial);
     let mut rows = vec![];
     for id in packages.iter().rev() {
-        let result = restore_one(t, d, user, id, &caps);
+        let result = restore_one(t, d, user, expected, id, &caps);
         rows.push(json!({"package":id,"verified":result.is_ok(),"error":result.err()}));
     }
-    let health = refresh(t, d, user).map(|fresh| health::inspect(t, &fresh, user));
+    let health = refresh(t, d, user, expected).map(|fresh| health::inspect(t, &fresh, user));
     // A package can change again while we restore the rest of the batch.
     // Re-read the complete profile after diagnostics, even if a command failed.
-    let final_scan = refresh(t, d, user);
+    let final_scan = refresh(t, d, user, expected);
     let observed = final_scan
         .as_ref()
         .map_err(Clone::clone)
@@ -307,9 +329,14 @@ pub fn run(
     if guard::mode(dir, &d.serial) == "read" {
         return Err("Read only".into());
     }
+    let expected = generation(t, d, user)?;
     if let Some(point) = &req.snapshot {
-        original(d, &req, &load_snapshot(dir, &d.serial, point)?)?;
-        let recovery = restore(t, d, user, ids);
+        let saved = load_snapshot(dir, &d.serial, point)?;
+        original(d, &req, &saved)?;
+        if recovery::saved_generation(&saved, user)? != expected {
+            return Err("Android profile was replaced".into());
+        }
+        let recovery = restore(t, d, user, expected, ids);
         let _ = log(
             dir,
             &json!({"time":now(),"serial":d.serial,"entry":{"emergency":point,"user":user,"recovery":recovery}}),
@@ -322,6 +349,9 @@ pub fn run(
     permitted(t, d, user, ids, req.to, dir, &caps)?;
     let before = healthy(t, d, user)?;
     let mut meta = inventory_meta(t, d, dir);
+    if meta["profileGenerations"][user.to_string()] != expected {
+        return Err("Profile identity changed during backup".into());
+    }
     meta["safe"] = json!({"user":user,"packages":ids,"to":req.to});
     let path = backup(dir, d, meta)?;
     let point = Path::new(&path)
@@ -379,7 +409,7 @@ pub fn run(
                 if stopped() {
                     return Err("cancelled".into());
                 }
-                let state = refresh(t, d, user)?;
+                let state = refresh(t, d, user, expected)?;
                 check_batch(d, &state, &req, to, index)?;
                 let current = lab::inspect(t, &state, user, id, dir, "apk_manifest")?;
                 check_apks(&current, archive)?;
@@ -387,7 +417,7 @@ pub fn run(
                 permitted(t, &state, user, std::slice::from_ref(id), to, dir, &caps)?;
                 // Manifest and health probes may take seconds. Never use the
                 // pre-probe scan to authorize a write or mark a target touched.
-                let state = refresh(t, d, user)?;
+                let state = refresh(t, d, user, expected)?;
                 check_batch(d, &state, &req, to, index)?;
                 let g = goal(user, id, from, to);
                 plan(&state, &g, &caps)?;
@@ -403,7 +433,7 @@ pub fn run(
                 }
                 execute(t, &state, &g, &caps)?;
                 std::thread::sleep(Duration::from_secs(2));
-                let next = refresh(t, d, user)?;
+                let next = refresh(t, d, user, expected)?;
                 check_batch(d, &next, &req, to, index + 1)?;
                 let health = healthy(t, &next, user)?;
                 steps.push(json!({"package":id,"to":to,"health":health}));
@@ -413,7 +443,7 @@ pub fn run(
     })();
     let mut report = json!({"mode":"safe_apply","kit":kit,"snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
     if report["applied"] == false && !touched.is_empty() {
-        report["recovery"] = restore(rollback, d, user, &touched);
+        report["recovery"] = restore(rollback, d, user, expected, &touched);
     }
     let _ = log(
         dir,
@@ -556,6 +586,7 @@ mod tests {
             Ok(match cmd.as_str() {
                 "pm help" => "install-existing --user USER PACKAGE\nenable --user USER PACKAGE",
                 "cmd package help" | "cmd activity help" => "",
+                "dumpsys user | grep 'UserInfo.*serialNo='" => "UserInfo{10:Lab:10} serialNo=42",
                 "am get-current-user" => "10",
                 "getprop ro.build.version.sdk" => "36",
                 "getprop ro.build.fingerprint" => "lab",
@@ -602,10 +633,12 @@ mod tests {
             writes: vec![],
         };
         let caps = Caps::read(&mut t, &d.serial);
-        assert!(restore_one(&mut t, &d, 10, "one", &caps).is_err());
+        assert!(restore_one(&mut t, &d, 10, 42, "one", &caps).is_err());
         assert!(t.writes.is_empty());
         t.online = true;
-        restore_one(&mut t, &d, 10, "one", &caps).unwrap();
+        assert!(restore_one(&mut t, &d, 10, 41, "one", &caps).is_err());
+        assert!(t.writes.is_empty());
+        restore_one(&mut t, &d, 10, 42, "one", &caps).unwrap();
         assert_eq!(t.state, Enabled);
         assert_eq!(
             t.writes,
@@ -614,7 +647,7 @@ mod tests {
                 "pm enable --user 10 one"
             ]
         );
-        restore_one(&mut t, &d, 10, "one", &caps).unwrap();
+        restore_one(&mut t, &d, 10, 42, "one", &caps).unwrap();
         assert_eq!(t.writes.len(), 2);
     }
     #[test]
@@ -671,7 +704,7 @@ mod tests {
             online: false,
             writes: vec![],
         };
-        let report = restore(&mut t, &d, 10, &["one".into(), "two".into()]);
+        let report = restore(&mut t, &d, 10, 42, &["one".into(), "two".into()]);
         assert_eq!(report["items"][0]["package"], "two");
         assert_eq!(report["items"][1]["package"], "one");
         assert_eq!(report["verified"], false);

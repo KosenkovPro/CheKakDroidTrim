@@ -1219,6 +1219,7 @@ function analysisPanel(data, raw) {
     const checks = [
       [T("Пакет", "Package"), data.packageMatches],
       [T("Сборка Android", "Android build"), data.sameBuild],
+      [T("Подтверждена идентичность профилей", "Profile identities verified"), data.installContextAvailable],
       ["SDK", data.sdkSupported],
       ["ABI", data.abiSupported],
       ...(installed
@@ -1789,6 +1790,9 @@ function analysisPanel(data, raw) {
         esc(kit.manifest.serial) +
         " · #" +
         esc(kit.manifest.profile) +
+        " · " +
+        T("Серийный номер профиля", "Profile serial") +
+        " " + esc(kit.manifest.profileGeneration ?? "—") +
         " · " +
         esc(kit.manifest.packages.join(", ")) +
         "</p><p>" +

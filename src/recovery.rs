@@ -5,6 +5,22 @@ const SH: &str = include_str!("recovery/restore.sh");
 const PS: &str = include_str!("recovery/restore.ps1");
 const README: &str = include_str!("recovery/README.md");
 
+pub(super) fn saved_generation(snapshot: &Value, user: u32) -> R<u32> {
+    let Some(ids) = snapshot["meta"].get("profileGenerations") else {
+        // Only Android's system user has a fixed serial on legacy snapshots.
+        return if user == 0 {
+            Ok(0)
+        } else {
+            Err("Snapshot lacks profile identity".into())
+        };
+    };
+    ids.get(user.to_string())
+        .and_then(Value::as_u64)
+        .filter(|v| *v <= i32::MAX as u64 && (*v == 0) == (user == 0))
+        .map(|v| v as u32)
+        .ok_or_else(|| "Snapshot lacks profile identity".into())
+}
+
 fn validate_source<'a>(v: &'a Value, serial: &str, user: u32, packages: &[String]) -> R<&'a str> {
     if v["device_id"] != serial
         || serial.is_empty()
@@ -62,6 +78,7 @@ fn validate_source<'a>(v: &'a Value, serial: &str, user: u32, packages: &[String
 pub fn create(dir: &Path, serial: &str, user: u32, id: &str, packages: &[String]) -> R<Value> {
     let v = load_snapshot(dir, serial, id)?;
     let build = validate_source(&v, serial, user, packages)?;
+    let generation = saved_generation(&v, user)?;
     let root = dir.join("recovery");
     fs::create_dir_all(&root).map_err(err)?;
     let tmp = tempfile::Builder::new()
@@ -89,12 +106,13 @@ pub fn create(dir: &Path, serial: &str, user: u32, id: &str, packages: &[String]
             .replace("\r\n", "\n")
             .replace("@SERIAL@", serial)
             .replace("@USER@", &user.to_string())
+            .replace("@GENERATION@", &generation.to_string())
             .replace("@BUILD@", build)
             .replace("@PACKAGES@", &packages.join(" "));
         write(name, &text)?;
     }
     write("README.md", &README.replace("\r\n", "\n"))?;
-    let info = json!({"format":1,"serial":serial,"profile":user,"snapshot":id,"fingerprint":build,"packages":packages,"target":"Enabled"});
+    let info = json!({"format":1,"serial":serial,"profile":user,"profileGeneration":generation,"snapshot":id,"fingerprint":build,"packages":packages,"target":"Enabled"});
     write("manifest.json", &info.to_string())?;
     save(&tmp.path().join("SHA256SUMS"), sums.as_bytes())?;
     let suffix = tmp
@@ -116,6 +134,24 @@ mod tests {
     use super::*;
     fn source() -> Value {
         json!({"device_id":"emulator-5584","props":{"ro.build.fingerprint":"test/device:16/build/release-keys"},"users":[{"id":0,"issues":[],"packages":[{"name":"app.a","state":"Enabled"},{"name":"app.b","state":"Disabled"},{"name":"app.c","state":"Enabled"}]}]})
+    }
+    #[test]
+    fn legacy_snapshot_identity_is_limited_to_system_user() {
+        let mut v = source();
+        assert_eq!(saved_generation(&v, 0), Ok(0));
+        assert!(saved_generation(&v, 10).is_err());
+        v["meta"] = json!({"profileGenerations":{"10":42,"0":0}});
+        assert_eq!(saved_generation(&v, 10), Ok(42));
+        for invalid in [
+            Value::Null,
+            json!("42"),
+            json!(-1),
+            json!(0),
+            json!(2147483648u64),
+        ] {
+            v["meta"]["profileGenerations"]["10"] = invalid;
+            assert!(saved_generation(&v, 10).is_err());
+        }
     }
     #[test]
     fn restrict_to_snapshot_and_safe_scope() {

@@ -1071,6 +1071,7 @@ const { chromium } = require("playwright-core"),
         package: "<pkg>",
         archiveId: "123",
         approvalDigest: "abc",
+        installContextAvailable: true,
         versionCode: "42",
         versionCodeMajor: "2",
         verifiedFiles: 2,
@@ -1092,6 +1093,7 @@ const { chromium } = require("playwright-core"),
         { ...installed, pathsRechecked: false },
         { ...installed, verifiedInstalledFiles: 1 },
         { ...report, sdkSupported: null },
+        { ...report, installContextAvailable: false },
       ].map((r) => analysisPanel(r, ""));
     });
     assert(archiveReports[0].includes("Архив совместим"));
@@ -1109,7 +1111,7 @@ const { chromium } = require("playwright-core"),
           applied: true,
           kit: {
             folder: "<bad>",
-            manifest: { serial: "TEST", profile: 10, packages: ["<pkg>"] },
+            manifest: { serial: "TEST", profile: 10, profileGeneration: 42, packages: ["<pkg>"] },
           },
           steps: [
             { package: "<pkg>", to: "Disabled", health: { verdict: "ok" } },
@@ -1155,6 +1157,7 @@ const { chromium } = require("playwright-core"),
     assert(incomplete.includes("Проверьте состояние системы"));
     assert(
       safePanels[0].includes("restore.ps1") &&
+        safePanels[0].includes("Серийный номер профиля 42") &&
         safePanels[0].includes("restore.sh"),
     );
     assert(safePanels.every((x) => !/<(pkg|id|bad|failed)>/.test(x)));

@@ -4,6 +4,7 @@ param([switch]$Apply)
 $ErrorActionPreference = 'Stop'
 $serial = '@SERIAL@'
 $profileId = '@USER@'
+$generation = '@GENERATION@'
 $build = '@BUILD@'
 $packages = '@PACKAGES@'.Split(' ')
 $adbPath = (Get-Command adb -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
@@ -17,6 +18,13 @@ function Assert-KitTarget {
     if ((Invoke-KitAdb shell getprop ro.build.fingerprint) -cne $build) { throw 'Build mismatch' }
     $users = (Invoke-KitAdb shell pm list users) -join "`n"
     if (-not $users.Contains("UserInfo{${profileId}:")) { throw 'Profile unavailable' }
+    $identities = @(Invoke-KitAdb shell dumpsys user | Where-Object {
+        $_.TrimStart().StartsWith("UserInfo{${profileId}:", [StringComparison]::Ordinal)
+    })
+    if ($identities.Count -ne 1 -or !$identities[0].Contains('}')) { throw 'Profile identity unavailable' }
+    $tail = $identities[0].Substring($identities[0].LastIndexOf('}') + 1)
+    $numbers = @($tail -split '\s+' | Where-Object { $_ -clike 'serialNo=*' })
+    if ($numbers.Count -ne 1 -or $numbers[0] -cne "serialNo=$generation") { throw 'Profile identity unavailable or changed' }
 }
 function Test-KitPackage {
     $rows = @(Invoke-KitAdb shell pm list packages -s @args --user $profileId $pkg)
@@ -50,6 +58,7 @@ foreach ($pkg in $packages) {
     Assert-KitTarget
     $current = Get-KitState
     if ($current -eq 'Uninstalled') {
+        Assert-KitTarget
         Invoke-KitAdb shell pm install-existing --user $profileId $pkg
         $current = Get-KitState
     }
@@ -58,5 +67,6 @@ foreach ($pkg in $packages) {
         Invoke-KitAdb shell pm enable --user $profileId $pkg
     }
     if ((Get-KitState) -ne 'Enabled') { throw "Restore not verified: $pkg" }
+    Assert-KitTarget
     Write-Output "Verified Enabled $pkg"
 }

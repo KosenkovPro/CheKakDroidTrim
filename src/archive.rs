@@ -278,7 +278,7 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
 }
 // Keep profile names out of the report. Bind approval to the observed target
 // and foreground user, including when restoring into a background profile.
-fn install_context(d: &Scan, user: u32) -> Option<String> {
+fn install_context(t: &mut impl Transport, d: &Scan, user: u32) -> Option<String> {
     let profile = d
         .users
         .iter()
@@ -287,13 +287,17 @@ fn install_context(d: &Scan, user: u32) -> Option<String> {
         .props
         .get("ro.build.fingerprint")
         .filter(|v| !v.is_empty())?;
+    let active = d.current?;
+    let generations = identity::generations(t, &d.serial).ok()?;
     Some(hash(
         &serde_json::to_vec(&(
             &d.serial,
             build,
             d.sdk?,
-            d.current?,
+            active,
+            generations.get(&active)?,
             user,
+            generations.get(&user)?,
             &profile.name,
             profile.work,
         ))
@@ -330,7 +334,7 @@ pub fn verify(
     report["abiSupported"] = json!(compatible);
     let digest = hash(manifest["files"].to_string().as_bytes());
     report["archiveDigest"] = json!(digest);
-    let context = install_context(d, user);
+    let context = install_context(t, d, user);
     let approval = hash(
         json!([d.serial, user, p, report["archiveId"], manifest, context])
             .to_string()
@@ -380,14 +384,14 @@ pub fn verify(
             return Err("Device certificate mismatch".into());
         }
         let fresh = scan(t, &d.serial)?;
-        if install_context(&fresh, user) != context || !removed(&fresh) {
+        if install_context(t, &fresh, user) != context || !removed(&fresh) {
             return Err("Device or profile changed before install".into());
         }
         backup(dir, &fresh, inventory_meta(t, &fresh, dir))?;
         // Snapshot metadata reads may be slow. A change during backup must
         // invalidate the pending install even when the archive is unchanged.
         let latest = scan(t, &d.serial)?;
-        if install_context(&latest, user) != context || !removed(&latest) {
+        if install_context(t, &latest, user) != context || !removed(&latest) {
             return Err("Device or profile changed during backup".into());
         }
         if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert") {
@@ -430,7 +434,7 @@ pub fn verify(
             return Err("Installed APK set changed during verification".into());
         }
         let after = scan(t, &d.serial)?;
-        if install_context(&after, user) != context
+        if install_context(t, &after, user) != context
             || !after.users.iter().any(|u| {
                 u.id == Some(user)
                     && u.issues.is_empty()

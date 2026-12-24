@@ -1,5 +1,7 @@
 # CheKakDroidTrim · Аварийное восстановление
 
+Поле profileGeneration в manifest.json содержит серийный номер профиля Android. Скрипты сверяют его с данными Android. При ошибке проверки остановитесь. Android может повторно использовать ID удалённого пользователя. Не меняйте номер вручную.
+
 Сохраните папку целиком. В manifest.json указаны устройство, сборка, профиль и выбранные пакеты. Сверьте SHA-256 с исходным отчётом приложения. Идентификаторы и названия пакетов хранятся открыто.
 
 Нужны работающий Android Package Manager и авторизованный ADB в PATH. Проверьте устройство, особенно если адрес или номер эмулятора могли использоваться повторно. Закройте другие программы управления устройством. Из этой папки сначала выполните просмотр.
@@ -10,6 +12,8 @@
 Введите запрошенную строку только после сверки плана. Скрипт возвращает системные пакеты через install-existing и enable и проверяет результат. При ошибке он останавливается. Устраните причину и повторите просмотр. Данные приложений и отсутствующие в системе APK восстановить этим способом нельзя.
 
 # Emergency recovery
+
+The profileGeneration field in manifest.json holds the Android profile serial number. Stop if the check fails. Android can reuse a deleted user's ID. Do not edit the number manually.
 
 Keep this directory together. Review manifest.json and compare the file digests with the original application report. The kit contains plaintext device identifiers and package names. Use a trusted adb on PATH and an authorized device with a working Android Package Manager. Verify device identity if an address or emulator port has been reused. Close other device management tools.
 

@@ -123,7 +123,8 @@ fn inventory_meta(t: &mut impl Transport, d: &Scan, dir: &Path) -> Value {
             }
         }
     }
-    json!({"versions":versions,"ratings":ratings,"firmware":firmware::read(t,d)})
+    let generations = identity::generations(t, &d.serial).ok();
+    json!({"versions":versions,"ratings":ratings,"firmware":firmware::read(t,d),"profileGenerations":generations})
 }
 fn backup(dir: &Path, d: &Scan, meta: Value) -> R<String> {
     let p = dir.join("backups").join(hash(d.serial.as_bytes()));

@@ -141,6 +141,8 @@ Select **APK versions** on a package card or call `archive_versions` with packag
 
 The `installContextAvailable` flag indicates whether the target profile, foreground user, SDK and build are known. An archive can still be checked without this context. Installation requires approval bound to the archive generation, device, build, foreground user and the target profile's ID, name and work status. The app checks these again after saving the snapshot, along with access and the removed package state. A profile change after installation begins leaves the outcome unverified. Run `sync` before further action.
 
+APK installation also requires stable Android User Manager serial numbers for both the foreground and target profiles. Ambiguous, missing or changed numbers block installation. Snapshots record `meta.profileGenerations`. Safe apply, emergency restore and newly generated PowerShell and shell kits check the target profile serial. Stop and review the user if the number changes. Legacy snapshots without this map support emergency restore and new kits only for system user 0 with serial 0. Existing scripts remain unchanged.
+
 ```powershell
 CheKakDroidTrim --call archive_versions '{"package":"com.android.egg"}'
 CheKakDroidTrim --call verify_apk '{"package":"com.android.egg","archiveId":"1797811472484"}'

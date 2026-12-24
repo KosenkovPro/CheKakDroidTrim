@@ -193,6 +193,14 @@ impl Transport for Sim {
             "getprop ro.build.fingerprint" if self.fault=="build"=>"different",
             "getprop ro.build.fingerprint"=>"lab",
             s if s.starts_with("getprop ")=>"fixture",
+            "dumpsys user | grep 'UserInfo.*serialNo='" => match self.fault {
+                "denied_serial" => return Err("denied".into()),
+                "missing_serial" => "UserInfo{0:Owner:13} serialNo=0",
+                "replaced" => "UserInfo{10:Lab:10} serialNo=43",
+                "reused_id" if self.scans >= 2 => "UserInfo{10:Lab:10} serialNo=43",
+                "late_reuse" if self.installs > 0 => "UserInfo{10:Lab:10} serialNo=43",
+                _ => "UserInfo{0:Owner:13} serialNo=0\nUserInfo{10:Lab:10} serialNo=42",
+            },
             "am get-current-user" if self.fault=="switch" && self.scans >= 2=>"0",
             "am get-current-user" if self.fault=="late_switch" && self.installs > 0=>"0",
             "am get-current-user"=>"10",
@@ -314,10 +322,31 @@ fn backup_and_reinstall() {
         assert!(rejection.contains("Archive changed"));
         assert_eq!(sim.installs, 0);
         switched.current = None;
-        assert!(install_context(&switched, 10).is_none());
+        assert!(install_context(&mut sim, &switched, 10).is_none());
         let bad = verify(&mut sim, dir, &d, 10, PACKAGE, id, Some("incorrect")).unwrap_err();
         assert!(bad.contains("Archive changed"));
         if !single {
+            for fault in ["missing_serial", "denied_serial"] {
+                let mut missing = Sim {
+                    fault,
+                    removed: true,
+                    ..Default::default()
+                };
+                let preview = verify(&mut missing, dir, &d, 10, PACKAGE, id, None).unwrap();
+                assert_eq!(preview["installContextAvailable"], false);
+                let error = verify(
+                    &mut missing,
+                    dir,
+                    &d,
+                    10,
+                    PACKAGE,
+                    id,
+                    preview["approvalDigest"].as_str(),
+                )
+                .unwrap_err();
+                assert_eq!(error, "Access or compatibility");
+                assert_eq!(missing.installs, 0);
+            }
             let mut revoked = Sim {
                 removed: true,
                 revoke: Some(dir.to_path_buf()),
@@ -333,6 +362,9 @@ fn backup_and_reinstall() {
                 ("signer", "Device certificate mismatch", 0),
                 ("build", "Device or profile changed", 0),
                 ("switch", "Device or profile changed during backup", 0),
+                ("replaced", "Archive changed", 0),
+                ("reused_id", "Device or profile changed during backup", 0),
+                ("late_reuse", "Install not verified", 1),
                 ("rename", "Device or profile changed", 0),
                 ("work", "Device or profile changed", 0),
                 ("late_switch", "Install not verified", 1),
@@ -416,6 +448,20 @@ fn guarded_split_roundtrip() {
         if accept {
             let removed = scan(&mut t, DEVICE).unwrap();
             let point = report["snapshot"].as_str().unwrap().to_string();
+            assert_eq!(report["kit"]["manifest"]["profileGeneration"], 42);
+            t.0.borrow_mut().fault = "replaced";
+            let mismatch = safe::run(
+                &mut t,
+                &mut rollback,
+                &removed,
+                dir,
+                request(Status::Enabled, Some(point.clone())),
+                |_| panic!(),
+            )
+            .unwrap_err();
+            assert_eq!(mismatch, "Android profile was replaced");
+            assert!(t.0.borrow().removed);
+            t.0.borrow_mut().fault = "";
             let undo = safe::run(
                 &mut t,
                 &mut rollback,

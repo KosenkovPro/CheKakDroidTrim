@@ -3,6 +3,7 @@
 set -eu
 serial='@SERIAL@'
 profile='@USER@'
+generation='@GENERATION@'
 build='@BUILD@'
 packages='@PACKAGES@'
 mode=${1:-preview}
@@ -21,6 +22,19 @@ check_target() {
     [ "$actual" = "$build" ] || fail "Build mismatch"
     users=$(device shell pm list users) || exit 1
     printf '%s\n' "$users" | grep -F "UserInfo{$profile:" >/dev/null || fail "Profile unavailable"
+    identities=$(device shell dumpsys user) || exit 1
+    printf '%s\n' "$identities" | awk -v id="$profile" -v expected="$generation" '
+        { sub(/^[[:space:]]+/, "") }
+        index($0, "UserInfo{" id ":") == 1 {
+            rows++
+            if (!sub(/^.*\}/, "")) exit 1
+            for (i=1; i<=NF; i++) if ($i ~ /^serialNo=/) {
+                fields++
+                if ($i == "serialNo=" expected) matched++
+            }
+        }
+        END { if (rows != 1 || fields != 1 || matched != 1) exit 1 }
+    ' || fail "Profile identity unavailable or changed"
 }
 listed() {
     rows=$(device shell pm list packages -s "$@" --user "$profile" "$pkg") || exit 1
@@ -56,6 +70,7 @@ for pkg in $packages; do
     check_target
     current=$(state) || exit 1
     if [ "$current" = Uninstalled ]; then
+        check_target
         device shell pm install-existing --user "$profile" "$pkg"
         current=$(state) || exit 1
     fi
@@ -65,5 +80,6 @@ for pkg in $packages; do
     fi
     current=$(state) || exit 1
     [ "$current" = Enabled ] || fail "Restore not verified: $pkg"
+    check_target
     printf 'Verified Enabled %s\n' "$pkg"
 done
