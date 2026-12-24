@@ -4,6 +4,99 @@ use super::*;
 const SERIAL: &str = "emulator-5584";
 const PACKAGE: &str = "org.trim.lab0";
 
+// Two invocations separated by a lab-controlled profile replacement. Do not
+// forward any permission writes, even if a stale plan is mistakenly accepted.
+struct ReadOnly<T>(T);
+impl<T: Transport> Transport for ReadOnly<T> {
+    fn run(&mut self, args: &[&str]) -> R<String> {
+        assert!(args == ["devices", "-l"] || args.starts_with(&["-s", SERIAL, "shell"]));
+        assert!(
+            !args
+                .iter()
+                .any(|a| matches!(*a, "revoke" | "grant" | "set"))
+        );
+        self.0.run(args)
+    }
+}
+
+#[test]
+#[ignore = "Two-phase read-only check on disposable Api36 with TrimPrivacy user 10"]
+fn reused_profile_refuses_pending_plans() {
+    assert_eq!(std::env::var("TRIM_UPGRADE_LAB").as_deref(), Ok(SERIAL));
+    let mut t = ReadOnly(Adb {
+        path: "adb".into(),
+        cancelled: || false,
+        report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
+    });
+    check(&mut t);
+    let d = scan(&mut t, SERIAL).unwrap();
+    assert_eq!(d.current, Some(0));
+    let profile = d.users.iter().find(|p| p.id == Some(10)).unwrap();
+    assert_eq!(profile.name, "TrimPrivacy");
+    assert!(!profile.work);
+    let stage = std::env::var("TRIM_PRIVACY_STAGE").unwrap();
+    assert!(matches!(stage.as_str(), "before" | "after"));
+    let path = Path::new("target").join("privacy-generation.json");
+    let prior: Vec<Value> = if stage == "after" {
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap()
+    } else {
+        vec![]
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    guard::change(dir, SERIAL, "advanced").unwrap();
+    let mut plans = vec![];
+    for (package, preset) in [
+        ("com.android.egg", Preset::Background),
+        ("com.android.camera2", Preset::Camera),
+        ("com.android.camera2", Preset::Microphone),
+        ("com.google.android.gm", Preset::Contacts),
+        ("com.google.android.adservices.api", Preset::Notifications),
+    ] {
+        let req = || Request {
+            user: 10,
+            package: package.into(),
+            preset,
+            rollback: false,
+        };
+        let before = observe(&mut t, &d, &req()).unwrap();
+        let plan = run(&mut t, dir, &d, req(), None).unwrap();
+        println!(
+            "{} user 10 generation {} state {}",
+            preset.name(),
+            plan["identity"]["profileGeneration"],
+            plan["from"]
+        );
+        if stage == "after" {
+            let old = &prior[plans.len()];
+            assert_ne!(
+                old["identity"]["profileGeneration"],
+                plan["identity"]["profileGeneration"]
+            );
+            let mut comparable = old.clone();
+            comparable["identity"]["profileGeneration"] =
+                plan["identity"]["profileGeneration"].clone();
+            comparable["digest"] = plan["digest"].clone();
+            assert_eq!(comparable, plan);
+            assert_ne!(old["digest"], plan["digest"]);
+            let token = old["digest"].as_str().unwrap().to_owned();
+            assert_eq!(
+                run(&mut t, dir, &d, req(), Some(token)).unwrap_err(),
+                "Privacy plan changed since confirmation"
+            );
+            assert_eq!(observe(&mut t, &d, &req()).unwrap(), before);
+        }
+        plans.push(plan);
+    }
+    if stage == "before" {
+        let file = fs::File::create_new(path).unwrap();
+        serde_json::to_writer(file, &plans).unwrap();
+    } else {
+        assert_eq!(plans.len(), prior.len());
+        println!("PASS rejected five stale plans without sending writes");
+    }
+}
+
 fn check(t: &mut impl Transport) {
     assert_eq!(devices(t).unwrap(), [(SERIAL.to_string(), "device".into())]);
     let (name, api) = match std::env::var("TRIM_UPGRADE_AVD").as_deref() {

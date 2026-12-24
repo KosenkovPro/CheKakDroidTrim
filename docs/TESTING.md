@@ -413,12 +413,23 @@ node docs/privacy-recovery.cjs
 
 Подтвердите расширенный режим и ограничение RUN_ANY_IN_BACKGROUND у com.android.egg. Скрипт перезагрузит Android, дождётся разрыва ADB, проверит новый идентификатор загрузки и сохранение ограничения. После синхронизации подтвердите возврат доступа тому же пакету. Скрипт проверит AppOps и вернёт режим чтения. Разрыв происходит между операциями.
 
+Для [проверки замены пользователя](PROFILE-IDENTITY.md) используйте отдельный чистый Api36 на 5584. Запустите временный профиль TrimPrivacy с ID 10. Для теста нужны предоставленные по умолчанию разрешения камеры, микрофона, контактов и уведомлений у пакетов из отчёта. Команда не меняет разрешения. Подготовьте новый рабочий каталог сборки без файла target/privacy-generation.json. В нём сохраняются пять планов первого пользователя.
+
+```powershell
+$env:TRIM_UPGRADE_LAB = 'emulator-5584'
+$env:TRIM_UPGRADE_AVD = 'Api36'
+$env:TRIM_PRIVACY_STAGE = 'before'
+cargo test --locked --release --bin CheKakDroidTrim privacy_profile::upgrade::reused_profile_refuses_pending_plans -- --ignored --exact --nocapture
+```
+
+После успешной первой фазы замените только созданный для этого теста профиль на том же одноразовом AVD. Дождитесь повторной выдачи ID 10 при другом serialNo и запустите нового пользователя с тем же именем. Установите `$env:TRIM_PRIVACY_STAGE = 'after'` и повторите команду cargo в том же каталоге. Без повторного использования ID испытание не засчитывается.
+
 Для двух следующих тестов используйте чистый Api36 или Pixel_7 (API 37). Подготовьте APK через python docs/build-apk-corpus.py. На единственном проверенном AVD создайте временного пользователя TrimLab с номером 10 и запустите его. В PowerShell укажите имя фактического AVD.
 
 ```powershell
 $env:TRIM_UPGRADE_LAB = 'emulator-5584'
 $env:TRIM_UPGRADE_AVD = 'Api36'
-cargo test --locked --release --bin CheKakDroidTrim privacy_profile::upgrade:: -- --ignored --test-threads=1
+cargo test --locked --release --bin CheKakDroidTrim privacy_profile::upgrade:: -- --ignored --test-threads=1 --skip reused_profile_refuses_pending_plans
 ```
 
 Должны пройти два теста. Первый установит org.trim.lab0 версии 100, применит ограничение, обновит APK до 101 и проверит отказ при откате и предварительном просмотре. Строка пользовательского пакета добавлена только в тестовую копию перечня системных пакетов. Второй тест использует системную запись com.android.egg из сканирования, сверяет UID, изоляцию и возврат состояния профиля 10. Оба теста вызывают модуль Rust с настоящим ADB и временным каталогом настроек. После проверки завершите одноразовый AVD без сохранения.
