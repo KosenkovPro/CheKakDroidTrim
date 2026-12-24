@@ -393,6 +393,7 @@ const { chromium } = require("playwright-core"),
               if (!batch && r.snapshot !== "saved.json") throw "Unexpected snapshot";
               return {
                 snapshot: batch ? "42-test.json" : r.snapshot,
+                profileIdentity: window.testIdentities?.[r.user] ?? "matched",
                 profile: r.user,
                 goals: r.packages.map((packageId) => ({
                   user: r.user,

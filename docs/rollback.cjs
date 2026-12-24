@@ -49,6 +49,28 @@ module.exports = async function rollback(page) {
     render();
     return saved;
   });
+  for (const identity of ["replaced", "unknown"]) {
+    const report = await page.evaluate(async (identity) => {
+      window.testIdentities = {11: identity};
+      window.auditCalls = [];
+      try {
+        const args = {serial:"TEST-A", batch:"42", action:"preview"};
+        const preview = await mcpTool("rollback", args);
+        await window.clientRequest({
+          payload: {id: 702, name: "rollback", args: {...args, action:"apply"}},
+        });
+        return [preview.blocked, preview.applicable, preview.summary, window.lastReply,
+          window.auditCalls.includes("Apply"), $("dialog").open];
+      } finally {
+        delete window.testIdentities;
+      }
+    }, identity);
+    assert.deepEqual(report.slice(0, 2), [true, []]);
+    assert.match(report[2].join("\n"), identity === "replaced" ? /Profile replaced/ : /serial could not be verified/);
+    assert.equal(report[3].failed, true);
+    assert.match(report[3].output, /targets blocked/);
+    assert.deepEqual(report.slice(4), [false, false]);
+  }
   const preview = async (all) => {
     await page.locator("#zrollbackAll").setChecked(all);
     await page.click('[data-do="x:rollback:preview"]');

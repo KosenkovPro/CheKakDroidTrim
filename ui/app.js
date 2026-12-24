@@ -983,6 +983,7 @@ async function perform(
   notes = [],
   preview = false,
   selection = undefined,
+  identities = undefined,
 ) {
   let plans = await run("Preview", { goals }),
     ok = [];
@@ -990,7 +991,13 @@ async function perform(
   let summary = goals.map((g, i) => {
     let r = row([g.package, g.from]),
       p = plans[i];
+    const identity = identities?.get(g.user);
     let reason =
+      (identities && identity !== "matched"
+        ? identity === "replaced"
+          ? T("Профиль заменён", "Profile replaced")
+          : T("Не удалось сверить серийный номер профиля", "Profile serial could not be verified")
+        : null) ||
       p.Err ||
       (r.unsafe && !opts().expert && g.to !== "Enabled" ? "Unsafe" : null);
     if (!reason && p.Ok.length) ok.push(g);

@@ -26,33 +26,35 @@ pub enum Approval {
 }
 
 impl Approval {
-    pub fn recheck(&self, dir: &Path, d: &Scan, goals: &[Goal]) -> R<()> {
+    pub fn recheck(&self, dir: &Path, d: &Scan, goals: &[Goal]) -> R<BTreeMap<u32, u32>> {
         let profiles = match self {
-            Self::Single(one) => return recheck(dir, d, one, goals),
+            Self::Single(one) => {
+                return Ok([(one.request.user, recheck(dir, d, one, goals)?)].into());
+            }
             Self::Batch { profiles } => profiles,
         };
         let batch = profiles
             .first()
             .and_then(|c| c.request.batch.as_ref())
             .ok_or("Missing rollback batch")?;
-        let mut users = BTreeSet::new();
+        let mut users = BTreeMap::new();
         let mut remaining = goals;
         // Every profile must still match before the first device write.
         for confirmation in profiles {
             let r = &confirmation.request;
-            if r.batch.as_ref() != Some(batch) || !users.insert(r.user) {
+            if r.batch.as_ref() != Some(batch) || users.contains_key(&r.user) {
                 return Err("Mixed or duplicate rollback profiles".into());
             }
             let (part, rest) = remaining
                 .split_at_checked(r.packages.len())
                 .ok_or("Missing rollback targets")?;
-            recheck(dir, d, confirmation, part)?;
+            users.insert(r.user, recheck(dir, d, confirmation, part)?);
             remaining = rest;
         }
         if !remaining.is_empty() {
             return Err("Unexpected rollback targets".into());
         }
-        Ok(())
+        Ok(users)
     }
 }
 
@@ -184,16 +186,19 @@ pub fn resolve(dir: &Path, d: &Scan, r: &Request) -> R<Value> {
     });
     let digest = hash(json!([r, v, current, goals]).to_string().as_bytes());
     Ok(
-        json!({"snapshot":id,"batch":r.batch,"profile":r.user,"sameBuild":same_build,"goals":goals,"unchanged":unchanged,"digest":digest}),
+        json!({"snapshot":id,"batch":r.batch,"profile":r.user,"profileGeneration":recovery::saved_generation(&v,r.user).ok(),"sameBuild":same_build,"goals":goals,"unchanged":unchanged,"digest":digest}),
     )
 }
 
-pub fn recheck(dir: &Path, d: &Scan, confirmation: &Confirmation, goals: &[Goal]) -> R<()> {
+fn recheck(dir: &Path, d: &Scan, confirmation: &Confirmation, goals: &[Goal]) -> R<u32> {
     let live = resolve(dir, d, &confirmation.request)?;
     if goals.is_empty() || live["digest"] != confirmation.digest || live["goals"] != json!(goals) {
         return Err("Restore plan changed since confirmation".into());
     }
-    Ok(())
+    live["profileGeneration"]
+        .as_u64()
+        .map(|n| n as u32)
+        .ok_or_else(|| "Snapshot lacks profile identity".into())
 }
 
 #[cfg(test)]
@@ -219,7 +224,12 @@ mod tests {
                 ..Default::default()
             });
         }
-        let path = backup(dir.path(), &d, Value::Null).unwrap();
+        let path = backup(
+            dir.path(),
+            &d,
+            json!({"profileGenerations":{"0":0,"10":42}}),
+        )
+        .unwrap();
         for u in &mut d.users {
             u.rows.insert("app.one".into(), Disabled);
             u.rows.insert("app.two".into(), Disabled);

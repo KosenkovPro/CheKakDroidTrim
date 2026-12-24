@@ -954,6 +954,13 @@ async function extra(name, a = {}) {
       const notes = [
         T("Снимок", "Snapshot") + " · " + plan.snapshot + " · #" + profile,
       ];
+      if (plan.profileIdentity !== "matched") {
+        const warning = plan.profileIdentity === "replaced"
+          ? T("Профиль заменён", "Profile replaced")
+          : T("Не удалось сверить серийный номер профиля", "Profile serial could not be verified");
+        if (a.action === "apply") throw warning;
+        notes.push(warning);
+      }
       if (plan.batch) notes.push(T("Партия", "Batch") + " · " + plan.batch);
       if (!plan.sameBuild)
         notes.push(
@@ -967,8 +974,9 @@ async function extra(name, a = {}) {
         );
       const selection = { request, digest: plan.digest };
       const result = plan.goals.length
-        ? await perform(plan.goals, notes, a.action === "preview", selection)
-        : { applied: 0, applicable: [], notes, summary: [] };
+        ? await perform(plan.goals, notes, a.action === "preview", selection,
+            new Map([[profile, plan.profileIdentity]]))
+        : { applied: 0, applicable: [], notes, summary: [], blocked: plan.profileIdentity !== "matched" };
       if (!result) throw "cancelled";
       return { mode: name, action: a.action, request, ...plan, ...result };
     }
@@ -1002,9 +1010,11 @@ async function extra(name, a = {}) {
         if (!grouped.has(g.user)) grouped.set(g.user, []);
         grouped.get(g.user).push(g.package);
       }
+      const identities = new Map();
       for (const [id, packages] of grouped) {
         const request = { serial, user: id, packages, batch: b.batch };
         const plan = await run("RestorePlan", { request });
+        identities.set(id, plan.profileIdentity);
         if (stop) throw "cancelled";
         if (plan.snapshot !== b.snapshot || plan.goals.length !== packages.length)
           throw "Batch changed. Preview again.";
@@ -1013,7 +1023,7 @@ async function extra(name, a = {}) {
         profiles.push({ request, digest: plan.digest });
         goals.push(...plan.goals);
       }
-      const result = await perform(goals, notes, a.action !== "apply", { profiles });
+      const result = await perform(goals, notes, a.action !== "apply", { profiles }, identities);
       if (!result) throw "cancelled";
       return { ...result, batch: b.batch, snapshot: b.snapshot, profiles: [...grouped.keys()] };
     }

@@ -78,13 +78,50 @@ function preview(kit, changed) {
 
 const previous = process.argv[2];
 if (previous) {
-  preview(
-    {
-      folder: previous,
-      manifest: JSON.parse(readFileSync(join(previous, "manifest.json"))),
+  const manifest = JSON.parse(readFileSync(join(previous, "manifest.json")));
+  preview({ folder: previous, manifest }, true);
+  const args = {
+    serial,
+    user,
+    packages: [pkg],
+    snapshot: manifest.snapshot,
+    action: "preview",
+  };
+  let plan;
+  main({
+    names: ["profile", "restore_selected"],
+    async session({ rpc, status }) {
+      assert.equal((await status()).policy, "read");
+      for (const [name, input] of [
+        ["profile", { serial, user }],
+        ["restore_selected", args],
+      ]) {
+        const reply = await rpc("tools/call", { name, arguments: input });
+        assert(!reply.isError, reply.content[0].text);
+        if (name === "restore_selected")
+          plan = JSON.parse(reply.content[0].text);
+      }
+      assert.equal(plan.profileIdentity, "replaced");
+      assert.equal(plan.blocked, true);
+      assert.deepEqual(plan.applicable, []);
+      assert.equal(plan.profileGeneration, manifest.profileGeneration);
+      console.log("PASS MCP preview rejected replacement profile");
     },
-    true,
-  );
+  })
+    .then(() => {
+      guard();
+      const cli = execFileSync(
+        process.env.TRIM_COVERAGE_EXE || "target/lab.exe",
+        ["--call", "restore_selected", JSON.stringify(args)],
+        { encoding: "utf8", timeout: 90000 },
+      );
+      assert.deepEqual(JSON.parse(cli), plan);
+      console.log("PASS CLI preview equals MCP");
+    })
+    .catch((e) => {
+      console.error(e);
+      process.exitCode = 1;
+    });
 } else {
   identity();
   main({

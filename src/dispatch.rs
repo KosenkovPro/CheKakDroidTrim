@@ -470,7 +470,18 @@ pub(super) fn run(
                     .collect::<Vec<_>>()
             ))
         }
-        Job::RestorePlan { request } => selection::resolve(dir, &d, &request),
+        Job::RestorePlan { request } => {
+            let mut plan = selection::resolve(dir, &d, &request)?;
+            let live = identity::generations(t, s)
+                .ok()
+                .and_then(|ids| ids.get(&request.user).copied());
+            plan["profileIdentity"] = json!(match (plan["profileGeneration"].as_u64(), live) {
+                (Some(saved), Some(current)) if saved == u64::from(current) => "matched",
+                (Some(_), Some(_)) => "replaced",
+                _ => "unknown",
+            });
+            Ok(plan)
+        }
         Job::Apply {
             goals,
             expert,
@@ -490,8 +501,18 @@ pub(super) fn run(
             } else {
                 &policy
             };
+            let generations = identity::generations(t, s)?;
+            if goals.iter().any(|g| !generations.contains_key(&g.user)) {
+                return Err("Missing profile identity".into());
+            }
             if let Some(confirmation) = &selection {
-                confirmation.recheck(dir, &d, &goals)?;
+                let saved = confirmation.recheck(dir, &d, &goals)?;
+                if saved
+                    .iter()
+                    .any(|(id, expected)| generations.get(id) != Some(expected))
+                {
+                    return Err("Android profile was replaced".into());
+                }
                 for g in &goals {
                     guard::check(
                         effective,
@@ -526,7 +547,12 @@ pub(super) fn run(
                     Err(reason)
                 } else {
                     execute_checked(t, &d, &g, &caps, |t, expected| {
-                        revalidate(t, &d, &g, expected, effective, &cats)
+                        revalidate(t, &d, &g, expected, effective, &cats)?;
+                        let latest = identity::generations(t, s)?;
+                        if latest.get(&g.user) != generations.get(&g.user) {
+                            return Err("Android profile was replaced".into());
+                        }
+                        Ok(())
                     })
                 };
                 let row = json!({"goal":g,"result":res,"batch":batch});
@@ -631,6 +657,12 @@ mod tests {
                 "dumpsys package org.test.app" => {
                     "Package [org.test.app]\nUser 10: installed=true enabled=0"
                 }
+                "dumpsys user | grep 'UserInfo.*serialNo='"
+                    if self.fault == "reused"
+                        || (self.fault == "late_reuse" && self.scans >= 2) =>
+                {
+                    "UserInfo{10:Lab:10} serialNo=13"
+                }
                 "dumpsys user | grep 'UserInfo.*serialNo='" => "UserInfo{10:Lab:10} serialNo=12",
                 "pm disable-user --user 10 org.test.app" | "pm enable --user 10 org.test.app" => {
                     self.disabled = cmd.contains("disable-user");
@@ -691,6 +723,7 @@ mod tests {
     fn drift_aborts_batch_before_writing() {
         for (fault, reason) in [
             ("ota", "Firmware changed"),
+            ("late_reuse", "Android profile was replaced"),
             ("user", "Active user changed or unavailable"),
             ("state", "Target changed or unavailable"),
             ("keyboard", "Critical system role"),
@@ -920,6 +953,7 @@ mod tests {
             batch: None,
         };
         let preview = invoke(dir, &mut t, Job::RestorePlan { request: request() }).unwrap();
+        assert_eq!(preview["profileIdentity"], "matched");
         let restore = |digest: String| Job::Apply {
             goals: serde_json::from_value(preview["goals"].clone()).unwrap(),
             selection: Some(selection::Approval::Single(selection::Confirmation {
@@ -929,6 +963,21 @@ mod tests {
             expert: false,
         };
         assert!(invoke(dir, &mut t, restore("invalid".into())).is_err());
+        t.fault = "reused";
+        assert_eq!(
+            invoke(dir, &mut t, Job::RestorePlan { request: request() }).unwrap()["profileIdentity"],
+            "replaced"
+        );
+        assert_eq!(
+            invoke(
+                dir,
+                &mut t,
+                restore(preview["digest"].as_str().unwrap().into())
+            )
+            .unwrap_err(),
+            "Android profile was replaced"
+        );
+        t.fault = "";
         assert_eq!(t.writes.len(), 1);
         let verified = invoke(
             dir,
