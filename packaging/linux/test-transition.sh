@@ -46,8 +46,9 @@ for version in 1.6.0 1.6.1 1.6.0; do
 done
 sudo apt-get remove -y "$name"
 test ! -e /usr/bin/CheKakDroidTrim
-image=registry.fedoraproject.org/fedora@sha256:ce6443be3796094b617f566ca7e94c1e11b29e9ebc9942c60b269d31d87fef5b
-docker run --rm -i -v "$work:/input:ro" "$image" bash -seu <<'FEDORA'
+source "$(dirname "$0")/fedora.sh"
+prepare_fedora
+docker run --pull=never --rm -i -v "$work:/input:ro" "$image" bash -seu <<'FEDORA'
 set -o pipefail
 test ! -e /usr/bin/CheKakDroidTrim
 dnf -y install python3

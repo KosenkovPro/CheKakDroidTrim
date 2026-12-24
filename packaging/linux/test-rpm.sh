@@ -9,8 +9,9 @@ cp docs/{MCP,EN}.md "$ref/docs/"
 cp mcp-tools.json tauri.conf.json "$ref/"
 cp packaging/check-reference.py "$ref/packaging/"
 # Fedora 44 multi-architecture manifest shared by amd64 and arm64.
-image=registry.fedoraproject.org/fedora@sha256:ce6443be3796094b617f566ca7e94c1e11b29e9ebc9942c60b269d31d87fef5b
-docker run --rm -i -v "$rpm_path:/tmp/trim.rpm:ro" -v "$ref:/ref:ro" "$image" bash -seu <<'FEDORA'
+source "$(dirname "$0")/fedora.sh"
+prepare_fedora
+docker run --pull=never --rm -i -v "$rpm_path:/tmp/trim.rpm:ro" -v "$ref:/ref:ro" "$image" bash -seu <<'FEDORA'
 set -o pipefail
 name=$(rpm -qp --qf '%{NAME}' /tmp/trim.rpm)
 test "$name" = che-kak-droid-trim

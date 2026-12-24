@@ -84,6 +84,7 @@ jobs:
           python -I packaging/test-verify-assets.py
           python -I packaging/test-compare-builds.py
           python -I packaging/linux/test-deb-epoch.py
+          bash packaging/linux/test-fedora.sh
           python -I docs/test-bridge-trace.py
       - name: Test diagnostics, firmware, comparison, dependencies, impact, DEX navigation, tasks and knowledge
         run: node --test docs/preferences.test.cjs docs/diagnostics.test.cjs docs/firmware.test.cjs docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs

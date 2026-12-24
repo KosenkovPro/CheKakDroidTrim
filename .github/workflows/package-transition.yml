@@ -7,6 +7,7 @@ on:
       - .github/workflows/package-transition.yml
       - packaging/windows/test-transition.ps1
       - packaging/linux/test-transition.sh
+      - packaging/linux/fedora.sh
       - packaging/macos/test-transition.sh
 permissions:
   contents: read
