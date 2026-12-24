@@ -1635,6 +1635,8 @@ document.oninput = (e) => {
 document.onchange = (e) => {
   let { id, value, checked } = e.target;
   if (id === "zrefPrompt") return referenceAction("choose").catch(toast);
+  if (id === "zperfBefore")
+    return action("x:performance:history").then(() => $("#zperfBefore")?.focus()).catch(toast);
   if (!id || id.startsWith("z") || ["query", "note"].includes(id)) return;
   if (id === "en") $("#toast").hidden = true;
   if (id === "device") {

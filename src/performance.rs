@@ -366,15 +366,64 @@ fn read(root: &Path, s: &str, id: &str) -> R<Value> {
     v["summary"] = summary(rows);
     Ok(v)
 }
+fn comparison_issue(a: &Value, b: &Value) -> Option<&'static str> {
+    if a["id"] == b["id"] {
+        return Some("baseline");
+    }
+    for key in ["serial", "target", "build", "intervalMs", "count"] {
+        if a[key] != b[key] {
+            return Some(key);
+        }
+    }
+    if a["endedAt"].as_u64() > b["startedAt"].as_u64() {
+        return Some("order");
+    }
+    if !a["summary"].as_object().is_some_and(|metrics| {
+        metrics
+            .iter()
+            .any(|(key, row)| row["median"].is_number() && b["summary"][key]["median"].is_number())
+    }) {
+        return Some("metrics");
+    }
+    None
+}
+
+fn history(mut rows: Vec<Value>, unreadable: usize, before: Option<&str>) -> R<Value> {
+    rows.sort_by_key(|v| std::cmp::Reverse(v["startedAt"].as_u64()));
+    let baseline = if let Some(id) = before {
+        Some(
+            rows.iter()
+                .find(|row| row["id"] == id)
+                .ok_or("Unknown baseline")?,
+        )
+    } else {
+        rows.first().and_then(|latest| {
+            rows.iter()
+                .skip(1)
+                .find(|row| comparison_issue(row, latest).is_none())
+                .or_else(|| rows.last())
+        })
+    };
+    let series: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let issue = baseline.and_then(|a| comparison_issue(a, row));
+            json!({"id":row["id"],"target":row["target"],"startedAt":row["startedAt"],
+            "endedAt":row["endedAt"],"build":row["build"],"count":row["count"],
+            "intervalMs":row["intervalMs"],"comparisonIssue":issue})
+        })
+        .collect();
+    Ok(
+        json!({"mode":"performance_history","series":series,"unreadable":unreadable,
+        "before":baseline.map(|row| &row["id"])}),
+    )
+}
+
 fn compare(a: &Value, b: &Value) -> R<Value> {
-    if a["id"] == b["id"]
-        || a["serial"] != b["serial"]
-        || a["target"] != b["target"]
-        || a["build"] != b["build"]
-        || a["intervalMs"] != b["intervalMs"]
-        || a["count"] != b["count"]
-        || a["endedAt"].as_u64() > b["startedAt"].as_u64()
-    {
+    if let Some(issue) = comparison_issue(a, b) {
+        if issue == "metrics" {
+            return Err("No common measurements".into());
+        }
         return Err("Choose chronological non-overlapping series with the same device, target, build, size and interval".into());
     }
     let mut delta = json!({});
@@ -385,9 +434,6 @@ fn compare(a: &Value, b: &Value) -> R<Value> {
         {
             delta[key] = json!({"before":x,"after":y,"change":y-x,"beforeCount":row["count"],"afterCount":b["summary"][key]["count"]});
         }
-    }
-    if delta.as_object().unwrap().is_empty() {
-        return Err("No common measurements".into());
     }
     Ok(
         json!({"mode":"performance_comparison","target":a["target"],"before":a["id"],"id":b["id"],"sameBoot":a["boot"]==b["boot"],"delta":delta,"count":a["count"],"intervalMs":a["intervalMs"]}),
@@ -427,11 +473,12 @@ pub fn run(
                         unreadable += 1;
                         continue;
                     };
-                    rows.push(json!({"id":key,"target":v["target"],"startedAt":v["startedAt"],"build":v["build"],"count":v["count"],"intervalMs":v["intervalMs"]}));
+                    rows.push(json!({"id":key,"target":v["target"],"serial":s,
+                        "startedAt":v["startedAt"],"endedAt":v["endedAt"],"build":v["build"],
+                        "count":v["count"],"intervalMs":v["intervalMs"],"summary":v["summary"]}));
                 }
             }
-            rows.sort_by_key(|v| std::cmp::Reverse(v["startedAt"].as_u64()));
-            Ok(json!({"mode":"performance_history","series":rows,"unreadable":unreadable}))
+            history(rows, unreadable, r.before.as_deref())
         }
         "show" => read(&root, s, id),
         "compare" => compare(
@@ -616,6 +663,39 @@ mod tests {
             wrong[key] = json!("changed");
             assert!(compare(&a, &wrong).is_err());
         }
+    }
+    #[test]
+    fn history_suggestions_agree_with_comparison() {
+        let a = json!({"id":"a","serial":"test","build":"rom","count":3,"intervalMs":1000,
+            "startedAt":1,"endedAt":5,"summary":{"cpuPct":{"median":20,"count":3}}});
+        let mut b = a.clone();
+        b["id"] = json!("b");
+        b["startedAt"] = json!(5);
+        b["endedAt"] = json!(9);
+        for (field, value, reason) in [
+            ("target", json!({"user":10}), "target"),
+            ("build", json!("rom2"), "build"),
+            ("count", json!(5), "count"),
+            ("intervalMs", json!(2000), "intervalMs"),
+            ("endedAt", json!(6), "order"),
+            ("summary", json!({"other":{"median":15}}), "metrics"),
+        ] {
+            let mut other = a.clone();
+            other["startedAt"] = json!(2);
+            other["id"] = json!("other");
+            other[field] = value;
+            let rows = vec![other.clone(), a.clone(), b.clone()];
+            let list = history(rows.clone(), 0, None).unwrap();
+            assert_eq!(list["before"], "a");
+            assert!(list["series"][0]["comparisonIssue"].is_null());
+            assert_eq!(list["series"][2]["comparisonIssue"], "baseline");
+            assert!(compare(&a, &b).is_ok());
+            let list = history(rows, 0, Some("other")).unwrap();
+            assert_eq!(list["series"][0]["comparisonIssue"], reason);
+            assert!(compare(&other, &b).is_err());
+        }
+        assert!(history(vec![a], 0, Some("missing")).is_err());
+        assert!(history(vec![], 0, None).unwrap()["before"].is_null());
     }
     #[test]
     fn history_is_device_scoped_and_skips_corrupt_files() {

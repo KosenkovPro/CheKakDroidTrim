@@ -612,7 +612,7 @@
   {
     "name": "performance",
     "execution": { "taskSupport": "optional" },
-    "description": "Record read-only device-wide performance samples, list local history, show a series by id or compare median values of before and id. Record accepts samples (2\u201330, default 5) and intervalMs (1000\u201330000, default 2000). Pass package and user together to record per-app process count, RSS, active services and job counts alongside device metrics. Requires a unique app UID. Saved locally including process and service names.",
+    "description": "Record read-only device-wide performance samples, list local history, show a series by id or compare median values of before and id. History accepts an optional before ID and returns the selected baseline as before. Each comparisonIssue is null for a compatible later series or identifies the first mismatch. Record accepts samples (2\u201330, default 5) and intervalMs (1000\u201330000, default 2000). Pass package and user together to record per-app process count, RSS, active services and job counts alongside device metrics. Requires a unique app UID. Saved locally including process and service names.",
     "inputSchema": {
       "type": "object",
       "properties": {

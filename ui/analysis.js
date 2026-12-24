@@ -408,6 +408,16 @@ function performancePanel(data) {
   );
   if (data.mode === "performance_history") {
     const rows = data.series;
+    const reasons = {
+      baseline: T("Исходная серия", "Baseline"),
+      serial: T("Другое устройство", "Different device"),
+      target: T("Другое приложение, UID или профиль", "Different app, UID or profile"),
+      count: T("Другое число замеров", "Different sample count"),
+      intervalMs: T("Другой интервал", "Different interval"),
+      build: T("Другая сборка", "Different build"),
+      order: T("Серия началась до конца исходной", "Started before the baseline ended"),
+      metrics: T("Нет общих показателей", "No common metrics"),
+    };
     const warning = data.unreadable
       ? "<p>" +
         T("Пропущено повреждённых серий", "Unreadable series skipped") +
@@ -429,14 +439,14 @@ function performancePanel(data) {
       "</h3>" +
       "<label>" +
       T("До изменения", "Before change") +
-      ' <select id="zperfBefore">' +
+      ' <select id="zperfBefore"' + (busy ? " disabled" : "") + ">" +
       rows
         .map(
           (r, i) =>
             '<option value="' +
             esc(r.id) +
             '" ' +
-            (i === 1 ? "selected" : "") +
+            ((data.before ? data.before === r.id : i === 1) ? "selected" : "") +
             ">" +
             heading(r) +
             "</option>",
@@ -456,7 +466,9 @@ function performancePanel(data) {
               "",
               busy,
             ) +
-            (rows.length > 1
+            (r.comparisonIssue
+              ? "<small>" + esc(reasons[r.comparisonIssue] || r.comparisonIssue) + "</small>"
+              : rows.length > 1
               ? btn(
                   "x:performance:compare:" + i,
                   T("Сравнить как «после»", "Compare as after"),

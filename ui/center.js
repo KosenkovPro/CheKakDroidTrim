@@ -1654,6 +1654,8 @@ async function centerAction(k) {
     a.id = undefined;
     a.package = undefined;
     a.user = undefined;
+    if (action === "history" && field("perfBefore"))
+      a.before = field("perfBefore");
     if (action === "record") {
       a.package = field("perfPackage").trim() || undefined;
       if (a.package) a.user = user.id;

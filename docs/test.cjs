@@ -337,9 +337,11 @@ const { chromium } = require("playwright-core"),
               if (r.action === "history")
                 return {
                   mode: "performance_history",
+                  before: r.before || "first",
                   series: [
-                    { ...base, id: "last" },
-                    { ...base, id: "first" },
+                    { ...base, id: "last", comparisonIssue: r.before === "last" ? "baseline" : null },
+                    { ...base, id: "other", comparisonIssue: "target" },
+                    { ...base, id: "first", comparisonIssue: r.before === "last" ? "order" : "baseline" },
                   ],
                 };
               if (r.action === "compare") {
@@ -367,6 +369,7 @@ const { chromium } = require("playwright-core"),
               return {
                 ...base,
                 mode: "performance_series",
+                id: r.id,
                 summary: { cpuPct: { min: 10, max: 30, median: 20, count: 2 } },
                 samples: [30, null, 10].map((n, i) => ({
                   at: 1000 + i * 1100,
@@ -1705,6 +1708,20 @@ const { chromium } = require("playwright-core"),
     await page.locator('[data-do="x:performance:history"]').last().click();
     await page.waitForSelector("#zperfBefore");
     assert.equal(await page.inputValue("#zperfBefore"), "first");
+    assert.equal(await page.locator('[data-do^="x:performance:compare:"]').count(), 1);
+    await page.selectOption("#zperfBefore", "last");
+    await page.waitForFunction(() => !busy && JSON.parse(report).before === "last");
+    assert.equal(await page.locator('[data-do^="x:performance:compare:"]').count(), 0);
+    await page.waitForFunction(() => document.activeElement.id === "zperfBefore");
+    await page.click('[data-do="x:performance:show:1"]');
+    await page.waitForSelector(".perfGrid");
+    assert.equal(await page.evaluate(() => JSON.parse(report).id), "other");
+    await page.locator('[data-do="x:performance:history"]').last().click();
+    await page.waitForSelector("#zperfBefore");
+    await page.selectOption("#zperfBefore", "last");
+    await page.waitForFunction(() => !busy && JSON.parse(report).before === "last");
+    await page.selectOption("#zperfBefore", "first");
+    await page.waitForFunction(() => !busy && JSON.parse(report).before === "first");
     await page.click('[data-do="x:performance:compare:0"]');
     await page.waitForFunction(() => !busy);
     assert((await page.innerText("main")).includes("Δ -20"));

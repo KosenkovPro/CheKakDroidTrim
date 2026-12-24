@@ -570,3 +570,16 @@ python -I docs/check-containers.py --device-preview
 - При TRIM_APPROVAL_AVD=emulator-5584 выполнена команда `cargo test --locked --release backup_approval_avd -- --ignored --nocapture`. Копия для профиля 10 записана во временное хранилище с серийным номером профиля. При имитации пропавшего профиля после реального adb pull не осталось ни версии, ни временных файлов.
 - Пять тестов archive::corpus на подписанных APK проверяют также зашифрованный перенос трёх частей. При несовпадении серийных номеров 42 и 43 повторный вызов с актуальным подтверждением не выполнил установку. Это имитация PackageManager.
 - Edge с имитацией транспорта прошёл 42 отказа в основной таблице. Дополнительно проверены предупреждение и отказ для старого архива, запрет установки при несовпадении профиля, сохранение исходных параметров подтверждения для перезагрузки, изменения доступа и пакетного копирования. При имитации подмены профиля данные помечены устаревшими, второй APK не запрашивался.
+
+## Совместимость серий производительности
+
+В Windows x64 используйте одноразовый Api36 на emulator-5584 как единственное подключение. Нужен com.android.vending в профиле 0 с отдельным UID. Сценарий записывает данные только в каталог изолированной сборки и проверяет чтение в режиме inspect. Серии остаются в лабораторном каталоге.
+
+```powershell
+$env:TAURI_CONFIG = @{identifier = "store.chekak.droidtrim.perftest$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"} | ConvertTo-Json -Compress
+$env:CARGO_TARGET_DIR = Join-Path $PWD 'target'
+cargo build --locked --release --bin CheKakDroidTrim
+if ($LASTEXITCODE) { throw 'build failed' }
+$env:TRIM_COVERAGE_EXE = Join-Path $env:CARGO_TARGET_DIR 'release/CheKakDroidTrim.exe'
+node docs/performance-lab.cjs
+```
