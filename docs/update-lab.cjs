@@ -55,7 +55,7 @@ async function run() {
   guard();
   const cli = JSON.parse(
     execFileSync(
-      "target/lab.exe",
+      process.env.TRIM_COVERAGE_EXE || "target/lab.exe",
       [
         "--call",
         "update",
