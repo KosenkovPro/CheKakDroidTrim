@@ -515,6 +515,7 @@ pub mod counters;
 pub mod data;
 pub mod health;
 pub mod identity;
+pub mod knowledge_catalog;
 pub mod manifest;
 #[cfg(test)]
 mod tests;

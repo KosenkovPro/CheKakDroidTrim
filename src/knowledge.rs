@@ -1,121 +1,13 @@
 //! Data-only updates. No client-supplied path, URL or catalog.
 use super::*;
-use std::collections::{BTreeMap, BTreeSet};
+use trim_core::knowledge_catalog::{LIMIT, changes, validate, version};
 
 const BUILTIN: &[u8] = include_bytes!("../knowledge/catalog.json");
 const URL: &str =
     "https://raw.githubusercontent.com/KosenkovPro/CheKakDroidTrim/main/knowledge/catalog.json";
 const FILE: &str = "knowledge-v1.json";
-const LIMIT: usize = 2 << 20;
 static PREVIEW: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
-fn date(s: &str) -> R<u32> {
-    let b = s.as_bytes();
-    if b.len() != 10
-        || b[4] != b'-'
-        || b[7] != b'-'
-        || b.iter()
-            .enumerate()
-            .any(|(i, c)| i != 4 && i != 7 && !c.is_ascii_digit())
-    {
-        return Err("Invalid catalog date".into());
-    }
-    let n: u32 = s.replace('-', "").parse().map_err(err)?;
-    let (year, month, day) = (n / 10000, n / 100 % 100, n % 100);
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let max = match month {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => 0,
-    };
-    if year < 2000 || day == 0 || day > max {
-        return Err("Invalid catalog date".into());
-    }
-    Ok(n)
-}
-fn version(v: &Value) -> R<(u32, u32)> {
-    let (day, revision) = v["version"]
-        .as_str()
-        .and_then(|s| s.rsplit_once('.'))
-        .ok_or("Catalog version")?;
-    let n: u32 = revision.parse().map_err(err)?;
-    if n == 0 || n.to_string() != revision || day.contains('-') {
-        return Err("Catalog revision".into());
-    }
-    Ok((date(&day.replace('.', "-"))?, n))
-}
-fn fields(v: &Value, keys: &[&str]) -> R<()> {
-    if v.as_object()
-        .is_some_and(|o| o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)))
-    {
-        Ok(())
-    } else {
-        Err("Unexpected catalog fields".into())
-    }
-}
-fn text(v: &Value) -> R<&str> {
-    v.as_str()
-        .filter(|s| {
-            !s.is_empty()
-                && s.trim() == *s
-                && s.len() <= 1024
-                && !s.chars().any(|c| {
-                    c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
-                })
-        })
-        .ok_or_else(|| "Invalid catalog text".into())
-}
-fn entries(v: &Value) -> R<BTreeMap<&str, &Value>> {
-    let mut map = BTreeMap::new();
-    for row in v["entries"].as_array().ok_or("Missing entries")? {
-        let pkg = text(&row["package"])?;
-        if !valid(pkg) || map.insert(pkg, row).is_some() {
-            return Err("Invalid or duplicate package".into());
-        }
-    }
-    Ok(map)
-}
-fn guards(v: &Value) -> R<BTreeSet<&str>> {
-    Ok(entries(v)?
-        .into_iter()
-        .filter_map(|(p, row)| (row["evidence"] == "guard").then_some(p))
-        .collect())
-}
-fn validate(bytes: &[u8], builtin: &Value) -> R<Value> {
-    if bytes.len() > LIMIT {
-        return Err("Catalog too large".into());
-    }
-    let v: Value = serde_json::from_slice(bytes).map_err(err)?;
-    fields(&v, &["schema", "version", "entries", "sources"])?;
-    if v["schema"] != 1 || v["sources"] != builtin["sources"] || guards(&v)? != guards(builtin)? {
-        return Err("Catalog sources or protection rules require a compatible application".into());
-    }
-    let release = version(&v)?.0;
-    let rows = entries(&v)?;
-    if rows.len() > 4096 {
-        return Err("Too many entries".into());
-    }
-    for row in rows.values() {
-        fields(
-            row,
-            &["package", "ru", "en", "updated", "source", "evidence"],
-        )?;
-        if !matches!(text(&row["source"])?, "original" | "project")
-            || !matches!(text(&row["evidence"])?, "guard" | "editorial")
-            || date(text(&row["updated"])?)? > release
-        {
-            return Err("Invalid catalog metadata".into());
-        }
-        for lang in ["ru", "en"] {
-            fields(&row[lang], &["name", "impact"])?;
-            text(&row[lang]["name"])?;
-            text(&row[lang]["impact"])?;
-        }
-    }
-    Ok(v)
-}
 fn builtin() -> R<Value> {
     serde_json::from_slice(BUILTIN).map_err(err)
 }
@@ -176,19 +68,7 @@ impl<'a> CatalogStore<'a> {
         if !reset && version(&next)? == version(&current)? && next != current {
             return Err("Conflicting catalog revision".into());
         }
-        let old = entries(&current)?;
-        let new = entries(&next)?;
-        let mut changes = vec![];
-        for p in old.keys().chain(new.keys()).collect::<BTreeSet<_>>() {
-            let kind = match (old.get(p), new.get(p)) {
-                (None, Some(_)) => "added",
-                (Some(_), None) => "removed",
-                (Some(a), Some(b)) if a != b => "changed",
-                _ => continue,
-            };
-            changes.push(json!({"package":p,"kind":kind}));
-        }
-        result["changes"] = json!(changes);
+        result["changes"] = changes(&current, &next)?;
         result["target"] = next["version"].clone();
         result["available"] = json!(if reset {
             state != "builtin"
@@ -352,6 +232,19 @@ mod tests {
         store.commit(Some(&bytes), false, &approval).unwrap();
         assert!(store.plan(Some(&other), false).is_err());
         assert_eq!(fs::read(dir.join(FILE)).unwrap(), bytes);
+    }
+    #[test]
+    fn ambiguous_update_is_rejected_before_preview_and_cache_falls_back() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = CatalogStore::new(temp.path()).unwrap();
+        let candidate = next().to_string();
+        let bytes = candidate.replacen(r#""impact":"#, r#""impact":"shadow","impact":"#, 1);
+        assert!(store.plan(Some(candidate.as_bytes()), false).unwrap()["available"] == true);
+        assert!(store.plan(Some(bytes.as_bytes()), false).is_err());
+        let path = temp.path().join(FILE);
+        assert!(!path.exists());
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(store.active().unwrap(), (builtin().unwrap(), "invalid"));
     }
     #[test]
     fn malformed_cache_never_prevents_startup() {
