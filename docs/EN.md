@@ -312,6 +312,7 @@ Use a separate process configuration for each client. Open Center → MCP client
 - `--access reference` serves bundled resources and prompts without the desktop, sync, ADB or tools.
 - `--access inspect` exposes 47 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
 - `--access full` retains all tools, device policies and local confirmation requirements.
+  Once the current operation finishes, you can revoke write access with `policy` and mode `read` for the selected serial even if the device is offline or the inventory is stale. Revocation does not refresh the inventory. Run `sync` before making further changes.
 - `--allow-tools status,sync,packages` narrows the chosen mode. Use comma-separated exact names without spaces. Invalid, duplicate or unavailable names fail startup. Leaving the UI field empty omits the option.
 
 Check tools/list for effective schemas and `_meta["store.chekak/access"]`. The bundled registry documents all tools. These process controls do not isolate devices or redact tool responses. A client with independent OS process execution can start a different process.

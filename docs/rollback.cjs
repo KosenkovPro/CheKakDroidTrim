@@ -117,6 +117,21 @@ module.exports = async function rollback(page) {
       );
     }
   }
+  const revoked = await page.evaluate(async () => {
+    d.policy = "safe";
+    stale = true;
+    window.auditCalls = [];
+    const request = async (id, mode) => {
+      await window.clientRequest({
+        payload: { id, name: "policy", args: { serial, mode } },
+      });
+      return window.lastReply;
+    };
+    const revoked = await request(704, "read");
+    const denied = await request(705, "safe");
+    return [revoked.output.mode, stale, denied.failed, denied.output, window.auditCalls];
+  });
+  assert.deepEqual(revoked, ["read", true, true, "Sync first", ["Policy"]]);
   await page.evaluate(async (saved) => {
     for (const key of [
       "auditCalls",

@@ -318,6 +318,13 @@ async function extra(name, a = {}) {
     if (!serial || !Number.isInteger(user?.id)) throw "Sync first";
     return run("SystemHealth", { user: user.id });
   }
+  if (name === "policy" && a.mode === "read" && serial && d) {
+    d.policy = await run("Policy", { mode: "read" });
+    opts().expert = false;
+    opts().disable = true;
+    save();
+    return { serial, mode: access() };
+  }
   if (!d || !user || stale) throw "Sync first";
   const profile = user.id;
   if (

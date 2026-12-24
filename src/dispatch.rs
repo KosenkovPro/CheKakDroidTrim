@@ -224,6 +224,13 @@ pub(super) fn run(
     } else {
         None
     };
+    // Revoking local write access never requires a live connection. Keep
+    // the device lease above so this cannot race a write already in progress.
+    if let Job::Policy { mode } = &job
+        && mode == "read"
+    {
+        return guard::change(dir, s, mode);
+    }
     if adb_path.is_empty() {
         return Err("ADB ?".into());
     }
@@ -839,6 +846,26 @@ mod tests {
         assert_eq!(v["profile"], 10);
         assert!(t.writes.is_empty());
     }
+    #[test]
+    fn offline_revocation_does_not_authorize_an_upgrade() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        guard::change(dir, "sim", "advanced").unwrap();
+        let mut t = Sim {
+            fault: "offline",
+            ..Default::default()
+        };
+        let policy = |mode: &str| Job::Policy { mode: mode.into() };
+        let lease = acquire_device(dir).unwrap();
+        assert!(invoke(dir, &mut t, policy("read")).is_err());
+        drop(lease);
+        assert_eq!(invoke(dir, &mut t, policy("read")).unwrap(), "read");
+        assert_eq!(t.scans, 0);
+        assert!(invoke(dir, &mut t, policy("safe")).is_err());
+        assert_eq!(guard::mode(dir, "sim"), "read");
+        assert!(t.writes.is_empty());
+    }
+
     #[test]
     fn rollback_approval_checks_saved_evidence_before_a_write() {
         let tmp = tempfile::tempdir().unwrap();

@@ -463,6 +463,8 @@ const { chromium } = require("playwright-core"),
                   },
                 ],
               };
+            if (cmd === "run" && a.job.kind === "Policy")
+              return a.job.mode;
             if (cmd === "run" && a.job.kind === "Preview")
               return a.job.goals.map(() => ({
                 Ok: ["pm disable-user --user 10 org.example.app4999"],

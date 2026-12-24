@@ -172,6 +172,23 @@ B05FFD903D2AE5AAF829D42B34CF1EAEBB8D814989F029CB36F7E05008EB5339
 - `node docs/mcp-lab.cjs --profile-links-only` проверяет выборку, отклонение дубликатов и отмену.
 - `python docs/check-profile-dex.py` повторно получает пять тестовых пакетов и сопоставляет результат CLI с независимым чтением таблиц type_ids и class_defs без запуска кода приложений.
 
+### Откат с подтверждением на Api36
+
+Для [rollback-live.cjs](rollback-live.cjs) подготовьте отдельный Api36 на Windows с параметрами `-read-only -no-snapshot -port 5584`. Как в проверке границ партии выше, нужны только профили 0 и 10 (TrimRollbackTest), в обоих включён com.android.egg. Отключите остальные устройства. Сценарий меняет состояние пакета в одноразовой копии эмулятора. При каждом запуске нужны новый идентификатор и сборка с ним.
+
+```powershell
+$id = 'store.chekak.droidtrim.rollbacklive' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$env:TAURI_CONFIG = @{identifier=$id} | ConvertTo-Json -Compress
+$env:TRIM_ROLLBACK_AVD = 'emulator-5584'
+cargo build --locked --bin CheKakDroidTrim
+if ($LASTEXITCODE) { throw 'Build failed' }
+$target = $env:CARGO_TARGET_DIR ?? 'target'
+$env:TRIM_COVERAGE_EXE = (Resolve-Path "$target/debug/CheKakDroidTrim.exe").Path
+node docs/rollback-live.cjs
+```
+
+Сценарий создаёт отдельное хранилище safe, оставляет журнал и снимки, в конце возвращает read. Сверяйте каждый запрос WebView2 с выводом теста. Разрешены только отключение и включение com.android.egg на emulator-5584. После первого отключения обоих профилей дождитесь строки `CONFIRM stale rollback after drift` перед подтверждением отката. Во время ожидания тест сам включает пакет через ADB у последней цели, чтобы проверить отказ до первой записи. Далее проверяются полный откат и в новой партии последовательное восстановление 0 и 10. После завершения закройте одноразовый эмулятор и используйте новую оболочку для обычной сборки.
+
 ### Асинхронные инструменты MCP
 
 На Windows x64 подготовьте лабораторную сборку текущего кода в target/lab.exe, adb в PATH, локальные Java и JADX (прогон cd6177c использовал Java 21 и JADX 1.5.7). Для воспроизведения нужен только одноразовый AVD Api36 с Google Play, порт 5584, профиль 0, загруженный без сети. Сценарий зависит от состава системного образа, включая com.android.egg, com.android.vending и android.auto_generated_characteristics_rro.
