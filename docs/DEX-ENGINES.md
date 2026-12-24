@@ -110,7 +110,13 @@ The source launcher resolved 37 overlapping classes from ASM 9.5 in the applicat
 
 ## Состав JADX 1.5.7
 
-[Проверка](../packaging/audit-jadx.py) использует версии из [каталога JADX](https://github.com/skylot/jadx/blob/v1.5.7/gradle/libs.versions.toml) и закреплённые SHA-256 файлов JAR и POM из Google Maven и Maven Central. Для всех 12 архивов совпали пути и SHA-256 всех базовых классов. В [ведомости](DEX-JADX.json) учтено 21 729 разных классов из 34 605. Остальные 12 876 этим сравнением не проверены. В подсчёт не входят META-INF и module-info.class. Принадлежность класса архиву не показывает, запускался ли он.
+[Проверка](../packaging/audit-jadx.py) сверяет установленный архив с SHA-256 из [кода загрузчика](../src/decompile.rs). Для независимого сравнения используются версии из [каталога JADX](https://github.com/skylot/jadx/blob/v1.5.7/gradle/libs.versions.toml), встроенных метаданных Maven и зависимостей POM. Закреплены SHA-256 каждого JAR и POM из Google Maven и Maven Central. Эти архивы не исполняются и не добавляются в classpath.
+
+[Ведомость](DEX-JADX.json) охватывает 79 артефактов. В 77 JAR совпали пути и SHA-256 всех базовых классов, всего 32 858 записей. У вариантов J2V8 для Linux и Windows общие 77 классов. После удаления повторов подтверждены все 32 781 класса вне `jadx/`. Остальные 1 824 из 34 605 находятся под `jadx/`. Они проверены в составе закреплённого архива, без независимой пересборки. Сценарий завершается ошибкой, если остаётся несопоставленный класс за пределами этого каталога. В подсчёт не входят META-INF и module-info.class. Принадлежность класса архиву не показывает, запускался ли он.
+
+У FlatLaf совпали семь нативных библиотек, у Windows JNI Utils две и у двух вариантов J2V8 по одной. Проверены пути и SHA-256 всех 11 файлов DLL, SO и dylib. Загрузка библиотек и поддержка ОС этим не проверяются. Для двух JAR без классов проверены девять файлов viz.js-graphviz-java и два файла метаданных listenablefuture, без общего MANIFEST.MF.
+
+### Первые 12 библиотек
 
 | Архивы | Классы | Побайтные совпадения файлов уведомлений |
 |---|---:|---:|
@@ -121,7 +127,9 @@ The source launcher resolved 37 overlapping classes from ASM 9.5 in the applicat
 | FlatLaf, Extras, IntelliJ Themes | 502 | 26 из 26 |
 | Kotlin Metadata, Stdlib, Reflect и Kotlin Logging | 3 952 | 0 из 1 |
 
-Проверка ищет имена с LICENSE, LICENCE, NOTICE, COPYING или COPYRIGHT, включая файлы тем. Для 28 из 32 записей нашёлся хотя бы один файл с такими же байтами в JADX. Путь может отличаться. LICENSE из R8, LICENSE и NOTICE из bundletool и META-INF/LICENSE из Kotlin Logging не совпали даже после нормализации пробелов и удаления BOM. Общие тексты лицензий могут повторяться. Эта сверка не подтверждает полноту уведомлений или соблюдение условий распространения.
+### Уведомления для всех 79 артефактов
+
+Проверка ищет имена с LICENSE, LICENCE, NOTICE, COPYING или COPYRIGHT, включая файлы тем. Найдено 54 записи с 41 уникальным SHA-256. Для 32 записей нашёлся хотя бы один файл с такими же байтами в JADX. Путь может отличаться. Для 22 записей в 17 артефактах совпадений нет даже после нормализации пробелов и удаления BOM. Среди них R8, bundletool, Smali и Apache Commons. Пустое поле matches в ведомости указывает на необходимость проверки. Общие тексты лицензий могут повторяться. Эта сверка не подтверждает полноту уведомлений или соблюдение условий распространения.
 
 ```sh
 python -I packaging/test-audit-dex.py
@@ -129,4 +137,10 @@ python -I packaging/audit-jadx.py --root "<engine-home>"
 python -I packaging/audit-jadx.py --root "<engine-home>" --export target/jadx-notices
 ```
 
-Для выгрузки укажите новый каталог. В подкаталогах каждой зависимости индекс перечисляет исходные пути и SHA-256 в порядке файлов 01.txt, 02.txt и далее. Проверены хеши всех 32 выгруженных файлов. Используйте результат только после успешного выхода и появления общей DEX-JADX.json. В дистрибутив эта выгрузка автоматически не включается.
+Для выгрузки укажите новый каталог. В подкаталогах каждой зависимости индекс перечисляет исходные пути и SHA-256 в порядке файлов 01.txt, 02.txt и далее. Проверены хеши всех 54 выгруженных файлов. Используйте результат только после успешного выхода и появления общей DEX-JADX.json. В дистрибутив эта выгрузка автоматически не включается.
+
+### Checking the embedded dependencies
+
+The development audit compares the pinned JADX archive with 79 independently downloaded JARs and their POMs from Maven Central and Google Maven. Run the commands above against the engine directory containing jadx-1.5.7-all.jar. The check reads class and resource bytes without executing the downloaded code. It covers 32,781 distinct base classes outside `jadx/` and 11 native libraries. The 1,824 classes in `jadx/` have only the archive-level verification. Classes under META-INF and module descriptors are excluded.
+
+For a new export directory, use `--export` and check for successful completion and the final DEX-JADX.json. Each artifact directory contains numbered originals in index.json order. Of 54 notice files, 22 lack a byte-for-byte match in the detected notices inside JADX. Review these texts and the dependencies with no detected notice files separately. The audit does not establish license compliance or include the export in installers.

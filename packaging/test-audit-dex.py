@@ -21,6 +21,33 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_jadx_requires_native_bytes_at_identical_paths(self):
+        audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx.py")))
+        for name in ("META-INF/native/lib.dll", "test.so", "lib/a.dylib"):
+            reference = jar({name: b"original", "other.txt": b"resource"})
+            installed = jar({name: b"original"})
+            self.assertEqual(audit["verify_resources"](reference, installed),
+                             {name: sha256(b"original").hexdigest()})
+            for other in (jar({name: b"changed"}), jar({"other.dll": b"original"})):
+                with self.assertRaises(ValueError):
+                    audit["verify_resources"](reference, other)
+
+    def test_jadx_explicit_resource_only_references(self):
+        audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx.py")))
+        data = jar({"META-INF/MANIFEST.MF": b"x", "res/web.js": b"code"})
+        with self.assertRaises(ValueError):
+            audit["match"](data, {}, 0, {})
+        self.assertEqual(audit["match"](data, {}, 0, {}, resource_only=True), (set(), []))
+        self.assertEqual(list(audit["verify_resources"](data, jar({"res/web.js": b"code"}), True)),
+                         ["res/web.js"])
+        for other in (jar({"res/web.js": b"changed"}), jar({})):
+            with self.assertRaises(ValueError):
+                audit["verify_resources"](data, other, True)
+        with self.assertRaises(ValueError):
+            audit["verify_resources"](jar({"META-INF/MANIFEST.MF": b"x"}), data, True)
+        with self.assertRaises(ValueError):
+            audit["match"](jar({"A.class": b"x"}), {}, 0, {}, resource_only=True)
+
     def test_jadx_export_uses_fixed_names_and_refuses_overwrite(self):
         audit_jadx = runpy.run_path(str(Path(__file__).with_name("audit-jadx.py")))
         data = jar({"../LICENSE": b"original\r\n"})
