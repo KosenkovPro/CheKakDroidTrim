@@ -240,16 +240,25 @@ fn verify_exit(mut child: std::process::Child, timeout: std::time::Duration) -> 
 }
 
 fn launch(p: &Path) -> R<()> {
+    // The installer can outlive the MCP host. Inherited pipes would leave the
+    // client waiting for EOF even after the host sent its final reply and exited.
     #[cfg(windows)]
-    if p.extension().is_some_and(|ext| ext == "msi") {
-        let root = std::env::var_os("SystemRoot").ok_or("SystemRoot")?;
-        std::process::Command::new(Path::new(&root).join("System32/msiexec.exe"))
-            .arg("/i")
-            .arg(p)
+    {
+        use std::process::{Command, Stdio};
+        let mut installer = if p.extension().is_some_and(|ext| ext == "msi") {
+            let root = std::env::var_os("SystemRoot").ok_or("SystemRoot")?;
+            let mut cmd = Command::new(Path::new(&root).join("System32/msiexec.exe"));
+            cmd.arg("/i").arg(p);
+            cmd
+        } else {
+            Command::new(p)
+        };
+        installer
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn()
             .map_err(err)?;
-    } else {
-        std::process::Command::new(p).spawn().map_err(err)?;
     }
     #[cfg(not(windows))]
     open::that(p).map_err(err)?;

@@ -63,7 +63,12 @@ async function run() {
   );
   const exit = once(host, "close");
   const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
-  const watchdog = setTimeout(() => host.kill(), 300000);
+  host.once("exit", (code) => console.log("MCP process exited", code));
+  const watchdog = setTimeout(() => {
+    if (host.exitCode === null) host.kill();
+    console.error("Timeout awaiting MCP reply or pipe closure", host.exitCode);
+    process.exit(1);
+  }, 300000);
   let seq = 0;
   const send = (msg) =>
     host.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
@@ -139,15 +144,23 @@ async function run() {
       } else {
         assert.equal(reply.isError, false, String(result));
         assert.deepEqual(result, { installerLaunched: true, release: plan });
+        console.log("PASS installer launch acknowledged over MCP");
       }
     }
-    assert.deepEqual(await exit, [0, null]);
+    await Promise.race([
+      exit,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("MCP pipes stayed open")), 15000).unref(),
+      ),
+    ]).then((status) => assert.deepEqual(status, [0, null]));
     console.log(
       "PASS confirmed update returned the pinned plan before host exit",
     );
   } finally {
     clearTimeout(watchdog);
     if (host.exitCode === null) host.kill();
+    host.stdout.destroy();
+    host.stdin.destroy();
   }
 }
 run().catch((e) => {
