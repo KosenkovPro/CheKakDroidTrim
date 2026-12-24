@@ -59,12 +59,12 @@ def compare(reference, installed, expected):
         raise ValueError("Missing or different class")
 
 
-def fetch(url, digest):
+def fetch(url, digest, limit=2 << 20):
     with urllib.request.urlopen(url, timeout=30) as response:
         if response.url != url:
             raise ValueError("Unexpected repository redirect")
-        data = response.read((2 << 20) + 1)
-        if len(data) > 2 << 20:
+        data = response.read(limit + 1)
+        if len(data) > limit:
             raise ValueError("Artifact exceeds size limit")
         return pinned(data, digest)
 

@@ -1,0 +1,479 @@
+{
+  "archive": "jadx-1.5.7-all.jar",
+  "sha256": "31d8d8add65e5c7fcc130c9acc006a45466a1345155d722fb6577e0975136ecf",
+  "classes": 34605,
+  "matched": 21729,
+  "artifacts": [
+    {
+      "coordinate": "com.android.tools:r8:9.5.33",
+      "classes": 7852,
+      "jarSha256": "9743e95de295fb6f5490e21da26536e4d0921809511423122ff20328a572e7f5",
+      "pomSha256": "d53ad84e26c6daf4d8900a9460482be278c77d70bb8f3db8d0bff5ec6dc8ddab",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "c4f5c4a04b198f1c3e532a157042fb128e106a6677ef3f15bcf6343d65f35d4b",
+          "matches": [],
+          "formatOnly": []
+        }
+      ],
+      "licenses": [
+        {
+          "name": "BSD-3-Clause",
+          "url": "https://opensource.org/licenses/BSD-3-Clause"
+        },
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        },
+        {
+          "name": "Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.html"
+        },
+        {
+          "name": "BSD",
+          "url": "http://asm.ow2.org/license.html"
+        },
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        },
+        {
+          "name": "The MIT License",
+          "url": "http://opensource.org/licenses/MIT"
+        },
+        {
+          "name": "BSD 3-clause",
+          "url": "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE"
+        },
+        {
+          "name": "BSD",
+          "url": "http://kxml.cvs.sourceforge.net/viewvc/kxml/kxml2/license.txt?view=markup"
+        },
+        {
+          "name": "CDDL 1.1 and GPL 2.0 with Class-path Exception",
+          "url": "https://oss.oracle.com/licenses/CDDL+GPL-1.1"
+        },
+        {
+          "name": "GNU LESSER GENERAL PUBLIC LICENSE 2.1",
+          "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html"
+        },
+        {
+          "name": "Eclipse Distribution License - v 1.0",
+          "url": "http://www.eclipse.org/org/documents/edl-v10.php"
+        }
+      ]
+    },
+    {
+      "coordinate": "com.android.tools.build:bundletool:1.18.3",
+      "classes": 7426,
+      "jarSha256": "ccad18514fd97db010856b2bbed40f481f8ba9349368c97ae54d72e3567d0171",
+      "pomSha256": "fa674b39b96cae98015f3850f366cfeb00fe6c7aea2d90b20c017b90e0996dae",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "65df395b026964510cd1af832232fce9d1c217cfeda70b25d27e8fd1299a6e14",
+          "matches": [],
+          "formatOnly": []
+        },
+        {
+          "path": "NOTICE",
+          "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+          "matches": [],
+          "formatOnly": []
+        }
+      ],
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "io.reactivex.rxjava3:rxjava:3.1.12",
+      "classes": 1757,
+      "jarSha256": "1808a433ef55dcc2965523e512ab914a5d0d727228a2683ed7559d7cccf44e37",
+      "pomSha256": "72126bafb80a12c7b558524d091923e69612383c4741acb7e00c35c9b0546b34",
+      "notices": [
+        {
+          "path": "META-INF/COPYRIGHT",
+          "sha256": "13ac62f046cf6179f0fa533dbef3d86dce5270f4af496d99a807baa1fe5d4aa2",
+          "matches": [
+            "META-INF/COPYRIGHT"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "META-INF/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt"
+          ],
+          "formatOnly": [
+            "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt"
+          ]
+        }
+      ],
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "com.github.akarnokd:rxjava3-swing:3.1.1",
+      "classes": 114,
+      "jarSha256": "d87dd3e57617794c48464d65a6fa7790259a99b7a6f59d067a287eddfabd3f0c",
+      "pomSha256": "c8bed607a570790a38b260754d35f96cec30fea3d3f85e687145ce339b77310e",
+      "notices": [],
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "net.fabricmc:mapping-io:0.9.2",
+      "classes": 126,
+      "jarSha256": "da2195f6c85463c7ece951fffb211c7ffda8d2d29cf2a887fe76bcc4f1a2c5ec",
+      "pomSha256": "c0f010499293a1f434d58b8078dc8637c8ab2f670a127dc68129f2b44ea33bc8",
+      "notices": [],
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "com.formdev:flatlaf:3.8",
+      "classes": 369,
+      "jarSha256": "8d8489dee6b9512a669be7670fd2d010f6a7dcfb23b622329ce3c61f8529e76b",
+      "pomSha256": "af479367db465c8a8c480ab497791a85b9f8f88ffec6d19bef019578c4867dae",
+      "notices": [
+        {
+          "path": "META-INF/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt"
+          ],
+          "formatOnly": [
+            "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt"
+          ]
+        }
+      ],
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "com.formdev:flatlaf-extras:3.8",
+      "classes": 83,
+      "jarSha256": "37b86588d190bfcc669b4bf2f038aaf17eb6a31bcb2eb6303ac6637604db5b03",
+      "pomSha256": "0b5a03476667ea37a73414c0cbb236974c68c34bf92c758e6f885069c063e057",
+      "notices": [
+        {
+          "path": "META-INF/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt"
+          ],
+          "formatOnly": [
+            "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt"
+          ]
+        }
+      ],
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "com.formdev:flatlaf-intellij-themes:3.8",
+      "classes": 50,
+      "jarSha256": "07c46fa98384acef409dc97713bddc9d3029cb16e20fbd2f1e80a5ca7ced3ea7",
+      "pomSha256": "25439225bacff807e95b074ef8f1c18b614190ff0d23587e5379d8b705fbe825",
+      "notices": [
+        {
+          "path": "META-INF/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt"
+          ],
+          "formatOnly": [
+            "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt"
+          ]
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt"
+          ],
+          "formatOnly": [
+            "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt"
+          ]
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Cobalt_2.LICENSE.txt",
+          "sha256": "d39f5569859f9b479c201decde99a486598817f351ffffaf610cd4e0177b7603",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Cobalt_2.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Cyan.LICENSE.txt",
+          "sha256": "2621e068ecac5fa63768a7d62afe1148ce31b25ff31b08d875d99f3f117466d0",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Cyan.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/DarkPurple.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/Gray.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/DarkFlatTheme.LICENSE.txt",
+          "sha256": "4a98d3471857220410f74be936a42aab03246ec6d2a2454cc276db9703a51624",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/DarkFlatTheme.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/LightFlatTheme.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/DarkPurple.LICENSE.txt",
+          "sha256": "2621e068ecac5fa63768a7d62afe1148ce31b25ff31b08d875d99f3f117466d0",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Cyan.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/DarkPurple.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/Gray.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Dracula.LICENSE.txt",
+          "sha256": "831b4fc7bf7009fa1ad49af359b3efee3fd6542c148e7836e4fc5586e9c85a8a",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Dracula.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Gradianto.LICENSE.txt",
+          "sha256": "81a58b0ba33e8130ddcecfda1744361946fb668e737394ee4752642fa3e20650",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Gradianto.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Gray.LICENSE.txt",
+          "sha256": "2621e068ecac5fa63768a7d62afe1148ce31b25ff31b08d875d99f3f117466d0",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Cyan.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/DarkPurple.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/Gray.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Hiberbee.LICENSE.txt",
+          "sha256": "078abc5337f6976f8568d0d612d06837a4d7193f02021dfad8942093d24a152d",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Hiberbee.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/HighContrast.LICENSE.txt"
+          ],
+          "formatOnly": [
+            "com/formdev/flatlaf/intellijthemes/themes/Carbon.LICENSE.txt"
+          ]
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/LightFlatTheme.LICENSE.txt",
+          "sha256": "4a98d3471857220410f74be936a42aab03246ec6d2a2454cc276db9703a51624",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/DarkFlatTheme.LICENSE.txt",
+            "com/formdev/flatlaf/intellijthemes/themes/LightFlatTheme.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/MaterialTheme.LICENSE.txt",
+          "sha256": "2e8fb29065682fed2f00b598c7642e4995c285c2c1b6af2d3533d5d0251fe570",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/MaterialTheme.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Monocai.LICENSE.txt",
+          "sha256": "c8acc22cdc10e400af648b52fc9c5ab9b698c6dfb7f90fbf5fd9c22a929a8a9c",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Monocai.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Monokai_Pro.LICENSE.txt",
+          "sha256": "62b9b932cf5effd097de675f6604f05dc1fa57553ad5e25381563c0cd9a922b4",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Monokai_Pro.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Solarized.LICENSE.txt",
+          "sha256": "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Solarized.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Spacegray.LICENSE.txt",
+          "sha256": "de8579a9c0a0db6b8eca00163a6d992e2223ab657a925ec9617c0a5474354b79",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Spacegray.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/Xcode-Dark.LICENSE.txt",
+          "sha256": "a1a8bafc2535bc65c5e1dc909462e3087e95e769b598d134426c75308967d411",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/Xcode-Dark.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/arc-themes.LICENSE.txt",
+          "sha256": "8fb43a0d74cd617e4b178d39f92850457196df02416c2eaf4790e570665c66eb",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/arc-themes.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/gruvbox_theme.LICENSE.txt",
+          "sha256": "c2fc5ac02ef173af89b093dfea555e88fd1ff86b2e0b010fdfbe34e078378b96",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/gruvbox_theme.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/material-theme-ui-lite/Material Theme UI Lite.LICENSE.txt",
+          "sha256": "544cc553172243c780224bb5b54b8495f21754c8108b5848ac221f054b887da0",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/material-theme-ui-lite/Material Theme UI Lite.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/nord.LICENSE.txt",
+          "sha256": "eb830097e0903904f00a6f367b03816646863fcb6b657ff730e6fc95a1290c5d",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/nord.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/one_dark.LICENSE.txt",
+          "sha256": "807985bc58c5cb5866d0429add5c57b2330bc1a35548da67e72b739f5473e1a1",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/one_dark.LICENSE.txt"
+          ],
+          "formatOnly": []
+        },
+        {
+          "path": "com/formdev/flatlaf/intellijthemes/themes/vuesion_theme.LICENSE.txt",
+          "sha256": "f51951fa6f2fd0e1ffc520d8f43d1fbebf0992312f7e79022dca389c598215c1",
+          "matches": [
+            "com/formdev/flatlaf/intellijthemes/themes/vuesion_theme.LICENSE.txt"
+          ],
+          "formatOnly": []
+        }
+      ],
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.21",
+      "classes": 493,
+      "jarSha256": "848e8db928d4265c0302ddb95544eb127b52b0be13bd724b31dbee6bc16d8223",
+      "pomSha256": "d8d69f86ae93f654514c6635a31172ef7b2e70d040f3b8565a77f3755fe997cb",
+      "notices": [],
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.4.21",
+      "classes": 994,
+      "jarSha256": "bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3",
+      "pomSha256": "b92b23ec9c444b2578b9852447565efc72c24b3ea77b4c3bf4e644f685eeef07",
+      "notices": [],
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-reflect:2.4.21",
+      "classes": 2401,
+      "jarSha256": "7c9e8bda3cafa85b65692065acd22578b2843292b4e4baa8361bdc9175746e88",
+      "pomSha256": "ed535d321580ccad0f8454381126297130f1aa82c53322e11f49f93a18f75b64",
+      "notices": [],
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "coordinate": "io.github.oshai:kotlin-logging-jvm:8.0.7",
+      "classes": 64,
+      "jarSha256": "12e83ea244c8a6974f045e0591abf37ce30c735d0f9919f1d24045eedcf8fef4",
+      "pomSha256": "feda82227990ec0a9975966cfe3e510350e7c95370a2465b4d6b0aaf02f0ac33",
+      "notices": [
+        {
+          "path": "META-INF/LICENSE",
+          "sha256": "6b5a256f3102587e242a5c10da9c3ff9021e261b9ea99d6c09397915060fb697",
+          "matches": [],
+          "formatOnly": []
+        }
+      ],
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    }
+  ]
+}

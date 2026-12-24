@@ -107,3 +107,26 @@ The build-time check compares exact base class paths and bytes for both Kotlin m
 Отдельная [трассировка корпуса](dex-behavior.py) через журнал загрузки классов JVM показала 29 разных классов непосредственно в пакете org.objectweb.asm. Все 29 загружены из asm-9.5.jar. Тест завершается ошибкой при отсутствии ClassReader или ClassWriter либо при загрузке класса ядра ASM из другого источника. Проверены 26 собственных примеров на трёх движках. Это не гарантирует совместимость для других методов, вложенных плагинов или других версий JDK.
 
 The source launcher resolved 37 overlapping classes from ASM 9.5 in the application order and from JADX in the reversed control. An independent JVM trace recorded 29 core ASM classes during the generated corpus run, all from the pinned 9.5 archive.
+
+## Состав JADX 1.5.7
+
+[Проверка](../packaging/audit-jadx.py) использует версии из [каталога JADX](https://github.com/skylot/jadx/blob/v1.5.7/gradle/libs.versions.toml) и закреплённые SHA-256 файлов JAR и POM из Google Maven и Maven Central. Для всех 12 архивов совпали пути и SHA-256 всех базовых классов. В [ведомости](DEX-JADX.json) учтено 21 729 разных классов из 34 605. Остальные 12 876 этим сравнением не проверены. В подсчёт не входят META-INF и module-info.class. Принадлежность класса архиву не показывает, запускался ли он.
+
+| Архивы | Классы | Побайтные совпадения файлов уведомлений |
+|---|---:|---:|
+| R8 9.5.33 | 7 852 | 0 из 1 |
+| bundletool 1.18.3 | 7 426 | 0 из 2 |
+| RxJava и RxJava Swing | 1 871 | 2 из 2 |
+| Mapping IO | 126 | Файлов по маске нет |
+| FlatLaf, Extras, IntelliJ Themes | 502 | 26 из 26 |
+| Kotlin Metadata, Stdlib, Reflect и Kotlin Logging | 3 952 | 0 из 1 |
+
+Проверка ищет имена с LICENSE, LICENCE, NOTICE, COPYING или COPYRIGHT, включая файлы тем. Для 28 из 32 записей нашёлся хотя бы один файл с такими же байтами в JADX. Путь может отличаться. LICENSE из R8, LICENSE и NOTICE из bundletool и META-INF/LICENSE из Kotlin Logging не совпали даже после нормализации пробелов и удаления BOM. Общие тексты лицензий могут повторяться. Эта сверка не подтверждает полноту уведомлений или соблюдение условий распространения.
+
+```sh
+python -I packaging/test-audit-dex.py
+python -I packaging/audit-jadx.py --root "<engine-home>"
+python -I packaging/audit-jadx.py --root "<engine-home>" --export target/jadx-notices
+```
+
+Для выгрузки укажите новый каталог. В подкаталогах каждой зависимости индекс перечисляет исходные пути и SHA-256 в порядке файлов 01.txt, 02.txt и далее. Проверены хеши всех 32 выгруженных файлов. Используйте результат только после успешного выхода и появления общей DEX-JADX.json. В дистрибутив эта выгрузка автоматически не включается.

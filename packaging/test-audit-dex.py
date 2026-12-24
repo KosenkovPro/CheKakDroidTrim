@@ -21,6 +21,41 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_jadx_export_uses_fixed_names_and_refuses_overwrite(self):
+        audit_jadx = runpy.run_path(str(Path(__file__).with_name("audit-jadx.py")))
+        data = jar({"../LICENSE": b"original\r\n"})
+        with TemporaryDirectory() as work:
+            path = Path(work)
+            checks = [{"path": "../LICENSE", "sha256": sha256(b"original\r\n").hexdigest()}]
+            audit_jadx["export_notices"](path, "org:x:1", data, checks)
+            self.assertEqual((path / "org_x_1/01.txt").read_bytes(), b"original\r\n")
+            self.assertFalse((path / "LICENSE").exists())
+            with self.assertRaises(FileExistsError):
+                audit_jadx["export_notices"](path, "org:x:1", data, checks)
+            checks[0]["sha256"] = "0" * 64
+            with self.assertRaises(ValueError):
+                audit_jadx["export_notices"](path, "org:y:1", data, checks)
+
+    def test_jadx_distinguishes_notice_bytes_format_and_missing(self):
+        audit_jadx = runpy.run_path(str(Path(__file__).with_name("audit-jadx.py")))
+        source = jar({"A.class": b"A", "theme.LICENSE.txt": b"same",
+                      "META-INF/NOTICE": b"one\r\ntwo", "COPYING": b"missing",
+                      "license/Other.class": b"B"})
+        known = audit_jadx["notices"](jar({"COPYRIGHT": b"same", "NOTICE": b"one two"}))
+        names, checks = audit_jadx["match"](source, audit_jadx["ref"]["classes"](source), 2, known)
+        self.assertEqual(len(names), 2)
+        self.assertEqual([(x["path"], x["matches"], x["formatOnly"]) for x in checks], [
+            ("COPYING", [], []), ("META-INF/NOTICE", [], ["NOTICE"]),
+            ("theme.LICENSE.txt", ["COPYRIGHT"], [])])
+
+    def test_jadx_requires_all_classes_and_pinned_count(self):
+        audit_jadx = runpy.run_path(str(Path(__file__).with_name("audit-jadx.py")))
+        data = jar({"A.class": b"A"})
+        for classes, count in [({}, 1), ({"A.class": sha256(b"B").digest()}, 1),
+                               ({"A.class": sha256(b"A").digest()}, 2)]:
+            with self.assertRaises(ValueError):
+                audit_jadx["match"](data, classes, count, {})
+
     def test_jvm_trace_requires_core_classes_from_expected_archive(self):
         behavior = runpy.run_path(str(Path(__file__).resolve().parents[1] / "docs/dex-behavior.py"))
         with TemporaryDirectory(prefix="engine audit ") as directory:
