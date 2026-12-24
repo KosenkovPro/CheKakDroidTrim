@@ -82,7 +82,7 @@ pub(super) enum Job {
     },
     Apply {
         goals: Vec<Goal>,
-        selection: Option<selection::Confirmation>,
+        selection: Option<selection::Approval>,
         expert: bool,
     },
     Reboot,
@@ -484,7 +484,7 @@ pub(super) fn run(
                 &policy
             };
             if let Some(confirmation) = &selection {
-                selection::recheck(dir, &d, confirmation, &goals)?;
+                confirmation.recheck(dir, &d, &goals)?;
                 for g in &goals {
                     guard::check(
                         effective,
@@ -840,6 +840,44 @@ mod tests {
         assert!(t.writes.is_empty());
     }
     #[test]
+    fn rollback_approval_checks_saved_evidence_before_a_write() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut t = Sim::default();
+        guard::change(dir, "sim", "safe").unwrap();
+        let applied = invoke(dir, &mut t, apply(vec![goal()])).unwrap();
+        log(dir, &json!({"serial":"sim","entry":applied[0]})).unwrap();
+        let request = selection::Request {
+            serial: "sim".into(),
+            user: 10,
+            packages: vec![goal().package],
+            snapshot: None,
+            batch: Some(applied[0]["batch"].to_string()),
+        };
+        let input = json!(request);
+        let plan = invoke(dir, &mut t, Job::RestorePlan { request }).unwrap();
+        let approval = json!({"request":input,"digest":plan["digest"]});
+        let job = |profiles: Value| {
+            serde_json::from_value::<Job>(json!({
+                "kind":"Apply", "expert":false, "goals":plan["goals"],
+                "selection":{"profiles":profiles}
+            }))
+            .unwrap()
+        };
+        let mut invalid = approval.clone();
+        invalid["digest"] = json!("changed");
+        for bad in [json!([]), json!([invalid]), json!([approval, approval])] {
+            assert!(invoke(dir, &mut t, job(bad)).is_err());
+            assert_eq!(t.writes.len(), 1);
+            assert_eq!(snapshots(dir, "sim").unwrap().len(), 1);
+        }
+        let verified = invoke(dir, &mut t, job(json!([approval]))).unwrap();
+        assert_eq!(verified[0]["result"]["Ok"], "Enabled");
+        assert_eq!(t.writes.len(), 2);
+        assert!(!t.disabled);
+    }
+
+    #[test]
     fn selected_restore_requires_matching_preview() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
@@ -857,10 +895,10 @@ mod tests {
         let preview = invoke(dir, &mut t, Job::RestorePlan { request: request() }).unwrap();
         let restore = |digest: String| Job::Apply {
             goals: serde_json::from_value(preview["goals"].clone()).unwrap(),
-            selection: Some(selection::Confirmation {
+            selection: Some(selection::Approval::Single(selection::Confirmation {
                 request: request(),
                 digest,
-            }),
+            })),
             expert: false,
         };
         assert!(invoke(dir, &mut t, restore("invalid".into())).is_err());

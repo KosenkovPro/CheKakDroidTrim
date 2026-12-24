@@ -103,6 +103,21 @@ cargo fmt --all --check, cargo clippy --release --workspace --all-targets --offl
 
 ## MCP и интерфейс
 
+В [rollback.cjs](rollback.cjs) проверяются выбор одного или всех профилей, отмена через UI и MCP и передача отдельных подтверждений в имитацию Apply. Запуск входит в `node docs/test.cjs`. Команда `cargo test --locked --bin CheKakDroidTrim rollback_` проверяет в том числе повторную сверку партии перед записью на имитации транспорта.
+
+Для [проверки границ партии](rollback-lab.cjs) на Windows нужен единственный одноразовый Api36 на порту 5584. В профилях 0 и 10 должен быть включён com.android.egg. Для второго профиля в новой одноразовой копии использовалась команда `adb -s emulator-5584 shell pm create-user TrimRollbackTest`. До запуска проверьте имя эмулятора и ro.kernel.qemu. Пример сборки с отдельным хранилищем в PowerShell 7
+
+```powershell
+$id = 'store.chekak.droidtrim.rollbacktest' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$env:TAURI_CONFIG = @{identifier=$id} | ConvertTo-Json -Compress
+cargo build --locked --bin CheKakDroidTrim
+if ($LASTEXITCODE) { throw 'Build failed' }
+$env:TRIM_COVERAGE_EXE = (Resolve-Path target/debug/CheKakDroidTrim.exe).Path
+node docs/rollback-lab.cjs
+```
+
+Если задан CARGO_TARGET_DIR, укажите исполняемый файл из его подкаталога debug. Сценарий создаёт новый каталог в LOCALAPPDATA по идентификатору сборки и оставляет там синтетические снимок и журнал партии 42. Проверяет режим read, отказ при несовпадении активного профиля, запрет записи, совпадение предварительных планов MCP и CLI, неизменность списков включённых системных пакетов. Реальный откат в этом сценарии не выполняется.
+
 Модуль [reports.cjs](reports.cjs) входит в `node docs/test.cjs`. Edge отображает сравнение четырёх приложений, сравнение DEX и граф зависимостей с удлинёнными тестовыми идентификаторами. Проверяются размеры, соответствие подписей и действий, проход по заголовкам в обе стороны, доступность вывода с клавиатуры и экранирование исходного текста. Транспорт Tauri имитируется.
 
 Для проверки данных на единственном одноразовом Api36 с портом 5584 укажите лабораторную сборку в TRIM_COVERAGE_EXE или используйте target/lab.exe. Команда `node docs/mcp-lab.cjs --compare-only` сравнивает com.android.egg и com.android.vending с несколькими APK. Команда `node docs/mcp-lab.cjs --compare-only --long-names` выбирает четыре системных пакета с длинными именами, содержащими _rro. Оба теста сверяют полный ответ MCP с CLI. Команда `node docs/mcp-lab.cjs --links-only` сверяет узлы, связи и состояние просмотра для обоих направлений обхода.

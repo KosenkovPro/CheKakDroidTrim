@@ -148,6 +148,8 @@ In sha256-v1 each generation contains a manifest. Identical parts share a verifi
 
 ## Selective state restore
 
+Center defaults to undoing a batch in the current profile. Select **Undo across all batch profiles** for a broader preview. For compatibility, MCP and CLI `rollback` include all profiles when `user` is omitted. Pass the active user ID to scope list, preview and apply. Use the same explicit batch ID for preview and apply. Review skipped targets and check the profile numbers in the confirmation. Before writing, the app verifies every approved profile against the saved snapshot, verified history and current inventory. A later execution failure can still leave partial changes.
+
 Select packages in the app list. In Center open **Selective restore → Snapshots and batches** and choose a source. Review the profile, package names, state transitions and warnings. **Restore as previewed** uses the original selection and prompts locally before making changes.
 
 Use `restore_selected` through MCP or CLI. Supply serial, user, a nonempty array of unique packages, action and exactly one source. Use a snapshot filename from snapshot (list) or a string batch ID from rollback (list). Replace the example ID with a local filename.

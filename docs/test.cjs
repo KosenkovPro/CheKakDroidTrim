@@ -274,7 +274,8 @@ const { chromium } = require("playwright-core"),
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
-            if (cmd === "files" && ["batches", "history"].includes(a.op)) return [];
+            if (cmd === "files" && a.op === "batches") return window.batchRows || [];
+            if (cmd === "files" && a.op === "history") return [];
             if (cmd === "run" && a.job.kind === "Reactivations") {
               if (
                 a.job.acknowledge !== undefined &&
@@ -379,9 +380,10 @@ const { chromium } = require("playwright-core"),
             }
             if (cmd === "run" && a.job.kind === "RestorePlan") {
               const r = a.job.request;
-              if (r.snapshot !== "saved.json") throw "Unexpected snapshot";
+              const batch = window.batchRows && r.batch === "42";
+              if (!batch && r.snapshot !== "saved.json") throw "Unexpected snapshot";
               return {
-                snapshot: r.snapshot,
+                snapshot: batch ? "42-test.json" : r.snapshot,
                 profile: r.user,
                 goals: r.packages.map((packageId) => ({
                   user: r.user,
@@ -393,7 +395,7 @@ const { chromium } = require("playwright-core"),
                 })),
                 unchanged: [],
                 sameBuild: true,
-                digest: "preview-v1",
+                digest: batch ? "digest-" + r.user : "preview-v1",
               };
             }
             if (cmd === "files" && a.op === "snapshot") return window.fixture;
@@ -495,6 +497,10 @@ const { chromium } = require("playwright-core"),
                     },
                     sdk: 36,
                     users: [
+                      ...(window.batchRows ? [{
+                        id: 11, rows: { "org.example.app0002": "Enabled" },
+                        name: "Second", issues: [], counts: [1,1,1,0],
+                      }] : []),
                       {
                         name: "Owner",
                         id: 10,
@@ -524,6 +530,7 @@ const { chromium } = require("playwright-core"),
     await require("./navigation.cjs")(page);
     await require("./dialogs.cjs")(page);
     await require("./reports.cjs")(page);
+    await require("./rollback.cjs")(page);
     const activeOption = () =>
       page.evaluate(() => {
         const list = document.querySelector("#scroll");

@@ -12,9 +12,48 @@ pub struct Request {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Confirmation {
     pub request: Request,
     pub digest: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Approval {
+    Single(Confirmation),
+    Batch { profiles: Vec<Confirmation> },
+}
+
+impl Approval {
+    pub fn recheck(&self, dir: &Path, d: &Scan, goals: &[Goal]) -> R<()> {
+        let profiles = match self {
+            Self::Single(one) => return recheck(dir, d, one, goals),
+            Self::Batch { profiles } => profiles,
+        };
+        let batch = profiles
+            .first()
+            .and_then(|c| c.request.batch.as_ref())
+            .ok_or("Missing rollback batch")?;
+        let mut users = BTreeSet::new();
+        let mut remaining = goals;
+        // Every profile must still match before the first device write.
+        for confirmation in profiles {
+            let r = &confirmation.request;
+            if r.batch.as_ref() != Some(batch) || !users.insert(r.user) {
+                return Err("Mixed or duplicate rollback profiles".into());
+            }
+            let (part, rest) = remaining
+                .split_at_checked(r.packages.len())
+                .ok_or("Missing rollback targets")?;
+            recheck(dir, d, confirmation, part)?;
+            remaining = rest;
+        }
+        if !remaining.is_empty() {
+            return Err("Unexpected rollback targets".into());
+        }
+        Ok(())
+    }
 }
 
 pub fn history(dir: &Path, serial: &str) -> Vec<Value> {
@@ -268,6 +307,60 @@ mod tests {
         r.serial = "other".into();
         assert_eq!(resolve(dir.path(), &d, &r).unwrap_err(), "Device mismatch");
     }
+    #[test]
+    fn rollback_binds_each_profile_to_the_same_verified_batch() {
+        let (dir, mut d, mut request) = setup();
+        let dir = dir.path();
+        let point = request.snapshot.take();
+        log(
+            dir,
+            &json!({"serial":d.serial,"entry":{"batch":42,"point":point}}),
+        )
+        .unwrap();
+        request.batch = Some("42".into());
+        request.packages = vec!["app.one".into()];
+        let mut profiles = vec![];
+        let mut goals: Vec<Goal> = vec![];
+        for user in [0, 10] {
+            request.user = user;
+            let entry = json!({"batch":42, "goal":{"package":"app.one","user":user,
+                "from":"Enabled","to":"Disabled","stop":false,"clear":false},
+                "result":{"Ok":"Disabled"}});
+            log(dir, &json!({"serial":d.serial,"entry":entry})).unwrap();
+            let plan = resolve(dir, &d, &request).unwrap();
+            profiles.push(json!({"request":request,"digest":plan["digest"]}));
+            goals.push(serde_json::from_value(plan["goals"][0].clone()).unwrap());
+        }
+        let check = |v: Value, targets: &[Goal]| {
+            serde_json::from_value::<Approval>(v)
+                .unwrap()
+                .recheck(dir, &d, targets)
+        };
+        let all = json!({"profiles":profiles});
+        check(all.clone(), &goals).unwrap();
+        check(profiles[1].clone(), &goals[1..]).unwrap();
+        assert!(check(json!({"profiles":[]}), &goals).is_err());
+        assert!(check(json!({"profiles":[profiles[0]]}), &goals).is_err());
+        assert!(check(all.clone(), &goals[..1]).is_err());
+        assert!(check(json!({"profiles":[profiles[0],profiles[0]]}), &goals).is_err());
+        let mut mixed = all.clone();
+        mixed["profiles"][1]["request"]["batch"] = json!("43");
+        assert!(check(mixed, &goals).is_err());
+        let mut stale = all.clone();
+        stale["profiles"][1]["digest"] = json!("stale");
+        assert!(check(stale, &goals).is_err());
+        goals.reverse();
+        assert!(check(all.clone(), &goals).is_err());
+        goals.reverse();
+        d.users[1].rows.insert("app.one".into(), Enabled);
+        assert!(
+            serde_json::from_value::<Approval>(all)
+                .unwrap()
+                .recheck(dir, &d, &goals)
+                .is_err()
+        );
+    }
+
     #[test]
     fn batch_requires_verified_result_and_original_state() {
         let (dir, mut d, mut r) = setup();

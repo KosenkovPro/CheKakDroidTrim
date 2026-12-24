@@ -57,18 +57,23 @@ function snapshotRows(s) {
   if (!u || u.issues?.length) throw "Profile missing or incomplete";
   return Object.fromEntries(u.packages.map((x) => [x.name, x.state]));
 }
-async function batches() {
+async function batches(profile) {
   const data = await file("batches", serial);
+  const verified = new Map();
+  for (const { entry } of data) {
+    const { batch, goal, result } = entry;
+    if (!result?.Ok || goal?.to !== result.Ok) continue;
+    if (profile !== undefined && goal.user !== profile) continue;
+    if (!verified.has(batch)) verified.set(batch, []);
+    verified.get(batch).push(goal);
+  }
   return data
-    .filter((x) => x.entry.point)
+    .filter((x) => x.entry.point && verified.has(x.entry.batch))
     .map((x) => ({
       batch: String(x.entry.batch),
       snapshot: x.entry.point,
-      verified: data
-        .filter((y) => y.entry.batch === x.entry.batch && y.entry.result?.Ok)
-        .map((y) => y.entry.goal),
-    }))
-    .filter((b) => b.verified.length);
+      verified: verified.get(x.entry.batch),
+    }));
 }
 const modes = ["read", "safe", "advanced", "expert"];
 const modeNames = () => [
@@ -957,21 +962,47 @@ async function extra(name, a = {}) {
     case "rollback": {
       if (mcpActive !== null && a.action === "apply" && a.serial !== serial)
         throw "Explicit serial required";
-      const list = await batches();
+      if (a.user !== undefined && (!Number.isInteger(a.user) || a.user !== profile))
+        throw "Profile mismatch";
+      const list = await batches(a.user);
       if (a.action === "list") return list;
       const b = a.batch ? list.find((x) => x.batch === a.batch) : list[0];
       if (!b) throw "Batch missing";
       await sync();
+      if (stop) throw "cancelled";
       if (stale) throw "offline";
-      let goals = [],
-        notes = [];
+      if (a.user !== undefined && user?.id !== a.user) throw "Profile mismatch";
+      const grouped = new Map(), goals = [], profiles = [];
+      const notes = [
+        T("Партия", "Batch") + " · " + b.batch,
+        T("Снимок", "Snapshot") + " · " + b.snapshot,
+        a.user === undefined
+          ? T("Все профили партии", "All profiles in batch")
+          : T("Только профиль", "Only profile") + " #" + a.user,
+      ];
       for (let g of b.verified) {
-        let u = available().find((x) => x.id === g.user);
-        if (u?.rows[g.package] === g.to)
-          goals.push(goal(u, g.package, g.from, true));
-        else notes.push("Skipped #" + g.user + " " + g.package);
+        const u = available().find((x) => x.id === g.user && !x.cached);
+        if (u?.rows[g.package] !== g.to) {
+          notes.push(T("Пропущено", "Skipped") + " #" + g.user + " " + g.package);
+          continue;
+        }
+        if (!grouped.has(g.user)) grouped.set(g.user, []);
+        grouped.get(g.user).push(g.package);
       }
-      return perform(goals, notes, a.action !== "apply");
+      for (const [id, packages] of grouped) {
+        const request = { serial, user: id, packages, batch: b.batch };
+        const plan = await run("RestorePlan", { request });
+        if (stop) throw "cancelled";
+        if (plan.snapshot !== b.snapshot || plan.goals.length !== packages.length)
+          throw "Batch changed. Preview again.";
+        if (!plan.sameBuild)
+          notes.push(T("Сборка отличается или неизвестна", "Build differs or unknown") + " #" + id);
+        profiles.push({ request, digest: plan.digest });
+        goals.push(...plan.goals);
+      }
+      const result = await perform(goals, notes, a.action !== "apply", { profiles });
+      if (!result) throw "cancelled";
+      return { ...result, batch: b.batch, snapshot: b.snapshot, profiles: [...grouped.keys()] };
     }
     case "presets": {
       let key = "presets:" + JSON.stringify([serial, profile]),
@@ -1259,6 +1290,7 @@ function center(card) {
             T("Аварийный возврат выделенных", "Emergency restore selection"),
             "warn",
           ),
+          box("zrollbackAll", T("Откат по всем профилям партии", "Undo across all batch profiles"), false),
           b("rollback:list", T("Список партий", "Batches")),
           input("batch", T("ID или последняя", "ID or latest")),
           b("rollback:preview", T("План", "Preview")),
@@ -1456,6 +1488,10 @@ async function centerAction(k) {
     if (prev.mode !== "reactivation_history") throw "History required";
     a.acknowledge = prev.events[Number(k.split(":")[3])]?.id;
     if (!a.acknowledge) throw "Event required";
+  }
+  if (name === "rollback") {
+    if ($("#zrollbackAll")?.checked) delete a.user;
+    else if (!Number.isInteger(a.user)) throw "Profile required";
   }
   if (name === "compare_packages") {
     a.packages = [...selected];
@@ -1675,6 +1711,7 @@ async function centerAction(k) {
         if (field(k)) a[k] = +field(k);
     }
   }
+  let previewBatch;
   await task(async () => {
     if (name === "privacy_profile") {
       const prev = JSON.parse(report);
@@ -1756,6 +1793,7 @@ async function centerAction(k) {
       }
     }
     const v = await trackedAnalysis(name, () => extra(name, a));
+    if (name === "rollback" && action === "preview") previewBatch = v.batch;
     if (name === "metadata") {
       toast(v.metadata?.error || v.metadata?.label || v.package);
       return;
@@ -1770,6 +1808,10 @@ async function centerAction(k) {
       "";
     tab = 5;
   });
+  if (previewBatch && $("#zbatch")) {
+    $("#zbatch").value = previewBatch;
+    $("#zrollbackAll").checked = a.user === undefined;
+  }
 }
 
 async function exploreAction(action, arg) {

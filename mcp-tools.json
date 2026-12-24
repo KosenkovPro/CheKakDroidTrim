@@ -739,7 +739,7 @@
   },
   {
     "name": "rollback",
-    "description": "List, preview or revert verified changes of a batch",
+    "description": "List, preview or revert verified changes. Set user to restrict to the active profile. Omitting user includes all profiles in the batch. Omit batch for the latest matching batch. Apply requires serial and local confirmation.",
     "inputSchema": {
       "type": "object",
       "properties": {
