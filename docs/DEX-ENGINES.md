@@ -112,7 +112,7 @@ The source launcher resolved 37 overlapping classes from ASM 9.5 in the applicat
 
 [Проверка](../packaging/audit-jadx.py) сверяет установленный архив с SHA-256 из [кода загрузчика](../src/decompile.rs). Для независимого сравнения используются версии из [каталога JADX](https://github.com/skylot/jadx/blob/v1.5.7/gradle/libs.versions.toml), встроенных метаданных Maven и зависимостей POM. Закреплены SHA-256 каждого JAR и POM из Google Maven и Maven Central. Эти архивы не исполняются и не добавляются в classpath.
 
-[Ведомость](DEX-JADX.json) охватывает 79 артефактов. В 77 JAR совпали пути и SHA-256 всех базовых классов, всего 32 858 записей. У вариантов J2V8 для Linux и Windows общие 77 классов. После удаления повторов подтверждены все 32 781 класса вне `jadx/`. Остальные 1 824 из 34 605 находятся под `jadx/`. Они проверены в составе закреплённого архива, без независимой пересборки. Сценарий завершается ошибкой, если остаётся несопоставленный класс за пределами этого каталога. В подсчёт не входят META-INF и module-info.class. Принадлежность класса архиву не показывает, запускался ли он.
+[Ведомость](DEX-JADX.json) охватывает 79 артефактов. В 77 JAR совпали пути и SHA-256 всех базовых классов, всего 32 858 записей. У вариантов J2V8 для Linux и Windows общие 77 классов. После удаления повторов подтверждены все 32 781 класса вне `jadx/`. Остальные 1 824 из 34 605 находятся под `jadx/`. Для них выполнена отдельная [пересборка](#пересборка-jadx). Сценарий завершается ошибкой, если остаётся несопоставленный класс за пределами этого каталога. В подсчёт не входят META-INF и module-info.class. Принадлежность класса архиву не показывает, запускался ли он.
 
 У FlatLaf совпали семь нативных библиотек, у Windows JNI Utils две и у двух вариантов J2V8 по одной. Проверены пути и SHA-256 всех 11 файлов DLL, SO и dylib. Загрузка библиотек и поддержка ОС этим не проверяются. Для двух JAR без классов проверены девять файлов viz.js-graphviz-java и два файла метаданных listenablefuture, без общего MANIFEST.MF.
 
@@ -141,6 +141,42 @@ python -I packaging/audit-jadx.py --root "<engine-home>" --export target/jadx-no
 
 ### Checking the embedded dependencies
 
-The development audit compares the pinned JADX archive with 79 independently downloaded JARs and their POMs from Maven Central and Google Maven. Run the commands above against the engine directory containing jadx-1.5.7-all.jar. The check reads class and resource bytes without executing the downloaded code. It covers 32,781 distinct base classes outside `jadx/` and 11 native libraries. The 1,824 classes in `jadx/` have only the archive-level verification. Classes under META-INF and module descriptors are excluded.
+The development audit compares the pinned JADX archive with 79 independently downloaded JARs and their POMs from Maven Central and Google Maven. Run the commands above against the engine directory containing jadx-1.5.7-all.jar. The check reads class and resource bytes without executing the downloaded code. It covers 32,781 distinct base classes outside `jadx/` and 11 native libraries. The separate rebuild below covers the 1,824 classes in `jadx/`. Classes under META-INF and module descriptors are excluded.
 
-For a new export directory, use `--export` and check for successful completion and the final DEX-JADX.json. Each artifact directory contains numbered originals in index.json order. Of 54 notice files, 22 lack a byte-for-byte match in the detected notices inside JADX. Review these texts and the dependencies with no detected notice files separately. The audit does not establish license compliance or include the export in installers.
+For a new export directory, use `--export` and check for successful completion and the final DEX-JADX.json. Each artifact directory contains numbered originals in index.json order. Of 54 notice files, 22 lack a byte-for-byte match in the detected notices inside JADX. Review these texts and the dependencies with no detected notice files separately. The raw export stays separate. The application includes the consolidated notice file described below. The audit does not establish license compliance.
+
+### Пересборка JADX
+
+Использован [исходный код версии 1.5.7](https://github.com/skylot/jadx/tree/c1ef5019bb62f7d490149a53619918a23a59178e). На Windows x64 Gradle 9.7.1 работал на Temurin 21.0.8, компилятор Java использовал Temurin 11.0.33.1+1. Новый кэш Gradle был изолирован от других проектов. Перед запуском сборки проверяйте идентификатор коммита, поскольку Gradle выполняет код проекта.
+
+```powershell
+git -c core.autocrlf=false clone --depth 1 --branch v1.5.7 https://github.com/skylot/jadx.git target/jadx-source-157
+$env:GRADLE_USER_HOME="$PWD/target/jadx-gradle-157"
+$env:JADX_VERSION="1.5.7"
+$env:JADX_BUILD_JAVA_VERSION="11"
+Push-Location target/jadx-source-157
+if ((git rev-parse HEAD) -ne "c1ef5019bb62f7d490149a53619918a23a59178e") { throw "Unexpected source" }
+$jdk="C:/path/to/temurin-11"
+.\gradlew.bat "-Porg.gradle.java.installations.paths=$jdk" --no-daemon --no-build-cache --max-workers=3 :jadx-gui:shadowJar -PjadxBundleType=app
+Pop-Location
+python -I packaging/audit-jadx-rebuild.py --root target/jadx/lib --source target/jadx-source-157
+```
+
+В примере ZIP от разработчика распакован в `target/jadx`. Локальная сборка читает зависимости из репозиториев Gradle и Maven. [Проверка](../packaging/audit-jadx-rebuild.py) сопоставляет файлы Java и Kotlin в каталогах компилятора с записями исходного JAR. Список провайдеров сервиса сопоставляется с объявлениями модулей из исходного коммита. Отдельно проверяется хеш всего собранного JAR. [Результат по модулям](DEX-REBUILD.json) включает 1 824 класса и 11 регистраций. При повторе с дополнительными флагами `--offline --rerun-tasks` заново выполнены все 68 задач Gradle. Результат сравнения совпал. Проверка не запускает плагины.
+
+### Файл уведомлений
+
+Команда `jadx_setup` при установке и повторном вызове записывает `JADX-1.5.7-NOTICES.txt` рядом с движком. Интерфейс, CLI и MCP показывают путь `noticeFile` и контрольную сумму `noticeSha256`. Для уже установленной версии повторите установку через кнопку JADX. При совпадении хеша JAR повторной загрузки нет. На лабораторной сборке Windows x64 `cf01cc0827b111e0536f626e4755b834bda3f5b0bd24e288f9ec6f21fbe88fef` установка через CLI и повтор через MCP дали один и тот же SHA-256 уведомлений `3500190c47bce66de29a06de6cf25335a853165b5956896e3a00596d156b2495`.
+
+```sh
+python -I packaging/jadx-notices.py --build target/jadx.zip target/jadx-notices
+python -I packaging/jadx-notices.py
+```
+
+Первая команда нужна только для регенерации из ZIP и выгрузки `audit-jadx.py --export`. Вторая проверяет файл без сети. Сохранены исходные байты 43 уникальных текстов. Все совпадающие источники перечислены в заголовках. Включены два текста из ZIP и все 54 записи из ведомости. У 55 артефактов поиск по имени не выявил файлов уведомлений. Для них требуется отдельная проверка исходных репозиториев и условий распространения.
+
+### Rebuild and notice file
+
+The independent Windows build reproduced the entire JAR byte for byte. The verifier also checks 1,824 compiler outputs and the service registrations for 11 plugins against the pinned source. The build executes Gradle scripts. The comparison does not exercise plugin behavior.
+
+Run `jadx_setup` again to add the notice file to an existing installation. A verified JAR is reused. The UI, CLI and MCP report the path and SHA-256. The file preserves the two release texts and all 54 detected dependency notices, including the 22 with no exact match in the merged JAR. For 55 artifacts, the filename scan found no notice files. Review of those sources and distribution terms remains open.

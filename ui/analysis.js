@@ -1056,6 +1056,13 @@ function oemWarnings(data) {
 
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.installed && data.noticeFile)
+    return (
+      "<h3>" + esc(data.engine) + "</h3><p>" +
+      T("Лицензии и уведомления", "Licenses and notices") +
+      "</p><pre>" + esc(data.noticeFile) + "\nSHA-256 " +
+      esc(data.noticeSha256) + "</pre>" + detail
+    );
   if (data?.mode === "compare_packages") return comparisonPanel(data) + detail;
   if (
     [

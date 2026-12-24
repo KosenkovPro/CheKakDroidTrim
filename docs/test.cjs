@@ -1585,7 +1585,9 @@ const { chromium } = require("playwright-core"),
         java.includes("x:dex_sources:variant:structured"),
         java.includes("x:decompile_dex:quality"),
         summary.includes("Samsung"),
-        summary.includes("70000"),
+        summary.includes("70000") &&
+          analysisPanel({ installed: true, engine: "JADX", noticeFile: "<file>", noticeSha256: "123" }, "")
+            .includes(esc("<file>") + "\nSHA-256 123"),
         !java.includes("<script>"),
         !java.includes("<b>bad"),
         java.includes("x:dex_sources:next"),

@@ -2008,7 +2008,13 @@ async function main() {
   );
   const oem = await tool("oem_profile");
   assert.equal(oem.profiles.length, 2);
-  assert((await tool("jadx_setup")).installed);
+  const jadxSetup = await tool("jadx_setup");
+  assert(jadxSetup.installed);
+  const notices = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../packaging/JADX-NOTICES.txt"),
+  );
+  assert.equal(jadxSetup.noticeSha256, require("node:crypto").createHash("sha256").update(notices).digest("hex"));
+  assert.deepEqual(require("node:fs").readFileSync(jadxSetup.noticeFile), notices);
   const dec = await tool("decompile_dex", { package: pkg, mode: "quality" });
   console.log("JADX", dec.javaFiles, "files, partial:", dec.partial);
   assert(dec.javaFiles > 0);

@@ -21,6 +21,35 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_jadx_notices_match_every_original_digest(self):
+        notices = runpy.run_path(str(Path(__file__).with_name("jadx-notices.py")))
+        data = notices["OUT"].read_bytes()
+        notices["check"](data)
+        self.assertEqual(sum(map(len, notices["index"]().values())), 56)
+        for malformed in (data[:-1], data + b"x", data[:-3] + b"??\n"):
+            with self.assertRaises(ValueError):
+                notices["check"](malformed)
+
+
+    def test_jadx_rebuild_requires_exact_classes_and_plugin_registry(self):
+        audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx-rebuild.py")))
+        plugins = {"example": "jadx.demo.Plugin"}
+        classes = {"jadx/demo/Plugin.class": b"one"}
+        services = audit["providers"](b"# header\r\njadx.demo.Plugin # service\n")
+        audit["compare"](classes, classes, services, plugins)
+        for actual in ({}, {"jadx/demo/Plugin.class": b"two"},
+                       {**classes, "jadx/unexpected.class": b"other"}):
+            with self.assertRaises(ValueError):
+                audit["compare"](classes, actual, services, plugins)
+        with self.assertRaisesRegex(ValueError, "registry"):
+            audit["compare"](classes, classes, services, {"other": "jadx.demo.Other"})
+        with self.assertRaisesRegex(ValueError, "entry point"):
+            audit["compare"](classes, classes, ["jadx.Other"], {"other": "jadx.Other"})
+        for raw in (b"# empty", b"jadx.A\njadx.A"):
+            with self.assertRaises(ValueError):
+                audit["providers"](raw)
+
+
     def test_jadx_requires_native_bytes_at_identical_paths(self):
         audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx.py")))
         for name in ("META-INF/native/lib.dll", "test.so", "lib/a.dylib"):

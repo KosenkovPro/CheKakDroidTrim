@@ -1,0 +1,74 @@
+"""Build or verify the readable notice file installed with the optional JADX engine."""
+import argparse
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "packaging/JADX-NOTICES.txt"
+TOP = {
+    "LICENSE": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+    "NOTICE": "3f34304fa0b9da79fae989cca556d22bd3d08786d6ba171f529a00bfc880e365",
+}
+INTRO = b"JADX 1.5.7 and dependency notices\nIdentical files are listed together.\n"
+
+
+def index():
+    rows = json.loads((ROOT / "docs/DEX-JADX.json").read_text(encoding="utf-8"))
+    groups = {digest: [(f"JADX 1.5.7 / {name}", name)] for name, digest in TOP.items()}
+    for row in rows["artifacts"]:
+        for i, n in enumerate(row["notices"], 1):
+            coord = row["coordinate"]
+            groups.setdefault(n["sha256"], []).append(
+                (coord + " / " + n["path"], coord.replace(":", "_") + f"/{i:02}.txt"))
+    return groups
+
+
+def heading(digest, entries):
+    names = "\n".join(label for label, _ in entries)
+    return f"\n=== {names}\nSHA-256 {digest}\nBytes ".encode()
+
+
+def check(data):
+    stream = BytesIO(data)
+    if stream.read(len(INTRO)) != INTRO:
+        raise ValueError("Notice header")
+    for digest, entries in index().items():
+        header = heading(digest, entries)
+        if stream.read(len(header)) != header:
+            raise ValueError("Notice index")
+        size = int(stream.readline(10))
+        if not 0 < size <= 1 << 20 or sha256(stream.read(size)).hexdigest() != digest:
+            raise ValueError("Notice contents")
+        if stream.read(1) != b"\n":
+            raise ValueError("Notice delimiter")
+    if stream.read(1):
+        raise ValueError("Extra notice data")
+
+
+def build(archive, export):
+    raw = archive.read_bytes()
+    if sha256(raw).hexdigest() != "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3":
+        raise ValueError("JADX release digest")
+    result = bytearray(INTRO)
+    with ZipFile(BytesIO(raw)) as z:
+        for digest, entries in index().items():
+            for _, path in entries:
+                text = z.read(path) if path in TOP else (export / path).read_bytes()
+                if sha256(text).hexdigest() != digest:
+                    raise ValueError(path)
+            result.extend(heading(digest, entries) + f"{len(text)}\n".encode() + text + b"\n")
+    check(result)
+    OUT.write_bytes(result)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", nargs=2, type=Path, metavar=("ZIP", "EXPORT"))
+    args = parser.parse_args()
+    if args.build:
+        build(*args.build)
+    check(OUT.read_bytes())
+    print(len(index()), "unique texts checked")

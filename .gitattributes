@@ -1,3 +1,4 @@
 packaging/**/*.sh text eol=lf
 packaging/arch/PKGBUILD.in text eol=lf
 docs/avd-ci.sh text eol=lf
+packaging/JADX-NOTICES.txt -text -diff

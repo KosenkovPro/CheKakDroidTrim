@@ -1,0 +1,43 @@
+{
+  "source": "c1ef5019bb62f7d490149a53619918a23a59178e",
+  "archive": "jadx-1.5.7-all.jar",
+  "sha256": "31d8d8add65e5c7fcc130c9acc006a45466a1345155d722fb6577e0975136ecf",
+  "rebuiltSha256": "31d8d8add65e5c7fcc130c9acc006a45466a1345155d722fb6577e0975136ecf",
+  "classes": 1824,
+  "classListSha256": "f5706dffa29c2595cd3dae90260dbc6c7fa9dd8bb4d245d255d57cf2df438288",
+  "modules": {
+    "jadx-cli/java": 31,
+    "jadx-core/java": 767,
+    "jadx-gui/java": 660,
+    "jadx-gui/kotlin": 11,
+    "jadx-plugins-tools/java": 22,
+    "jadx-analysis/java": 16,
+    "jadx-app-commons/java": 5,
+    "jadx-zip/java": 17,
+    "jadx-aab-input/java": 12,
+    "jadx-apkm-input/kotlin": 5,
+    "jadx-apks-input/kotlin": 3,
+    "jadx-dex-input/java": 70,
+    "jadx-input-api/java": 64,
+    "jadx-java-convert/java": 11,
+    "jadx-java-input/java": 65,
+    "jadx-kotlin-metadata/kotlin": 23,
+    "jadx-kotlin-source-debug-extension/kotlin": 19,
+    "jadx-rename-mappings/java": 11,
+    "jadx-smali-input/java": 6,
+    "jadx-xapk-input/java": 6
+  },
+  "plugins": {
+    "jadx-aab-input": "jadx.plugins.input.aab.AabInputPlugin",
+    "jadx-apkm-input": "jadx.plugins.input.apkm.ApkmInputPlugin",
+    "jadx-apks-input": "jadx.plugins.input.apks.ApksInputPlugin",
+    "jadx-dex-input": "jadx.plugins.input.dex.DexInputPlugin",
+    "jadx-java-convert": "jadx.plugins.input.javaconvert.JavaConvertPlugin",
+    "jadx-java-input": "jadx.plugins.input.java.JavaInputPlugin",
+    "jadx-kotlin-metadata": "jadx.plugins.kotlin.metadata.KotlinMetadataPlugin",
+    "jadx-kotlin-source-debug-extension": "jadx.plugins.kotlin.smap.KotlinSmapPlugin",
+    "jadx-rename-mappings": "jadx.plugins.mappings.RenameMappingsPlugin",
+    "jadx-smali-input": "jadx.plugins.input.smali.SmaliInputPlugin",
+    "jadx-xapk-input": "jadx.plugins.input.xapk.XApkInputPlugin"
+  }
+}

@@ -21,7 +21,9 @@ pub(crate) fn checked(dir: &Path) -> R<PathBuf> {
     Ok(jar)
 }
 pub async fn setup(dir: &Path) -> R<Value> {
-    if checked(dir).is_err() {
+    let notices = include_bytes!("../packaging/JADX-NOTICES.txt");
+    let path = dir.join("JADX-1.5.7-NOTICES.txt");
+    let pending = if checked(dir).is_err() {
         let b = updates::get(
             "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip",
             80 << 20,
@@ -40,9 +42,18 @@ pub async fn setup(dir: &Path) -> R<Value> {
         if hash(&jar) != DIGEST {
             return Err("JADX JAR SHA-256".into());
         }
+        Some(jar)
+    } else {
+        None
+    };
+    save(&path, notices)?;
+    if let Some(jar) = pending {
         save(&dir.join(JAR), &jar)?;
     }
-    Ok(json!({"engine":"JADX 1.5.7","sha256":DIGEST,"installed":true}))
+    Ok(
+        json!({"engine":"JADX 1.5.7","sha256":DIGEST,"installed":true,
+        "noticeFile":path,"noticeSha256":hash(notices)}),
+    )
 }
 fn scope(dir: &Path, s: &str, user: u32, p: &str) -> PathBuf {
     dir.join("sources")
