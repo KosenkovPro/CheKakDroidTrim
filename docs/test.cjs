@@ -562,6 +562,7 @@ const { chromium } = require("playwright-core"),
     await page.waitForSelector(".item", { timeout: 4000 });
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
     const key = (name) => page.keyboard.press(name);
+    await require("./selection.cjs")(page);
     await require("./navigation.cjs")(page);
     await require("./dialogs.cjs")(page);
     await require("./reports.cjs")(page);

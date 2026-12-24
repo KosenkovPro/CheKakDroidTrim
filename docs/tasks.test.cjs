@@ -151,6 +151,7 @@ test("direct MCP handlers route every declared choice and respect local refusals
     opts: () => options,
     $: () => ({ open: false }),
     assess: () => ({}),
+    bulkEligible: (row) => !row.unsafe,
     task: (fn) => fn(),
     confirmPlan: async () => false,
     render() {},

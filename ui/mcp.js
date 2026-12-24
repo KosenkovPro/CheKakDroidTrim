@@ -129,7 +129,11 @@ async function mcpTool(name, a) {
         total: filtered.length,
         items: filtered
           .slice(a.offset || 0, (a.offset || 0) + Math.min(a.limit ?? 100, 500))
-          .map(({ a, ...r }) => r),
+          .map(({ a, ...r }) => ({
+            ...r,
+            bulkEligible: bulkEligible(r),
+            selected: selected.has(r.p),
+          })),
       };
     case "details":
       if (a.package && !rows.some((x) => x.p === a.package))
@@ -156,10 +160,7 @@ async function mcpTool(name, a) {
       render();
       const ids = a.mode.endsWith("Filtered")
         ? filtered
-            .filter(
-              (x) =>
-                a.mode === "clearFiltered" || (!x.unsafe && !assess(x).role),
-            )
+            .filter((x) => a.mode === "clearFiltered" || bulkEligible(x))
             .map((x) => x.p)
         : a.packages || [];
       if (ids.some((p) => !Object.hasOwn(user.rows, p)))

@@ -12,11 +12,16 @@ const mediaKey = (p) =>
     d?.meta?.versions?.[user?.id]?.[p],
   ]);
 const access = () => d?.policy || "read";
+function packageRole(p) {
+  return d?.roles?.[user.id]?.[p] ||
+    d?.oem?.components?.[p] ||
+    (d?.critical?.includes(p) ? "system" : null);
+}
+function bulkEligible(r) {
+  return !r.unsafe && !packageRole(r.p);
+}
 function assess(r) {
-  const role =
-    d?.roles?.[user.id]?.[r.p] ||
-    d?.oem?.components?.[r.p] ||
-    (d?.critical?.includes(r.p) ? "system" : null);
+  const role = packageRole(r.p);
   const linked = [...new Set(r.a.flatMap((x) => x.neededBy || []))].filter(
     (p) => user.rows[p] === "Enabled",
   );
@@ -1139,7 +1144,9 @@ async function extra(name, a = {}) {
       return next;
     }
     case "view": {
-      let v = (opts().view ??= {});
+      // Validate the entire request before publishing any part of the change.
+      if (a.favorite !== undefined) resolve(a.favorite);
+      const v = { ...opts().view };
       for (let k of [
         "sort",
         "secondary",
@@ -1155,12 +1162,12 @@ async function extra(name, a = {}) {
       ])
         if (a[k] !== undefined) v[k] = a[k];
       if (a.favorite) {
-        resolve(a.favorite);
         let f = new Set(v.star || []);
         if (f.has(a.favorite)) f.delete(a.favorite);
         else f.add(a.favorite);
         v.star = [...f];
       }
+      opts().view = v;
       save();
       refresh();
       return v;
@@ -1497,11 +1504,11 @@ function center(card) {
           box("zfavorites", "★", v.favorites),
           box("zhideCategory", T("Без групп", "Hide groups"), v.hideCategory),
           box("zhideRisk", T("Без оценок", "Hide ratings"), v.hideRisk),
-          input("nameWidth", T("Имя, px", "Name, px"), "number"),
-          input("groupWidth", T("Группа, px", "Group, px"), "number"),
-          input("riskWidth", T("Риск, px", "Risk, px"), "number"),
-          input("checkWidth", T("Выбор, px", "Select, px"), "number"),
-          input("width", T("Статус, px", "Status, px"), "number"),
+          input("nameWidth", T("Имя, px", "Name, px"), "number", v.nameWidth),
+          input("groupWidth", T("Группа, px", "Group, px"), "number", v.groupWidth),
+          input("riskWidth", T("Риск, px", "Risk, px"), "number", v.riskWidth),
+          input("checkWidth", T("Выбор, px", "Select, px"), "number", v.checkWidth),
+          input("width", T("Статус, px", "Status, px"), "number", v.width),
           b("view", T("Применить", "Apply")),
         )
       : "") +

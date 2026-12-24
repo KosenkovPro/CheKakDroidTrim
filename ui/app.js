@@ -530,6 +530,18 @@ function buttons(a, prefix) {
 function footer() {
   let a = rows.filter((r) => selected.has(r.p)),
     hidden = a.length - filtered.filter((r) => selected.has(r.p)).length;
+  const check = $("#check");
+  if (check) {
+    const any = a.length > hidden;
+    const pending = filtered.some((r) => !selected.has(r.p) && bulkEligible(r));
+    check.checked = any && !pending;
+    check.indeterminate = any && pending;
+    check.disabled = !any && !pending;
+    if (check.checked)
+      check.setAttribute("aria-label", T("Снять выделение по фильтру", "Clear filtered selection"));
+    else
+      check.setAttribute("aria-label", T("Выбрать доступные строки по фильтру", "Select eligible filtered rows"));
+  }
   $("footer").innerHTML = busy
     ? `<span id="phase" role="status">${esc(phase)}</span>` +
       btn("cancel", T("Остановить", "Stop"), "outline push")
@@ -669,9 +681,6 @@ function paint() {
     : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
   if (filtered.length) el.setAttribute("aria-activedescendant", "pkg" + cursor);
   else el.removeAttribute("aria-activedescendant");
-  let n = filtered.filter((r) => selected.has(r.p)).length;
-  $("#check").checked = !!n && n === filtered.length;
-  $("#check").indeterminate = !!n && n < filtered.length;
 }
 function details() {
   let r = rows.find((x) => x.p === focus),
@@ -1633,7 +1642,7 @@ document.onchange = (e) => {
   } else if (id === "check") {
     for (let r of filtered)
       checked
-        ? !r.unsafe && !assess(r).role && selected.add(r.p)
+        ? bulkEligible(r) && selected.add(r.p)
         : selected.delete(r.p);
   } else if (id === "state") state = value;
   else if (id === "category") category = value;

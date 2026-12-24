@@ -305,6 +305,8 @@ Ctrl+F selects the search text. Down enters the results. Use Up, Down, Page Up, 
 
 In MCP and CLI, packages with an in-range offset moves the list cursor without selecting a package. The cursor field in packages, details and status contains the zero-based offset and package, or null without an active row. Use select to change the selection separately. Opening details moves to the package if it matches the current filters.
 
+Each package row reports `selected` and `bulkEligible` separately. In one MCP session, set filters with `packages`, then use `select` with `mode=allFiltered` to add eligible matches across all pages. This skips unsafe rows, assigned roles, protected OEM components and critical packages. Eligibility does not authorize changes. The table header checkbox clears all matching selections when unchecked, including manual selections, just like `clearFiltered`. Both operations preserve selections outside the filter. Separate CLI calls start with an empty selection. The `view` settings persist per device. An unknown favorite rejects the entire view request.
+
 ## Side-by-side app comparison
 
 When package names are long, expand Full package names above the table to match each numbered column to its full identifier. Tab and Shift+Tab bring the focused column into view. Enter opens that package. MCP and CLI keep the full identifiers. In DEX comparison reports, tab into a code region to scroll that engine's text independently.
