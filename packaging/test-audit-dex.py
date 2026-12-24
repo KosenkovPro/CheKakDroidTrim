@@ -89,17 +89,47 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(summary["markedFiles"], 2)
         self.assertEqual(summary["notices"], {"META-INF/NOTICE": sha256(b"abc").hexdigest()})
 
+    def test_source_comment_boundaries_and_new_markers(self):
+        headers = runpy.run_path(str(Path(__file__).with_name("audit-jadx-headers.py")))
+        comments = headers["comments"]
+        lines = b"// Copyright 2025\r\n// All rights reserved.\r"
+        block = b"/* Licensed under MIT */"
+        source = b"\xef\xbb\xbf" + lines + b"\n /* unrelated */\n" + block + b"\nclass X {}"
+        self.assertEqual(list(comments("X.java", source)), [lines, block])
+        internal = b"// Borrowed math functions\n// Copyright Eric Ford"
+        self.assertEqual(list(comments("jvmMain/kotlin/util/MathJVM.kt",
+                                       b"package test\n" + internal + b"\nfun x() {}")), [internal])
+        with self.assertRaisesRegex(ValueError, "Unreviewed marker"):
+            list(comments("X.java", b"package p;\n/* Copyright new author */"))
+        self.assertEqual(list(comments("commonMain/kotlin/text/Typography.kt",
+                                       b"public const val copyright: Char = 'x'")), [])
+
+    def test_source_comment_inventory(self):
+        headers = runpy.run_path(str(Path(__file__).with_name("audit-jadx-headers.py")))
+        entries = list(headers["pins"]())
+        self.assertEqual(len(headers["records"]()), 53)
+        self.assertEqual(len({coord for coord, _ in entries}), 45)
+        self.assertEqual(sum(row["count"] for _, row in entries), 4206)
+        self.assertEqual(len({row["sha256"] for _, row in entries}), 222)
+        with TemporaryDirectory() as tmp:
+            coord, record = next(iter(headers["records"]().items()))
+            (Path(tmp) / (coord.replace(":", "_") + "-sources.jar")).write_bytes(b"tamper")
+            with self.assertRaisesRegex(ValueError, "Source archive digest"):
+                headers["read_source"](coord, record, Path(tmp))
+
     def test_jadx_notices_match_every_original_digest(self):
         notices = runpy.run_path(str(Path(__file__).with_name("jadx-notices.py")))
         data = notices["OUT"].read_bytes()
         notices["check"](data)
-        self.assertEqual(sum(map(len, notices["index"]().values())), 67)
-        self.assertEqual(len(notices["index"]()), 51)
+        self.assertEqual(sum(map(len, notices["index"]().values())), 334)
+        self.assertEqual(len(notices["index"]()), 273)
         self.assertIn(b"com.fifesoft:autocomplete:4.0.0 / upstream / ", data)
         self.assertIn(b"antlr:antlr:2.7.7 / upstream LICENSE.txt", data)
         self.assertIn(b"Declared by parent POM ch.qos.logback:logback-parent:1.6.7", data)
         for malformed in (data[:-1], data + b"x", data[:-3] + b"??\n",
-                          data.replace(b"Apache License", b"Apache LicensX", 1)):
+                          data.replace(b"Apache License", b"Apache LicensX", 1),
+                          data.replace(b"Bytes ", b"Bytes 0", 1),
+                          data.replace(b"Copyright Eric Ford", b"Copyright Eric Xord", 1)):
             with self.assertRaises(ValueError):
                 notices["check"](malformed)
 

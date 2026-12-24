@@ -1,0 +1,1861 @@
+{
+  "com.github.akarnokd:rxjava3-swing:3.1.1": {
+    "source": "9cb19728111ea8bed4bb54449d3057d4a1a42c088166c2a627345c4584222b21",
+    "comments": [
+      {
+        "sha256": "09726c3cec415be46f9c1aaa98eb1d6c737d437fe243f2de34f672f91554d149",
+        "count": 56,
+        "example": "hu/akarnokd/rxjava3/swing/AbstractEventConsumer.java",
+        "pathsSha256": "b060083cb096c3162560be8a3eec83517d868bf7ea43afbbf86bf2dc8ab503bb"
+      }
+    ]
+  },
+  "net.fabricmc:mapping-io:0.9.2": {
+    "source": "517c9b8ae8bc2d203ccb3e97d7e293c9c9a9b7c61638d95051511a341b852c13",
+    "comments": [
+      {
+        "sha256": "28ef3b93fdf8f5ee5b63d5b3a5fefc5eb5b3be05c0365b2ebc8893065cbb3d48",
+        "count": 1,
+        "example": "net/fabricmc/mappingio/format/proguard/ProGuardFileWriter.java",
+        "pathsSha256": "c45ea87e79cc97505fdf73f4e59d14dbff587ac1baa73a6b3c41baa030d4383f"
+      },
+      {
+        "sha256": "7b185bb5401f9ae1c028e4f3eb558e549bd48d9beb1fe0bc834017c656122342",
+        "count": 12,
+        "example": "net/fabricmc/mappingio/adapter/NopMappingVisitor.java",
+        "pathsSha256": "e7af076c6ed549e121806e05765cfde0ed727980776445cbd1b2afa8e5cec7b5"
+      },
+      {
+        "sha256": "9f4e17158cc8b978dbc37d776fe5001ab9c141ea5e7df4079d9b5cbc70f59534",
+        "count": 2,
+        "example": "net/fabricmc/mappingio/adapter/EmptyElementFilter.java",
+        "pathsSha256": "df529539c370a5cff0c7a1a7ca8223b55c526f89322bbc8b76dc2f0c492b0a45"
+      },
+      {
+        "sha256": "cd136980cf2b03e2c33bc648c39ab7e456f4b2d8af2b4efded0ac0e4add0841f",
+        "count": 1,
+        "example": "net/fabricmc/mappingio/tree/AlphanumericComparator.java",
+        "pathsSha256": "d7449c7c249de1df52c274c4cf24b455783f81ff3c26fbd57d5f4d7a079304d4"
+      },
+      {
+        "sha256": "f2896a91eeec5e7f0894c9f1044f4493378d9d50762980204cf76de4296e9322",
+        "count": 8,
+        "example": "net/fabricmc/mappingio/adapter/VisitOrderVerifier.java",
+        "pathsSha256": "566288040d035c4077e075ca6276923a117c6c47fe827aec86847a3a196fa96a"
+      },
+      {
+        "sha256": "fede1956c3b1413ae9f99ce1714a0561b12aecff89fc1435e3afac6d6ff7d871",
+        "count": 36,
+        "example": "net/fabricmc/mappingio/FlatMappingVisitor.java",
+        "pathsSha256": "d9d29681fab8db02dfe25475c3fdbc931a27c1f9a61df40dde441de00067ccb1"
+      }
+    ]
+  },
+  "org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.21": {
+    "source": "084094bc2bdeda110da57c8c44747aa6a8a31bdf233e9ef49388992315443624",
+    "comments": [
+      {
+        "sha256": "3af858fc83088f11647ba3e0aa03e03edd30b3d6f3c4e7342764a5b739dceefe",
+        "count": 2,
+        "example": "org/jetbrains/kotlin/metadata/deserialization/TypeTable.kt",
+        "pathsSha256": "8444f31570d0218df954aaf4c934273a78b58ab9a2de90876e118c4c7605a641"
+      },
+      {
+        "sha256": "653434cb6d7f8a6fabc61fc837db7d86399753257a366b54f24cc7141491a42c",
+        "count": 1,
+        "example": "org/jetbrains/kotlin/metadata/ExtensionRegistryLite.kt",
+        "pathsSha256": "16efd0950c7c5582511b349c51d0e03d2c07a1b85b2e56fd53e01700b700ad9f"
+      },
+      {
+        "sha256": "87854e767aa4d09f2f6a18c923508eabe032ab3cb5050422a09f49b6c5b0faf8",
+        "count": 13,
+        "example": "org/jetbrains/kotlin/metadata/deserialization/Flags.java",
+        "pathsSha256": "220037d1bade8a80c201289feb7c9630e9777605c41b353e465b0e1e30fd8f22"
+      },
+      {
+        "sha256": "92fe2dd0e41b0844d2f9b5050342ed5188ca445a95dd8166650278a2d10ecf67",
+        "count": 1,
+        "example": "org/jetbrains/kotlin/metadata/jvm/deserialization/utfEncoding.kt",
+        "pathsSha256": "dc7e3ee5c20ab2f98a54bdddd9d52baffc1c6c777319a705b33516c31a470c6c"
+      },
+      {
+        "sha256": "97dce00ca628c83039b628553ae8f8b4ee886f13b2c2fbbd6e223ff80b2f64a5",
+        "count": 31,
+        "example": "kotlin/metadata/Annotations.kt",
+        "pathsSha256": "0a1f5ad542dbecaf65e984ba2005b13da5871402744a5b317c97a4ac297305e1"
+      },
+      {
+        "sha256": "b435f6f0d1197e2dbfdc63891b518b09b5149047df84ffa9439831f5638e88de",
+        "count": 1,
+        "example": "org/jetbrains/kotlin/metadata/builtins/readPackageFragment.kt",
+        "pathsSha256": "3088468f41959f4d3e3a3a24f86e08f8ae95192fe40e340f56bf33fc085b9b5c"
+      },
+      {
+        "sha256": "b78b570c391fe81f8eb5d8c9097adbc76ed6260accdde523e6b4a5572afde0b2",
+        "count": 1,
+        "example": "org/jetbrains/kotlin/metadata/jvm/deserialization/JvmNameResolverBase.kt",
+        "pathsSha256": "0310cb1ee7c7a34bf11fe8cbe47fc3faa4592a4ec120b5a93106943eb094743d"
+      },
+      {
+        "sha256": "e2047ed7177b71a0e09d4bfbd8f812a2d1567a36d8c5778d8d31ddda9a440dda",
+        "count": 5,
+        "example": "kotlin/metadata/Contracts.kt",
+        "pathsSha256": "efa62248d830e42fae73bfa6a4628f22b76be1f1f58c2e378ced592f902ac9fb"
+      },
+      {
+        "sha256": "f50ca6aa79045374440f42aa6233e36d1215bceb0fcf93b09f34e2561563365f",
+        "count": 7,
+        "example": "org/jetbrains/kotlin/metadata/builtins/BuiltInsBinaryVersion.kt",
+        "pathsSha256": "f7a67959a4c3d863184db3d79954d19ff7522d59c718bbf59cfb23b86072b58a"
+      }
+    ]
+  },
+  "org.jetbrains.kotlin:kotlin-stdlib:2.4.21": {
+    "source": "1e29c0668b0aa555e7b154e5da2e8094e1b755cfee25737839195bbbdad8a4a2",
+    "comments": [
+      {
+        "sha256": "1f4a1e2fda7c82e64a1348c4d0a6982e6bc64293a1f8d69e897b06b437ffcefe",
+        "count": 1,
+        "example": "jvmMain/kotlin/util/MathJVM.kt",
+        "pathsSha256": "46f5b38024f10f7e346bdd82d26a5852d7ca23e0469bf8cb15cdaaca24c74dea"
+      },
+      {
+        "sha256": "3af858fc83088f11647ba3e0aa03e03edd30b3d6f3c4e7342764a5b739dceefe",
+        "count": 2,
+        "example": "jvmMain/kotlin/reflect/KDeclarationContainer.kt",
+        "pathsSha256": "bc3aed4825be3871b42a4b2c31a9a89e73161d8edf8a1391e25422d77b218478"
+      },
+      {
+        "sha256": "417bd21c84f6b6cf6fe0845135eab4f26e5db4be62bc9dcaf346e8e6f957f3df",
+        "count": 19,
+        "example": "commonMain/kotlin/collections/UArraySorting.kt",
+        "pathsSha256": "9c366f3822341e2dac13e9b98a4f3af6e8640d4b4a32ca54577f2b28e00e77c0"
+      },
+      {
+        "sha256": "6527d7350dd076b211da0833010253e868b12f47ae931dee27be5fee03897ddd",
+        "count": 1,
+        "example": "jvmMain/kotlin/util/UnsignedJVM.kt",
+        "pathsSha256": "966767c36b04bd5e1a48985bb62abb0638659b754b604ef240b208ab346afefd"
+      },
+      {
+        "sha256": "653434cb6d7f8a6fabc61fc837db7d86399753257a366b54f24cc7141491a42c",
+        "count": 28,
+        "example": "commonMain/generated/_Arrays.kt",
+        "pathsSha256": "58c13c6d1e1ba9920421f06bddff15987719e0fea59346343871d2bc0ffc78ce"
+      },
+      {
+        "sha256": "862123af98cfb9574b89e3b111e8343fde88d555edbd34c466ecefe1d3dcc41f",
+        "count": 1,
+        "example": "commonMain/kotlin/time/Instant.kt",
+        "pathsSha256": "0feb50bae2bec1ed1414788b0f07b7b36ef7cadeb6acfb01a5b5d7dea496285b"
+      },
+      {
+        "sha256": "87ddd2a79cfcbc090d214e16fc95a47d0eb04e279fd0d5a7a1bd687966de5fb1",
+        "count": 1,
+        "example": "commonMain/kotlin/collections/AbstractList.kt",
+        "pathsSha256": "179d35ba44055c934c58c6e629854e3a3b5e24967f1bf18081f5784324af2e36"
+      },
+      {
+        "sha256": "8f25d70eb70e58bddb251b3162d34cb524a566eb0f92a07accfd72d4ca41a1d5",
+        "count": 30,
+        "example": "commonMain/kotlin/Collections.kt",
+        "pathsSha256": "8c44a993c89ba7b5150357d601d1b5dece45d0172ac4179e3017d80b1d422220"
+      },
+      {
+        "sha256": "92fe2dd0e41b0844d2f9b5050342ed5188ca445a95dd8166650278a2d10ecf67",
+        "count": 1,
+        "example": "jvmMain/kotlin/reflect/KVisibility.kt",
+        "pathsSha256": "62ac38f2e8a9a2623550dcb976e3d4a8e4230946ee054a44513f0fa10fcabd71"
+      },
+      {
+        "sha256": "97dce00ca628c83039b628553ae8f8b4ee886f13b2c2fbbd6e223ff80b2f64a5",
+        "count": 22,
+        "example": "commonMain/generated/_OneToManyTitlecaseMappings.kt",
+        "pathsSha256": "7f472a8c31a4d308eff6f11c067e389d8c59845bd24a93ef2f9233590c78bd2c"
+      },
+      {
+        "sha256": "b435f6f0d1197e2dbfdc63891b518b09b5149047df84ffa9439831f5638e88de",
+        "count": 46,
+        "example": "commonMain/kotlin/Comparator.kt",
+        "pathsSha256": "a0b82330bdbadb185f822de935af3d9b7c715678622744ac87738079f657dac1"
+      },
+      {
+        "sha256": "b78b570c391fe81f8eb5d8c9097adbc76ed6260accdde523e6b4a5572afde0b2",
+        "count": 26,
+        "example": "commonMain/kotlin/CharCode.kt",
+        "pathsSha256": "0bacdd4e0acb15f0df8ecce95d2e97ac9971354875b543989ca43d6cad222c3f"
+      },
+      {
+        "sha256": "bf07db813d204a4f09e1738e9d2c4755ca6c6e00dcf8fe6df35166d6d12e02da",
+        "count": 3,
+        "example": "jvmMain/jdk8/kotlin/collections/Collections.kt",
+        "pathsSha256": "da5283cc8e9ba769e22528cf4516a8de2baabccd7d417e959bb912bb31173b34"
+      },
+      {
+        "sha256": "cd3cfb7e2ada97740fb20d20c0b251754e8cd763b5ef103860ec1e814cfafeea",
+        "count": 1,
+        "example": "commonMain/kotlin/experimental/ExperimentalNativeApi.kt",
+        "pathsSha256": "29162880e326e2315e8e6467eb9758632dfd601a8104f0468e72c502efb21f5e"
+      },
+      {
+        "sha256": "cd759ab92e3254b7062e7c9e02a64ed007d5256cfb2eb739f9270e19abb6cd76",
+        "count": 1,
+        "example": "commonMain/kotlin/collections/AbstractMap.kt",
+        "pathsSha256": "c32fa10f49f2b372507746a195a6ff30e86498d8436aef43759c15871e3baa62"
+      },
+      {
+        "sha256": "d29b406a88c0419f5816e7aef86703075ff16587d06678f732f61e02b2465dd5",
+        "count": 25,
+        "example": "commonMain/kotlin/AutoCloseable.kt",
+        "pathsSha256": "0d0f22ba3c9abbe70d02d75fd838de9da31fc11168b4ea79c2708c14240c5d53"
+      },
+      {
+        "sha256": "e2047ed7177b71a0e09d4bfbd8f812a2d1567a36d8c5778d8d31ddda9a440dda",
+        "count": 77,
+        "example": "commonMain/kotlin/Annotation.kt",
+        "pathsSha256": "5aa0b43555f214983901800132c4cc984c0028e4e87748bdd00b43a2d8a92a21"
+      },
+      {
+        "sha256": "f50ca6aa79045374440f42aa6233e36d1215bceb0fcf93b09f34e2561563365f",
+        "count": 133,
+        "example": "commonMain/kotlin/SequencesH.kt",
+        "pathsSha256": "e3e0098aa213ca79c44bd4c50d36f58f02a6dabcdb8186aefeb433dd4c105fe6"
+      }
+    ]
+  },
+  "org.jetbrains.kotlin:kotlin-reflect:2.4.21": {
+    "source": "478739aaf0310de32de799625f173f3f665cce9cf540735f9a81cb5ad05bc8c4",
+    "comments": [
+      {
+        "sha256": "1f1c6453f983ec3ef7d4695cc1830646237c3ac0716e8af70f215f9b51b334b1",
+        "count": 4,
+        "example": "kotlin/reflect/jvm/internal/impl/container/PlatformSpecificExtension.kt",
+        "pathsSha256": "f5ae565ad175578a1b04096206cfbe11828463c3d6229fe94f0061d9bca9930d"
+      },
+      {
+        "sha256": "3af858fc83088f11647ba3e0aa03e03edd30b3d6f3c4e7342764a5b739dceefe",
+        "count": 172,
+        "example": "kotlin/reflect/jvm/KCallablesJvm.kt",
+        "pathsSha256": "3d1dbe25c4e76ba6f3fc454081c4722d74820c7f4f49902dacbbde49fe2e7bf3"
+      },
+      {
+        "sha256": "417bd21c84f6b6cf6fe0845135eab4f26e5db4be62bc9dcaf346e8e6f957f3df",
+        "count": 16,
+        "example": "kotlin/reflect/full/KAnnotatedElements.kt",
+        "pathsSha256": "b9a927304f163488e2e8fdba7e16116047e5df6540c31408f03a7c3ef438e517"
+      },
+      {
+        "sha256": "653434cb6d7f8a6fabc61fc837db7d86399753257a366b54f24cc7141491a42c",
+        "count": 12,
+        "example": "kotlin/reflect/jvm/internal/JavaEnumEntriesKProperty.kt",
+        "pathsSha256": "edaf4fe21d99b6fcd2576b643e2a2597c6af2e6965986ca23a81a8184aead8b5"
+      },
+      {
+        "sha256": "770531c84110a142e123d120aafe818adfdba72579b5775206fea384b7d809cb",
+        "count": 1,
+        "example": "kotlin/reflect/jvm/internal/impl/descriptors/runtime/structure/ReflectJavaField.kt",
+        "pathsSha256": "da2030f598373085476e4315b980a7888a820b6b48d7b32b5e600fee6a9a0b26"
+      },
+      {
+        "sha256": "87854e767aa4d09f2f6a18c923508eabe032ab3cb5050422a09f49b6c5b0faf8",
+        "count": 15,
+        "example": "kotlin/reflect/jvm/internal/impl/descriptors/ClassDescriptor.java",
+        "pathsSha256": "745380398ee4081758585e881e9b066969d4db349da86591cffdd1ab7368426f"
+      },
+      {
+        "sha256": "8f25d70eb70e58bddb251b3162d34cb524a566eb0f92a07accfd72d4ca41a1d5",
+        "count": 42,
+        "example": "kotlin/reflect/full/K1Implementation.kt",
+        "pathsSha256": "9ae6b4c17c91f5c8f2b3429453b627d3c208684b02b580b3ab07ba90ae06fdf4"
+      },
+      {
+        "sha256": "92fe2dd0e41b0844d2f9b5050342ed5188ca445a95dd8166650278a2d10ecf67",
+        "count": 66,
+        "example": "kotlin/reflect/full/KClasses.kt",
+        "pathsSha256": "cc61969b92fdca1aa8ba5adc4fdcbcd8a4a4443c2537a98e6aa19c55f0b60052"
+      },
+      {
+        "sha256": "97dce00ca628c83039b628553ae8f8b4ee886f13b2c2fbbd6e223ff80b2f64a5",
+        "count": 9,
+        "example": "kotlin/reflect/jvm/internal/calls/ValueClassAwareCaller.kt",
+        "pathsSha256": "f95cc6be83041b333a1e4147b0013ea25751d281ac8be3c2858c2ba3f40613f1"
+      },
+      {
+        "sha256": "b435f6f0d1197e2dbfdc63891b518b09b5149047df84ffa9439831f5638e88de",
+        "count": 26,
+        "example": "kotlin/reflect/jvm/internal/KTypeParameterOwnerImpl.kt",
+        "pathsSha256": "122affac5441c3550791750acbbde942b1ba0c8210d7977ab1a41b1fc03d300b"
+      },
+      {
+        "sha256": "b78b570c391fe81f8eb5d8c9097adbc76ed6260accdde523e6b4a5572afde0b2",
+        "count": 16,
+        "example": "kotlin/reflect/jvm/internal/impl/descriptors/impl/PackageViewDescriptorFactory.kt",
+        "pathsSha256": "d29cab5cd499c34268f1ea3658d9766ad554a4d50659c9e4b934972167a0efcb"
+      },
+      {
+        "sha256": "bf07db813d204a4f09e1738e9d2c4755ca6c6e00dcf8fe6df35166d6d12e02da",
+        "count": 61,
+        "example": "kotlin/reflect/full/KProperties.kt",
+        "pathsSha256": "d48fedaaf1a0e8c0fb4c6d477ff9f3f1d4acbce8b2e50a9e01e8e725a4054416"
+      },
+      {
+        "sha256": "d29b406a88c0419f5816e7aef86703075ff16587d06678f732f61e02b2465dd5",
+        "count": 28,
+        "example": "kotlin/reflect/jvm/internal/CacheByClass.kt",
+        "pathsSha256": "c71b7d83442118ae0e915cc052e978d47a4bb2d696e29f3cf2a82e662c01d7ae"
+      },
+      {
+        "sha256": "e2047ed7177b71a0e09d4bfbd8f812a2d1567a36d8c5778d8d31ddda9a440dda",
+        "count": 6,
+        "example": "kotlin/reflect/jvm/internal/impl/renderer/DescriptorRendererOptionsCopy.kt",
+        "pathsSha256": "fbe890b613102f99fbd8a3227e05143f6a33fa61a71c5a807a714c0a00cfb77c"
+      },
+      {
+        "sha256": "f50ca6aa79045374440f42aa6233e36d1215bceb0fcf93b09f34e2561563365f",
+        "count": 44,
+        "example": "kotlin/reflect/full/KCallables.kt",
+        "pathsSha256": "d18fdae811db42f931116ca848624a33a9e57518e49a6da25936f51df1f297eb"
+      }
+    ]
+  },
+  "ch.qos.logback:logback-classic:1.6.7": {
+    "source": "924254ea6d051e7af69e9539049af63c9cef2265fb7a141ba50e5665e75a2c26",
+    "comments": [
+      {
+        "sha256": "74c60577512e8e081926c3a2bdc83bdb2f5babc2695517652fe84a6a4af60dac",
+        "count": 170,
+        "example": "ch/qos/logback/classic/AsyncAppender.java",
+        "pathsSha256": "9474dfe7012fadfae00150bde98a7e89b90da36403e947209b4e4504ed2b6791"
+      },
+      {
+        "sha256": "c79277d19c458c37eee2b597b4f03d9012398e1c0f186c3de0990ff60b87a3a8",
+        "count": 1,
+        "example": "ch/qos/logback/classic/spi/LoggingEvent.java",
+        "pathsSha256": "bc5d3dd914911e9a93d0b45f8aca00e1dd319b08937dd031ec507b7bd9ca23dd"
+      }
+    ]
+  },
+  "ch.qos.logback:logback-core:1.6.7": {
+    "source": "0a020459385b35a3f0580c70e69bcd2a90c952620b26ca6c66830df886112a63",
+    "comments": [
+      {
+        "sha256": "4a57628961cb99c183195027fbd369a1ad9c100f5ce97436e4a4635688d2b7c8",
+        "count": 1,
+        "example": "ch/qos/logback/core/rolling/helper/RollingCalendar.java",
+        "pathsSha256": "f9d77f13515b80e19c9515dc45fefb40b9d1917b15471b7df2aa3fc79112c5b5"
+      },
+      {
+        "sha256": "74c60577512e8e081926c3a2bdc83bdb2f5babc2695517652fe84a6a4af60dac",
+        "count": 425,
+        "example": "ch/qos/logback/core/Appender.java",
+        "pathsSha256": "0abbdf4f2a3b635fe4a5ec3200e0ef4fb9fca4fde3c1b1ffc3c04a9301f1d786"
+      },
+      {
+        "sha256": "c79277d19c458c37eee2b597b4f03d9012398e1c0f186c3de0990ff60b87a3a8",
+        "count": 7,
+        "example": "ch/qos/logback/core/joran/GenericXMLConfigurator.java",
+        "pathsSha256": "7ef6419a3b2068c030ef98e27c5843f8aca76620b77e171e7348582a3d0526d6"
+      }
+    ]
+  },
+  "com.eclipsesource.j2v8:j2v8_linux_x86_64:4.6.0": {
+    "source": "449c555d7e4f8f96e674b16b6dbff059d73caeecf04bb0a4431266098f49e4c9",
+    "comments": [
+      {
+        "sha256": "4143c64fabfe3d1334c9451252e69b8ea4406da9d9602d9d4b0e34431a68c11e",
+        "count": 40,
+        "example": "com/eclipsesource/v8/NodeJS.java",
+        "pathsSha256": "b4fdb3ec407b23de6e66d2a09cb8362766fe36d5a69e02471026ae90adf396b5"
+      },
+      {
+        "sha256": "78d85f74cbfe2b3dcfe435a5ea2e0d1e83d861b271372f547285b3948528b340",
+        "count": 9,
+        "example": "com/eclipsesource/v8/LibraryLoader.java",
+        "pathsSha256": "8611f3b2a4252f54424f065034ed9890b7d302c5a8c069d9ee7081f1c578ee2f"
+      },
+      {
+        "sha256": "d450ce0d14ac601d5641da9dc105aa36a3d35c2d9d2af0abc1f8b3a921f5972b",
+        "count": 12,
+        "example": "com/eclipsesource/v8/JavaCallback.java",
+        "pathsSha256": "0e17bbf2fd96270aeccd94a1a3602b9dcd821e95da13be757ed68a965855dbcf"
+      }
+    ]
+  },
+  "com.eclipsesource.j2v8:j2v8_win32_x86_64:4.6.0": {
+    "source": "009611922fddd74071db2883961896f4dd6be117ba0a9edf1af9d60ac2bd098e",
+    "comments": [
+      {
+        "sha256": "4143c64fabfe3d1334c9451252e69b8ea4406da9d9602d9d4b0e34431a68c11e",
+        "count": 40,
+        "example": "com/eclipsesource/v8/NodeJS.java",
+        "pathsSha256": "b4fdb3ec407b23de6e66d2a09cb8362766fe36d5a69e02471026ae90adf396b5"
+      },
+      {
+        "sha256": "78d85f74cbfe2b3dcfe435a5ea2e0d1e83d861b271372f547285b3948528b340",
+        "count": 9,
+        "example": "com/eclipsesource/v8/LibraryLoader.java",
+        "pathsSha256": "8611f3b2a4252f54424f065034ed9890b7d302c5a8c069d9ee7081f1c578ee2f"
+      },
+      {
+        "sha256": "d450ce0d14ac601d5641da9dc105aa36a3d35c2d9d2af0abc1f8b3a921f5972b",
+        "count": 12,
+        "example": "com/eclipsesource/v8/JavaCallback.java",
+        "pathsSha256": "0e17bbf2fd96270aeccd94a1a3602b9dcd821e95da13be757ed68a965855dbcf"
+      }
+    ]
+  },
+  "com.fifesoft:autocomplete:4.0.0": {
+    "source": "7cca4261a96d3c53a53971f920076336f6abf248975057dd2aa88443d7f49717",
+    "comments": [
+      {
+        "sha256": "5d4d55746855d1d3560c7b46c7c317fb31cf50b79e5709afe28c383c4a7a2ead",
+        "count": 45,
+        "example": "org/fife/ui/autocomplete/AbstractCompletion.java",
+        "pathsSha256": "93d8ddf66d9e7a06fa8c269db56cb3c87f98e0902694e95e7c5fcbd500e8f232"
+      }
+    ]
+  },
+  "com.google.code.findbugs:jsr305:3.0.2": {
+    "source": "1c9e85e272d0708c6a591dc74828c71603053b48cc75ae83cce56912a2aa063b",
+    "comments": [
+      {
+        "sha256": "126a1126efb3c2ec7abe38fbb520ca6459525ac353bf0b259d78d759cc75b58e",
+        "count": 4,
+        "example": "javax/annotation/concurrent/GuardedBy.java",
+        "pathsSha256": "273321abcbb63516f735e67571dc94498ca2f23b99725244cb18dbe87154528f"
+      }
+    ]
+  },
+  "com.google.code.gson:gson:2.15.0": {
+    "source": "e689856e33f12904741d481825ee582fa160f751c741836601bc16666dbc7249",
+    "comments": [
+      {
+        "sha256": "037120081e614adbe1c42f542f6f31d8521b2dc58b5d18e6b8a0c7f2ba11dca0",
+        "count": 4,
+        "example": "com/google/gson/ToNumberPolicy.java",
+        "pathsSha256": "f293a2c6b45ecd30d250b6bd6e6d2d470610b99f300d83f0666b033e60287cfb"
+      },
+      {
+        "sha256": "1c4d856d37d271dec191067fa93924fc006560f2a96b799ba70be1d53c568d12",
+        "count": 1,
+        "example": "com/google/gson/internal/GsonBuildConfig.java",
+        "pathsSha256": "d379e6c281e0e967ccc3608f20418718bd5a416b07a61a88111c6026ef8f4ea3"
+      },
+      {
+        "sha256": "1d8a763ac8b7bb759ecd7b9d781074e074cf7cca6f84bb3a873baefbd9298d6a",
+        "count": 3,
+        "example": "com/google/gson/internal/bind/NumberTypeAdapter.java",
+        "pathsSha256": "543c66f5f7149579dec766f2236b83bf2b246c97ce33b35079ca4369cf8fb7d3"
+      },
+      {
+        "sha256": "37ecbe1fa3e01b951b39e397e2119cca5ab2004a1141b524530e188650c9ecb5",
+        "count": 12,
+        "example": "com/google/gson/TypeAdapter.java",
+        "pathsSha256": "d2404d40e05c50cda42f86d30a73713aed0b5a202382c925b2a4deb657deb152"
+      },
+      {
+        "sha256": "4c6a4eb35d2fd425aba6035abb92879be7b25ecbfbf624bbf961573aca09c387",
+        "count": 2,
+        "example": "com/google/gson/internal/JavaVersion.java",
+        "pathsSha256": "216a0d0e0f413b3d7e19b98d1bba233519466943cee494910e4f7ab6392e52b0"
+      },
+      {
+        "sha256": "4f7600a78597b23d1d8f8e32f14a643268c38082e7bfb69b92accb8310761cee",
+        "count": 5,
+        "example": "com/google/gson/stream/JsonReader.java",
+        "pathsSha256": "aad6c350f25c168904b3a0bba5601c6775fe3044f8198fd2b3303e2da41df340"
+      },
+      {
+        "sha256": "62f9a87a4d354eaf592d9dcd61c5863128c6506f640e2f3967d0a98f2724d434",
+        "count": 4,
+        "example": "com/google/gson/FormattingStyle.java",
+        "pathsSha256": "a9bea9cf5f592c66413a2c6190da36e729149768353caef57b9b9a0e332f2d23"
+      },
+      {
+        "sha256": "7320c59d690317c46151f2ad5fe9c451008f5035c8501d5abb73c3dc0ab0c4a5",
+        "count": 1,
+        "example": "com/google/gson/internal/bind/util/ISO8601Utils.java",
+        "pathsSha256": "6a5d9912e81bcf9a612f7d4112294577eff3b8aa185175e28745c4c7e145db93"
+      },
+      {
+        "sha256": "83941d01778827dd77a9ad728797392686d44de2df3aab35765fe4547c7d022b",
+        "count": 1,
+        "example": "com/google/gson/internal/LinkedTreeMap.java",
+        "pathsSha256": "d6e03e7b1fce392c9427efe94847b7caa347c91f2ad825658176ef2b4389a9bc"
+      },
+      {
+        "sha256": "c53f8ad493c13a836f71aabd72594cb2e667a1c45a3065f7cb959fec24bc3687",
+        "count": 2,
+        "example": "com/google/gson/annotations/JsonAdapter.java",
+        "pathsSha256": "f03d75dbc89df280ece87e43a1d5d6a536f83e7c022f048597290ca967af9f16"
+      },
+      {
+        "sha256": "c9c285dbef62beb3c04fedb3990184124e8df78ae919ea21e7243c53d920011f",
+        "count": 30,
+        "example": "com/google/gson/ExclusionStrategy.java",
+        "pathsSha256": "1b3b96a5188c27cc03555365bafd1bd1fb72f49f263a78596efab4993264697a"
+      },
+      {
+        "sha256": "cf4507780b7536570a87d1ac6c4f72d6200921a12e554dfa532e1b71a23df8dc",
+        "count": 2,
+        "example": "com/google/gson/internal/NonNullElementWrapperList.java",
+        "pathsSha256": "4365e4b0422ea9e994521aa215a7b8e0ddfb9f4e4b72a776b1483a7f6e05c0df"
+      },
+      {
+        "sha256": "d7ce9e8797a58ad957eea97c5ceb8ac988300a46015e877b010b1bda616deafb",
+        "count": 7,
+        "example": "com/google/gson/internal/ConstructorConstructor.java",
+        "pathsSha256": "df911076833b38b6a4babb67b8b753a9b6d5cc560e156cff27287c7a0a76cae0"
+      },
+      {
+        "sha256": "dedd8d9107f2fa208a6fffdc2bd2803ede1104dc924e997938da3073d32e1057",
+        "count": 2,
+        "example": "com/google/gson/JsonSyntaxException.java",
+        "pathsSha256": "b38fc98190590e85eba5f43dd736b411912cd9e331d75e53595f2bacccee45d1"
+      },
+      {
+        "sha256": "edbaf0b326d9f78618036d5e3fcd99fde7e66468d009013b7ee34c655262b1cc",
+        "count": 4,
+        "example": "com/google/gson/FieldAttributes.java",
+        "pathsSha256": "46fa53761f770540950574a9a590b366e25852ea287717eb0759509159670fe3"
+      },
+      {
+        "sha256": "f94897badaeea28de09b06fe36a58e018cf57f6be0e288185474cdd6abe18e4c",
+        "count": 2,
+        "example": "com/google/gson/internal/bind/EnumTypeAdapter.java",
+        "pathsSha256": "d995da7a1418d3bf7331ce1261a94761d4aa6613afb74752e828aadbccb09eff"
+      }
+    ]
+  },
+  "com.google.errorprone:error_prone_annotations:2.50.0": {
+    "source": "f7f5b870d5f18bcdcd9d8dc44d6ae3593cc299d32f888aeb29fefe87661473d7",
+    "comments": [
+      {
+        "sha256": "3bd8c2bec0bad3254596d46b7ed1bb1d772d3076e868b464e13630d8e951c068",
+        "count": 3,
+        "example": "com/google/errorprone/annotations/NoAllocation.java",
+        "pathsSha256": "2a750581ded38d3eb5025296ce9ac0a51f4cc8ab47c3084e156aa9fcfc3f28b1"
+      },
+      {
+        "sha256": "3d6cfaead17fe243949f66ae8c8311c3dd2e1e79af3e305d5a71eb0e2f2aec69",
+        "count": 4,
+        "example": "com/google/errorprone/annotations/CheckReturnValue.java",
+        "pathsSha256": "0a1e1f339e8014265f10e5311ef4bb67330639a7cf484bfa6a770ef122e324c1"
+      },
+      {
+        "sha256": "80bb5643c4bd201c7306a48cd8a7e9069cae786d25aab3b734ae2b093baea342",
+        "count": 10,
+        "example": "com/google/errorprone/annotations/CanIgnoreReturnValue.java",
+        "pathsSha256": "8b66b8b1eefadd4af73db2b82762d36fcfe9ee8306c1591d74bff3272dab1477"
+      },
+      {
+        "sha256": "b9c026aaba308f1635696dba23b986237a9ab95d94e6333d9847454cad4ed7d5",
+        "count": 2,
+        "example": "com/google/errorprone/annotations/ImmutableTypeParameter.java",
+        "pathsSha256": "f80ee7c9c2201e80f021bbf1a34bd4f27a68655064ef2bb73ebf22e1cfc4957d"
+      },
+      {
+        "sha256": "be363ad0f0a1f69a0e6bf014d2147b89977a914ea2083962a6e218e3edcd09ca",
+        "count": 4,
+        "example": "com/google/errorprone/annotations/InlineMe.java",
+        "pathsSha256": "04b6ca31f9106e47b8471e3a78573a33476caa9400f1bc9cb8bbc4239827108f"
+      },
+      {
+        "sha256": "db6296ab6266013c16f53e9ade9789598b1c66e16179a5236f85df287b13c4c0",
+        "count": 6,
+        "example": "com/google/errorprone/annotations/CompatibleWith.java",
+        "pathsSha256": "3415702270207b476ee11c8584e8616d26e0832184ba5407e5eba29e7a829a7d"
+      },
+      {
+        "sha256": "e78c246af482b43258f6968ee7a998fa699f4b4a03e42c9902ee1ad8a4f3682e",
+        "count": 1,
+        "example": "com/google/errorprone/annotations/ThreadSafe.java",
+        "pathsSha256": "c677e5846709e0a7eb4151cecfe36be624d21f977ee9dc0de13278315a60edfa"
+      }
+    ]
+  },
+  "com.google.guava:failureaccess:1.0.1": {
+    "source": "092346eebbb1657b51aa7485a246bf602bb464cc0b0e2e1c7e7201fadce1e98f",
+    "comments": [
+      {
+        "sha256": "d3025470be544b4e22a443502cb5a197e16d19efc9641e9fde60be001086f722",
+        "count": 2,
+        "example": "com/google/common/util/concurrent/internal/InternalFutureFailureAccess.java",
+        "pathsSha256": "d10f03601723e98993530f84ef757030b54ae3642e61c31d1325ba801fb00d3a"
+      }
+    ]
+  },
+  "com.google.guava:guava:31.1-android": {
+    "source": "57f3d51d8095b148383f1cb402dd11ef8676c32974a67190c3ad4cf2ef2b2f0f",
+    "comments": [
+      {
+        "sha256": "00b452f94fa3e29a6975711c55612f48f772e1306e6925ca50f8d0a46d4e9c33",
+        "count": 5,
+        "example": "com/google/common/base/CommonMatcher.java",
+        "pathsSha256": "c190d9b3fd0d1631d2c62bd8c501338e24a05cbd52cbf2b411a9a8bb1fbd4a4d"
+      },
+      {
+        "sha256": "0b19ca24f04af93bb59bff37e1b3f0d24ea89e8636c89d09c4cf399d76b06266",
+        "count": 23,
+        "example": "com/google/common/base/CharMatcher.java",
+        "pathsSha256": "e50e3ef2f0579bd7196adb8212159370c96383b422294fdca92366335842c2cb"
+      },
+      {
+        "sha256": "0d438fc81f25cbb612eea50113d767809c2ab1b291f978cc1d7340b1d7529830",
+        "count": 2,
+        "example": "com/google/common/collect/BaseImmutableMultimap.java",
+        "pathsSha256": "c901b24e4c63d7d107c7ef52e3d8f87b5d98e7dd8fbf3032471c24b631727d63"
+      },
+      {
+        "sha256": "195f9b09b111dd6ea48b0ec19cef1d1764a84cf61e96dddeae53a1a0e492f94d",
+        "count": 2,
+        "example": "com/google/common/hash/Murmur3_128HashFunction.java",
+        "pathsSha256": "c34388b342b4471f50b2a4569727372f38f48f2ae1cac0f8efc253075a0bfe68"
+      },
+      {
+        "sha256": "252cb770c2fa18cd0d7821c8a40c8609c7eeb678a60ce7f15a73a29bf2f9ca42",
+        "count": 2,
+        "example": "com/google/common/collect/SortedMultiset.java",
+        "pathsSha256": "325bfcc899895284de1c3b2d63e7a0cc120a72bc48e3a5710c7ed6e5148babda"
+      },
+      {
+        "sha256": "2977aae780411a15bf8002a7b6d28ff35d14de27c23d643d9f93ee84e4b4d886",
+        "count": 70,
+        "example": "com/google/common/collect/AbstractBiMap.java",
+        "pathsSha256": "df99ac3d2a5951ee9a0ad18779a8d715e8e73fe388c5bd0efd83e983826cb1de"
+      },
+      {
+        "sha256": "3401916a213ab1d1518c336719bf249bdf4d6554f681f0f8653dc576550c00f8",
+        "count": 48,
+        "example": "com/google/common/base/AbstractIterator.java",
+        "pathsSha256": "c7b88c41ed6b58476a87aa74b18532d4264e08221138a06da8a0fb18389e981c"
+      },
+      {
+        "sha256": "38c893c3481d926f43e5904a0c7480c5affcb7a728470ffe11a76e6a1a26c650",
+        "count": 6,
+        "example": "com/google/common/hash/AbstractHashFunction.java",
+        "pathsSha256": "6a0ac6343d99a275304fa4d79d99fccdc6d6877764ac8f87f3e254cc18d7f963"
+      },
+      {
+        "sha256": "3b375ee9e486d484a7d26dd458a081b826ea7689011073cb028a3507c7d2ef85",
+        "count": 1,
+        "example": "com/google/common/hash/Fingerprint2011.java",
+        "pathsSha256": "f4a606698c42425f24946af84b5aa42cd6a1865de747aa9d784da92c4addd281"
+      },
+      {
+        "sha256": "3ce4daca7753f2af06f7a50202a06dc50b11149541986e6a09caf81a37003861",
+        "count": 13,
+        "example": "com/google/common/base/Utf8.java",
+        "pathsSha256": "5c49a28c7c29dcda2a97f1da65eff08e66ad895649044fec943afb6962d03d4f"
+      },
+      {
+        "sha256": "41d3b8cc2b31d25436f9356b8226877d2a45418cd6a141c909ea6e0dfe3939f8",
+        "count": 9,
+        "example": "com/google/common/collect/AbstractSequentialIterator.java",
+        "pathsSha256": "502675adb18407db5bb280f8bb23533a5844b2af0b08d1393f628d667c00f737"
+      },
+      {
+        "sha256": "4434447c486a14c93b15bb46d24bc7484ebc8b9efe4a476fcaeab6a19746cbcc",
+        "count": 3,
+        "example": "com/google/common/base/NullnessCasts.java",
+        "pathsSha256": "d8ec5bc3f90244fc0191ba31757f66f7d623d96df8d769f611b382202609d624"
+      },
+      {
+        "sha256": "4c9d107083a9c5f9b381e62b21e2be97f405963e30bb15ead4b3f392addfed46",
+        "count": 10,
+        "example": "com/google/common/collect/TopKSelector.java",
+        "pathsSha256": "a9a09ef5372876e7e031ca305f9299e205c714de4bc89ac86ad54b2c256c6347"
+      },
+      {
+        "sha256": "4fe371c61f57f389b89578fc2ef337d00c90f93a58decda4f604468f9696764a",
+        "count": 1,
+        "example": "com/google/common/util/concurrent/ServiceManagerBridge.java",
+        "pathsSha256": "3aec232cd405c0860388ccb78774088584dbf7ff7fe868fb50cbb9157c6bc061"
+      },
+      {
+        "sha256": "583d8a0d0ed9a36280000acc8ba40b8a557304a5b11f4e7b48f7bcfe99993a17",
+        "count": 6,
+        "example": "com/google/common/collect/ObjectCountHashMap.java",
+        "pathsSha256": "4df4a2892049717b14e65f95af18fcbc40a3d14f33d4e95c19992a10d19326f2"
+      },
+      {
+        "sha256": "5c9588f976e332b77ea2960425330d87bdc6ca62a742b2dbbe52e6c2d0ede3a9",
+        "count": 29,
+        "example": "com/google/common/collect/CollectPreconditions.java",
+        "pathsSha256": "11e0d37836b85e1f71696bc4b74f30ad653b8f29a38423a3cf6ee911cd7c2edd"
+      },
+      {
+        "sha256": "661c97573e9d0816a901c15445edf91407448c8eb1dd7897648377591bc63aa3",
+        "count": 10,
+        "example": "com/google/common/collect/AbstractRangeSet.java",
+        "pathsSha256": "7ee12d2bcc2f751a2a3f29c33c01e637faff7606dd31e0612411578c7aa895a5"
+      },
+      {
+        "sha256": "683a1389cf64f33c3bd25de8768f985a0f3cbb1fdc8351d2f510d7df3497e74d",
+        "count": 34,
+        "example": "com/google/common/collect/AbstractMultimap.java",
+        "pathsSha256": "e6f5d29cf8377bee65080b5c7379ce8ab6731e12290df41fe73949ebf9aea0e3"
+      },
+      {
+        "sha256": "6ec5d558e71234d1f4680fd33a8c6a7993d469e0f96bf36025cba5dbc9c96970",
+        "count": 1,
+        "example": "com/google/common/graph/package-info.java",
+        "pathsSha256": "5eb6ed3769ab5eb15778049b042b0315341fe6cd27e4e9caa80fd5ce4dbe8249"
+      },
+      {
+        "sha256": "74dde86fd09d606652a756f72f0c2cafea3ec64a327a08e6e7a8ee42364cd622",
+        "count": 79,
+        "example": "com/google/common/base/Absent.java",
+        "pathsSha256": "ca9f9a5615112e9b32061708801606efc2e75473168c5956a6a78c18915a6196"
+      },
+      {
+        "sha256": "78c3511cd3d5333fc76a0d66a772295f7b9f589d24794d1b357186e406012d15",
+        "count": 2,
+        "example": "com/google/common/collect/CompactHashing.java",
+        "pathsSha256": "8361de14e0df7c1fa27fe1b6809016b35fffed2ea0034bdea09cbaff9baf5abf"
+      },
+      {
+        "sha256": "82d2a970868a18e32e246a8b206d264430efa146cd1d1ae551766fad7314572d",
+        "count": 1,
+        "example": "com/google/common/collect/MultimapBuilder.java",
+        "pathsSha256": "6a661e46ff389c80de02f43688b19c1671bacb68fb32fda543b5723b0118812d"
+      },
+      {
+        "sha256": "834507d390255bfc593611ec04f60a176431196151775f2f823ebf79dc0b25e9",
+        "count": 7,
+        "example": "com/google/common/base/MoreObjects.java",
+        "pathsSha256": "b1d6afdc6a5e1d9ba3de222125f365480e528b14e862ce26e1949c44fff00e3f"
+      },
+      {
+        "sha256": "89d8e269a393f14accf023c686813946dd3b65c368184359cb39aaea5bfba8e3",
+        "count": 41,
+        "example": "com/google/common/annotations/GwtCompatible.java",
+        "pathsSha256": "ece8c2ec5ef6ca938d210df2c660cfbd5af9a7798290b31059c1bdf00b52cb0e"
+      },
+      {
+        "sha256": "9462d53d511b016de81c07a37455431ea444c3a3f84db36e8c831603d8757117",
+        "count": 30,
+        "example": "com/google/common/base/ElementTypesAreNonnullByDefault.java",
+        "pathsSha256": "06c1bc35a8e025fe8dde16f09a5b1b4856cc68c96dff3b4bab0d12ce666fb616"
+      },
+      {
+        "sha256": "963f0b0411fe2777ac3e2b299e0000d84c654d333c588c629eee4166a2f77f0e",
+        "count": 1,
+        "example": "com/google/common/reflect/Reflection.java",
+        "pathsSha256": "73d3e3644ac9c8412437a887b40b8ae0158a2eaa63c4712cdf70e6faaded2a46"
+      },
+      {
+        "sha256": "991a39a1ec4dea22f250b97785c0f010c1327a2a31a45d3f20305a1b1ad0743f",
+        "count": 41,
+        "example": "com/google/common/base/SmallCharMatcher.java",
+        "pathsSha256": "7e2bc78a6fc41e48372db132cdc5f8ee6f755fd5f1ed67fd2ee887959867634c"
+      },
+      {
+        "sha256": "a827f91f361ce75e69f1a624ea6b4db0ea73a0695ffc320eaa22c43bea6d2110",
+        "count": 1,
+        "example": "com/google/common/primitives/Platform.java",
+        "pathsSha256": "fd14f61520ddf60e812bda6fa85bf890c8823f5c901412772ddbe29d074b077a"
+      },
+      {
+        "sha256": "ad2730610bf2f60e1819083587afb75f75db790d76e8fbcacb7755bbee2b9463",
+        "count": 2,
+        "example": "com/google/common/base/SmallCharMatcher.java",
+        "pathsSha256": "b19fd6758a351238b6173cb4661dc9610a9b5bb3250b6537be5ab0a5f821fe23"
+      },
+      {
+        "sha256": "afe904d1a4b543f85c404cf182c5733c2cda2c5ff6f75f3ee34eb1d2696419ec",
+        "count": 1,
+        "example": "com/google/common/hash/package-info.java",
+        "pathsSha256": "b12eeae4d2a7e51f940a1ea0b1e5e4fd530c67be711165bcfac0ba1d4b7b96c0"
+      },
+      {
+        "sha256": "b282641ceb1d6c81f6af571af7cc86d2d3bd2ef3a31dc53825256b5c70e18a79",
+        "count": 15,
+        "example": "com/google/common/annotations/Beta.java",
+        "pathsSha256": "7140084d6eb3d4c45d69051ef3f43f763ba01514c8fe1aca2af41fe53be4c4a5"
+      },
+      {
+        "sha256": "b87363f5a2ef7e943aa0cf6433c71333f1301108211cb28b493ab6e88770e584",
+        "count": 5,
+        "example": "com/google/common/cache/LongAdder.java",
+        "pathsSha256": "363b73ceedddce4dbef719185525764dfa2e4451acbf8c8ff6345ce3ee7d9247"
+      },
+      {
+        "sha256": "be0d04c919ed5e75e24794563fccdd6ae241f058cb1faaffc0721f519cb6d993",
+        "count": 10,
+        "example": "com/google/common/base/Java8Compatibility.java",
+        "pathsSha256": "1afb4f12f0d4f55891f08d3de7503d44208da637718c3b027399fa6e485b1df5"
+      },
+      {
+        "sha256": "cbaf232fc2ae16fe4c51c21f337cebe9b33877ddd6e3312ef5d52a7a2426b06b",
+        "count": 1,
+        "example": "com/google/common/collect/GwtTransient.java",
+        "pathsSha256": "ee135030b3c369d792c2a2e1e7d1c567f9c5d315c1edc7d66b77c09bcdb18500"
+      },
+      {
+        "sha256": "ce742a503a59fe2f4d6781bc30a6bbe327ac8b9f8d85319f98baadac2c5ad29d",
+        "count": 10,
+        "example": "com/google/common/collect/ConsumingQueueIterator.java",
+        "pathsSha256": "0efe251af7e162afa02a103e154b8d86f952de0084f734810fda9027415a0a1c"
+      },
+      {
+        "sha256": "d3025470be544b4e22a443502cb5a197e16d19efc9641e9fde60be001086f722",
+        "count": 2,
+        "example": "com/google/common/hash/ImmutableSupplier.java",
+        "pathsSha256": "ed68700d05ffcd30b20d29fc3ca715020219261f993fda1ba2d5a1ac9a2e4b34"
+      },
+      {
+        "sha256": "dba4e88e74df4772eee206651579c4fac6928a03a9406975a340bc3467b0d39e",
+        "count": 22,
+        "example": "com/google/common/annotations/VisibleForTesting.java",
+        "pathsSha256": "2973872f4832474ff0c90a89f51d76206149fc3712d730f17491404d4fd30cb2"
+      },
+      {
+        "sha256": "ded5fa8e1515a4c4137ed6aa4d37d702ea2a70e94a060771f3fd68fd67ff4534",
+        "count": 18,
+        "example": "com/google/common/collect/AbstractIndexedListIterator.java",
+        "pathsSha256": "fb771d35e8c0cb458eee826c5c5f8b4998189b95bafe31228b8e1237bd499b51"
+      },
+      {
+        "sha256": "fc88570df067926cda62acfaf25cece728499f76f6086280ed4786acea689ed2",
+        "count": 42,
+        "example": "com/google/common/collect/ArrayListMultimapGwtSerializationDependencies.java",
+        "pathsSha256": "626254c6b87c27037652adcae685660962e88a8b261946a38faea912bd0b7140"
+      }
+    ]
+  },
+  "com.google.j2objc:j2objc-annotations:1.3": {
+    "source": "ba4df669fec153fa4cd0ef8d02c6d3ef0702b7ac4cabe080facf3b6e490bb972",
+    "comments": [
+      {
+        "sha256": "5f1cba08160afe3773d17651a9d10eefa8db60b44061631110cb9566fa024933",
+        "count": 3,
+        "example": "com/google/j2objc/annotations/AutoreleasePool.java",
+        "pathsSha256": "07c7f2afdb63f16c75502ef4ab95b8771ab417c80449f385abb4bbf4ae919d8c"
+      },
+      {
+        "sha256": "b7f275d148a5678f2087b3cc7893fc40bf05cea558bdc266bb9d3e2bdba62fbd",
+        "count": 7,
+        "example": "com/google/j2objc/annotations/J2ObjCIncompatible.java",
+        "pathsSha256": "62be7a708512d4da8d7e1866fb8040a3bd42af64bfe8ab1eacff6be86767acbc"
+      }
+    ]
+  },
+  "com.google.protobuf:protobuf-java:3.25.9": {
+    "source": "67d25ce359ed41330d3179693de74c4f226c20f9c50d3872ed989f1776b1a5b1",
+    "comments": [
+      {
+        "sha256": "c201247245631314ee22884329436756629d6b9c9691e10018219509f0bf22f0",
+        "count": 130,
+        "example": "com/google/protobuf/AbstractMessage.java",
+        "pathsSha256": "40f57b5ee93cb1f70d504488c08b9c9d526fc667699ea4e21c9948cbc2dd084d"
+      }
+    ]
+  },
+  "com.jakewharton.android.repackaged:dalvik-dx:16.0.1": {
+    "source": "68038f580a0ec65cc413027865cbd46a8a5b0e1edf4ad21e15297527ee35c893",
+    "comments": [
+      {
+        "sha256": "112331fa20ed11a2311644f2b9cef74da0274eac198f18ec6b16bac4e6f82613",
+        "count": 3,
+        "example": "com/android/dx/cf/iface/HasAttribute.java",
+        "pathsSha256": "604e4ab78426995eb1d17d3068f5601a4f27b0b7b79dd958ea4535738c4a11e0"
+      },
+      {
+        "sha256": "3220a495d3e12782373bef3360279aef43eb994534e030b6747b2a39265d7b8c",
+        "count": 283,
+        "example": "com/android/dex/util/ExceptionWithContext.java",
+        "pathsSha256": "5e15286e486ee9bf2321311a249f4df3e5021e0abe9df2ec48ae5525f8dbc599"
+      },
+      {
+        "sha256": "324242fc42ca1fe5892a57220c8a8720f68f1d5923bd69f0fc4e63f2b032656f",
+        "count": 5,
+        "example": "com/android/dex/DexIndexOverflowException.java",
+        "pathsSha256": "0e45049f997851e9a68c5f18abcd58e94072980525cf5db66cb40c0984fa7ede"
+      },
+      {
+        "sha256": "41845febcd9458cc67174fa6c5de8d6070fdab00f336f834d22135c0e7e29ecd",
+        "count": 1,
+        "example": "com/android/dx/ssa/EscapeAnalysis.java",
+        "pathsSha256": "da55acf5dddc711c85abb591a61f88474cfa78175451467b84dcb222f8ea5a06"
+      },
+      {
+        "sha256": "75dbadc0b3159a276c67a0bf4f5e7fb11b02fec4223eae12aa3a64e195a4fca6",
+        "count": 22,
+        "example": "com/android/dex/CallSiteId.java",
+        "pathsSha256": "a9d6fcd7c0686f77a7d37f758045eca806e62f70a0a62595a5881576abc2983b"
+      },
+      {
+        "sha256": "b017391556bb0ba3f5a7f174556f221e676665fc84a7f1762dac518d02880126",
+        "count": 39,
+        "example": "com/android/dex/Leb128.java",
+        "pathsSha256": "066bba314734b1eec4d4187be6bbd4792d79625730a12da7e38a89cd84fd6e88"
+      },
+      {
+        "sha256": "b9fc24a6ca136cc571f5237f1b82536034946353b635870a7640a1443eb2e209",
+        "count": 54,
+        "example": "com/android/dex/Annotation.java",
+        "pathsSha256": "dbad71a9c3a32e996a4c1efea043927e1810b041a1ca0e0c14fac3c575721044"
+      }
+    ]
+  },
+  "com.twelvemonkeys.common:common-image:3.15.3": {
+    "source": "ea455e37805b25a9dd69057de7cf8520c5191f4d3edf38a811cebf3d9c5ecc82",
+    "comments": [
+      {
+        "sha256": "2a4cb51fc84656952bab732e5eef16f47dbe7d140ea6f1fc759d8ae0898b2247",
+        "count": 14,
+        "example": "com/twelvemonkeys/image/AbstractImageSource.java",
+        "pathsSha256": "32166575aa2bf360f1b54b614d1be3800628f62cf0b606d13300753c1c25285b"
+      },
+      {
+        "sha256": "4b4fa8a7013bcb4cfe4eeda80d2cfdb80087f74a9f32d9338e2e65f9ee429860",
+        "count": 1,
+        "example": "com/twelvemonkeys/image/IndexImage.java",
+        "pathsSha256": "cad22984018450e35f2055d5fbeea7c955de788a93e4929039f34c062e67887d"
+      },
+      {
+        "sha256": "ace7eb33fdeca2f664923af9d19f3c48fc076db32e42f8c5f637ed584767e5af",
+        "count": 1,
+        "example": "com/twelvemonkeys/image/AffineTransformOp.java",
+        "pathsSha256": "56769f6dbc756d3ab52a794964abb898ff1f47713dfdc2b7df18310154e2a067"
+      },
+      {
+        "sha256": "c10dcc684f3f7ddf28350742424381fd3c8dcd21e55d08855adbf468f461520c",
+        "count": 8,
+        "example": "com/twelvemonkeys/image/AreaAverageOp.java",
+        "pathsSha256": "5c6339f3b0a6d492aba44dc5e058728107f257f386f03e96070c87a5098f2f0e"
+      },
+      {
+        "sha256": "c4a638850f93e1875c259d3327728f63ecbeb76fd1e3ee44586f30a0cdb5d03b",
+        "count": 1,
+        "example": "com/twelvemonkeys/image/ResampleOp.java",
+        "pathsSha256": "93f56485d79c6ff1a04c126f40d7214a1f34e8a557a312381bb51c22c5be6427"
+      }
+    ]
+  },
+  "com.twelvemonkeys.common:common-io:3.15.3": {
+    "source": "cbdea4cda290c255c82a73608ffa8175f0b52717451550acccae7c09cfb045e1",
+    "comments": [
+      {
+        "sha256": "2a4cb51fc84656952bab732e5eef16f47dbe7d140ea6f1fc759d8ae0898b2247",
+        "count": 42,
+        "example": "com/twelvemonkeys/io/AbstractCachedSeekableStream.java",
+        "pathsSha256": "1fbfc470fda87843a6707793df14d5843e017ed16e0c8b3dda2b2ae6a6291b96"
+      },
+      {
+        "sha256": "5e6bbda315a78663874190431013c582dc712c4a3c9e7826edf1f725f104b354",
+        "count": 2,
+        "example": "com/twelvemonkeys/io/LittleEndianDataInputStream.java",
+        "pathsSha256": "0fbfc6f20909f099a0d99f956144efb5e336c69670732816aa7108f7a28b8c6f"
+      },
+      {
+        "sha256": "c10dcc684f3f7ddf28350742424381fd3c8dcd21e55d08855adbf468f461520c",
+        "count": 4,
+        "example": "com/twelvemonkeys/io/ole2/CorruptDocumentException.java",
+        "pathsSha256": "b1cea7809cee83279b44c8015502bb8beda23fa86a675f1f6f93619392adfb10"
+      },
+      {
+        "sha256": "d191d445401454ba73105d9b1825e15bdcc419966a3a103892e447db799e7774",
+        "count": 1,
+        "example": "com/twelvemonkeys/net/HTTPUtil.java",
+        "pathsSha256": "c3ebb5eb3dacfa75af77e6d38edb9216aa974a0d211df324826393a03d3a0636"
+      },
+      {
+        "sha256": "fce5cdd4f0e968040434daf3c07a3219a848a2eb20589e1a6144ebf96b67daab",
+        "count": 1,
+        "example": "com/twelvemonkeys/xml/DOMSerializer.java",
+        "pathsSha256": "8d5923c5c584568fbf8f09a0c583bb43e6a89bf5088b19549442fe6fa719f193"
+      }
+    ]
+  },
+  "com.twelvemonkeys.common:common-lang:3.15.3": {
+    "source": "f502362e05fbc66095181ceebadfa3eba0a932f47ff9bb3a00dac60128100901",
+    "comments": [
+      {
+        "sha256": "2a4cb51fc84656952bab732e5eef16f47dbe7d140ea6f1fc759d8ae0898b2247",
+        "count": 33,
+        "example": "com/twelvemonkeys/lang/BeanUtil.java",
+        "pathsSha256": "dee1dd40f09d55cb324bb2246802a04280c862cb62dcd75f64ce07b75d23d374"
+      },
+      {
+        "sha256": "7a34f4a4f59149fdb55c7ac4ea1a1e3fb2191415c0d7c94de04d737ff030c43d",
+        "count": 1,
+        "example": "com/twelvemonkeys/lang/Validate.java",
+        "pathsSha256": "f64acef0ab11c117387b918ddf504289896b76b70977e3cb58a9684a6a1557cb"
+      },
+      {
+        "sha256": "c10dcc684f3f7ddf28350742424381fd3c8dcd21e55d08855adbf468f461520c",
+        "count": 14,
+        "example": "com/twelvemonkeys/lang/package_info.java",
+        "pathsSha256": "d9063b0bef212c6f086f0e1dff4b4e8881e857474b7793bb516754b45dbda64b"
+      }
+    ]
+  },
+  "com.twelvemonkeys.imageio:imageio-core:3.15.3": {
+    "source": "643ef666fe1303d35fd9e3435e582c7182713615ddc708a6cbc94aba739627a7",
+    "comments": [
+      {
+        "sha256": "08f93e6f20c6d14891d5cbfa41419a4e592547892c29c3976eeeb11ac5b7b762",
+        "count": 1,
+        "example": "com/twelvemonkeys/imageio/util/SequenceSupport.java",
+        "pathsSha256": "5ee383ad318b3ee7b6a87b8858fac0cfae7dfe5c896d77babd1b9a29d67a16da"
+      },
+      {
+        "sha256": "274eb845127e82febcb24193bb40dab1bc5d32a0b54aaacac31c87d420031d04",
+        "count": 9,
+        "example": "com/twelvemonkeys/imageio/color/CIELabColorConverter.java",
+        "pathsSha256": "07f81f14b3185b70cd3f30f16e1800504fc7d2fb2881fe99817c852ee36d8584"
+      },
+      {
+        "sha256": "2a4cb51fc84656952bab732e5eef16f47dbe7d140ea6f1fc759d8ae0898b2247",
+        "count": 12,
+        "example": "com/twelvemonkeys/imageio/ImageReaderBase.java",
+        "pathsSha256": "65ed3a9ddc04de87d0c613627230c3eb635a742c66283fa3fcf3f9d779eb22e9"
+      },
+      {
+        "sha256": "54f4f071e699cf5dcc67159fd8d9802a8296e67ee017a55a865379fa7451768f",
+        "count": 2,
+        "example": "com/twelvemonkeys/imageio/stream/BufferedChannelImageInputStream.java",
+        "pathsSha256": "fa43730c6773272a9f94262660efcc3e61a795ce38e76944d4ce0f5f008e5f5d"
+      },
+      {
+        "sha256": "74593c6a34b48c1a5fbdc52493e32ffbfce389a9c7b22540fac21a3c90613a8f",
+        "count": 7,
+        "example": "com/twelvemonkeys/imageio/color/ColorProfiles.java",
+        "pathsSha256": "b2104c9719ba76a91a0ed30927682f542709eb3ef528671cffc8ecb2be353c42"
+      },
+      {
+        "sha256": "790bdd613ccede2c198d23ed2e8825b0d73bd922135899518caff06785e3272b",
+        "count": 2,
+        "example": "com/twelvemonkeys/imageio/color/CMYKColorSpace.java",
+        "pathsSha256": "beb9f30ecc06a9efc15ddeabe8d4de6b2d541e71bb819b02832f5946976b9c52"
+      },
+      {
+        "sha256": "7a34f4a4f59149fdb55c7ac4ea1a1e3fb2191415c0d7c94de04d737ff030c43d",
+        "count": 5,
+        "example": "com/twelvemonkeys/imageio/spi/ProviderInfo.java",
+        "pathsSha256": "356059ba23ac8736ac8aa46b32a2aee008a81b2d3c9fa6c67c9c64ddb8480a88"
+      },
+      {
+        "sha256": "971acb189e25e6011f82a0c583b201ac56fa70655611e09652cc769c0947fba0",
+        "count": 6,
+        "example": "com/twelvemonkeys/imageio/AbstractMetadata.java",
+        "pathsSha256": "5a0e1ae3368f0e1e6566db60c28ddab7cfcf78fc57d5e6eb49d8ebbdfbf19ed4"
+      },
+      {
+        "sha256": "ace7eb33fdeca2f664923af9d19f3c48fc076db32e42f8c5f637ed584767e5af",
+        "count": 1,
+        "example": "com/twelvemonkeys/imageio/color/DiscreteAlphaIndexColorModel.java",
+        "pathsSha256": "0997765ba1189680a90a20209fb691512e3ccc15012155ea7efc0809faa55590"
+      }
+    ]
+  },
+  "com.twelvemonkeys.imageio:imageio-metadata:3.15.3": {
+    "source": "f5b9ceff8f985935843d23e3b940c8918ee3350c0f42ad972e53ede1895b7240",
+    "comments": [
+      {
+        "sha256": "00ece5876ac3b494768f8d208e474db25c232c676e55c128f3d724d3fe728763",
+        "count": 6,
+        "example": "com/twelvemonkeys/imageio/metadata/AbstractCompoundDirectory.java",
+        "pathsSha256": "757ca1cdd2d26c8460ed285587c48d0bae28876fc8161339a90c5f27ea1820e0"
+      },
+      {
+        "sha256": "274eb845127e82febcb24193bb40dab1bc5d32a0b54aaacac31c87d420031d04",
+        "count": 2,
+        "example": "com/twelvemonkeys/imageio/metadata/MetadataWriter.java",
+        "pathsSha256": "7ee162fe1533abe9ee026a9dd86e806fd29701ebce99a4ec17dff87f4e03f959"
+      },
+      {
+        "sha256": "3a0caa9a91fe843d4c83799f45f1b65a6bd4d98fada1668d110c2f6d2042bb50",
+        "count": 1,
+        "example": "com/twelvemonkeys/imageio/metadata/tiff/TIFFDirectory.java",
+        "pathsSha256": "4115e828e8f2976f07e1d9240c93f0b5de4d9987813de965d5b2c70ac308b6e0"
+      },
+      {
+        "sha256": "5e7d1967b6c25e9a1fbe8ea0567d3d4aa5f87a136c19eb1dc085705372756f69",
+        "count": 1,
+        "example": "com/twelvemonkeys/imageio/metadata/tiff/Rational.java",
+        "pathsSha256": "e379528a20c310582bcdf629c1fd10c7316cc49af94845696f553f022663b330"
+      },
+      {
+        "sha256": "790bdd613ccede2c198d23ed2e8825b0d73bd922135899518caff06785e3272b",
+        "count": 4,
+        "example": "com/twelvemonkeys/imageio/metadata/jpeg/JPEG.java",
+        "pathsSha256": "b1b921c66dd1cc592028dcd6b5c6ca12f048e4ed993b16c337f6f20896dd8eb8"
+      },
+      {
+        "sha256": "7a34f4a4f59149fdb55c7ac4ea1a1e3fb2191415c0d7c94de04d737ff030c43d",
+        "count": 24,
+        "example": "com/twelvemonkeys/imageio/metadata/AbstractDirectory.java",
+        "pathsSha256": "eefdb2cf47cdf80eb4da79e1c414e9bb3cf7858bdcd08920aa4fa2019b0883f2"
+      },
+      {
+        "sha256": "971acb189e25e6011f82a0c583b201ac56fa70655611e09652cc769c0947fba0",
+        "count": 2,
+        "example": "com/twelvemonkeys/imageio/metadata/psd/PSD.java",
+        "pathsSha256": "cf87d5482c46aafd9862cbf6c2ae0c676da7197919fe6dffe02c5c8e14426aaa"
+      },
+      {
+        "sha256": "9956e59d35f3ddf6cdbcb2031e67d4f9729bb721cbc13c623ee5baf03f4ae946",
+        "count": 1,
+        "example": "com/twelvemonkeys/imageio/metadata/tiff/Unknown.java",
+        "pathsSha256": "b24fb64ae8a76fc70b26c6f7e19697870bcd9210c99fc8af9d5e6c43295a45fb"
+      },
+      {
+        "sha256": "d191d445401454ba73105d9b1825e15bdcc419966a3a103892e447db799e7774",
+        "count": 1,
+        "example": "com/twelvemonkeys/imageio/metadata/tiff/TIFFWriter.java",
+        "pathsSha256": "2b2308f0aa9d9fe9aeb46b7f85e94d9a2a1eb12509ec9372b5eab6ca285a7290"
+      }
+    ]
+  },
+  "com.twelvemonkeys.imageio:imageio-webp:3.15.3": {
+    "source": "90047f07c90d9a36e08e2568dbac1213b967b02a467c9c5d313bd5fd56a1f1a3",
+    "comments": [
+      {
+        "sha256": "3bd4466c15569ff86f6ac0437325c372479edf1ca328f63d811920e486236379",
+        "count": 12,
+        "example": "com/twelvemonkeys/imageio/plugins/webp/GenericChunk.java",
+        "pathsSha256": "52e2be2667eb4b4944aa690e830dfd5204939e92a31ba950c2cd312f9935e973"
+      },
+      {
+        "sha256": "b46dbb9ead1232ead84c4f605083636dab518dfcb4e48d7e369eabf6f869de42",
+        "count": 11,
+        "example": "com/twelvemonkeys/imageio/plugins/webp/vp8/BoolDecoder.java",
+        "pathsSha256": "2a8ed98af4e68aee1a2710141cf7ec43f08eb8ab59a918854877914c446f7810"
+      },
+      {
+        "sha256": "d2165fb4d70f81d59525a2ed803ba5bb4cba39711615ddf41934556c057f4094",
+        "count": 8,
+        "example": "com/twelvemonkeys/imageio/plugins/webp/AlphaFiltering.java",
+        "pathsSha256": "487510d6dd70be46df9b712a2a9ac9104ce4b191e807302a840a5156232d439f"
+      },
+      {
+        "sha256": "edee9e12a11e7b857ebbad586e2015d834b68d159c2ab7682abe21ff68c217bf",
+        "count": 1,
+        "example": "com/twelvemonkeys/imageio/plugins/webp/LSBBitReader.java",
+        "pathsSha256": "a7008fd088ac05abd4431a195fc5b62f9da5cd3cd3a6393a739f238abc3ae6d6"
+      }
+    ]
+  },
+  "guru.nidi.com.kitfox:svgSalamander:1.1.3": {
+    "source": "432b0a01f3785c69f03299f47b2ec11e56b5ff76fd9cd8cc10b7d1b010d37610",
+    "comments": [
+      {
+        "sha256": "0793f359baf55336bd609d47539c85118c8e127aad308b4a58f96fd3d46ed46b",
+        "count": 1,
+        "example": "com/kitfox/svg/composite/AdobeComposite.java",
+        "pathsSha256": "8237478acfd0126d95e702e806d4b139ec81c63de217dca95c3c754f9179f878"
+      },
+      {
+        "sha256": "0a76666e5928d338f0b34619dac4242b2c59ab714c8d8857494af845c68d1cfd",
+        "count": 1,
+        "example": "com/kitfox/svg/app/beans/SVGIcon.java",
+        "pathsSha256": "ed5d5e63ad247fdbfa323f5e5d9106484d608ff9e7a55ae312cf6ff8fc9190de"
+      },
+      {
+        "sha256": "0caef6030bdbb0909de3472fc4b6855d9bcf4923b2a92866a3d85fcde2d02af4",
+        "count": 1,
+        "example": "com/kitfox/svg/app/PlayerThreadListener.java",
+        "pathsSha256": "9d24f78e6996398ee060aea5f066c5b09e956c9ce85bca39bbd4ec87101f41cb"
+      },
+      {
+        "sha256": "0d28a3f45df096967d5049f3a7b9e851b58a0025d95cb48581c6f69a00af2dae",
+        "count": 1,
+        "example": "com/kitfox/svg/Hkern.java",
+        "pathsSha256": "c2b1f913a7614865a9c1ad505e4716a5ddc9cf2e2b67c84d46320809fa65207e"
+      },
+      {
+        "sha256": "109fa26b5e5b1ed9c8e42281cd6219f9624eb228954c2ece208c9ce75453e337",
+        "count": 2,
+        "example": "com/kitfox/svg/util/FontSystem.java",
+        "pathsSha256": "add478a129edbd59f1b378d05840595e81594ee41de06595003ee2755a1d4e39"
+      },
+      {
+        "sha256": "120490a87c79202acc948d541f4cdd33dcdef57f34f693f02ff84dead6c6aea9",
+        "count": 3,
+        "example": "com/kitfox/svg/SVGElementException.java",
+        "pathsSha256": "049088177fe141d4b932fa4333159dea12902af28f33e1bd6f06eb71196083e3"
+      },
+      {
+        "sha256": "16199968b6b5fb634af0287c5e206fdaeb4c1cefe141839b01741dd5b695890e",
+        "count": 1,
+        "example": "com/kitfox/svg/animation/AnimationTimeEval.java",
+        "pathsSha256": "2440e733d155310bbe3d6c08ec1ecf5a052cbff23867f4a34f9c9d3893e17242"
+      },
+      {
+        "sha256": "17f7ba5d67a73b3b5fb946f23c567fc9f869338f485b99c2d34910e8a6b51138",
+        "count": 2,
+        "example": "com/kitfox/svg/app/SVGPlayer.java",
+        "pathsSha256": "421486991edd8f8ebbc30233320869c995a63fac500ef8730349d9b57e852ec5"
+      },
+      {
+        "sha256": "184878c9dfc40fd851e328e1a5f9e2fc3da333b6e13421fd5d244bb47fdea70a",
+        "count": 1,
+        "example": "com/kitfox/svg/animation/AnimateColorIface.java",
+        "pathsSha256": "00e2538f70dafda8d01f8b8a9f366d488cefb523ffb358516ed5006087b17cfc"
+      },
+      {
+        "sha256": "1b6c2f19c05ac71d471122f417f4b38256f30f8dc30567348c09f5994303332b",
+        "count": 1,
+        "example": "com/kitfox/svg/pathcmd/PathCommand.java",
+        "pathsSha256": "7c6e56e7cb60e8c85f9356f5de7ebf1148ef78630e7adfe942f0bd4064aee692"
+      },
+      {
+        "sha256": "1dc47a09a9f1d36afe6ca51881ebd3775dc6264f0776600724ae14ae65a0a44d",
+        "count": 1,
+        "example": "com/kitfox/svg/app/VersionDialog.java",
+        "pathsSha256": "08706dbb591dcf64d64ca41243d0e9abd1bd70287765b70ba59bfbd3e88d4ee8"
+      },
+      {
+        "sha256": "201fdda16ab977e6f6b0448c0bece4645a7072fbd9564e27b3aa1f8a6cbd3288",
+        "count": 3,
+        "example": "com/kitfox/svg/util/Base64Consts.java",
+        "pathsSha256": "f65f44590ebcbcf088e6c0c8cadefb839dbfad3293fb722081347ea6b9f66e39"
+      },
+      {
+        "sha256": "2c42613970e536a86b8e42fb545a6675de05ce723727f13ed2b1f986122b92a6",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/ColorTable.java",
+        "pathsSha256": "619280a36103b39eaa5548878f8d1c0a3e5f1fb971349072001d65fc68c10db6"
+      },
+      {
+        "sha256": "332a92d4a5d0a9ee0b40b0a03cff61dcd8c3acabc9405a477b32ab573c47b460",
+        "count": 3,
+        "example": "com/kitfox/svg/animation/TrackBase.java",
+        "pathsSha256": "1eb3f6d04404ef4cae27c9a66f8ae290f8293ec18ac497ba5c58b826e635bbf8"
+      },
+      {
+        "sha256": "347291dd6e5a6e76a7e7efc8bf26bf83c6c47b52c9355959e2c6a3b42a4291f0",
+        "count": 1,
+        "example": "com/kitfox/svg/app/beans/ProportionalLayoutPanel.java",
+        "pathsSha256": "f418fcb58f0452181ae163c5bf0e1586d1ebf4c27841d7cb3370c83a8b2e46ee"
+      },
+      {
+        "sha256": "3d85971ab6a179b35bd8c08bd05e6caea0b2ee0e722c4071e8ce5eeb8aaa6299",
+        "count": 3,
+        "example": "com/kitfox/svg/Marker.java",
+        "pathsSha256": "df02022a94e1ab4cd1c9e5e35ced2672435b535d45af5c2c822d48b8c1be5f24"
+      },
+      {
+        "sha256": "40f360d8affab50bad55f150ea4a2c429c01ab7fca4f530c484485f148e8681b",
+        "count": 2,
+        "example": "com/kitfox/svg/LinearGradient.java",
+        "pathsSha256": "0143e16cc072023d9337a4222fd2486592d679b45e1f317412c5045c45993269"
+      },
+      {
+        "sha256": "41485aa7ffb7c0cb6e6077c002dbf6f87667b8b359d76099f040e681768bf4e9",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/cpx/CPXConsts.java",
+        "pathsSha256": "bdcda7b16b48f345499a376be36f6f046e4e7a21aef16b5299418905a998aff3"
+      },
+      {
+        "sha256": "4172b80a037e86f89a9af0b52bd284a2c16d4a942eace93cc16ff151a4c90c2b",
+        "count": 1,
+        "example": "com/kitfox/svg/ShapeElement.java",
+        "pathsSha256": "4a31d93e6bd0e71f226469aa96f89e8d039d6ef329ae0029f4a4872a390c6bb4"
+      },
+      {
+        "sha256": "483d212b540aee9cbeb4dd182b03e3f6bea901099ed23f7d3068b4d734e8d72a",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGCache.java",
+        "pathsSha256": "abe1a47616995b189fa2329fce5b5ac9aa889d3de150350ca3ce3a4c0518c69c"
+      },
+      {
+        "sha256": "4b3e50d5ad4d10621ebdd1316cbf1b6194e2206ba40c6c63d27f0235c82c668e",
+        "count": 2,
+        "example": "com/kitfox/svg/pattern/PatternPaint.java",
+        "pathsSha256": "91e71cdf956e84d825521b5a13c4c9a307fc8bfce230200fba85ed232a6a484f"
+      },
+      {
+        "sha256": "4ba5e2d468ef52d05a7f0934681038992027c01a5d21c0eaeddddfbaacb74f7c",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGUniverse.java",
+        "pathsSha256": "8ccc663a326c00ee236fd04a0e2df4739ef50c52779e782bc3b3429f56a6b15a"
+      },
+      {
+        "sha256": "4c0454109e14f48b0d2110904086d64b4c64200786bec3e499c8022a3eb5aabd",
+        "count": 2,
+        "example": "com/kitfox/svg/Gradient.java",
+        "pathsSha256": "f979b21e10b426bcdd15be186f1842b2beb9673d7b4cdaadcd265a1a7e3fb870"
+      },
+      {
+        "sha256": "4f0ec3c166687f1bf80a0eae7efba3496524e44ba78c5c202d35a5cd9059ec98",
+        "count": 1,
+        "example": "com/kitfox/svg/app/ant/SVGToImageAntTask.java",
+        "pathsSha256": "3028a25aedafb347baf154f6da492389fa096545270fca5beaf3d6ad27306bf0"
+      },
+      {
+        "sha256": "553afc9cf4cf883983e2d9d5cb1d33fc68f8a0f7d94aea68323fd4af5845d31a",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGElement.java",
+        "pathsSha256": "456a7a89ec4df8f803774c682e091849a1c68016590e6beba9c18d5e275ae39d"
+      },
+      {
+        "sha256": "560434b3d51328aea8ea4b81f259da20d7d10c2e594867b9c11c5e5936f57b76",
+        "count": 1,
+        "example": "com/kitfox/svg/composite/AdobeCompositeContext.java",
+        "pathsSha256": "22b7b810685e9dfa9627a8413b2c69553989d908555ea82f3d3ab9f5761d96d3"
+      },
+      {
+        "sha256": "56c9991cdcee53378a8d4f3f74305c25ae95c7a6756c16ad7a91d30a2892df1a",
+        "count": 1,
+        "example": "com/kitfox/svg/animation/AnimationElement.java",
+        "pathsSha256": "22b70f474a458309c8e6d7027e0b555c244dd6b29e50803d9bba5015bfec7870"
+      },
+      {
+        "sha256": "572b179f6526ca42a642252fcf711f85818dd8edd48fcc25d9f1cece2cf8efcb",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGLoader.java",
+        "pathsSha256": "05cfc10aeb7a6245c667fb7908b394b1921d9f89283e3e79c803f1ab772b75a3"
+      },
+      {
+        "sha256": "5814566567b6f4891c21df7f8c61ffc2a55b2b7c58be294694c6415d40a0964f",
+        "count": 2,
+        "example": "com/kitfox/svg/xml/ReadableXMLElement.java",
+        "pathsSha256": "0a146e17632f80cfe5ae71715e2258b4bf2e1d1e4472738646e2470f3f02012f"
+      },
+      {
+        "sha256": "66e6d0c1651362bf05667fafdfb382750706b304f787085cb7bcc5ae66678ff8",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGLoaderHelper.java",
+        "pathsSha256": "00aa75ed96097079a92a307ef7d35a18da58e378a2e6003479cad043b2036c10"
+      },
+      {
+        "sha256": "68f6b1d0ea8e4374b75a9777140197fe708a1ea4f63f514f57f1007df3c8eb85",
+        "count": 4,
+        "example": "com/kitfox/svg/animation/TrackColor.java",
+        "pathsSha256": "96bae2765a2e93be45c76a571947d6c146a4fe43ba6f825754db6edb86e54369"
+      },
+      {
+        "sha256": "6b1f16d3c3c2883429c169c713f0d8f43069f3296ff1e8b8cb76b5384aba2ec6",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/cpx/CPXTest.java",
+        "pathsSha256": "536d21909f84ede02d03b7b3aa07f103ffa73fab90961378da6cf8b2a1a145cf"
+      },
+      {
+        "sha256": "71b9bac898c00467cfbbf0018dcf095dc7daca5919ef83896d8a5885340fc06b",
+        "count": 7,
+        "example": "com/kitfox/svg/FeDistantLight.java",
+        "pathsSha256": "8a9fe6a104ffc1129d654b0f906a0387f2b87ddfd0599d5120941aca50ee4ed9"
+      },
+      {
+        "sha256": "74fef44a99b2618c6e5c54a79af5097f3f73f0a42ced9fbb26a4a3d763d4a175",
+        "count": 1,
+        "example": "com/kitfox/svg/animation/TimeBase.java",
+        "pathsSha256": "e29330174d9a5e745c1a96eacecde2566f5c9668c2938ae526041ea7a286112b"
+      },
+      {
+        "sha256": "78d4d36d86ca4285ed424f0d0132f82c5ea4f7809be1316e736da77e36e4bbb9",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGDiagram.java",
+        "pathsSha256": "bca15f0192e39bd374431ddd84083aff6da0af8c7567a4e9a722e4881ec932ae"
+      },
+      {
+        "sha256": "793b78caca37eae0f43800f4772cfdd859a431efb38cc44e47796716103e7858",
+        "count": 2,
+        "example": "com/kitfox/svg/RenderableElement.java",
+        "pathsSha256": "dc2a6dcd781cd44b0fa46eb3726949926eeef324bf196eac8034c52bbe324b35"
+      },
+      {
+        "sha256": "7a0d9deaa59c4d85e6b0c5ba78b5cc993d02d186b61e3ed1e0fe32a5a64813bd",
+        "count": 8,
+        "example": "com/kitfox/svg/A.java",
+        "pathsSha256": "2ae7f3e1b0e55fd7ba83b85e5d85a32ab45962bd974952b4e003bd3e8a0769b5"
+      },
+      {
+        "sha256": "7de6f5fb8e5caf12e4815f63a15d0630cc5d6ffba01ba1b0f67705df8b9f89d4",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/NumberWithUnits.java",
+        "pathsSha256": "7af2846d76d77141f34133e643f0c1806ed3ab56233bfcf243760084da2251b7"
+      },
+      {
+        "sha256": "87058b7ff62b4c813bfe9d6e21a49372bab3ef1779b25f102b56d95679c0575d",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/XMLParseUtil.java",
+        "pathsSha256": "81bc354fe7f9c7c467e098aab6b91e997fb732c20c0149af0aeb85cdd90e03a4"
+      },
+      {
+        "sha256": "8e61cedb6db00f5a38a8824da9fb978d86173f30b58c48f321000d897f4c5cf9",
+        "count": 1,
+        "example": "com/kitfox/svg/app/PlayerThread.java",
+        "pathsSha256": "4da874ed91e01211c9cf6eb0dd8a3ade15459103e72afd944db717425dc3ae95"
+      },
+      {
+        "sha256": "8fe692efafdff597be3e3f4532c0ecc191b89a40cc755e9e4d211cddda3f9c97",
+        "count": 1,
+        "example": "com/kitfox/svg/app/beans/SVGPanel.java",
+        "pathsSha256": "f83fa8cbb9382f083e74144106dfd08a438d171e26830aff74ddce6b8cecac0f"
+      },
+      {
+        "sha256": "9776c5fc425e6f779e399f32d020c950e4c46529fe8f003a92c52f1327d5200e",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGDisplayPanel.java",
+        "pathsSha256": "7691eef3e9bc44d0fb3f63ae5f3c4e66b4d529d149a02205e0d824fa15c11620"
+      },
+      {
+        "sha256": "9a080f088fe6fe78ae6ed1a100bfafaa6fd56c23533ffa6d73f83b5b02907bb3",
+        "count": 5,
+        "example": "com/kitfox/svg/animation/TimeCompound.java",
+        "pathsSha256": "00436f96234c9c8ef895db98ac142b82ce8d1b9447e1f689abb5280f3859ee3b"
+      },
+      {
+        "sha256": "9dc6c9f4465151f9c42c4037c506caa2d061c5ab17d924109d278bf12cec0a2f",
+        "count": 6,
+        "example": "com/kitfox/svg/animation/Animate.java",
+        "pathsSha256": "0ef0a2a6566e891dbe68c499b9c337b3f0d2cad1523a8923950932a5b950bdd2"
+      },
+      {
+        "sha256": "9e4bfc6894ec37ecd8ad10f2ac2b830b8513cf9552541bd0f67564042844538b",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/StyleAttribute.java",
+        "pathsSha256": "5dba970b0d257ec262310a05d05d85ae1d0ce2b4a635f6eed9da1970a15749a5"
+      },
+      {
+        "sha256": "a44701232a53bd6fd3cdc87ee771da0442c6a85d70fc0e356538b2ec5880546b",
+        "count": 5,
+        "example": "com/kitfox/svg/Font.java",
+        "pathsSha256": "fa264184dec227d7235dc2a1d6e5e4f560d25a39a6d227f71ed40eb298e31e9e"
+      },
+      {
+        "sha256": "a5666f7bd792f7ab254688c5d28b0072b88d28a5219725b61f2ff27f4c56e8b2",
+        "count": 7,
+        "example": "com/kitfox/svg/Circle.java",
+        "pathsSha256": "909e1a611732f92c869ec5d8c4542482668241d5d624bc0304b473520a52479a"
+      },
+      {
+        "sha256": "ac54364392f5baf07f1025f9ec17a51125469b7310496120804ea175aa7a8098",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/cpx/CPXInputStream.java",
+        "pathsSha256": "aed7ff77ff58606860e9b85e1a71b5b61595ad0abc1019bad39d0ad4935addad"
+      },
+      {
+        "sha256": "b213b2f17710fb5fcd392ba7c82de3fbfce4b45905424aa957740390701efeb3",
+        "count": 1,
+        "example": "com/kitfox/svg/app/MainFrame.java",
+        "pathsSha256": "6c16582754eab4094b4baa0cf0755453ef42a779183971c2169aab24582dcda6"
+      },
+      {
+        "sha256": "bcc005a03a17804affe967c678773787bba88806b6f86708c47d2d6446a87ace",
+        "count": 1,
+        "example": "com/kitfox/svg/animation/Bezier.java",
+        "pathsSha256": "593d202472c25a9748122fd1e2da3adc8a0442dd2986185490ab268740369bb0"
+      },
+      {
+        "sha256": "c4b1d6a3f31e62d0761daaed9a663e23675a0afae3418265a19e013b8f9bcc4c",
+        "count": 4,
+        "example": "com/kitfox/svg/Desc.java",
+        "pathsSha256": "d92ea75f9a7b3f8ebacf745848a9aca9fbbdfe9e7eb8174cf4f115890df8279b"
+      },
+      {
+        "sha256": "c5d273c3893f3ee55c630603c350db2e69f092a177303f1fb14366ec85d220d3",
+        "count": 1,
+        "example": "com/kitfox/svg/RadialGradient.java",
+        "pathsSha256": "ad2fd8627b1551f8970c4fc7136e8306a535c45a1d986e9da1b107c3299a0247"
+      },
+      {
+        "sha256": "c72e13dbf1a669aed55043cf51cedab306299a10dc5d5ee8b692a9fad590700a",
+        "count": 1,
+        "example": "com/kitfox/svg/xml/cpx/CPXOutputStream.java",
+        "pathsSha256": "1364bc8b8cedca3821c7320a5329e3eac4b80dd576c6829ccea8ab249cb97b64"
+      },
+      {
+        "sha256": "c822ca05e907c0180a57c662660d0a52d5a0957353fa2aa906071cb7514118a4",
+        "count": 10,
+        "example": "com/kitfox/svg/pathcmd/Arc.java",
+        "pathsSha256": "7220db0d2de493f40a93da4a1efd9cf5f26f98e796c64109f17408fb364a31a6"
+      },
+      {
+        "sha256": "d02c575876bf3fdc87f5c2b3aa94e8b7286fa9aa0011732c8ca5f703f9383f2b",
+        "count": 1,
+        "example": "com/kitfox/svg/app/PlayerDialog.java",
+        "pathsSha256": "f276e6b52b4cfb8598ffab5bd49b2420c43af287c0aa1e23acc80cbc59e9c33e"
+      },
+      {
+        "sha256": "d1d27b21eb96a099e3a5faa2df47e2f5426cd054db0176cd09a0816b86bda527",
+        "count": 1,
+        "example": "com/kitfox/svg/SVGRoot.java",
+        "pathsSha256": "7dda6b9f6016de33614d5f8b2aa960ff2d6d06f1a72bd6297146ea8cd59523fd"
+      },
+      {
+        "sha256": "d6bb5d3f52a7c32717f86f25edf971291e5024e585f655a2b585f9a419e424ba",
+        "count": 1,
+        "example": "com/kitfox/svg/package-info.java",
+        "pathsSha256": "d7d06dc0f878393567b9126cf585e5204aa6e886358140e9848c6bc62406173c"
+      },
+      {
+        "sha256": "d8e687ef9a4b105d50fe92afcd48af0ae77db88fa9bf16827990b5ebac604b4e",
+        "count": 1,
+        "example": "com/kitfox/svg/pathcmd/BuildHistory.java",
+        "pathsSha256": "8f4b60cce22f44e3bf9561239041f23d2e511cc026f2ff80c32ddcc7fd6d75b0"
+      },
+      {
+        "sha256": "f0fd9b2525ca21094baaeb2bf18cab286527df3f1d70f299e6ee393fd28b13e1",
+        "count": 1,
+        "example": "com/kitfox/svg/pathcmd/PathUtil.java",
+        "pathsSha256": "0df6d0d8d11d3529eac25288cd08c5ea4ff4926a5d5a60397648617a73dc865a"
+      },
+      {
+        "sha256": "f264d69ca4d6e26508d8b034f7e7f70e0eab697414cde7ca33caa8a7acd3707b",
+        "count": 1,
+        "example": "com/kitfox/svg/animation/AnimateXform.java",
+        "pathsSha256": "7fe0b7b09066631e0c788f9db12eb512c2f499210b60a8228351d918ada1e69d"
+      }
+    ]
+  },
+  "guru.nidi:graphviz-java:0.18.1": {
+    "source": "17e280da606ce5986f49f7f147c39a55c7619eb1e84124c3f5b18c68ef8badd6",
+    "comments": [
+      {
+        "sha256": "5aee8b52664a97d7d63304d73e7ce2d64a9c8111152e831179327d142cac3d86",
+        "count": 1,
+        "example": "guru/nidi/graphviz/engine/Options.java",
+        "pathsSha256": "b469c7f6fee712aa3acd5df9a5194dc78395ea4bef6255c2ea0d661b12477ea8"
+      },
+      {
+        "sha256": "7b2a009a738e8a3a0ab645810728453b529c9c2e95dc638e6cbe27f4c35644ea",
+        "count": 130,
+        "example": "guru/nidi/graphviz/NonnullApi.java",
+        "pathsSha256": "3add29ec08c33e3403d7ac7bafe4a9706f1d2b1a5ac7e0062d3072590e4b7b79"
+      }
+    ]
+  },
+  "hu.kazocsaba:image-viewer:1.2.3": {
+    "source": "235bf76ff8aaa423edf8dfdb9cf8c1a46abb621d697a5694d0ba38f3f6408c57",
+    "comments": []
+  },
+  "io.get-coursier.jniutils:windows-jni-utils:0.5.0": {
+    "source": "0c8863f76c372fb6dd9cb0c10a75b2c6ded4809ebca22db070a12c48b0248595",
+    "comments": []
+  },
+  "io.get-coursier.util:directories-jni:0.2.0": {
+    "source": "a2b0d4407e2bef348760c89d55ce8946a83cbefbcd671268238bb2aab3439e3c",
+    "comments": []
+  },
+  "io.get-coursier.util:directories:0.2.0": {
+    "source": "d4567041f0d020f65f1661af106f7b19d261f5571ca9968143d89e422e814819",
+    "comments": []
+  },
+  "io.github.skylot:jdwp:2.0.0": {
+    "source": "ad7029912aa5bab7a3f1112db1a72a1d38b27ca07ff958d38f8e367ec8a43068",
+    "comments": []
+  },
+  "io.github.skylot:raung-common:0.1.1": {
+    "source": "5f7049537b41be33dbfa36590f2ecf3aeefbb9d33e61b3786047ef257b5b50e1",
+    "comments": []
+  },
+  "io.github.skylot:raung-disasm:0.1.1": {
+    "source": "46d75a8edb9c0ca65483d48170955db8d4a88049580fe0f9ff65d7b0939f32ee",
+    "comments": []
+  },
+  "javax.inject:javax.inject:1": {
+    "source": "c4b87ee2911c139c3daf498a781967f1eb2e75bc1a8529a2e7b328a15d0e433e",
+    "comments": [
+      {
+        "sha256": "4c2ca4f32accf793cb748ed69b4cfb4d95e61c442b11a61c3d7e8b71790b3194",
+        "count": 7,
+        "example": "javax/inject/Inject.java",
+        "pathsSha256": "9c2a9176fda18f31491b9bebd0a3fd4d5be9c15bfa18e6cf0f62157af262ad7d"
+      }
+    ]
+  },
+  "net.arnx:nashorn-promise:0.1.1": {
+    "source": "5b79e2209ee82a800e0b5d193cdd1d2e115c768e95f6205b131c2f6f0f00da57",
+    "comments": []
+  },
+  "org.antlr:ST4:4.0.8": {
+    "source": "3ef0657835d918c2c2e982f917144ad29f528ba474565b1bc8191ee5fb6cdf1b",
+    "comments": [
+      {
+        "sha256": "385d628dfc4f0837104c9b34cc44df261c468099489c91177b868fe292b4ee15",
+        "count": 59,
+        "example": "org/stringtemplate/v4/AttributeRenderer.java",
+        "pathsSha256": "69f8b1eac3c909028b90d180a8eb5fe3bf8714ad96598bdc09a2ea63c261bfe0"
+      },
+      {
+        "sha256": "3c1a57582aed92d24592caa12a29e678446ee0a487a630a4ac2e0e3607f4d44c",
+        "count": 2,
+        "example": "org/stringtemplate/v4/misc/AmbiguousMatchException.java",
+        "pathsSha256": "5c6dac8e428bcb376d7480b5a84be2b0c7ca054242c55fbbf3cd3fae39311784"
+      }
+    ]
+  },
+  "org.antlr:antlr-runtime:3.5.2": {
+    "source": "3a8fde6cabadd1f6c6dcddc92edbe17501448e0553fee893cfc62becce57531a",
+    "comments": [
+      {
+        "sha256": "ccf12a6ca8aa532d9618cc137b78553bbaca06fea6d53b652902f073c857f5c7",
+        "count": 1,
+        "example": "org/antlr/runtime/tree/PositionTrackingStream.java",
+        "pathsSha256": "01c1e6cffdb5c54b3514bc4223e3e241b9e9d707cb6d37b410fbcddd4b244ab1"
+      },
+      {
+        "sha256": "ea6dc4084f30e24c67c3a14a4e26e7aa2145c00ce2b9186b374b7adaed4d1611",
+        "count": 85,
+        "example": "org/antlr/runtime/ANTLRFileStream.java",
+        "pathsSha256": "61236f0bca1bf2939c8aab713402f91dce4510f6b686334a16629f17f378a7a6"
+      }
+    ]
+  },
+  "org.antlr:antlr:3.5.2": {
+    "source": "e28deef40b740401f7d7075de24ff95451bdd7a9bace3e98a1389bfd8a154d34",
+    "comments": [
+      {
+        "sha256": "20d005d5d6ed200945dcd13b788507e2513f6b1af6037b824a8752c4ccc70658",
+        "count": 1,
+        "example": "org/antlr/codegen/RubyTarget.java",
+        "pathsSha256": "7f8050016e4b660007d01ea8811f9275018be6c6073e5e3c42820f9bfcbbccaf"
+      },
+      {
+        "sha256": "50c52ae5928a5dcc267d65c261d6bd7a030b53f68ab4a91e4c328a752adba601",
+        "count": 1,
+        "example": "org/antlr/tool/ToolSTGroupFile.java",
+        "pathsSha256": "37483039a1ee53df5243453ef84978283e6a69c710801c122d4f49f27bda16a0"
+      },
+      {
+        "sha256": "74728a12d5974d6834181d40a7298030b8b007dabf7156d01e20d83d3ccec052",
+        "count": 1,
+        "example": "org/antlr/codegen/ObjCTarget.java",
+        "pathsSha256": "3c26a59f644f10c8e955ce3f1e06770202a2683d8b9058ceef2435a81b63dd62"
+      },
+      {
+        "sha256": "7ae2bda92e5764a8523da4816ccd5a8e69e0b34a59b6e75ed5cda38c7000cdad",
+        "count": 87,
+        "example": "org/antlr/Tool.java",
+        "pathsSha256": "f851efc375ae9ecb73ee1188287aac450ba89bf5e2f219bdb46d31f3c3fc68f0"
+      },
+      {
+        "sha256": "f29d56eb5bca8cde2bb687d260080bc0e9e7451a22db4aeb88a574ea868bc032",
+        "count": 1,
+        "example": "org/antlr/codegen/CSharp3Target.java",
+        "pathsSha256": "518c3eba33096e871561ab38e9577f8c8cfce9dc18fe6f71a975616647a49818"
+      }
+    ]
+  },
+  "org.antlr:stringtemplate:3.2.1": {
+    "source": "e89759cae39bbad890c3afc94895c335556a973fea8577351d8e2da28dcfbd03",
+    "comments": [
+      {
+        "sha256": "1bdde25a77ad745061c64833b04c3c15fedf8cc6b9bed070118609a654ec7f50",
+        "count": 16,
+        "example": "org/antlr/stringtemplate/language/ActionEvaluator.java",
+        "pathsSha256": "5d7145223b4536a0e025672295b4578b80651b0b3e9b01f02ae423a787dc18dc"
+      },
+      {
+        "sha256": "60f342f23155cbcf6c9ba66e264e311c9d5829e6509b6264e898c14057941992",
+        "count": 3,
+        "example": "org/antlr/stringtemplate/misc/JTreeStringTemplateModel.java",
+        "pathsSha256": "772ea4c7d96e860ee9b1f861933132d41f29ed66459a9bf27f49de477f1a8fd1"
+      },
+      {
+        "sha256": "afd10b9863fd4232482b0ba5b0184d90430b0091939afeab1684244c7bda7090",
+        "count": 15,
+        "example": "org/antlr/stringtemplate/AttributeRenderer.java",
+        "pathsSha256": "476852fa93b0e656e65f3343affffdc4c727f5157997462a11b71352f48e6dd2"
+      }
+    ]
+  },
+  "org.drjekyll:fontchooser:3.1.0": {
+    "source": "6cf88d431581f84e97838d12d1c4fc2bb106421cc71290a26230d5c8c5319d87",
+    "comments": [
+      {
+        "sha256": "feb87b81350fb61899acabde22d47e6262a90d1de53bda01f3ca5564c325d4df",
+        "count": 4,
+        "example": "org/drjekyll/fontchooser/FontChooser.java",
+        "pathsSha256": "d576f4c75da08a2d8cf627263a0f7acacc78ef21cc0700ab87111a35e79bec85"
+      }
+    ]
+  },
+  "org.exbin.auxiliary:binary_data-array:0.2.2": {
+    "source": "0e1ef247d3610d47bf7163e122dc1aa698f616276ce3c6a0f0b4fdc008d51f75",
+    "comments": [
+      {
+        "sha256": "fc0aed133f90e37ddab8e19aecd86f674d086f183f6701f597aef17bc45298e4",
+        "count": 5,
+        "example": "org/exbin/auxiliary/binary_data/array/ByteArrayData.java",
+        "pathsSha256": "18cb746b1e84ee38f271e9a857e39187b15c916d05149ec84517633a21249836"
+      }
+    ]
+  },
+  "org.exbin.auxiliary:binary_data:0.2.2": {
+    "source": "00f6fa4135b210a28cbf221dd9ebade583eae774690eba48c4c8ab73762094a5",
+    "comments": [
+      {
+        "sha256": "fc0aed133f90e37ddab8e19aecd86f674d086f183f6701f597aef17bc45298e4",
+        "count": 15,
+        "example": "org/exbin/auxiliary/binary_data/BinaryData.java",
+        "pathsSha256": "9de374e021c6bd7c81c3420e95d132de1bd8f10373c8c15ac431e49a563f9cca"
+      }
+    ]
+  },
+  "org.exbin.bined:bined-core:0.2.2": {
+    "source": "dc57e9ef5dfc7bae59a742f5ec0c04e7f99d6b033853b4e3d497ebf6bcbc4e0a",
+    "comments": [
+      {
+        "sha256": "fc0aed133f90e37ddab8e19aecd86f674d086f183f6701f597aef17bc45298e4",
+        "count": 61,
+        "example": "org/exbin/bined/CaretOverlapMode.java",
+        "pathsSha256": "63026211a5199240fef4294a4596c417df0d6c022c2161abe57b4305d698a0bd"
+      }
+    ]
+  },
+  "org.exbin.bined:bined-highlight-swing:0.2.2": {
+    "source": "76d6a9adbe9da62d2aafd8927f2abe5419dd0591157bfac0481c13817595d8f2",
+    "comments": [
+      {
+        "sha256": "fc0aed133f90e37ddab8e19aecd86f674d086f183f6701f597aef17bc45298e4",
+        "count": 10,
+        "example": "org/exbin/bined/highlight/swing/NonAsciiCodeAreaColorAssessor.java",
+        "pathsSha256": "a0196eb6eda5172d206323bc7a6b3d34988029dbcf7fbc29bb22344399421aa5"
+      }
+    ]
+  },
+  "org.exbin.bined:bined-section:0.2.2": {
+    "source": "40e970971078f94c7b81df15c7a256f953bb7091e99675516e7e27c76a076535",
+    "comments": [
+      {
+        "sha256": "fc0aed133f90e37ddab8e19aecd86f674d086f183f6701f597aef17bc45298e4",
+        "count": 15,
+        "example": "org/exbin/bined/section/SectionCodeAreaDecoration.java",
+        "pathsSha256": "47332e5d2d0ce34061744b9626854afa26e33e5fa5c7edc378bf2ff445e0e96a"
+      }
+    ]
+  },
+  "org.exbin.bined:bined-swing-section:0.2.2": {
+    "source": "55bd5d772f06da3efad7dc23496e7a87defc39c4fdcb54d887e258d1927340f7",
+    "comments": [
+      {
+        "sha256": "fc0aed133f90e37ddab8e19aecd86f674d086f183f6701f597aef17bc45298e4",
+        "count": 25,
+        "example": "org/exbin/bined/swing/section/SectCodeArea.java",
+        "pathsSha256": "035346c5f61e788a2634d68e5c022bfe7507cf5d253caab542714ece7eb6b799"
+      }
+    ]
+  },
+  "org.exbin.bined:bined-swing:0.2.2": {
+    "source": "88f009129e938308a17fc2f1b23a8a0c0349c9faae16f326f85b4964292617cf",
+    "comments": [
+      {
+        "sha256": "fc0aed133f90e37ddab8e19aecd86f674d086f183f6701f597aef17bc45298e4",
+        "count": 31,
+        "example": "org/exbin/bined/swing/CodeAreaCharAssessor.java",
+        "pathsSha256": "07532a98033e73051cbf9d0bafff0bd6e7d1ec104d1a6a672f22f2249f2b19f0"
+      }
+    ]
+  },
+  "org.jcommander:jcommander:2.0": {
+    "source": "97a1e7028f8088cdbfa42322abe4d9255b4fb17f0c2ecde0ebf51a51e84badfd",
+    "comments": [
+      {
+        "sha256": "2da03cba63b0a7b68c7303e90185aa838d08dbb8635c9de0cc1136555a6f2761",
+        "count": 5,
+        "example": "com/beust/jcommander/IParameterValidator.java",
+        "pathsSha256": "1607f4103afbb17855802300fc24db5c50b2cc726fbdac502e6396e106f04cd3"
+      },
+      {
+        "sha256": "4111e29ef7241304d5c997567b02e605b731d46136fa8897bb682e1311296517",
+        "count": 4,
+        "example": "com/beust/jcommander/DefaultUsageFormatter.java",
+        "pathsSha256": "ff79143d754cb4e5ca1e6472c49fef064632038f7516ba9a4b9a3b9282e9a5f1"
+      },
+      {
+        "sha256": "5052041f52b208c63df3822d097a3475d09ae7f41939e8e2dd6b924fc6e03b08",
+        "count": 1,
+        "example": "com/beust/jcommander/defaultprovider/EnvironmentVariableDefaultProvider.java",
+        "pathsSha256": "b6dd258f82980992f89c98ee64cf2d5965f80e54870bb31de27ed73a842b3bd6"
+      },
+      {
+        "sha256": "62ed5faf66fca76b240595d04aee063724ea7868b8b192b7e8d0a1d5013584fd",
+        "count": 33,
+        "example": "com/beust/jcommander/IDefaultProvider.java",
+        "pathsSha256": "ce1d8b3590d17b28ecd1969327ec529c27e9d816b6e7c3b98ee5badd2e6d0d88"
+      },
+      {
+        "sha256": "98cab6e1ac00bd5c2ff1a209968aa3859c92eb47f1ea7e8b26373c8c4852cbed",
+        "count": 1,
+        "example": "com/beust/jcommander/IMainParameter.java",
+        "pathsSha256": "2188e8df6c11b081da85df8a4f29b2653102e80a868468d4f9073858b9731ba3"
+      }
+    ]
+  },
+  "org.jetbrains:annotations:13.0": {
+    "source": "42a5e144b8e81d50d6913d1007b695e62e614705268d8cf9f13dbdc478c2c68e",
+    "comments": [
+      {
+        "sha256": "66a7ebb57fb18ce77b56a7dd5e1722160be3a3ff0eedbeb77596e5920116b7b2",
+        "count": 6,
+        "example": "org/intellij/lang/annotations/Identifier.java",
+        "pathsSha256": "7e577ca07a7ddffc04ed8f454f09bd8d40639c6f5bbb3eb38ce0d4c802e0f8ca"
+      },
+      {
+        "sha256": "8f001aa9db4116b5bb12d408d48ecc37e1e6bf76d852d50c9052491a0d60f9aa",
+        "count": 4,
+        "example": "org/jetbrains/annotations/Nls.java",
+        "pathsSha256": "dba31001ce66d7475691c62ad6c890d239062b5a9db3a131a4dbac9767eac29d"
+      },
+      {
+        "sha256": "cd14ea844553a1b68fe4f38e9985563215191e30ffb8839e1f8884572ab53800",
+        "count": 2,
+        "example": "org/intellij/lang/annotations/Flow.java",
+        "pathsSha256": "8e6d512ca200fb7b3f9d4aad7639d2f1cef90fafde9042002eb1747f65a6a8d3"
+      },
+      {
+        "sha256": "cd45fb5a7bc9736f9ca93a4d6559d39448f91ba77460f7d386a8219b16eafcca",
+        "count": 4,
+        "example": "org/intellij/lang/annotations/JdkConstants.java",
+        "pathsSha256": "be319a03b3aa22fcfa510d213141c44e7af3c2043614f4df01435a34b06414b6"
+      }
+    ]
+  },
+  "org.ow2.asm:asm:9.11.1": {
+    "source": "3cfc56ad047260d8ccff50cd55af8922a9c9e2b0439c6eba801dbfaf0870a3ae",
+    "comments": [
+      {
+        "sha256": "49c39a7f275e65809f3ff330e1ce69d3e7f3c5cace5a15e33c8847b347700e20",
+        "count": 1,
+        "example": "org/objectweb/asm/signature/SignatureVisitor.java",
+        "pathsSha256": "d47ded5c21b8ef139f93eb19dc78acb76e6ecb80a31ad633f8872ccf1c79c779"
+      },
+      {
+        "sha256": "bc7733295d206b9fc8f5caee3db21e563a3176f60af97153cce588cd1ad9f97d",
+        "count": 35,
+        "example": "org/objectweb/asm/AnnotationVisitor.java",
+        "pathsSha256": "5b19477eb9a3c6dc96a8b4d01d099ea16d1cb38fe33a78739e46fee09a9352cf"
+      }
+    ]
+  },
+  "org.reactivestreams:reactive-streams:1.0.4": {
+    "source": "5a7a36ae9536698c434ebe119feb374d721210fee68eb821a37ef3859b64b708",
+    "comments": [
+      {
+        "sha256": "734ec7638f60eea1e2fce8fb51a94a10f42702a526768eefdeb4bea83c31cd3d",
+        "count": 5,
+        "example": "org/reactivestreams/FlowAdapters.java",
+        "pathsSha256": "075fda8eeb2393f85b5cc700eab1d42315870a27e31ff245f76e454e08b5c05d"
+      }
+    ]
+  },
+  "org.slf4j:jcl-over-slf4j:1.7.30": {
+    "source": "e746bd5e537c8ceeb0c815a4edbaa4169444f74e658038e1966d8a3596eb8d05",
+    "comments": [
+      {
+        "sha256": "56f0bff3c67313d3debeecfbd53a4e9cfd0160252f7747bf3fb4761e9a98069d",
+        "count": 8,
+        "example": "org/apache/commons/logging/Log.java",
+        "pathsSha256": "a2daaf8f1770c2ba1a643c8caac75c5c2e324c0538145250ca38d043351991dd"
+      }
+    ]
+  },
+  "org.slf4j:jul-to-slf4j:1.7.30": {
+    "source": "27f2004c22deb54eca903490ea79d8feea56146430f5fd5be7c39b1a9f488796",
+    "comments": [
+      {
+        "sha256": "c732ac630c30cc6ce1cbbd9ac5d64b93dcc0f4266968aff2d14e43df3966f9a8",
+        "count": 1,
+        "example": "org/slf4j/bridge/SLF4JBridgeHandler.java",
+        "pathsSha256": "70538a7a058db968f9d162c1e590a3033338cdbe7db33945c9b6ea805d3a21a3"
+      }
+    ]
+  }
+}

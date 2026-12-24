@@ -171,11 +171,16 @@ python -I packaging/audit-jadx-rebuild.py --root target/jadx/lib --source target
 ```sh
 python -I packaging/audit-jadx-fallbacks.py --export target/jadx-notices
 python -I packaging/audit-jadx-upstream.py --export target/jadx-notices
+python -I packaging/audit-jadx-headers.py --export target/jadx-notices
 python -I packaging/jadx-notices.py --build target/jadx.zip target/jadx-notices
 python -I packaging/jadx-notices.py
 ```
 
-Для регенерации начните с новой выгрузки `audit-jadx.py --export`. Первые две команды добавляют материалы ANTLR и файлы лицензий из восьми репозиториев. Третья собирает файл из выгрузки и ZIP. Последняя проверяет его без сети. Сохранены исходные байты 51 уникального текста. Все совпадающие источники перечислены в заголовках. Включены два текста из ZIP и все 54 записи из ведомости, а также LICENSE.txt из дистрибутива ANTLR 2.7.7. У 55 артефактов поиск по имени не выявил файлов уведомлений. Для них требуется отдельная проверка исходных репозиториев и условий распространения.
+Для регенерации начните с новой выгрузки `audit-jadx.py --export`. Первые две команды добавляют материалы ANTLR и файлы лицензий из восьми репозиториев. Третья извлекает комментарии из закреплённых архивов Maven. Четвёртая собирает файл из выгрузки и ZIP. Последняя проверяет его без сети. Сохранены исходные байты 273 уникальных текстов, включая 222 текста из комментариев. Включены два текста из ZIP и все 54 записи из ведомости, а также LICENSE.txt из дистрибутива ANTLR 2.7.7. У 55 артефактов поиск по имени не выявил файлов уведомлений. Для них требуется отдельная проверка исходных репозиториев и условий распространения.
+
+[Аудит комментариев](../packaging/audit-jadx-headers.py) сверяет SHA-256 и содержимое 53 доступных исходных JAR с [ведомостью Maven](DEX-JADX-SOURCES.json). Он читает начальные комментарии Java, Kotlin и Scala с маркерами авторства, лицензий и общественного достояния. Из девяти файлов с дополнительными вхождениями copyright в теле исходника учтены пять уведомлений в Guava, Kotlin и graphviz-java. Остальные четыре вхождения относятся к полям метаданных или символу ©. Новый неизвестный маркер авторства вне заголовка прерывает сборку ведомости.
+
+[Ведомость комментариев](DEX-JADX-HEADERS.json) связывает 4 206 вхождений в 45 архивах с хешами исходных комментариев. Для каждой группы указаны количество, пример пути и SHA-256 списка путей в порядке обхода, разделённых LF без завершающего перевода строки. Чтобы воспроизвести без сети, добавьте к третьей команде `--cache <папка>` с исходными JAR вида `group_artifact_version-sources.jar`. Для проверки существующего отчёта параметр `--write` не нужен. Поиск по комментариям не охватывает все возможные форматы уведомлений, сопутствующие ресурсы, нативные библиотеки или отдельные условия распространения. Расхождение в описаниях ANTLR 2.7.7 остаётся открытым.
 
 [Ведомость исходных репозиториев](DEX-JADX-UPSTREAM.json) фиксирует ревизии и SHA-256 восьми файлов лицензий для десяти архивов без маркеров. [Проверка](../packaging/audit-jadx-upstream.py) сверяет имя файла и SHA-256 исходного кода. Совпали 127 из 129 файлов. Для `windows-jni-utils:0.5.0` в сценариях сборки найдены ссылки на генерацию [DllName.java](https://github.com/coursier/jni-utils/blob/4857a5763db0bf267187ef5b8cc6e7941add274f/mill-build/src/jniutilsbuild/settings.scala) и [DefaultNativeApi.java](https://github.com/coursier/jni-utils/blob/4857a5763db0bf267187ef5b8cc6e7941add274f/mill-build/src/jniutilsbuild/nativeApi.scala). Воспроизводимость этих файлов не проверена. Для nashorn-promise использована ревизия с совпадающим кодом и версией 0.1.1 в Gradle. Тег выпуска не подтверждён.
 
@@ -184,6 +189,8 @@ python -I packaging/jadx-notices.py
 ### Rebuild and notice file
 
 The independent Windows build reproduced the entire JAR byte for byte. The verifier also checks 1,824 compiler outputs and the service registrations for 11 plugins against the pinned source. The build executes Gradle scripts. The comparison does not exercise plugin behavior.
+
+The notice file includes 222 distinct comments from 45 Maven source archives. The [source inventory](DEX-JADX-HEADERS.json) records per-artifact counts, example paths and hashes. The extraction checks all 53 available source JARs, covering leading Java, Kotlin and Scala comments and five reviewed internal notices. This does not establish complete licensing coverage for resources, native code or upstream repositories.
 
 Run `jadx_setup` again to add the notice file to an existing installation. A verified JAR is reused. The UI, CLI and MCP report the path and SHA-256. The file preserves the two release texts and all 54 detected dependency notices, including the 22 with no exact match in the merged JAR. For 55 artifacts, the filename scan found no notice files. See the source scan below for the follow-up. The [pinned upstream trees](DEX-JADX-UPSTREAM.json) supply eight license files for ten artifacts without source markers. File names and hashes matched for 127 of 129 sources. Two Windows JNI files have generator references only. The nashorn-promise revision matches the version and source, without a verified release tag. Distribution terms remain under review.
 

@@ -35,6 +35,11 @@ def index():
         for coordinate in row["coordinates"]:
             groups.setdefault(digest, []).append(
                 (coordinate + " / upstream / " + url, "upstream/" + digest + ".txt"))
+    headers = runpy.run_path(str(Path(__file__).with_name("audit-jadx-headers.py")))
+    for coord, entry in headers["pins"]():
+        digest = entry["sha256"]
+        label = f'{coord} / source comment ({entry["count"]} occurrences) / {entry["example"]}'
+        groups.setdefault(digest, []).append((label, "headers/" + digest + ".txt"))
     return groups
 
 
@@ -73,8 +78,9 @@ def check(data):
         header = heading(digest, entries)
         if stream.read(len(header)) != header:
             raise ValueError("Notice index")
-        size = int(stream.readline(10))
-        if not 0 < size <= 1 << 20 or sha256(stream.read(size)).hexdigest() != digest:
+        raw_size = stream.readline(10)
+        size = int(raw_size)
+        if raw_size != f"{size}\n".encode() or not 0 < size <= 1 << 20 or sha256(stream.read(size)).hexdigest() != digest:
             raise ValueError("Notice contents")
         if stream.read(1) != b"\n":
             raise ValueError("Notice delimiter")
