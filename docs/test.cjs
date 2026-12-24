@@ -138,6 +138,11 @@ const { chromium } = require("playwright-core"),
             }
             if (cmd === "run" && a.job.kind === window.pauseJob)
               await new Promise((resolve) => (window.resumeJob = resolve));
+            if (cmd === "run" && a.job.kind === "Probe" && window.restoreFixture) {
+              if (a.job.op !== "verify_apk" || a.job.archive !== "123")
+                throw Error("Unexpected APK operation " + a.job.op);
+              return window.restoreFixture;
+            }
             if (cmd === "mcp_reply") {
               window.lastReply = a;
               return;
@@ -1911,8 +1916,36 @@ const { chromium } = require("playwright-core"),
     await page.evaluate(() => {
       window.savedAccess = d.policy;
       d.policy = "advanced";
+      const removed = rows.find((r) => r.p === "org.example.app0004");
+      window.restoreFixture = {
+        package: removed.p, versionCode: "1", signers: ["test"],
+        archiveId: "123", approvalDigest: "a".repeat(64),
+        sameBuild: true, abiSupported: true, sdkSupported: true,
+        packageMatches: true, installContextAvailable: true,
+      };
+      window.oldPackageState = removed.s;
+      removed.s = user.rows[removed.p] = "Uninstalled";
     });
+    const install = { ...target, package: "org.example.app0004", archiveId: "123" };
+    for (const change of [
+      { installContextAvailable: false }, { package: "other" },
+      { archiveId: "124" }, { approvalDigest: "" }, { sameBuild: false },
+      { sdkSupported: false }, { abiSupported: false }, { packageMatches: false },
+    ]) {
+      const failed = await page.evaluate(async ({ change, install }) => {
+        const previous = window.restoreFixture;
+        window.restoreFixture = { ...previous, ...change };
+        window.auditCalls = [];
+        await window.clientRequest({payload: {id: 599, name: "install_apk", args: install}});
+        window.restoreFixture = previous;
+        return [window.lastReply, window.auditCalls, $("dialog").open];
+      }, { change, install });
+      assert.deepEqual(failed, [
+        { id: 599, failed: true, output: "Incompatible archive" }, ["Probe"], false,
+      ]);
+    }
     for (const [name, args, allowed = []] of [
+      ["install_apk", install, ["Probe"]],
       ["policy", { serial: target.serial, mode: "expert" }],
       ["settings", { key: "manual", value: true }],
       ["files", { action: "path" }],
@@ -1986,6 +2019,7 @@ const { chromium } = require("playwright-core"),
         { id: 700, failed: true, output: "cancelled" }]);
     }
     for (const [kind, name, args] of [
+      ["Probe", "install_apk", install],
       ["Preview", "apply", { ...batch, to: "Disabled" }],
       [
         "PrivacyProfile",
@@ -2023,6 +2057,11 @@ const { chromium } = require("playwright-core"),
         output: "cancelled",
       });
     }
+    await page.evaluate(() => {
+      const removed = rows.find((r) => r.p === window.restoreFixture.package);
+      removed.s = user.rows[removed.p] = window.oldPackageState;
+      delete window.restoreFixture;
+    });
     await page.evaluate((batch) => {
       window.auditCalls = [];
       window.decisions = [];

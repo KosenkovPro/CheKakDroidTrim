@@ -111,10 +111,18 @@ struct Sim {
     installs: usize,
     fault: &'static str,
     reads: usize,
+    scans: usize,
+    revoke: Option<PathBuf>,
 }
 impl Transport for Sim {
     fn run(&mut self, a: &[&str]) -> R<String> {
         if a == ["devices", "-l"] {
+            self.scans += 1;
+            if self.scans == 2
+                && let Some(dir) = &self.revoke
+            {
+                guard::change(dir, DEVICE, "read").unwrap();
+            }
             return Ok(format!("{DEVICE} device"));
         }
         assert_eq!(&a[..2], ["-s", DEVICE]);
@@ -185,7 +193,11 @@ impl Transport for Sim {
             "getprop ro.build.fingerprint" if self.fault=="build"=>"different",
             "getprop ro.build.fingerprint"=>"lab",
             s if s.starts_with("getprop ")=>"fixture",
+            "am get-current-user" if self.fault=="switch" && self.scans >= 2=>"0",
+            "am get-current-user" if self.fault=="late_switch" && self.installs > 0=>"0",
             "am get-current-user"=>"10",
+            "pm list users" if self.fault=="rename"=>"UserInfo{10:Replacement:10}",
+            "pm list users" if self.fault=="work"=>"UserInfo{10:Lab:20}",
             "pm list users"=>"UserInfo{10:Lab:10}",
             "pm list packages -s -u --user 10"=>"package:android\npackage:org.trim.lab0",
             "pm list packages -s --user 10"|"pm list packages -s -e --user 10"=>{
@@ -291,16 +303,39 @@ fn backup_and_reinstall() {
         let check = verify(&mut sim, dir, &d, 10, PACKAGE, None, None).unwrap();
         assert_eq!(check["verifiedFiles"], parts);
         let approved = check["approvalDigest"].as_str();
+        assert_eq!(check["installContextAvailable"], true);
         let id = check["archiveId"].as_str();
         let install = |t: &mut Sim| verify(t, dir, &d, 10, PACKAGE, id, approved);
         assert!(install(&mut sim).unwrap_err().contains("Access"));
         guard::change(dir, DEVICE, "advanced").unwrap();
+        let mut switched = d.clone();
+        switched.current = Some(0);
+        let rejection = verify(&mut sim, dir, &switched, 10, PACKAGE, id, approved).unwrap_err();
+        assert!(rejection.contains("Archive changed"));
+        assert_eq!(sim.installs, 0);
+        switched.current = None;
+        assert!(install_context(&switched, 10).is_none());
         let bad = verify(&mut sim, dir, &d, 10, PACKAGE, id, Some("incorrect")).unwrap_err();
         assert!(bad.contains("Archive changed"));
         if !single {
+            let mut revoked = Sim {
+                removed: true,
+                revoke: Some(dir.to_path_buf()),
+                ..Default::default()
+            };
+            assert_eq!(
+                install(&mut revoked).unwrap_err(),
+                "Access revoked before install"
+            );
+            assert_eq!(revoked.installs, 0);
+            guard::change(dir, DEVICE, "advanced").unwrap();
             for (fault, reason, writes) in [
                 ("signer", "Device certificate mismatch", 0),
                 ("build", "Device or profile changed", 0),
+                ("switch", "Device or profile changed during backup", 0),
+                ("rename", "Device or profile changed", 0),
+                ("work", "Device or profile changed", 0),
+                ("late_switch", "Install not verified", 1),
                 ("count", "Installed split count", 1),
                 ("content", "Installed APK digest", 1),
                 ("paths", "APK set changed", 1),

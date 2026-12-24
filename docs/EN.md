@@ -139,6 +139,8 @@ New snapshots store meta.firmware. The same firmware object in oem_profile and o
 
 Select **APK versions** on a package card or call `archive_versions` with package and optional serial and user. The newest generation appears first. The list checks structure and sizes. An unchecked generation still requires full verification. Pass its string archiveId to verify_apk or install_apk. Omitting archiveId selects the newest generation, even if invalid. The app never falls back to another generation after an error.
 
+The `installContextAvailable` flag indicates whether the target profile, foreground user, SDK and build are known. An archive can still be checked without this context. Installation requires approval bound to the archive generation, device, build, foreground user and the target profile's ID, name and work status. The app checks these again after saving the snapshot, along with access and the removed package state. A profile change after installation begins leaves the outcome unverified. Run `sync` before further action.
+
 ```powershell
 CheKakDroidTrim --call archive_versions '{"package":"com.android.egg"}'
 CheKakDroidTrim --call verify_apk '{"package":"com.android.egg","archiveId":"1797811472484"}'

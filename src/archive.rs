@@ -276,6 +276,31 @@ pub(super) fn check_parts(folder: &Path, p: &str, count: usize) -> R<Value> {
     report["versionCodeMajor"] = identity["parts"][0]["version"][0].clone();
     Ok(report)
 }
+// Keep profile names out of the report. Bind approval to the observed target
+// and foreground user, including when restoring into a background profile.
+fn install_context(d: &Scan, user: u32) -> Option<String> {
+    let profile = d
+        .users
+        .iter()
+        .find(|u| u.id == Some(user) && u.issues.is_empty())?;
+    let build = d
+        .props
+        .get("ro.build.fingerprint")
+        .filter(|v| !v.is_empty())?;
+    Some(hash(
+        &serde_json::to_vec(&(
+            &d.serial,
+            build,
+            d.sdk?,
+            d.current?,
+            user,
+            &profile.name,
+            profile.work,
+        ))
+        .ok()?,
+    ))
+}
+
 pub fn verify(
     t: &mut impl Transport,
     dir: &Path,
@@ -305,17 +330,20 @@ pub fn verify(
     report["abiSupported"] = json!(compatible);
     let digest = hash(manifest["files"].to_string().as_bytes());
     report["archiveDigest"] = json!(digest);
+    let context = install_context(d, user);
     let approval = hash(
-        json!([d.serial, user, p, report["archiveId"], manifest])
+        json!([d.serial, user, p, report["archiveId"], manifest, context])
             .to_string()
             .as_bytes(),
     );
     report["approvalDigest"] = json!(approval);
+    report["installContextAvailable"] = json!(context.is_some());
     if let Some(expected) = approved {
         if archive.is_none() || approval != expected {
             return Err("Archive changed since confirmation".into());
         }
-        if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert")
+        if context.is_none()
+            || !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert")
             || !compatible
             || report["sameBuild"] != true
             || report["sdkSupported"] != true
@@ -352,13 +380,19 @@ pub fn verify(
             return Err("Device certificate mismatch".into());
         }
         let fresh = scan(t, &d.serial)?;
-        if fresh.props.get("ro.build.fingerprint") != d.props.get("ro.build.fingerprint")
-            || fresh.sdk != d.sdk
-            || !removed(&fresh)
-        {
+        if install_context(&fresh, user) != context || !removed(&fresh) {
             return Err("Device or profile changed before install".into());
         }
         backup(dir, &fresh, inventory_meta(t, &fresh, dir))?;
+        // Snapshot metadata reads may be slow. A change during backup must
+        // invalidate the pending install even when the archive is unchanged.
+        let latest = scan(t, &d.serial)?;
+        if install_context(&latest, user) != context || !removed(&latest) {
+            return Err("Device or profile changed during backup".into());
+        }
+        if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert") {
+            return Err("Access revoked before install".into());
+        }
         let mut args = vec![
             "-s",
             &d.serial,
@@ -396,8 +430,7 @@ pub fn verify(
             return Err("Installed APK set changed during verification".into());
         }
         let after = scan(t, &d.serial)?;
-        if after.props.get("ro.build.fingerprint") != fresh.props.get("ro.build.fingerprint")
-            || after.sdk != fresh.sdk
+        if install_context(&after, user) != context
             || !after.users.iter().any(|u| {
                 u.id == Some(user)
                     && u.issues.is_empty()

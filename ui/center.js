@@ -648,12 +648,18 @@ async function extra(name, a = {}) {
       if (
         a.serial !== serial ||
         a.user !== profile ||
+        user.cached ||
+        user.issues.length ||
         !["advanced", "expert"].includes(access()) ||
         resolve(a.package).s !== "Uninstalled"
       )
         throw "Only removed packages, explicit target and advanced access required";
       const r = await probe(a.package, "verify_apk");
       if (
+        r.installContextAvailable !== true ||
+        r.package !== a.package ||
+        (a.archiveId !== undefined && r.archiveId !== a.archiveId) ||
+        !/^[0-9a-f]{64}$/.test(r.approvalDigest) ||
         !r.packageMatches ||
         !r.sdkSupported ||
         !r.abiSupported ||
