@@ -125,6 +125,14 @@ jobs:
           cargo test --no-run --release --locked --target "$TARGET" --bin CheKakDroidTrim --message-format=json-render-diagnostics > target/storage-build.jsonl
           binary=$(jq -er -s '[.[] | select(.executable and .profile.test) | .executable] | if length == 1 then .[0] else error("Expected one test binary") end' target/storage-build.jsonl)
           bash packaging/linux/test-storage.sh "$binary"
+      - name: Retry transient disk image detach failures on macOS
+        if: runner.os == 'macOS'
+        run: |
+          set -eu
+          python -I packaging/macos/test_detach.py
+          mkdir "$RUNNER_TEMP/trim-dmg-tools"
+          install -m 755 packaging/macos/retry_detach.py "$RUNNER_TEMP/trim-dmg-tools/hdiutil"
+          echo "$RUNNER_TEMP/trim-dmg-tools" >> "$GITHUB_PATH"
       - run: npx --yes @tauri-apps/cli@2 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
       - name: Assemble Windows packages and verify embedded files
         if: runner.os == 'Windows'
@@ -204,6 +212,8 @@ jobs:
         run: |
           set -eu
           mount="$RUNNER_TEMP/TrimImage"
+          test "$(command -v hdiutil)" = "$RUNNER_TEMP/trim-dmg-tools/hdiutil"
+          hdiutil verify dist/*.dmg
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/*.dmg
           trap 'hdiutil detach "$mount"' EXIT
           ditto "$mount/CheKakDroidTrim.app" "$RUNNER_TEMP/CheKakDroidTrim.app"
