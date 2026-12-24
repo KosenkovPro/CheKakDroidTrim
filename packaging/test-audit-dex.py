@@ -21,6 +21,19 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_kotlin_reference_requires_the_same_path_and_content(self):
+        kotlin = runpy.run_path(str(Path(__file__).with_name("audit-jar-references.py")))
+        base = jar({"x/A.class": b"A", "META-INF/versions/9/x/A.class": b"v9"})
+        same = jar({"x/A.class": b"A", "B.class": b"B"})
+        kotlin["compare"](base, same, 1)
+        for wrong in [jar({"other/A.class": b"A"}), jar({"x/A.class": b"B"})]:
+            with self.assertRaisesRegex(ValueError, "different class"):
+                kotlin["compare"](base, wrong, 1)
+        with self.assertRaisesRegex(ValueError, "class count"):
+            kotlin["compare"](base, same, 2)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            kotlin["pinned"](base, "0" * 64)
+
     def test_parent_chain(self):
         projects = {
             "a:root:2": b"<project><groupId>a</groupId><artifactId>root</artifactId><version>2</version>"

@@ -68,3 +68,26 @@ The allocationThrows list covers adjacent new-instance and throw instructions. I
 ### Exception handlers
 
 If dex2jar loses handlers of any type, conversion retries from the original method with fewer optimizations. Persistent loss prevents conversion. JVM ranges can split, so counts alone cannot prove equivalence. For one try with two catches, DroidTrim can restore the more specific catch before Throwable when both handlers cover the same range and JVM order confirms the change. Expand the original CFR output to inspect the difference. See [the test procedure](TESTING.md#dex-behavior).
+
+
+### Сверка внешних ссылок Kotlin и пяти JAR ASM
+
+Запуск из корня проекта с уже установленными движками
+
+```sh
+python -I packaging/test-audit-dex.py
+python -I packaging/audit-dex.py --root "<engine-home>"
+python -I packaging/audit-jar-references.py --root "<engine-home>"
+```
+
+[Сценарий](../packaging/audit-jar-references.py) обращается только к заранее заданным путям Maven Central. Для сравнения используются SHA-256 закреплённых JAR и POM. Содержимое манифеста плагина не задаёт адреса запросов. Загрузка идёт в память, файлы не устанавливаются и не исполняются. Локально пройдены шесть автономных тестов и сверка 12 архивов из ведомости. Отдельная сетевая проверка дала следующие результаты.
+
+| Проверка | Совпадения | Объявление в POM |
+|---|---|---|
+| [Vineflower 1.12.0 slim](https://repo.maven.apache.org/maven2/org/vineflower/vineflower/1.12.0/) с основным JAR | 432 из 432 классов | [Apache 2.0](https://repo.maven.apache.org/maven2/org/vineflower/vineflower/1.12.0/vineflower-1.12.0.pom) |
+| [JetBrains Annotations 24.0.0](https://repo.maven.apache.org/maven2/org/jetbrains/annotations/24.0.0/) со вложенным плагином Kotlin | 59 из 59 классов | [Apache 2.0](https://repo.maven.apache.org/maven2/org/jetbrains/annotations/24.0.0/annotations-24.0.0.pom) |
+| [ASM](https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.5/asm-9.5.pom), [analysis](https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.5/asm-analysis-9.5.pom), [commons](https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.5/asm-commons-9.5.pom), [tree](https://repo.maven.apache.org/maven2/org/ow2/asm/asm-tree/9.5/asm-tree-9.5.pom), [util](https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.5/asm-util-9.5.pom) версии 9.5 | Пять JAR целиком | BSD-3-Clause |
+
+Сравнение классов учитывает путь и байты, исключает META-INF и module-info.class. В Kotlin-плагине 349 базовых классов, 290 из них не входят в Annotations. Сопоставление не устанавливает фактический порядок загрузки JVM, полноту комплекта уведомлений и происхождение всех классов в общем JAR JADX.
+
+The build-time check compares exact base class paths and bytes for both Kotlin manifest references, plus complete files for the five ASM libraries. No new runtime dependencies are installed. The POM column reports the projects' own declarations.
