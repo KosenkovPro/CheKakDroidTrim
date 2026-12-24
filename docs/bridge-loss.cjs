@@ -1,4 +1,4 @@
-// Kill only the dedicated WebView2 child of this read-only test, once before dispatch.
+// Terminate only verified WebView2 children of our isolated read-only lab process.
 const { guard } = require("./tasks-lab.cjs");
 const { spawn, execFileSync } = require("node:child_process");
 const { resolve, dirname, basename } = require("node:path");
@@ -10,27 +10,31 @@ async function exercise() {
   assert.equal(basename(exe), "lab.exe");
   assert(
     dirname(exe) === resolve("target") ||
+      dirname(exe) === resolve(require("node:os").tmpdir(), "CheKakDroidTrim-cargo-2") ||
       dirname(dirname(exe)) === resolve("target/coverage"),
   );
   const version = require("../tauri.conf.json").version;
-  const host = spawn(exe, ["--call", "status", "{}", "--access", "inspect"], {
+  const ready = process.argv.includes("--ready");
+  const count = process.argv.includes("--exhaust") ? 3 : process.argv.includes("--twice") ? 2 : 1;
+  const triggers = ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);
+  const host = spawn(exe, ready ? ["--mcp","--access","inspect"] : ["--call", "status", "{}", "--access", "inspect"], {
     env: { ...process.env, TRIM_BRIDGE_TRACE: "1" },
   });
   const done = once(host, "close");
   const timer = setTimeout(() => host.kill(), 90000);
   let trace = "",
     reply = "",
-    forced = false;
+    forced = 0;
   host.stdout.on("data", (v) => (reply += v));
   host.stderr.on("data", (v) => {
     trace += v;
     if (
-      forced ||
-      !trace.includes("trim-bridge Loaded ") ||
-      trace.includes("trim-bridge Ready ")
+      forced >= triggers.length ||
+      !trace.includes("trim-bridge " + triggers[forced] + " ") ||
+      (!ready && trace.includes("trim-bridge Ready "))
     )
       return;
-    forced = true;
+    forced++;
     const check = [
       "$ErrorActionPreference='Stop'",
       "$owner=Get-Process -Id " + host.pid,
@@ -56,8 +60,19 @@ async function exercise() {
     );
   });
   try {
-    assert.deepEqual(await done, [0, null], trace);
-    assert(forced);
+    const outcome=await done;
+    assert.equal(forced,triggers.length,trace);
+    if (ready || count===3) {
+      assert.deepEqual(outcome,[6,null],trace);
+      assert.equal(reply,"");
+      assert(!trace.includes("trim-bridge Dispatch "),trace);
+      if (ready) assert(!trace.slice(trace.indexOf("trim-bridge Ready ")).includes("Recovery"),trace);
+      else assert(!trace.includes("trim-bridge Ready "),trace);
+      console.log("PASS stopped without replay",triggers);
+      return;
+    }
+    assert.deepEqual(outcome, [0, null], trace);
+    if (count===2) assert.match(trace,/FinalRecovery .*ms[\s\S]*FinalLoaded /);
     assert.match(trace, /Recovery [0-9]+ms[\s\S]*Ready [0-9]+ms/);
     assert.equal((trace.match(/trim-bridge Reply /g) || []).length, 1);
     const result = JSON.parse(reply);

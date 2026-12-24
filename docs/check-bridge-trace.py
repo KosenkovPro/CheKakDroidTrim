@@ -10,7 +10,7 @@ def report(path):
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if not line.startswith("trim-bridge"):
             continue
-        entry = re.fullmatch(r"trim-bridge (Configured|Recovery|Setup|Navigation|Loaded|Ready|Dispatch|Emitted|Received|Synced|Reply) (\d+)ms", line)
+        entry = re.fullmatch(r"trim-bridge (Configured|Recovery|RecoveryLoaded|FinalRecovery|FinalLoaded|Setup|Navigation|Loaded|Ready|Dispatch|Emitted|Received|Synced|Reply) (\d+)ms", line)
         if not entry:
             raise ValueError("Unexpected bridge output or expired session")
         name, ms = entry.groups()
@@ -27,6 +27,10 @@ def report(path):
                 raise ValueError(f"Run {number} missing {name}")
         if not row["Configured"] <= row["Ready"] <= row["Dispatch"] <= row["Reply"]:
             raise ValueError(f"Unexpected dispatch order in run {number}")
+        if "FinalRecovery" in row and ("Recovery" not in row or row["FinalRecovery"] < row["Recovery"]):
+            raise ValueError(f"Unexpected recovery order in run {number}")
+        if any(row[k] > row["Ready"] for k in ("Recovery","FinalRecovery") if k in row):
+            raise ValueError(f"Recovery after readiness in run {number}")
     print("Elapsed ms, min / median / max")
     for interface, rows in (("CLI", runs[::2]), ("MCP", runs[1::2])):
         for name in ("Ready", "Reply"):

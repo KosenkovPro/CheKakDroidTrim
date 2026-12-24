@@ -431,12 +431,20 @@ fn main() {
             }
             Ok(())
         })
-        .on_page_load(|_, payload| {
+        .on_page_load(|_window, payload| {
             use tauri::webview::PageLoadEvent;
             mcp::milestone(match payload.event() {
                 PageLoadEvent::Started => mcp::Milestone::Navigation,
                 PageLoadEvent::Finished => mcp::Milestone::Loaded,
             });
+            #[cfg(windows)]
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                match _window.label() {
+                    mcp::browser::RECOVERY => mcp::milestone(mcp::Milestone::RecoveryLoaded),
+                    mcp::browser::LAST => mcp::milestone(mcp::Milestone::FinalLoaded),
+                    _ => {}
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             files,

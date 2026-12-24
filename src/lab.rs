@@ -306,6 +306,34 @@ fn valid_apk_path(x: &str) -> bool {
         && x.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"/._-+=~@".contains(&b))
 }
+// A failed sync stream can leave adbd offline briefly. Probe only the same
+// serial and file; never restart the ADB server or repeat a mutation.
+fn retry_digest(t: &mut impl Transport, s: &str, remote: &str) -> R<String> {
+    let command = format!("sha256sum {remote}");
+    for delay in [0, 150, 400, 900] {
+        for _ in 0..delay / 50 {
+            if stopped() {
+                return Err("cancelled".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        if stopped() {
+            return Err("cancelled".into());
+        }
+        match shell(t, s, &command) {
+            Err(e) if e == "offline" => continue,
+            Err(e) => return Err(e),
+            Ok(output) => {
+                let digest = output.split_whitespace().next().unwrap_or_default();
+                if digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit()) {
+                    return Err("Invalid APK retry checksum".into());
+                }
+                return Ok(digest.to_ascii_lowercase());
+            }
+        }
+    }
+    Err("offline".into())
+}
 pub(super) fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Path) -> R<()> {
     if !valid_apk_path(remote) {
         return Err("Invalid APK path".into());
@@ -328,21 +356,21 @@ pub(super) fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Pat
     } else {
         let args = ["-s", s, "pull", remote, path.to_str().ok_or("path")?];
         if let Err(e) = t.run(&args) {
-            if e != "exit 1" || stopped() {
+            if !matches!(e.as_str(), "exit 1" | "offline") || stopped() {
                 return Err(e);
             }
             // Some ADB transfers terminate after writing only a prefix. Never
             // accept a retry unless the shell independently confirms its hash.
-            let expected = shell(t, s, &format!("sha256sum {remote}"))?;
+            let expected = retry_digest(t, s, remote)?;
+            if stopped() {
+                return Err("cancelled".into());
+            }
             fs::File::create(path).map_err(err)?;
             t.run(&args)?;
             let mut h = Sha256::new();
             let size =
                 std::io::copy(&mut fs::File::open(path).map_err(err)?, &mut h).map_err(err)?;
-            if size == 0
-                || expected.split_whitespace().next()
-                    != Some(format!("{:x}", h.finalize()).as_str())
-            {
+            if size == 0 || expected != format!("{:x}", h.finalize()) {
                 return Err("APK retry checksum mismatch".into());
             }
         }
@@ -352,6 +380,137 @@ pub(super) fn copy_apk(t: &mut impl Transport, s: &str, remote: &str, path: &Pat
 #[cfg(test)]
 mod apk_tests {
     use super::*;
+    #[test]
+    #[ignore = "TRIM_PULL_AVD=emulator-5584, isolated Api36, read only"]
+    fn avd_pull_after_interrupted_sync() {
+        const SERIAL: &str = "emulator-5584";
+        assert_eq!(std::env::var("TRIM_PULL_AVD").as_deref(), Ok(SERIAL));
+        let mut adb = Adb {
+            path: "adb".into(),
+            cancelled: || false,
+            report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
+        };
+        assert_eq!(
+            devices(&mut adb).unwrap(),
+            vec![(SERIAL.into(), "device".into())]
+        );
+        for (key, value) in [
+            ("ro.kernel.qemu", "1"),
+            ("ro.boot.qemu.avd_name", "Api36"),
+            ("ro.build.version.sdk", "36"),
+            ("sys.boot_completed", "1"),
+        ] {
+            assert_eq!(
+                shell(&mut adb, SERIAL, &format!("getprop {key}"))
+                    .unwrap()
+                    .trim(),
+                value
+            );
+        }
+        let paths = apk_paths(&mut adb, SERIAL, 0, "com.android.egg").unwrap();
+        assert_eq!(paths.len(), 1);
+        let remote = &paths[0];
+        let digest = shell(&mut adb, SERIAL, &format!("sha256sum {remote}")).unwrap();
+        let expected = digest.split_whitespace().next().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("read.apk");
+        struct Interrupted<T> {
+            inner: T,
+            calls: usize,
+        }
+        impl<T: Transport> Transport for Interrupted<T> {
+            fn run(&mut self, a: &[&str]) -> R<String> {
+                assert_eq!(&a[..2], ["-s", SERIAL]);
+                self.calls += 1;
+                match self.calls {
+                    1 => {
+                        assert_eq!(a[2], "pull");
+                        self.inner.run(a)?;
+                        // Model an incomplete local file and an unavailable first probe.
+                        fs::OpenOptions::new()
+                            .write(true)
+                            .open(a[4])
+                            .unwrap()
+                            .set_len(4096)
+                            .unwrap();
+                        Err("exit 1".into())
+                    }
+                    2 => {
+                        assert_eq!(a[3], "sha256sum");
+                        Err("offline".into())
+                    }
+                    3 | 4 => self.inner.run(a),
+                    _ => panic!("unexpected repeat"),
+                }
+            }
+        }
+        let mut link = Interrupted {
+            inner: adb,
+            calls: 0,
+        };
+        copy_apk(&mut link, SERIAL, remote, &path).unwrap();
+        assert_eq!(link.calls, 4);
+        assert_eq!(hash(&fs::read(&path).unwrap()), expected);
+        for _ in 0..10 {
+            copy_apk(&mut link.inner, SERIAL, remote, &path).unwrap();
+            assert_eq!(hash(&fs::read(&path).unwrap()), expected);
+        }
+    }
+
+    #[test]
+    fn interrupted_sync_retries_only_verified_reads() {
+        struct Loss {
+            pulls: usize,
+            probes: usize,
+            status: &'static str,
+        }
+        impl Transport for Loss {
+            fn run(&mut self, a: &[&str]) -> R<String> {
+                assert_eq!(&a[..2], ["-s", "emulator-test"]);
+                if a[2] == "pull" {
+                    assert_eq!(a[3], "/system/base.apk");
+                    self.pulls += 1;
+                    if self.pulls == 1 {
+                        return Err("offline".into());
+                    }
+                    assert_eq!(self.pulls, 2);
+                    fs::write(a[4], b"complete").unwrap();
+                    return Ok(String::new());
+                }
+                assert_eq!(&a[2..], ["shell", "sha256sum", "/system/base.apk"]);
+                self.probes += 1;
+                match self.status {
+                    "recover" if self.probes == 1 => Err("offline".into()),
+                    "recover" => Ok(format!("{}  /system/base.apk", hash(b"complete"))),
+                    "invalid" => Ok("bad  /system/base.apk".into()),
+                    other => Err(other.into()),
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        for (status, probes) in [
+            ("recover", 2),
+            ("offline", 4),
+            ("invalid", 1),
+            ("denied", 1),
+            ("cancelled", 1),
+        ] {
+            let mut t = Loss {
+                pulls: 0,
+                probes: 0,
+                status,
+            };
+            let result = copy_apk(
+                &mut t,
+                "emulator-test",
+                "/system/base.apk",
+                &dir.path().join(status),
+            );
+            assert_eq!(result.is_ok(), status == "recover");
+            assert_eq!(t.probes, probes);
+            assert_eq!(t.pulls, if status == "recover" { 2 } else { 1 });
+        }
+    }
     #[test]
     fn partial_pull_retries_once_and_checks_hash() {
         struct Partial {

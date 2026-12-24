@@ -48,6 +48,12 @@ pub(super) enum Milestone {
     Loaded,
     #[cfg(windows)]
     Recovery,
+    #[cfg(windows)]
+    RecoveryLoaded,
+    #[cfg(windows)]
+    FinalRecovery,
+    #[cfg(windows)]
+    FinalLoaded,
     Ready,
     Dispatch,
     Emitted,

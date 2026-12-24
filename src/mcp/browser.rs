@@ -5,7 +5,23 @@ use windows_sys::Win32::{
     Foundation::WAIT_OBJECT_0,
     System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
 };
-const RECOVERY: &str = "bridge-recovery";
+pub(crate) const RECOVERY: &str = "bridge-recovery";
+pub(crate) const LAST: &str = "bridge-recovery-final";
+
+fn replacement(
+    label: &str,
+    state: Option<&Bridge>,
+    configured: bool,
+) -> Option<(&'static str, u64)> {
+    if state.is_some() || !configured {
+        return None;
+    }
+    match label {
+        "main" => Some((RECOVERY, 300)),
+        RECOVERY => Some((LAST, 1500)),
+        _ => None,
+    }
+}
 
 pub fn watch(window: tauri::WebviewWindow) {
     let host = window.app_handle().clone();
@@ -41,19 +57,28 @@ pub fn watch(window: tauri::WebviewWindow) {
                 if *active != label {
                     return;
                 }
-                if label == "main" && BRIDGE.get().is_none() && ACCESS.get().is_some() {
-                    *active = RECOVERY;
-                    true
-                } else {
-                    false
+                let next = replacement(&label, BRIDGE.get(), ACCESS.get().is_some());
+                if let Some((name, _)) = next {
+                    *active = name;
                 }
+                next
             };
             // Allow a native operation, including compensation, to finish on its own.
             drop(BUSY.lock().unwrap_or_else(|e| e.into_inner()));
-            if retry {
-                milestone(Milestone::Recovery);
+            if let Some((name, delay)) = retry {
+                // Give the failed browser time to release the WebView2 profile.
+                // The original startup deadline remains in force throughout.
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+                if BRIDGE.get().is_some() || host.get_webview_window(&label).is_none() {
+                    return;
+                }
+                milestone(if name == RECOVERY {
+                    Milestone::Recovery
+                } else {
+                    Milestone::FinalRecovery
+                });
                 let mut cfg = host.config().app.windows[0].clone();
-                cfg.label = RECOVERY.into();
+                cfg.label = name.into();
                 if let Ok(replacement) =
                     tauri::WebviewWindowBuilder::from_config(&host, &cfg).and_then(|b| b.build())
                 {
@@ -69,4 +94,21 @@ pub fn watch(window: tauri::WebviewWindow) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn replacements_only_before_dispatch_and_inside_startup() {
+        assert_eq!(replacement("main", None, true).unwrap().0, RECOVERY);
+        assert_eq!(replacement(RECOVERY, None, true).unwrap().0, LAST);
+        assert_eq!(replacement(LAST, None, true), None);
+        for label in ["main", RECOVERY, LAST] {
+            assert_eq!(replacement(label, None, false), None);
+            for state in [Bridge::Ready, Bridge::Expired] {
+                assert_eq!(replacement(label, Some(&state), true), None);
+            }
+        }
+    }
 }
