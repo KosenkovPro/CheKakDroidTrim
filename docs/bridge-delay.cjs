@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 process.env.TRIM_COVERAGE_EXE = "target/slow.exe";
 const { main, guard } = require("./tasks-lab.cjs");
 main({
-  names: [],
+  names: ["history", "activity"],
   async session({ status, rpc, pause }) {
     guard();
     const start = Date.now();
@@ -12,9 +12,14 @@ main({
       assert.deepEqual(error.data, { lastStage: "Received" });
       return true;
     });
+    const late = assert.rejects(rpc("tools/call", { name: "history" }), (error) => {
+      assert.match(error.message, /-32001 WebView delivery timeout/);
+      assert.deepEqual(error.data, { lastStage: "Dispatched" });
+      return true;
+    });
     await pause(500);
     assert.deepEqual(await rpc("ping"), {});
-    await slow;
+    await Promise.all([slow, late]);
     const elapsed = Date.now() - start;
     assert(elapsed >= 29000 && elapsed < 40000);
     const retry = Date.now();
@@ -23,6 +28,11 @@ main({
     assert(recovered >= 1900 && recovered < 10000);
     console.log("PASS dropped status redelivered", recovered);
     await pause(6000);
+    const log = JSON.parse((await rpc("tools/call", { name: "activity" })).content[0].text);
+    assert(log.some(item => item.name === "activity"));
+    assert(!log.some(item => item.name === "history"));
+    assert.equal((await rpc("tools/call", { name: "history" })).isError, false);
+    console.log("PASS expired delivery discarded, next call admitted");
     assert.deepEqual(await rpc("ping"), {});
     console.log(
       "PASS timeout, second status, discarded late reply, ping",
@@ -42,6 +52,19 @@ main({
   assert.equal(error.code, -32001);
   assert.deepEqual(error.data, { lastStage: "Received" });
   console.log("PASS CLI timeout and exit 5");
+  guard();
+  const late = require("node:child_process").spawnSync(
+    process.env.TRIM_COVERAGE_EXE,
+    ["--call", "history", "{}"],
+    { encoding: "utf8", timeout: 95000 },
+  );
+  if (late.error) throw late.error;
+  assert.equal(late.status, 5, late.stderr);
+  const delivery = JSON.parse(late.stdout).error;
+  assert.equal(delivery.code, -32001);
+  assert.match(delivery.message, /delivery timeout/);
+  assert.deepEqual(delivery.data, { lastStage: "Dispatched" });
+  console.log("PASS CLI delivery timeout and exit 5");
 }).catch((e) => {
   console.error(e);
   process.exitCode = 1;

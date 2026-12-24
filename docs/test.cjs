@@ -151,6 +151,12 @@ const { chromium } = require("playwright-core"),
                 throw Error("Unexpected APK operation " + a.job.op);
               return window.restoreFixture;
             }
+            if (cmd === "mcp_accept_delivery") {
+              window.accepted ??= new Set();
+              if (window.accepted.has(a.token) || a.token === "expired") return false;
+              window.accepted.add(a.token);
+              return true;
+            }
             if (cmd === "mcp_status_stage") {
               if (a.synced) return true;
               window.receipts ??= new Set();
@@ -2682,14 +2688,24 @@ const { chromium } = require("playwright-core"),
       ],name);
     }
     console.log("PASS approval identity pinned across reboot, policy and batch backup");
+    assert(await page.evaluate(async () => {
+      const previous = window.lastReply;
+      await window.clientRequest({
+        payload: { id: 700, deliveryToken: "expired", name: "settings",
+          args: { key: "manual", value: !pref.manual } },
+      });
+      return !$("dialog").open && window.lastReply === previous;
+    }));
     for (const closing of [false, true]) {
       const stopped = await page.evaluate(async (closing) => {
         const previous = !!pref.manual;
         const remote = window.clientRequest({
-          payload: { id: 700, name: "settings", args: { key: "manual", value: !previous } },
+          payload: { id: 700, deliveryToken: closing ? "702" : "701",
+            name: "settings", args: { key: "manual", value: !previous } },
         });
-        await Promise.resolve();
         const dialog = $("dialog");
+        for (let i = 0; i < 50 && !dialog.open; i++)
+          await new Promise(resolve => setTimeout(resolve, 10));
         if (!dialog.open || !overview().awaitingConfirmation) throw Error("missing settings dialog");
         if (closing) dialog.close("yes");
         const response = await mcpTool("cancel", {});

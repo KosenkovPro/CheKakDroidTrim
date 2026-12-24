@@ -475,6 +475,7 @@ fn main() {
             mcp::mcp_access,
             mcp::mcp_permissions,
             mcp::mcp_reply,
+            mcp::mcp_accept_delivery,
             mcp::mcp_status_stage,
             mcp::mcp_task_reply,
             knowledge::knowledge_update,

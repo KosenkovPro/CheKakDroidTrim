@@ -1,4 +1,4 @@
-//! Only status is subject to this deadline. No device action is ever retried or cancelled.
+//! Only status has an execution deadline. Other calls expire only before receipt.
 use super::*;
 use std::collections::BTreeMap;
 use tokio::sync::oneshot;
@@ -69,10 +69,65 @@ pub(super) fn receive(token: u64) -> bool {
 pub(super) fn claim(token: u64, id: &Value) -> bool {
     PENDING.lock().unwrap().claim(token, id)
 }
+// Separate from status so a delayed receipt cannot claim a different kind of call.
+// Dropping the sender on receipt releases the timer before any device work starts.
+static DELIVERY: std::sync::LazyLock<Mutex<Pending>> = std::sync::LazyLock::new(Default::default);
+
+pub(super) fn accept(token: u64, id: &Value) -> bool {
+    DELIVERY.lock().unwrap().claim(token, id)
+}
+
+fn delivery(app: &AppHandle, mut event: Value) -> bool {
+    if event.get("id").is_none() {
+        // Cancellation notifications have no reply.
+        return app.emit_to(target(), "mcp-request", event).is_ok();
+    }
+    let id = event["id"].clone();
+    let Some((token, rx)) = DELIVERY.lock().unwrap().add(&id) else {
+        return false;
+    };
+    event["deliveryToken"] = json!(token.to_string());
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        use tokio::time::{Duration, timeout};
+        if timeout(Duration::from_secs(30), rx).await.is_ok() || !accept(token, &id) {
+            return;
+        }
+        let mut result = error(&id, -32001, "WebView delivery timeout");
+        result["error"]["data"] = json!({"lastStage":"Dispatched"});
+        if CALL.get().is_some() {
+            let ok = write_reply(io::stdout().lock(), &result).is_ok();
+            finish_cli(if ok { 5 } else { 3 });
+        } else {
+            queue_output(handle, move |app| {
+                send(&app, result);
+            });
+        }
+    });
+    app.emit_to(target(), "mcp-request", &event).is_ok() || !accept(token, &event["id"])
+}
+
+#[test]
+fn late_delivery_cannot_start_work_or_consume_a_reused_request_id() {
+    let mut pending = Pending::default();
+    let id = json!("x");
+    let (expired, _) = pending.add(&id).unwrap();
+    assert!(pending.claim(expired, &id));
+    let (next, mut timer) = pending.add(&id).unwrap();
+    assert!(!pending.claim(expired, &id));
+    assert!(!pending.claim(next, &json!("y")));
+    assert!(pending.claim(next, &id));
+    assert!(matches!(
+        timer.try_recv(),
+        Err(oneshot::error::TryRecvError::Closed)
+    ));
+    assert!(!pending.claim(next, &id));
+}
+
 pub(super) fn emit(app: &AppHandle, mut event: Value) -> bool {
     milestone(Milestone::Dispatch);
     if event["name"] != "status" {
-        return app.emit_to(target(), "mcp-request", event).is_ok();
+        return delivery(app, event);
     }
     let id = event["id"].clone();
     let Some((token, mut rx)) = PENDING.lock().unwrap().add(&id) else {

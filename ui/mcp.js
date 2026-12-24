@@ -309,7 +309,7 @@ async function connectMcp(first) {
     queued.cancelled = true;
     return { stopRequested: true };
   };
-  await window.__TAURI__.event.listen("mcp-request", async ({ payload: p }) => {
+  async function dispatchRequest(p) {
     if (p.cancel !== undefined) {
       if (mcpActive !== null && mcpActive === p.cancel) await cancelRequest();
       return;
@@ -363,6 +363,20 @@ async function connectMcp(first) {
       failed,
       ...(p.statusToken ? { statusToken: p.statusToken } : {}),
     });
+  }
+  // Serialize only admission. A cancellation must follow the request it targets
+  // without waiting for the operation or its confirmation dialog to finish.
+  let admission = Promise.resolve();
+  await window.__TAURI__.event.listen("mcp-request", ({ payload: p }) => {
+    let work;
+    const admitted = admission.then(async () => {
+      if (p.deliveryToken && !(await invoke("mcp_accept_delivery", {
+        token: p.deliveryToken, id: p.id,
+      }))) return;
+      work = dispatchRequest(p);
+    });
+    admission = admitted.catch(() => {});
+    return admitted.then(() => work);
   });
   await invoke("mcp_preflight");
   mcpEnabled = await invoke("mcp_ready");

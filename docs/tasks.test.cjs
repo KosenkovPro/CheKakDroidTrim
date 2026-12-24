@@ -299,3 +299,49 @@ test("direct MCP handlers route every declared choice and respect local refusals
   }
   assert.equal(seen.size, 16);
 });
+
+test("delivery preserves queued cancellation and rejects stale task events before dispatch",
+  { timeout: 3000 }, async () => {
+    const vm = require("node:vm");
+    const replies = [], calls = [], receipts = [];
+    let deliver, admit, sync;
+    const first = new Promise(resolve => { sync = resolve; });
+    const admission = new Promise(resolve => { admit = resolve; });
+    const env = vm.createContext({
+      activity: [],
+      window: { __TAURI__: { event: { listen(name, listener) {
+        assert.equal(name, "mcp-request");
+        deliver = payload => listener({payload});
+      } } } },
+      async invoke(name, args) {
+        if (name === "mcp_accept_delivery") {
+          receipts.push(args.token);
+          if (args.token === "1") return admission;
+          return args.token !== "expired";
+        }
+        if (name === "mcp_reply") replies.push([args.id, args.failed, args.output]);
+        return false;
+      },
+      receiveTask: p => calls.push(p.taskMethod || p.name),
+    });
+    vm.runInContext(
+      require("node:fs").readFileSync(require.resolve("../ui/mcp.js"), "utf8"), env);
+    env.mcpTool = name => calls.push(name);
+    await env.connectMcp(first);
+    const queued = deliver({id: 42, name: "settings", deliveryToken: "1"});
+    const cancel = deliver({cancel: 42});
+    const expired = deliver({id: 43, taskMethod: "tasks/cancel", deliveryToken: "expired"});
+    const query = deliver({id: 44, taskMethod: "tasks/list", deliveryToken: "2"});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(receipts, ["1"]);
+    assert.deepEqual(calls, []);
+    admit(true);
+    await Promise.all([cancel, expired, query]);
+    assert.deepEqual(receipts, ["1", "expired", "2"]);
+    assert.deepEqual(calls, ["tasks/list"]);
+    assert.deepEqual(replies, []);
+    sync();
+    await queued;
+    assert.deepEqual(replies, [[42, true, "cancelled"]]);
+    assert.deepEqual(calls, ["tasks/list"]);
+  });

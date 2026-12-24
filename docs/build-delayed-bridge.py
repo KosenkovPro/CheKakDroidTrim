@@ -17,6 +17,11 @@ with tempfile.TemporaryDirectory(dir=target) as tmp:
     mark = 'if (p.statusToken) {'
     if source.count(mark) != 1:
         raise ValueError("Missing or repeated status handler")
+    listener = 'event.listen("mcp-request", ({ payload: p }) => {'
+    if source.count(listener) != 1:
+        raise ValueError("Missing or repeated admission handler")
+    source = source.replace(listener, '''event.listen("mcp-request", async ({ payload: p }) => {
+    if (p.deliveryToken === "1") await new Promise(resolve => setTimeout(resolve, 34000));''')
     script.write_text(source.replace(mark,
         '''if (p.statusToken === "2" && !window.lost) {
             window.lost = true;

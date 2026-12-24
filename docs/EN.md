@@ -34,7 +34,7 @@ Windows publisher signing and Apple notarization are unavailable. Verify SHA256S
 
 ## Highlights in 1.6
 
-82 MCP tools, 23 task-enabled operations, dependency maps, impact previews, emergency recovery kits, encrypted versioned APK backups, reversible privacy controls, performance comparisons and DEX method views. On Windows, the app can rebuild a failed WebView2 window up to twice before it accepts commands. For status alone, the desktop bridge returns JSON-RPC error -32001 after 30 seconds without a response. CLI status exits with code 5 on that timeout. Late replies are discarded. A device change is never replayed automatically.
+82 MCP tools, 23 task-enabled operations, dependency maps, impact previews, emergency recovery kits, encrypted versioned APK backups, reversible privacy controls, performance comparisons and DEX method views. On Windows, the app can rebuild a failed WebView2 window up to twice before it accepts commands. For other tools and tasks routed through the WebView, the app waits up to 30 seconds for receipt. Unaccepted calls expire with WebView delivery timeout (-32001, CLI exit 5) and cannot start later. Accepted work and confirmation dialogs have no delivery deadline. For status alone, the desktop bridge returns JSON-RPC error -32001 after 30 seconds without a response. CLI status exits with code 5 on that timeout. Late replies are discarded. A device change is never replayed automatically.
 
 ## Version 1.5
 

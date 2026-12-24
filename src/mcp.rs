@@ -745,6 +745,10 @@ fn task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, termi
     }
 }
 #[tauri::command]
+pub fn mcp_accept_delivery(token: String, id: Value) -> bool {
+    token.parse().is_ok_and(|t| status::accept(t, &id))
+}
+#[tauri::command]
 pub fn mcp_status_stage(synced: bool, token: Option<String>) -> bool {
     if !token.and_then(|t| t.parse().ok()).is_some_and(|token| {
         if synced {
