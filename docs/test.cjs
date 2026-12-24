@@ -119,6 +119,9 @@ const { chromium } = require("playwright-core"),
         },
         core: {
           invoke: async (cmd, a) => {
+            if (cmd === "mcp_preflight" && window.holdStartup)
+              return new Promise((resolve) => { window.releaseStartup = resolve; });
+            if (cmd === "mcp_ready" && window.holdStartup) window.startedBridge++;
             if (window.auditCalls && ["run", "update", "cancel"].includes(cmd))
               window.auditCalls.push(
                 cmd === "run"
@@ -1823,6 +1826,20 @@ const { chromium } = require("playwright-core"),
     assert.match(expansion[0], /подлинность OBB|authenticate OBB/);
     assert(expansion[0].includes("<img src=obb>") && expansion[0].includes("SHA-256"));
     assert.equal(expansion[1],0);
+    for (const indexed of [true, false]) {
+      const [text, images] = await page.evaluate((indexed) => {
+        const area = document.createElement("section");
+        area.innerHTML = analysisPanel({
+          mode: "inspect_archive", package: "org.test", files: [], verification: { versionCode: "1" },
+          format: "APKM", skipped: 0,
+          apkm: indexed ? {version: 5, minSdk: "<img src=unsafe>", indexSha256: "<img src=index>"} : undefined,
+        }, "{}");
+        return [area.textContent, area.querySelectorAll("img").length];
+      }, indexed);
+      assert.match(text, /Подпись контейнера APKM не проверялась|APKM container signature was not checked/);
+      assert.match(text, indexed ? /APKM 5.*min SDK <img src=unsafe>.*<img src=index>/ : /info.json отсутствует|No info.json found/);
+      assert.equal(images, 0);
+    }
     const deliveryCodes = [
       "abi-mismatch", "ambiguous-sdk", "country-or-device-group",
       "indexed-apks-required", "invalid-multi-abi", "manifest-sdk",
@@ -1973,6 +1990,20 @@ const { chromium } = require("playwright-core"),
     await page.fill("#query", "app4999");
     assert.equal(await page.locator(".item").count(), 1);
     assert.ok((await page.innerText("footer")).includes("3332"));
+    await page.evaluate(() => {
+      window.holdStartup = true;
+      window.startedBridge = 0;
+      window.waitingBridge = connectMcp(Promise.resolve());
+    });
+    await page.waitForFunction(() => !!window.releaseStartup);
+    assert.equal(await page.evaluate(() => window.startedBridge), 0);
+    assert.equal(await page.evaluate(async () => {
+      window.releaseStartup();
+      await window.waitingBridge;
+      window.holdStartup = false;
+      return window.startedBridge;
+    }), 1);
+    console.log("PASS readiness requires a live page after preflight");
     // Hold startup open and deliver cancellation before dispatch.
     for (const method of ["notification", "tool"]) {
       const queued = await page.evaluate(async (method) => {

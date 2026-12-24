@@ -323,6 +323,7 @@ async function connectMcp(first) {
       ...(p.statusToken ? { statusToken: p.statusToken } : {}),
     });
   });
+  await invoke("mcp_preflight");
   mcpEnabled = await invoke("mcp_ready");
   if (mcpEnabled) document.title = "CheKakDroidTrim · MCP";
 }

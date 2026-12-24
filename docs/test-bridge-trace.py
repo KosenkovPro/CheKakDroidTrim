@@ -12,6 +12,21 @@ fixture = (root / "bridge-1.6.1.trace.txt").read_text(encoding="utf-8-sig")
 
 
 class TraceTests(unittest.TestCase):
+    def test_post_failure_handshake_does_not_replace_extended_acceptance(self):
+        path = root / "bridge-after-failure.trace.txt"
+        with contextlib.redirect_stdout(StringIO()):
+            report(path, after_failure=True)
+        with self.assertRaisesRegex(ValueError, "Expected 50"):
+            report(path)
+        with TemporaryDirectory() as folder:
+            early = Path(folder) / "early.txt"
+            lines = path.read_text().splitlines()
+            first = next(i for i,s in enumerate(lines) if s.startswith("trim-bridge Ready "))
+            lines[first] = "trim-bridge Ready 1000ms"
+            early.write_text("\n".join(lines))
+            with self.assertRaisesRegex(ValueError, "readiness delay"):
+                report(early, after_failure=True)
+
     def test_release(self):
         output = StringIO()
         with contextlib.redirect_stdout(output):

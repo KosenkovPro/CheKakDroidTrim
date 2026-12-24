@@ -1,4 +1,4 @@
-"""Offline Windows lab. Select a generated APKS only in the spawned lab process."""
+"""Windows lab. Select a known archive only in the spawned lab process."""
 import json
 import os
 from pathlib import Path
@@ -49,7 +49,7 @@ def run(path, mcp, arguments=None):
     args = ["--mcp"] if mcp else ["--call", "inspect_archive", json.dumps(arguments)]
     proc = subprocess.Popen([app, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             text=True, encoding="utf-8")
-    timeout = Timer(90, proc.kill)
+    timeout = Timer(240 if "--external" in sys.argv else 90, proc.kill)
     timeout.start()
 
     def send(i, method, params):
@@ -182,6 +182,40 @@ if "--device-preview" in sys.argv:
 
 if subprocess.check_output(["adb", "devices"]).decode().strip().splitlines()[1:]:
     sys.exit("Offline lab only")
+if "--external" in sys.argv:
+    import hashlib
+    cases = json.loads(Path(__file__).with_name("external-containers.json").read_text())
+    for case in cases:
+        path = (Path("target") / case["file"]).resolve()
+        assert path.stat().st_size == case["bytes"]
+        with path.open("rb") as source:
+            assert hashlib.file_digest(source, "sha256").hexdigest() == case["sha256"]
+        print("Checking", path.name, flush=True)
+        report = run(path, False)
+        assert report["package"] == case["package"] and report["skipped"] == case["skipped"]
+        assert report["verification"]["versionCode"] == case["versionCode"]
+        assert report["verification"]["signers"]
+        assert len(report["files"]) == case["count"]
+        assert len(report["verification"]["splitNames"]) == case["count"] - 1
+        with zipfile.ZipFile(path) as zip_file:
+            index = zip_file.read("info.json" if path.suffix == ".apkm" else "manifest.json")
+            digest = hashlib.sha256(index).hexdigest()
+        if path.suffix == ".apkm":
+            assert report["apkm"] == dict(version=5, minSdk=case["sdk"], packageMatched=True,
+                                          versionCodeMatched=True, containerSignatureVerified=False, indexSha256=digest)
+        else:
+            assert report["xapk"]["declaredSplits"] == case["count"]
+            assert report["xapk"]["version"] == 2
+            assert report["xapk"]["minSdk"] == case["sdk"]
+            assert report["xapk"]["targetSdk"] == case["targetSdk"]
+            assert report["xapk"]["indexSha256"] == digest
+        with zipfile.ZipFile(path) as archive:
+            for entry in report["files"]:
+                with archive.open(entry["name"]) as apk:
+                    assert hashlib.file_digest(apk, "sha256").hexdigest() == entry["sha256"]
+        assert report == run(path, True)
+        print("PASS CLI/MCP", case["package"], case["count"], "APK hashes", flush=True)
+    sys.exit(0)
 bundle = Path("target/apk-corpus/lab19-default.apks").resolve()
 report = run(bundle, False)
 assert report == run(bundle, True)

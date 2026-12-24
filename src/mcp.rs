@@ -127,6 +127,8 @@ fn flush_profile() {
     });
 }
 fn finish_app(app: &AppHandle, code: i32) {
+    #[cfg(windows)]
+    browser::closing();
     #[cfg(trim_coverage)]
     flush_profile();
     app.exit(code);
@@ -428,6 +430,19 @@ pub fn configure() {
         }
     }
 }
+// A dying window must not claim readiness when a native timer expires.
+// Only a live page can receive this reply and send the separate ready command.
+#[tauri::command]
+pub async fn mcp_preflight(_app: AppHandle, _window: tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if ACCESS.get().is_some() && BRIDGE.get().is_none() {
+        let delay = browser::settle(&_app, _window.label());
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+    }
+}
+
 #[tauri::command]
 pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
     if ACCESS.get().is_none() {

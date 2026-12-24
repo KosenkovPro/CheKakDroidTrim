@@ -1,4 +1,5 @@
 //! Verify a locally selected APK set without enrolling it as a device backup.
+mod apkm;
 pub mod selection;
 mod toc;
 mod xapk;
@@ -8,6 +9,27 @@ use std::io::Read;
 
 const MAX_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_PARTS: usize = 1024;
+
+fn decimal(value: &Value) -> Option<u32> {
+    match value {
+        Value::Number(n) => n.as_u64().and_then(|v| u32::try_from(v).ok()),
+        Value::String(s) if s.bytes().all(|b| b.is_ascii_digit()) => s.parse().ok(),
+        _ => None,
+    }
+}
+
+fn check_sdk(claim: Option<&Value>, report: &Value, key: &str) -> R<Option<u32>> {
+    let Some(value) = claim else { return Ok(None) };
+    let api = decimal(value)
+        .filter(|n| *n > 0)
+        .ok_or("Invalid archive SDK field")?;
+    if Some(api) != decimal(&report["files"][0][key]) {
+        return Err(format!(
+            "Archive {key} differs from base APK or is unverifiable"
+        ));
+    }
+    Ok(Some(api))
+}
 
 pub fn choose(dir: &Path) -> R<Value> {
     let paths = rfd::FileDialog::new()
@@ -76,6 +98,7 @@ impl Set<'_> {
         let mut index = None;
         let metadata = match format {
             "APKS" => "toc.pb",
+            "APKM" => "info.json",
             "XAPK" => "manifest.json",
             _ => "",
         };
@@ -122,6 +145,7 @@ impl Set<'_> {
         }
         match (format, index) {
             ("APKS", Some(bytes)) => toc::verify(self, &bytes),
+            ("APKM", Some(bytes)) => apkm::verify(&bytes, self.verify(format)?),
             ("XAPK", Some(bytes)) => xapk::verify(&mut zip, &bytes, self.verify(format)?),
             _ => self.verify(format),
         }
@@ -150,13 +174,17 @@ impl Set<'_> {
                 return Err("Duplicate split".into());
             }
             file["split"] = json!(split);
+            if file.get("module").is_some()
+                || (matches!(format, "APKM" | "XAPK") && split.is_empty())
+            {
+                let sdk = root.children.iter().find(|c| c.tag == "uses-sdk");
+                file["minSdk"] = json!(sdk.and_then(|c| c.attrs.get("android:minSdkVersion")));
+                if format == "XAPK" {
+                    file["targetSdk"] =
+                        json!(sdk.and_then(|c| c.attrs.get("android:targetSdkVersion")));
+                }
+            }
             if file.get("module").is_some() {
-                file["minSdk"] = json!(
-                    root.children
-                        .iter()
-                        .find(|c| c.tag == "uses-sdk")
-                        .and_then(|c| c.attrs.get("android:minSdkVersion"))
-                );
                 file["requiresSplits"] = json!(
                     root.children
                         .iter()
@@ -265,7 +293,7 @@ mod tests {
         let parts = files.map(|p| fs::read(p).unwrap());
         for (format, meta) in [
             ("APKS", "note.txt"),
-            ("APKM", "info.json"),
+            ("APKM", "note.txt"),
             ("XAPK", "note.txt"),
         ] {
             let input = dir.join(format!("fixture.{format}"));
@@ -289,6 +317,23 @@ mod tests {
                 );
             }
         }
+        let bundle = dir.join("indexed.apkm");
+        let index =
+            br#"{"apkm_version":5,"pname":"org.trim.lab0","versioncode":"100","min_api":"26"}"#;
+        write_zip(
+            &bundle,
+            &[
+                ("info.json", index),
+                ("split_config.fr.apk", &parts[0]),
+                ("icon.png", b"data"),
+                ("split_config.en.apk", &parts[1]),
+                ("base.apk", &parts[2]),
+            ],
+        );
+        let checked = inspect(dir, &[bundle]).unwrap();
+        assert_eq!(checked["apkm"]["minSdk"], 26);
+        assert_eq!(checked["skipped"], 1);
+        assert_eq!(checked["verification"], reference["verification"]);
         let incomplete = inspect(dir, &[apk("sample0"), apk("missing-feature")]).unwrap_err();
         assert!(incomplete.contains("Missing required split"));
     }
@@ -383,7 +428,7 @@ mod tests {
         );
         for (format, extra) in [
             ("APKS", "note.txt"),
-            ("APKM", "info.json"),
+            ("APKM", "note.txt"),
             ("XAPK", "note.txt"),
         ] {
             let path = work.join(format!("input.{format}"));

@@ -1,0 +1,48 @@
+[
+  {
+    "file": "external-5.xapk",
+    "pointer": "https://raw.githubusercontent.com/deveaston06/makeid-l1-printer-sample/4e2f42a0465e271b6ee309f23f42108bd3311f1f/reference_apk/MakeID-Life_2.2.0_APKPure.xapk",
+    "sha256": "52600fbfb86a790be05f723749e3f81b70f296a364d21ec4a10b5d9cb0996d3f",
+    "bytes": 111316751,
+    "package": "com.wewin.house_print_international",
+    "versionCode": "22000",
+    "sdk": 23,
+    "targetSdk": 34,
+    "count": 3,
+    "skipped": 1
+  },
+  {
+    "file": "external-2.apkm",
+    "pointer": "https://raw.githubusercontent.com/RomanShpir/mobile_automation/b06107fd90b6aee06e4f80eaa808ae041cfe95ea/app/tv.twitch.android.app_26.2.4-2602046_4arch_7dpi_9fc48eed4e73a766d49eb7f8c3737e53_apkmirror.com.apkm",
+    "sha256": "f32f6a83bde6c08e9f529260d6dc70d23a1b0018debf76686ca9837d5cd023e4",
+    "bytes": 109230017,
+    "package": "tv.twitch.android.app",
+    "versionCode": "2602046",
+    "sdk": 26,
+    "count": 12,
+    "skipped": 5
+  },
+  {
+    "file": "external-4.xapk",
+    "pointer": "https://raw.githubusercontent.com/pwnb0t/trailcam-automation/d177a6eec90d8c7b6ef1b814f907f38906dc1f80/apk/TrailCam_Go_2.5.6_apkcombo.com.xapk",
+    "sha256": "72598e4c736906656ffa2dd28fe9308df7930d6e1f88a72a73af1a79b5d3b7df",
+    "bytes": 84662225,
+    "package": "com.xlink.trailcamgo",
+    "versionCode": "262",
+    "sdk": 24,
+    "targetSdk": 35,
+    "count": 20,
+    "skipped": 1
+  },
+  {
+    "file": "external-1.apkm",
+    "pointer": "https://raw.githubusercontent.com/xloem/vehicle-charging-for-robot-overlords/6b89dfd1106fb18f59af6ea717d1514f7a4ba7db25b3533ef6bc79883ece3f51/bynxi/com.blinknetwork.mobile2_3.1.44-2560_4arch_7dpi_24lang_d4e9855c060eee891c340653ea762032_apkmirror.com.apkm",
+    "sha256": "707f99459588c141626e50cfbcc03928d7ec200e1af121ebdb5bb28b1f1de77a",
+    "bytes": 46636031,
+    "package": "com.blinknetwork.mobile2",
+    "versionCode": "2560",
+    "sdk": 29,
+    "count": 36,
+    "skipped": 5
+  }
+]

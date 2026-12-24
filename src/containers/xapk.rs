@@ -7,6 +7,8 @@ struct Index {
     package_name: String,
     version_code: Value,
     xapk_version: Option<u32>,
+    min_sdk_version: Option<Value>,
+    target_sdk_version: Option<Value>,
     #[serde(default)]
     split_apks: Vec<Part>,
     #[serde(default)]
@@ -87,6 +89,8 @@ pub(super) fn verify<Rd: Read + std::io::Seek>(
 ) -> R<Value> {
     let index: Index = serde_json::from_slice(data).map_err(|_| "Invalid XAPK manifest.json")?;
     check_parts(&index, &report)?;
+    let min_sdk = check_sdk(index.min_sdk_version.as_ref(), &report, "minSdk")?;
+    let target_sdk = check_sdk(index.target_sdk_version.as_ref(), &report, "targetSdk")?;
     let mut available = zip
         .file_names()
         .filter(|n| {
@@ -132,7 +136,9 @@ pub(super) fn verify<Rd: Read + std::io::Seek>(
         extra += len;
     }
     report["skipped"] = json!(report["skipped"].as_u64().unwrap() - files.len() as u64);
-    report["xapk"] = json!({"version":index.xapk_version,"declaredSplits":index.split_apks.len(),"expansions":files,"expansionBytes":extra,"expansionsAuthenticated":false});
+    report["xapk"] = json!({"version":index.xapk_version,"declaredSplits":index.split_apks.len(),
+        "minSdk":min_sdk,"targetSdk":target_sdk,"indexSha256":hash(data),
+        "expansions":files,"expansionBytes":extra,"expansionsAuthenticated":false});
     Ok(report)
 }
 
@@ -141,6 +147,29 @@ mod tests {
     use super::*;
     use std::io::Cursor;
     const OBB: &str = "Android/obb/org.trim.lab0/main.100.org.trim.lab0.obb";
+    #[test]
+    fn sdk_fields_require_matching_manifest_values() {
+        let report = json!({"files":[{"minSdk":"23","targetSdk":"34"}]});
+        assert_eq!(check_sdk(None, &report, "minSdk").unwrap(), None);
+        assert_eq!(
+            check_sdk(Some(&json!(23)), &report, "minSdk").unwrap(),
+            Some(23)
+        );
+        assert_eq!(
+            check_sdk(Some(&json!("34")), &report, "targetSdk").unwrap(),
+            Some(34)
+        );
+        for bad in [
+            json!(-1),
+            json!(0),
+            json!("24"),
+            json!([]),
+            json!(4294967319u64),
+        ] {
+            assert!(check_sdk(Some(&bad), &report, "minSdk").is_err());
+        }
+        assert!(check_sdk(Some(&json!(34)), &Value::Null, "targetSdk").is_err());
+    }
     #[test]
     fn rejects_disagreement() {
         let dir = tempfile::tempdir().unwrap();

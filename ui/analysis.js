@@ -1270,6 +1270,19 @@ function analysisPanel(data, raw) {
           "<br>" + T("По условиям неподписанного индекса. Установка не выполнялась.",
                       "Based on unsigned index conditions. No installation performed.") +
           "</p>" : "") +
+      (data.format === "APKM" ? "<p>" +
+        (data.apkm
+          ? T("Пакет и код версии в info.json сверены с APK", "Package and version code in info.json match the APK") +
+            " · APKM " + esc(data.apkm.version)
+          : T("Файл info.json отсутствует", "No info.json found")) +
+        "</p><p>" + T("Подпись контейнера APKM не проверялась.",
+                       "The APKM container signature was not checked.") + "</p>" : "") +
+      ([data.apkm, data.xapk].filter(Boolean).map(index =>
+        "<p>" + (index.minSdk == null ? "" : "min SDK " + esc(index.minSdk) + " · ") +
+        (index.targetSdk == null ? "" : "target SDK " + esc(index.targetSdk) + " · ") +
+        (index.indexSha256 ? T("SHA-256 индекса", "Index SHA-256") +
+          " · <code>" + esc(index.indexSha256) + "</code>" : "") + "</p>"
+      ).join("")) +
       (data.xapk
         ? "<p>" +
           T("Манифест XAPK сверен с APK", "XAPK manifest cross-checked against APKs") +

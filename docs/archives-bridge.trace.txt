@@ -1,0 +1,66 @@
+Checking external-5.xapk
+trim-bridge Configured 0ms
+trim-bridge Setup 320ms
+trim-bridge Navigation 330ms
+trim-bridge Loaded 362ms
+trim-bridge Ready 5328ms
+trim-bridge Dispatch 5328ms
+trim-bridge Reply 9533ms
+trim-bridge Configured 0ms
+trim-bridge Setup 494ms
+trim-bridge Navigation 511ms
+trim-bridge Loaded 562ms
+trim-bridge Recovery 4056ms
+trim-bridge RecoveryLoaded 4521ms
+trim-bridge Ready 9462ms
+trim-bridge Dispatch 9466ms
+trim-bridge Reply 13340ms
+PASS CLI/MCP com.wewin.house_print_international 3 APK hashes
+Checking external-2.apkm
+trim-bridge Configured 0ms
+trim-bridge Setup 304ms
+trim-bridge Navigation 314ms
+trim-bridge Loaded 346ms
+trim-bridge Ready 5321ms
+trim-bridge Dispatch 5321ms
+trim-bridge Reply 13841ms
+trim-bridge Configured 0ms
+trim-bridge Setup 311ms
+trim-bridge Navigation 321ms
+trim-bridge Loaded 353ms
+trim-bridge Ready 5318ms
+trim-bridge Dispatch 5321ms
+trim-bridge Reply 13371ms
+PASS CLI/MCP tv.twitch.android.app 12 APK hashes
+Checking external-4.xapk
+trim-bridge Configured 0ms
+trim-bridge Setup 297ms
+trim-bridge Navigation 307ms
+trim-bridge Loaded 339ms
+trim-bridge Ready 5313ms
+trim-bridge Dispatch 5313ms
+trim-bridge Reply 13055ms
+trim-bridge Configured 0ms
+trim-bridge Setup 288ms
+trim-bridge Navigation 297ms
+trim-bridge Loaded 328ms
+trim-bridge Ready 5293ms
+trim-bridge Dispatch 5296ms
+trim-bridge Reply 13028ms
+PASS CLI/MCP com.xlink.trailcamgo 20 APK hashes
+Checking external-1.apkm
+trim-bridge Configured 0ms
+trim-bridge Setup 315ms
+trim-bridge Navigation 325ms
+trim-bridge Loaded 356ms
+trim-bridge Ready 5331ms
+trim-bridge Dispatch 5331ms
+trim-bridge Reply 18342ms
+trim-bridge Configured 0ms
+trim-bridge Setup 298ms
+trim-bridge Navigation 308ms
+trim-bridge Loaded 338ms
+trim-bridge Ready 5302ms
+trim-bridge Dispatch 5305ms
+trim-bridge Reply 18099ms
+PASS CLI/MCP com.blinknetwork.mobile2 36 APK hashes

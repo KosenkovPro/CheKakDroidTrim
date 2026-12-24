@@ -15,7 +15,7 @@ async function exercise() {
   );
   const version = require("../tauri.conf.json").version;
   const id = process.env.TRIM_COVERAGE_ID || "store.chekak.droidtrim.lab";
-  assert.match(id, /^store\.chekak\.droidtrim\.(lab|coveragetest\d+)$/);
+  assert.match(id, /^store\.chekak\.droidtrim\.(lab|coveragetest\d+|archivetest\d+)$/);
   const ready = process.argv.includes("--ready");
   const count = process.argv.includes("--exhaust") ? 3 : process.argv.includes("--twice") ? 2 : 1;
   const triggers = ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);
@@ -23,6 +23,7 @@ async function exercise() {
     env: { ...process.env, TRIM_BRIDGE_TRACE: "1" },
   });
   const done = once(host, "close");
+  const marker = resolve(process.env.LOCALAPPDATA, id, "webview-early-exit");
   const timer = setTimeout(() => host.kill(), 90000);
   let trace = "",
     reply = "",
@@ -64,6 +65,7 @@ async function exercise() {
   try {
     const outcome=await done;
     assert.equal(forced,triggers.length,trace);
+    assert.equal(require("node:fs").statSync(marker).size, 0);
     if (ready || count===3) {
       assert.deepEqual(outcome,[6,null],trace);
       assert.equal(reply,"");
@@ -76,6 +78,10 @@ async function exercise() {
     assert.deepEqual(outcome, [0, null], trace);
     if (count===2) assert.match(trace,/FinalRecovery .*ms[\s\S]*FinalLoaded /);
     assert.match(trace, /Recovery [0-9]+ms[\s\S]*Ready [0-9]+ms/);
+    const readyMs = Number(trace.match(/trim-bridge Ready (\d+)ms/)[1]);
+    const recoveryMs = Number([...trace.matchAll(/trim-bridge (?:Final)?Recovery (\d+)ms/g)].at(-1)[1]);
+    assert(readyMs - recoveryMs >= 5000, trace);
+    assert.equal((trace.match(/trim-bridge Dispatch /g) || []).length, 1);
     assert.equal((trace.match(/trim-bridge Reply /g) || []).length, 1);
     const result = JSON.parse(reply);
     assert.equal(result.serial, "emulator-5584");

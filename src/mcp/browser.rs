@@ -1,12 +1,45 @@
 //! A dead WebView2 browser can leave its host window responsive but blank.
 use super::*;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use windows_sys::Win32::{
     Foundation::WAIT_OBJECT_0,
     System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
 };
 pub(crate) const RECOVERY: &str = "bridge-recovery";
 pub(crate) const LAST: &str = "bridge-recovery-final";
+const MARKER: &str = "webview-early-exit";
+static CLOSING: AtomicBool = AtomicBool::new(false);
+static STARTED: Mutex<Option<Instant>> = Mutex::new(None);
+
+pub(super) fn closing() {
+    CLOSING.store(true, Ordering::Release);
+}
+
+fn remaining(age: Duration, last_failure: Option<Duration>, replacement: bool) -> Duration {
+    if replacement || last_failure.is_some_and(|elapsed| elapsed < Duration::from_secs(86400)) {
+        Duration::from_secs(5).saturating_sub(age)
+    } else {
+        Duration::ZERO
+    }
+}
+
+pub(super) fn settle(app: &AppHandle, label: &str) -> Duration {
+    let last_failure = app
+        .path()
+        .app_local_data_dir()
+        .ok()
+        .and_then(|dir| fs::symlink_metadata(dir.join(MARKER)).ok())
+        .filter(|m| m.is_file())
+        .and_then(|m| m.modified().ok()?.elapsed().ok());
+    let age = STARTED
+        .lock()
+        .unwrap()
+        .map(|t| t.elapsed())
+        .unwrap_or_default();
+    remaining(age, last_failure, label != "main")
+}
 
 fn replacement(
     label: &str,
@@ -24,6 +57,8 @@ fn replacement(
 }
 
 pub fn watch(window: tauri::WebviewWindow) {
+    let started = Instant::now();
+    *STARTED.lock().unwrap() = Some(started);
     let host = window.app_handle().clone();
     let label = window.label().to_owned();
     let _ = window.with_webview(move |wv| {
@@ -51,6 +86,9 @@ pub fn watch(window: tauri::WebviewWindow) {
             let Some(old) = host.get_webview_window(&label) else {
                 return;
             };
+            if CLOSING.load(Ordering::Acquire) {
+                return;
+            }
             // No dispatch can race the decision to replace an uninitialized window.
             let retry = {
                 let mut active = WINDOW.lock().unwrap();
@@ -63,6 +101,13 @@ pub fn watch(window: tauri::WebviewWindow) {
                 }
                 next
             };
+            if ACCESS.get().is_some()
+                && started.elapsed() < Duration::from_secs(15)
+                && let Ok(dir) = host.path().app_local_data_dir()
+            {
+                // Only the mtime is needed. No request or device details are persisted.
+                let _ = save(&dir.join(MARKER), b"");
+            }
             // Allow a native operation, including compensation, to finish on its own.
             drop(BUSY.lock().unwrap_or_else(|e| e.into_inner()));
             if let Some((name, delay)) = retry {
@@ -99,6 +144,15 @@ pub fn watch(window: tauri::WebviewWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settle_only_recent_failures_or_new_replacement_browsers() {
+        let secs = Duration::from_secs;
+        assert_eq!(remaining(secs(1), None, false), Duration::ZERO);
+        assert_eq!(remaining(secs(1), Some(secs(86400)), false), Duration::ZERO);
+        assert_eq!(remaining(secs(1), Some(secs(86399)), false), secs(4));
+        assert_eq!(remaining(secs(1), None, true), secs(4));
+        assert_eq!(remaining(secs(8), Some(secs(0)), true), Duration::ZERO);
+    }
     #[test]
     fn replacements_only_before_dispatch_and_inside_startup() {
         assert_eq!(replacement("main", None, true).unwrap().0, RECOVERY);

@@ -413,13 +413,21 @@ Initial inventory runs before Ready. On Windows, Recovery and FinalRecovery mark
 
 After a failed APK pull with exit code 1 or offline, the app requests SHA-256 for the same path and serial. Only an offline checksum probe is retried after delays of 150, 400 and 900 ms. One more pull is allowed after a valid checksum. The local digest must match. This does not restart the ADB server or repeat Android mutations.
 
+On Windows, an unexpected browser exit during the first 15 seconds of a CLI or MCP launch leaves an empty webview-early-exit file in local app data. For the next 24 hours, and for replacement windows, the page must respond after five seconds of browser monitoring before the bridge can become ready. Initial sync runs concurrently. The original 60-second startup deadline still applies. A first failure or a later crash may still end the session with code 6. No dispatched request is automatically repeated.
+
 Set TRIM_BRIDGE_TRACE=1 for one run and capture stderr separately from stdout. Each trim-bridge line contains a fixed milestone name and elapsed milliseconds. Configured and Setup cover initialization. Navigation and Loaded are page events. Ready signals handler availability. Dispatch marks the first attempted event delivery to the WebView. Reply marks the first mcp_reply invocation before writing output. Expired indicates a timeout before Ready. Each milestone appears at most once. Protocol-only responses and task replies may omit milestones. The trace cannot confirm that a change succeeded. These lines omit request data, URLs and device identifiers. Other stderr messages may contain technical details.
 
 ### Interrupted backup transfers
 
 archive_transfer publishes a .tar.age export after encryption and file synchronization. Linux uses unnamed temporary storage when supported. A fallback .trim-export-*.partial file may remain after a forced exit on other filesystems or platforms. Do not rename or rely on it as a valid backup. After freeing space, retry the export. For import retries, select the same encrypted file so that the app can recognize a completed import.
 
+### APKM inspection
+
+For an APKM with a root info.json up to 512 KiB, inspect_archive checks apkm_version (1–5), pname and versioncode, and compares min_api when supplied. The apkm result includes version, minSdk, packageMatched, versionCodeMatched, indexSha256 and containerSignatureVerified=false. Signatures on the inner APKs do not authenticate the outer archive. A malformed index fails inspection. If there is no index, only the APK set is checked.
+
 ### XAPK inspection
+
+The checker compares min_sdk_version and target_sdk_version with the base APK when supplied. The xapk result includes minSdk, targetSdk and the SHA-256 of manifest.json in indexSha256. Missing SDK claims are null.
 
 With a root manifest.json of up to 512 KiB, inspect_archive checks package_name, version_code and split_apks paths and IDs against the signed APKs. Expansions must match the declared files and target `Android/obb/<package>/` on EXTERNAL_STORAGE. Up to 1024 OBB files and 16 GiB combined with APKs are accepted. The xapk field includes declaredSplits, expansionBytes and entries in expansions with name, target, bytes and a locally computed sha256. The APK signature does not establish OBB authenticity. The checker never installs the expansions. Unindexed XAPKs retain the APK-only check. Icons and other attachments remain unchecked.
 

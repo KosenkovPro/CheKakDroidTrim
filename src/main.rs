@@ -466,6 +466,7 @@ fn main() {
             run,
             cancel,
             safe::safe_decision,
+            mcp::mcp_preflight,
             mcp::mcp_ready,
             mcp::mcp_reference,
             mcp::mcp_access,
