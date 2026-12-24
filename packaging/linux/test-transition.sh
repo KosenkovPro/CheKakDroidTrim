@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Only for disposable GitHub runners. No Android access or GUI startup.
+set -euo pipefail
+repo=KosenkovPro/CheKakDroidTrim
+[[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == Linux && $GITHUB_REPOSITORY == "$repo" ]]
+cpu=$(dpkg --print-architecture)
+[[ $cpu == "$1" && ! -e /usr/bin/CheKakDroidTrim ]]
+work=$(mktemp -d)
+for version in 1.6.0 1.6.1; do
+    case "$version" in
+        1.6.0) commit=dbc13487526ec32d1f6676a034b870b8a70a1bc8 ;;
+        1.6.1) commit=387468e6fd052e31a3069793a4e9cd9b3595e4bc ;;
+    esac
+    for suffix in "$cpu.deb" "$cpu.AppImage" "$(uname -m).rpm"; do
+        name="CheKakDroidTrim_${version}_$suffix"
+        gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"
+        gh attestation verify "$work/$name" --repo "$repo" --source-ref refs/heads/main \
+            --source-digest "$commit" --signer-workflow "$repo/.github/workflows/release.yml"
+    done
+    mkdir -p "$work/$version/docs" "$work/$version/packaging"
+    cp "reference-$version"/{tauri.conf.json,mcp-tools.json} "$work/$version/"
+    cp "reference-$version"/docs/{MCP,EN}.md "$work/$version/docs/"
+    cp "reference-$version/packaging/check-reference.py" "$work/$version/packaging/"
+done
+unset GH_TOKEN
+sudo apt-get update
+sudo apt-get install -y libfuse2
+export XDG_DATA_HOME="$RUNNER_TEMP/trim-transition"
+state="$XDG_DATA_HOME/store.chekak.droidtrim"
+mkdir -p "$state/backups"
+printf '{"fixture":true}' > "$state/backups/marker.json"
+mode="$state/mode-$(printf emulator-5584 | sha256sum | cut -d' ' -f1)"
+printf read > "$mode"
+for version in 1.6.0 1.6.1 1.6.0; do
+    base="$work/CheKakDroidTrim_${version}_$cpu"
+    name=$(dpkg-deb -f "$base.deb" Package)
+    sudo apt-get -y --allow-downgrades install "$base.deb"
+    test "$(dpkg-query -W -f='${Version}' "$name")" = "$version"
+    python3 -I "$work/$version/packaging/check-reference.py" /usr/bin/CheKakDroidTrim
+    install -m 755 "$base.AppImage" "$RUNNER_TEMP/Trim.AppImage"
+    python3 -I packaging/check-appimage.py "$RUNNER_TEMP/Trim.AppImage"
+    python3 -I "$work/$version/packaging/check-reference.py" "$RUNNER_TEMP/Trim.AppImage"
+    test "$(cat "$mode")" = read
+    test "$(cat "$state/backups/marker.json")" = '{"fixture":true}'
+    echo "PASS $cpu DEB and AppImage $version"
+done
+sudo apt-get remove -y "$name"
+test ! -e /usr/bin/CheKakDroidTrim
+image=registry.fedoraproject.org/fedora@sha256:ce6443be3796094b617f566ca7e94c1e11b29e9ebc9942c60b269d31d87fef5b
+docker run --rm -i -v "$work:/input:ro" "$image" bash -seu <<'FEDORA'
+set -o pipefail
+test ! -e /usr/bin/CheKakDroidTrim
+dnf -y install python3
+operation=install
+for version in 1.6.0 1.6.1 1.6.0; do
+    file="/input/CheKakDroidTrim_${version}_$(uname -m).rpm"
+    dnf -y --setopt=install_weak_deps=False "$operation" "$file"
+    test "$(rpm -q --qf '%{VERSION}' che-kak-droid-trim)" = "$version"
+    rpm -V che-kak-droid-trim
+    python3 -I "/input/$version/packaging/check-reference.py" /usr/bin/CheKakDroidTrim
+    echo "PASS $(uname -m) RPM $operation $version"
+    if [[ $operation == install ]]; then operation=upgrade; else operation=downgrade; fi
+done
+FEDORA

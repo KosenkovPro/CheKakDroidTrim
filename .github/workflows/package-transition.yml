@@ -1,0 +1,59 @@
+name: Published package upgrade and downgrade
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/package-transition.yml
+      - packaging/windows/test-transition.ps1
+      - packaging/linux/test-transition.sh
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  transition:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            cpu: x64
+          - os: windows-11-arm
+            cpu: arm64
+          - os: ubuntu-22.04
+            cpu: amd64
+          - os: ubuntu-22.04-arm
+            cpu: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: dbc13487526ec32d1f6676a034b870b8a70a1bc8
+          path: reference-1.6.0
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            packaging
+      - uses: actions/checkout@v6
+        with:
+          ref: 387468e6fd052e31a3069793a4e9cd9b3595e4bc
+          path: reference-1.6.1
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            packaging
+      - name: Verify published binaries and test NSIS and both MSI languages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./packaging/windows/test-transition.ps1 -Architecture ${{ matrix.cpu }}
+      - name: Verify published binaries and test DEB, AppImage and RPM
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/linux/test-transition.sh ${{ matrix.cpu }}
