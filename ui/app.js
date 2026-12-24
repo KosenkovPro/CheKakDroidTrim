@@ -1021,17 +1021,21 @@ async function perform(
   goals,
   notes = [],
   preview = false,
-  selection = undefined,
-  identities = undefined,
-  checkPreview = undefined,
+  { selection, identities, checkPreview, request } = {},
 ) {
-  const context = planContext(goals.map((g) => g.user));
+  const profiles = new Map(d.users.map((u) => [u.id, u]));
+  const scopeIds = request ? (request.all ? available() : [user]).map((u) => u.id) : [];
+  const context = planContext([...scopeIds, ...goals.map((g) => g.user)]);
   let plans = await run("Preview", { goals, context }),
     ok = [];
   if (stop) throw "cancelled";
+  const risks = [];
   let summary = goals.map((g, i) => {
     let r = row([g.package, g.from]),
       p = plans[i];
+    const assessment = assessProfile(r, profiles.get(g.user));
+    risks.push([assessment.role, assessment.rating, assessment.linked, assessment.sources,
+      assessment.flags, d.meta?.versions?.[g.user]?.[g.package]]);
     const identity = identities?.get(g.user);
     let reason =
       (identities && identity !== "matched"
@@ -1050,7 +1054,7 @@ async function perform(
       " · " +
       r.risk +
       " " +
-      assess(r).flags.join(" · ") +
+      assessment.flags.join(" · ") +
       " · " +
       stateName(g.from) +
       " → " +
@@ -1059,11 +1063,20 @@ async function perform(
       (reason || p.Ok.join("\n"))
     );
   });
-  if (checkPreview) {
-    await checkPreview({context, plans, ok, policy: access(),
-      archive: !!opts().archive, expert: !!opts().expert});
-    if (stop) throw "cancelled";
+  const execution = {context, plans, ok, risks, policy: access(),
+    archive: !!opts().archive, expert: !!opts().expert};
+  let digest = selection?.digest;
+  if (checkPreview) await checkPreview(execution);
+  else if (!selection) {
+    const { expectedDigest, ...intent } = request || {};
+    digest = await file("rollbackDigest", JSON.stringify([
+      "apply-v1", user.id, scopeIds, intent, goals, execution,
+    ]));
+    if (expectedDigest !== undefined && expectedDigest !== digest)
+      throw T("План изменился. Повторите просмотр.", "Plan changed. Preview again.");
+    notes.push("SHA-256 · " + digest);
   }
+  if (stop) throw "cancelled";
   if (opts().archive && ok.some((x) => x.to === "Uninstalled"))
     notes.push(
       T(
@@ -1104,9 +1117,9 @@ async function perform(
       );
     return { title, warning, notes, summary, applicable: [], blocked: true };
   }
-  if (preview) return { title, warning, notes, summary, applicable: ok };
+  if (preview) return { title, warning, notes, summary, applicable: ok, digest };
   if (!ok.length) {
-    if (mcpActive !== null) return { applied: 0, notes, summary };
+    if (mcpActive !== null) return { applied: 0, notes, summary, digest };
     await confirmPlan(
       [title, ...notes, ...summary].join("\n"),
       T("Закрыть", "Close"),
@@ -1114,6 +1127,14 @@ async function perform(
     return { applied: 0, notes, summary };
   }
   if (!(await confirmPlan([title, warning, ...notes, ...summary].join("\n"))))
+    return;
+  const removed = ok.filter((x) => x.to === "Uninstalled");
+  if (removed.length && !(await confirmPlan([
+    model() + " · " + serial,
+    T("Удалить приложения из указанных профилей? Данные могут быть потеряны. Архив APK не сохраняет данные приложений.",
+      "Remove apps from these profiles? App data may be lost. APK archives do not include app data."),
+    ...removed.map((g) => "#" + g.user + " " + g.package),
+  ].join("\n"), T("Удалить", "Remove"))))
     return;
   if (
     ok.some((x) => x.clear) &&
@@ -1188,7 +1209,7 @@ async function perform(
       ...notes.slice(-1),
     ].join("\n"),
   );
-  return { result, notes, summary, counts, cancelled: stop, stale };
+  return { result, notes, summary, counts, cancelled: stop, stale, digest };
 }
 async function restore(preview = false, id, expectedDigest) {
   const source = await file("restoreSource", JSON.stringify([serial, id]));
@@ -1241,7 +1262,9 @@ async function restore(preview = false, id, expectedDigest) {
     if (expectedDigest !== undefined && expectedDigest !== digest)
       throw T("План восстановления изменился. Повторите сравнение.", "Restore plan changed. Compare again.");
   };
-  const result = await perform(goals, notes, preview, { full }, identities, checkPreview);
+  const result = await perform(goals, notes, preview, {
+    selection: { full }, identities, checkPreview,
+  });
   if (!result) throw "cancelled";
   return { ...result, digest, profileIdentities: Object.fromEntries(identities) };
 }

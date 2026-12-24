@@ -20,6 +20,8 @@ A desktop manager for Android system packages using ADB without root. Get a [rel
 
 Run with `--mcp` for JSON-RPC over stdio. Call status and sync before previewing changes. Local confirmation cannot be delegated to the client. A one-shot CLI invocation such as `CheKakDroidTrim --call status` also requires a desktop session. [Tool schemas](../mcp-tools.json) · [Examples](MCP.md).
 
+For package changes, call `preview` first. Review the commands, profile IDs and applicable targets. To require the same plan, send the same arguments to `apply` with the returned `digest` as `expectedDigest`. Pass explicit package IDs between CLI processes. A mismatch stops the operation before a prompt. The SHA-256 covers the request, resolved goals, build, profile identities, policy, archive choice, risk information and planned commands. It does not verify APK bytes. Removal and data clearing each require separate confirmation after the plan. Cancelling either prevents the ordinary batch from starting.
+
 ## Distribution
 
 Windows publisher signing and Apple notarization are unavailable. Verify SHA256SUMS.txt. The built-in installer requires GitHub CLI on PATH to verify the public release workflow attestation. You can install releases manually. AppImage updates are manual. Test coverage is documented in [testing notes](TESTING.md).

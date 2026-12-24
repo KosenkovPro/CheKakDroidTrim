@@ -211,7 +211,12 @@ async function mcpTool(name, a) {
             clear: !!a.clear,
           })),
       );
-      return task(() => perform(goals, [], name === "preview"));
+      return task(() => perform(goals, [], name === "preview", {
+        request: {
+          packages: ids, to: a.to, all: !!a.all, clear: !!a.clear, stop: !!a.stop,
+          expectedDigest: a.expectedDigest,
+        },
+      }));
     }
     case "settings": {
       const global = ["en", "light", "manual"].includes(a.key);

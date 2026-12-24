@@ -2262,6 +2262,7 @@ const { chromium } = require("playwright-core"),
       return [window.lastReply,window.auditCalls];
     }),[{id:597,failed:true,output:"cancelled"},["Probe"]]);
     console.log("PASS archive identity mismatch and legacy cancellation");
+    await require("./apply-plan.cjs")(page, batch);
     const preset = { ...target, name: "test:<img id=badPreset>", packages: [pkg] };
     const addr = "127.0.0.1:1";
     await page.evaluate(async ({ preset, addr }) => {

@@ -118,9 +118,33 @@ function checkCli() {
   assert.deepEqual(last.settings, first.settings);
   console.log("PASS CLI explicit target, mismatched device and profile, read retained");
 }
+const pinPlans = process.argv.includes("--pin-plans");
+let cliPlan;
+if (pinPlans) {
+  assert(matrix);
+  guard();
+  const exe = process.env.TRIM_COVERAGE_EXE;
+  const identifier = JSON.parse(process.env.TAURI_CONFIG).identifier;
+  assert.match(identifier, /^store\.chekak\.droidtrim\.settingstest\d+$/);
+  assert(require("node:fs").readFileSync(exe).includes(Buffer.from(identifier)));
+  const args = { ...batch, all: true, to: "Disabled" };
+  cliPlan = JSON.parse(execFileSync(exe, [
+    "--call", "preview", JSON.stringify(args), "--allow-tools", "preview", "--access", "inspect",
+  ], { encoding: "utf8", timeout: 90000 }));
+  assert.match(cliPlan.digest, /^[0-9a-f]{64}$/);
+  assert.deepEqual(cliPlan.applicable.map(g => g.user).sort(), [0, 10]);
+  guard();
+  const changed = spawnSync(exe, [
+    "--call", "apply", JSON.stringify({ ...args, stop: true, expectedDigest: cliPlan.digest }),
+    "--allow-tools", "apply",
+  ], { encoding: "utf8", timeout: 90000 });
+  assert.equal(changed.status, 1, changed.stderr);
+  assert.match(JSON.parse(changed.stdout), /Plan changed|План изменился/);
+  console.log("PASS CLI rejects changed stop flag");
+}
 if (process.argv.includes("--cli")) checkCli();
 else main({
-  names: ["cancel", ...new Set(cases.map(([name]) => name))],
+  names: ["cancel", ...(pinPlans ? ["preview"] : []), ...new Set(cases.map(([name]) => name))],
   async session({ rpc, status, pause, notifyCancel, lastId }) {
     const initial = await status();
     assert.equal(initial.serial, serial);
@@ -148,8 +172,20 @@ else main({
       assert.deepEqual(current.settings, initial.settings);
     }
     console.log("PASS expert=false retains access, invalid target and implicit escalation rejected");
+    const digests = new Set();
     for (const [name, args] of cases) {
       guard();
+      if (pinPlans && name === "apply") {
+        const reply = await rpc("tools/call", {name: "preview", arguments: args});
+        assert(!reply.isError, reply.content[0].text);
+        const plan = JSON.parse(reply.content[0].text);
+        assert.match(plan.digest, /^[0-9a-f]{64}$/);
+        if (args.all && !args.stop && !args.clear && args.to === "Disabled")
+          assert.deepEqual(plan, cliPlan);
+        assert(!digests.has(plan.digest));
+        digests.add(plan.digest);
+        args.expectedDigest = plan.digest;
+      }
       const request = rpc("tools/call", {
         name,
         arguments: args || {
@@ -209,6 +245,10 @@ else main({
       );
     }
     assert.deepEqual(inventory(), before);
+    if (pinPlans) {
+      assert.equal(digests.size, 10);
+      console.log("PASS CLI and MCP preview match, ten distinct pinned plans");
+    }
     console.log("PASS cancelled", cases.length);
     console.log(
       "PASS unchanged boot ID, settings, access mode, background AppOp and system package lists",

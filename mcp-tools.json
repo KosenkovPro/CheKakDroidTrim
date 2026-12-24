@@ -135,7 +135,7 @@
   },
   {
     "name": "preview",
-    "description": "Read-only plan for specified packages or selection. Explicit profile, all defaults false.",
+    "description": "Read-only plan for specified packages or selection. Explicit profile, all defaults false. Pass the returned digest as expectedDigest to apply.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -180,10 +180,14 @@
   },
   {
     "name": "apply",
-    "description": "Apply package changes after desktop confirmation. Same arguments as preview. clear requires separate consent.",
+    "description": "Apply package changes after desktop confirmation. Removal and clear each require separate consent. Pass the preview digest as expectedDigest to reject changes before confirmation.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "expectedDigest": {
+          "type": "string",
+          "description": "Optional SHA-256 from preview of the same request."
+        },
         "serial": {
           "type": "string"
         },

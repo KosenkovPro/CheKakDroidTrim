@@ -12,8 +12,8 @@ const mediaKey = (p) =>
     d?.meta?.versions?.[user?.id]?.[p],
   ]);
 const access = () => d?.policy || "read";
-function packageRole(p) {
-  return d?.roles?.[user.id]?.[p] ||
+function packageRole(p, profile = user) {
+  return d?.roles?.[profile.id]?.[p] ||
     d?.oem?.components?.[p] ||
     (d?.critical?.includes(p) ? "system" : null);
 }
@@ -21,9 +21,12 @@ function bulkEligible(r) {
   return !r.unsafe && !packageRole(r.p);
 }
 function assess(r) {
-  const role = packageRole(r.p);
+  return assessProfile(r, user);
+}
+function assessProfile(r, profile) {
+  const role = packageRole(r.p, profile);
   const linked = [...new Set(r.a.flatMap((x) => x.neededBy || []))].filter(
-    (p) => user.rows[p] === "Enabled",
+    (p) => profile.rows[p] === "Enabled",
   );
   const impact = localInfo(r.p)[pref.en ? 3 : 2];
   const vendor = d?.oem?.prefixes?.some((prefix) => r.p.startsWith(prefix));
@@ -1027,8 +1030,9 @@ async function extra(name, a = {}) {
         );
       const selection = { request, digest: plan.digest };
       const result = plan.goals.length
-        ? await perform(plan.goals, notes, a.action === "preview", selection,
-            new Map([[profile, plan.profileIdentity]]))
+        ? await perform(plan.goals, notes, a.action === "preview", {
+            selection, identities: new Map([[profile, plan.profileIdentity]]),
+          })
         : { applied: 0, applicable: [], notes, summary: [], blocked: plan.profileIdentity !== "matched" };
       if (!result) throw "cancelled";
       return { mode: name, action: a.action, request, ...plan, ...result };
@@ -1093,7 +1097,9 @@ async function extra(name, a = {}) {
             "Rollback plan changed. Preview again.",
           );
       };
-      const result = await perform(goals, notes, a.action !== "apply", { profiles }, identities, checkPreview);
+      const result = await perform(goals, notes, a.action !== "apply", {
+        selection: { profiles }, identities, checkPreview,
+      });
       if (!result) throw "cancelled";
       return { ...result, mode: name, action: a.action, digest, batch: b.batch,
         allProfiles: a.user === undefined, snapshot: b.snapshot, profiles: [...grouped.keys()] };
