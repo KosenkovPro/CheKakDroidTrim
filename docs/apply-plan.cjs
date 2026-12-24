@@ -46,10 +46,13 @@ module.exports = async function applyPlan(page, batch) {
     window.remote = window.clientRequest({ payload: { id: 708, name: "apply", args } });
   }, pinned);
   await page.waitForSelector("dialog[open]");
+  assert.equal(await page.evaluate(() => overview().confirmationStage), "review");
+  assert.equal(await page.innerText("dialog [data-do=yes]"), "Next");
   assert((await page.innerText("dialog")).includes(plan.digest));
   await page.click("dialog [data-do=yes]");
   await page.waitForFunction(() => document.querySelector("dialog[open]")?.innerText.includes("Remove apps"));
   const warning = await page.innerText("dialog");
+  assert.equal(await page.evaluate(() => overview().confirmationStage), "remove");
   for (const id of [10, 11]) assert(warning.includes("#" + id + " " + args.packages[0]));
   await page.click("dialog [data-do=no]");
   const outcome = await page.evaluate(async () => {
@@ -61,5 +64,6 @@ module.exports = async function applyPlan(page, batch) {
     return [window.lastReply, window.auditCalls];
   });
   assert.deepEqual(outcome, [{ id: 708, failed: true, output: "cancelled" }, Array(8).fill("Preview")]);
+  assert.equal(await page.evaluate(() => overview().confirmationStage), null);
   console.log("PASS profile roles, dependencies, six plan mismatches and separate removal refusal");
 };

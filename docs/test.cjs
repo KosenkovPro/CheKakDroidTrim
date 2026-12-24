@@ -2255,6 +2255,7 @@ const { chromium } = require("playwright-core"),
     },install);
     await page.waitForSelector("dialog[open]");
     assert.match(await page.innerText("dialog"),/Original profile identity is unverified/);
+    assert.equal(await page.evaluate(() => overview().confirmationStage), "installApk");
     await page.click("dialog [data-do=no]");
     assert.deepEqual(await page.evaluate(async ()=>{
       await window.remote;
@@ -2340,6 +2341,14 @@ const { chromium } = require("playwright-core"),
       if (args.pin) assert(!(await page.innerText("dialog")).includes(args.pin));
       assert.match(await page.innerText("dialog"), /External client request/);
       assert(await page.evaluate(() => overview().busy && overview().awaitingConfirmation));
+      const stage = {
+        install_apk: "installApk",
+        apply: args.clear || args.to === "Uninstalled" ? "review" : "apply",
+        safe_apply: "guardedApply",
+        emergency_restore: "emergencyRestore",
+        privacy_profile: args.action === "rollback" ? "privacyRollback" : "privacyApply",
+      }[name] || "confirm";
+      assert.equal(await page.evaluate(() => overview().confirmationStage), stage, name);
       await page.click("dialog [data-do=no]");
       await page.evaluate(() => window.remote);
       assert.deepEqual(
@@ -2526,6 +2535,7 @@ const { chromium } = require("playwright-core"),
       return op;
     }, batch);
     assert.match(await page.innerText("dialog"), /safe-snapshot/);
+    assert.equal(await page.evaluate(() => overview().confirmationStage), "guardedRemove");
     await page.evaluate(async () => {
       await window.clientRequest({ payload: { cancel: 602 } });
       await window.decision;

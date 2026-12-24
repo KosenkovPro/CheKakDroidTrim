@@ -43,6 +43,7 @@ const overview = () => ({
   stale,
   busy: busy || clientConfirmation(),
   awaitingConfirmation: clientConfirmation() && $("dialog").open,
+  confirmationStage: clientConfirmation() && $("dialog").open ? $("dialog").confirmStage : null,
   phase,
   tab,
   settings: {

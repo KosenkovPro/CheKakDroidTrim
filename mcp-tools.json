@@ -1,7 +1,7 @@
 [
   {
     "name": "status",
-    "description": "Current device list, profiles, counts, diagnostics, settings, scope, selection and progress",
+    "description": "Current device list, profiles, counts, diagnostics, settings, scope, selection and progress. confirmationStage identifies a pending local client dialog or is null. It never grants approval.",
     "inputSchema": {
       "type": "object",
       "properties": {},

@@ -63,7 +63,7 @@ function toast(s) {
   clearTimeout(timer);
   timer = setTimeout(() => (el.hidden = true), 7500);
 }
-function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
+function confirmPlan(text, ok = T("Подтвердить", "Confirm"), stage = "confirm") {
   const m = $("dialog"),
     owner = mcpActive,
     device = serial,
@@ -97,11 +97,13 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm")) {
   m.showModal();
   details.scrollTop = 0;
   m.confirmOwner = owner;
+  m.confirmStage = stage;
   m.querySelector("button").focus();
   return new Promise((resolve, reject) => {
     m.onclose = () => {
       m.onclose = null;
       delete m.confirmOwner;
+      delete m.confirmStage;
       if (scan === d && device === serial && profile === user?.id &&
           generation !== profileGeneration(d, profile)) {
         stale = true;
@@ -1126,28 +1128,31 @@ async function perform(
     );
     return { applied: 0, notes, summary };
   }
-  if (!(await confirmPlan([title, warning, ...notes, ...summary].join("\n"))))
-    return;
   const removed = ok.filter((x) => x.to === "Uninstalled");
+  const cleared = ok.filter((x) => x.clear);
+  const review = removed.length || cleared.length;
+  if (!(await confirmPlan(
+    [title, warning, ...notes, ...summary].join("\n"),
+    review ? T("Далее", "Next") : T("Применить", "Apply"),
+    review ? "review" : "apply",
+  ))) return;
   if (removed.length && !(await confirmPlan([
     model() + " · " + serial,
     T("Удалить приложения из указанных профилей? Данные могут быть потеряны. Архив APK не сохраняет данные приложений.",
       "Remove apps from these profiles? App data may be lost. APK archives do not include app data."),
     ...removed.map((g) => "#" + g.user + " " + g.package),
-  ].join("\n"), T("Удалить", "Remove"))))
+  ].join("\n"), T("Удалить", "Remove"), "remove")))
     return;
   if (
-    ok.some((x) => x.clear) &&
+    cleared.length &&
     !(await confirmPlan(
-      T(
-        "Безвозвратно стереть данные приложений?",
-        "Permanently erase app data?",
-      ) +
-        "\n" +
-        ok
-          .filter((x) => x.clear)
-          .map((g) => "#" + g.user + " " + g.package)
-          .join("\n"),
+      [
+        model() + " · " + serial,
+        T("Безвозвратно стереть данные приложений?", "Permanently erase app data?"),
+        ...cleared.map((g) => "#" + g.user + " " + g.package),
+      ].join("\n"),
+      T("Стереть данные", "Erase data"),
+      "clear",
     ))
   )
     return;
@@ -1730,6 +1735,8 @@ async function start() {
               "Checks after disabling passed. Remove for this profile? Data may be lost. Cancel to roll back.",
             ),
           ].join("\n"),
+          T("Удалить", "Remove"),
+          "guardedRemove",
         );
       } catch {
         accept = false;

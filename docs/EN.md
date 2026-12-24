@@ -413,6 +413,8 @@ The DEX comparison view exposes exception-handler counts and the original CFR ou
 
 ### MCP confirmation and cancellation
 
+In a live session, `status.confirmationStage` is null outside a client dialog. For ordinary batches, `review` means Next leads to another warning before any writes. The additional steps are `remove` and `clear`. A single-step plan uses `apply`. Guarded operations use `guardedApply` and `guardedRemove`. By the latter step packages are already disabled and cancellation starts recovery. Other values include `emergencyRestore`, `installApk`, `privacyApply`, `privacyRollback` and the generic `confirm`. The stage is informational. Only the local dialog can grant approval.
+
 During a client confirmation, status reports busy and awaitingConfirmation. To cancel, send notifications/cancelled with the original requestId or call cancel in that session. An unrelated ID leaves the dialog open. A stopRequested response only acknowledges the request. Wait for the original result. A refusal before applying returns cancelled. If safe_apply already disabled a package, inspect applied, recovery.complete, recovery.verified and recovery.items, then call sync to refresh device state.
 
 The desktop-backed --mcp, --call and --task processes have a 60-second deadline for the WebView handler to signal readiness. An exit code of 4 and a startup timeout on stderr indicate that no client request was dispatched. This deadline cannot interrupt an operation or confirmation after the handler is ready. Reference-only sessions and --permissions do not start a WebView.

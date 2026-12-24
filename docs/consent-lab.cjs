@@ -210,6 +210,13 @@ else main({
         waiting.busy && waiting.awaitingConfirmation,
         name + " did not wait for consent",
       );
+      const expectedStage = {
+        apply: args?.clear || args?.to === "Uninstalled" ? "review" : "apply",
+        safe_apply: "guardedApply",
+        emergency_restore: "emergencyRestore",
+        privacy_profile: "privacyApply",
+      }[name] || "confirm";
+      assert.equal(waiting.confirmationStage, expectedStage, name);
       notifyCancel(id + 100);
       await pause(150);
       assert(
@@ -231,6 +238,7 @@ else main({
       assert.equal(after.policy, initial.policy);
       assert.equal(after.busy, false);
       assert.equal(after.awaitingConfirmation, false);
+      assert.equal(after.confirmationStage, null);
       assert.deepEqual(after.settings, initial.settings);
       assert.equal(after.serial, serial);
       assert.equal(after.profile, 0);

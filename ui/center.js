@@ -560,6 +560,8 @@ async function extra(name, a = {}) {
           ]
             .filter(Boolean)
             .join("\n"),
+          undefined,
+          restore ? "emergencyRestore" : "guardedApply",
         ))
       )
         throw "cancelled";
@@ -713,6 +715,8 @@ async function extra(name, a = {}) {
               "Установить APK из архива? Код приложения общий для всех профилей. Данные не восстановятся.",
               "Install archived APK? Code is shared across profiles. Data will not be restored.",
             ),
+          T("Установить", "Install"),
+          "installApk",
         ))
       )
         throw "cancelled";
@@ -776,6 +780,8 @@ async function extra(name, a = {}) {
                   "Restrict access? Android may stop the app. Notifications and background work may be missed.",
                 ),
           ].join("\n"),
+          undefined,
+          request.rollback ? "privacyRollback" : "privacyApply",
         ))
       )
         throw "cancelled";
