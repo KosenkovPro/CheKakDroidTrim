@@ -1,8 +1,8 @@
 # Покрытие Rust перед выпуском 2.0.0
 
-## Полное восстановление, Windows x64, Api36, 24 декабря 2026
+## Проверка split APK и восстановления, Windows x64, Api36, 24 декабря 2026
 
-Замер для кода приложения [ceb8f0c](https://github.com/KosenkovPro/CheKakDroidTrim/commit/ceb8f0c). Rust 1.100.0. [Инструкция](TESTING.md#замер-покрытия-с-проверкой-отката) и [сценарий](measure-coverage.py).
+Замер для кода приложения [bef6a27](https://github.com/KosenkovPro/CheKakDroidTrim/commit/bef6a27). Rust 1.100.0. [Инструкция](TESTING.md#замер-покрытия-с-проверкой-отката) и [сценарий](measure-coverage.py).
 
 ```powershell
 python -u -I docs/measure-coverage.py --apk-corpus --public-release --avd --fresh --faults --enforce
@@ -10,10 +10,10 @@ python -u -I docs/measure-coverage.py --apk-corpus --public-release --avd --fres
 
 | Группа | Выполнено | Всего | Покрытие | Порог |
 |---|---:|---:|---:|---:|
-| Ядро, 7 файлов | 1014 | 1108 | 91,52% | 80% |
-| Критические модули, включая ядро, 35 файлов | 6277 | 6894 | 91,05% | 90% |
+| Ядро, 7 файлов | 1023 | 1121 | 91,26% | 80% |
+| Критические модули, включая ядро, 37 файлов | 6632 | 7264 | 91,30% | 90% |
 
-Обычный запуск прошли 24 теста ядра и 133 теста приложения. Из пропущенных отдельно прошли 12 тестов корпуса APK, проверка опубликованной версии, выбор частей APKS, применение с полным и выборочным восстановлением и проверка возврата после сбоев. Прогон включал сбой WebView2 и остановку чтения ответов MCP. На одноразовом Api36 временно отключались пакеты com.android.egg и com.android.dreams.basic. Полное аварийное восстановление с флагом `--recovery` в этот замер не входит.
+Обычный запуск прошли 24 теста ядра и 145 тестов приложения. Из пропущенных отдельно прошли 12 тестов корпуса APK, проверка опубликованной версии, выбор частей APKS, применение с полным и выборочным восстановлением и проверка возврата после сбоев. Прогон включал сбой WebView2 и остановку чтения ответов MCP. На одноразовом Api36 временно отключались пакеты com.android.egg и com.android.dreams.basic. Полное аварийное восстановление с флагом `--recovery` в этот замер не входит.
 
 В таблице учтены исполняемые строки Rust из записей DA экспорта LLVM после исключения тестов. Порог применяется ко всей группе по сумме строк. Это не оценка покрытия ветвей, JavaScript или всего приложения. Данные для сверки после запуска находятся в `target/coverage/summary.json`, `core.lcov` и `desktop.lcov` в том же каталоге.
 
@@ -24,36 +24,40 @@ python -u -I docs/measure-coverage.py --apk-corpus --public-release --avd --fres
 | `core/src/data.rs` | 76 | 85 |
 | `core/src/health.rs` | 229 | 249 |
 | `core/src/identity.rs` | 34 | 42 |
-| `core/src/lib.rs` | 328 | 336 |
+| `core/src/lib.rs` | 337 | 349 |
 | `core/src/manifest.rs` | 126 | 157 |
-| `src/apk_manifest.rs` | 102 | 106 |
-| `src/archive.rs` | 353 | 373 |
-| `src/containers.rs` | 161 | 186 |
-| `src/containers/selection.rs` | 358 | 370 |
+| `src/apk_manifest.rs` | 100 | 103 |
+| `src/apk_manifest/splits.rs` | 78 | 81 |
+| `src/archive.rs` | 370 | 391 |
+| `src/containers.rs` | 184 | 210 |
+| `src/containers/apkm.rs` | 18 | 18 |
+| `src/containers/selection.rs` | 432 | 446 |
 | `src/containers/toc.rs` | 78 | 81 |
 | `src/containers/toc/delivery.rs` | 105 | 114 |
-| `src/containers/xapk.rs` | 99 | 100 |
-| `src/dispatch.rs` | 365 | 441 |
+| `src/containers/xapk.rs` | 103 | 104 |
+| `src/dispatch.rs` | 376 | 452 |
 | `src/firmware.rs` | 32 | 32 |
 | `src/guard.rs` | 154 | 159 |
 | `src/knowledge.rs` | 171 | 198 |
-| `src/lab.rs` | 291 | 335 |
+| `src/lab.rs` | 342 | 388 |
 | `src/links.rs` | 148 | 156 |
 | `src/main.rs` | 319 | 353 |
-| `src/mcp.rs` | 387 | 424 |
+| `src/mcp.rs` | 407 | 446 |
 | `src/mcp/access.rs` | 84 | 88 |
-| `src/mcp/browser.rs` | 53 | 67 |
+| `src/mcp/browser.rs` | 84 | 99 |
 | `src/mcp/reference.rs` | 78 | 79 |
 | `src/mcp/status.rs` | 41 | 52 |
-| `src/oem.rs` | 89 | 100 |
+| `src/oem.rs` | 92 | 103 |
 | `src/privacy_profile.rs` | 231 | 256 |
 | `src/reactivation.rs` | 194 | 200 |
-| `src/recovery.rs` | 111 | 114 |
-| `src/safe.rs` | 353 | 396 |
+| `src/recovery.rs` | 116 | 119 |
+| `src/safe.rs` | 349 | 390 |
 | `src/selection.rs` | 204 | 213 |
-| `src/transfer.rs` | 199 | 214 |
+| `src/transfer.rs` | 204 | 221 |
 | `src/updates.rs` | 238 | 300 |
-| `src/vault.rs` | 265 | 279 |
+| `src/vault.rs` | 277 | 291 |
+
+В группу добавлены проверка метаданных APKM и проверка состава split APK. [Замер для ceb8f0c](https://github.com/KosenkovPro/CheKakDroidTrim/blob/6d1af5d/docs/COVERAGE-2.md) для 35 файлов дал 6277 из 6894 строк критической группы и 1014 из 1108 строк ядра.
 
 Предыдущий [замер для 300d135](https://github.com/KosenkovPro/CheKakDroidTrim/blob/300d135/docs/COVERAGE-2.md) для тех же 35 файлов дал 6206 из 6820 строк критической группы и 1014 из 1108 строк ядра.
 
