@@ -1,0 +1,206 @@
+{
+  "ch.qos.logback:logback-parent:1.6.7": {
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-parent/1.6.7/logback-parent-1.6.7.pom",
+    "pomSha256": "ce0bfbed7349d56e064535c84319e2cbfd817902fe21e4f211e8de18325cc744",
+    "directLicenses": [
+      {
+        "name": "EPL-2.0",
+        "url": "https://www.eclipse.org/legal/epl-v20.html"
+      },
+      {
+        "name": "LGPL-2.1-only",
+        "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
+      }
+    ]
+  },
+  "com.google.code.gson:gson-parent:2.15.0": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson-parent/2.15.0/gson-parent-2.15.0.pom",
+    "pomSha256": "337664b30ade9b66e373b6efca1aba7421c1f8ff63643b8aa8b6d05d8efe8e8b",
+    "directLicenses": [
+      {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "com.google.errorprone:error_prone_parent:2.50.0": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_parent/2.50.0/error_prone_parent-2.50.0.pom",
+    "pomSha256": "abf45a019db125b50ff55134ec2af94ae3519761038adf0a60b9bd7b4b8b6254",
+    "directLicenses": [
+      {
+        "name": "Apache 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "com.google.guava:guava-parent:26.0-android": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom",
+    "pomSha256": "f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04",
+    "directLicenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "parent": "org.sonatype.oss:oss-parent:9"
+  },
+  "com.google.guava:guava-parent:31.1-android": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/31.1-android/guava-parent-31.1-android.pom",
+    "pomSha256": "721621f015312e7a29f0db570d08bb36327fbd4a53a3ee93df3214363ce53971",
+    "directLicenses": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "com.twelvemonkeys.common:common:3.15.3": {
+    "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/common/common/3.15.3/common-3.15.3.pom",
+    "pomSha256": "1d3013672d5a4776ed38f1a4bb6a552ee9898a735bc4a95dfe1bfc2c8464575c",
+    "directLicenses": [],
+    "parent": "com.twelvemonkeys:twelvemonkeys:3.15.3"
+  },
+  "com.twelvemonkeys.imageio:imageio:3.15.3": {
+    "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/imageio/imageio/3.15.3/imageio-3.15.3.pom",
+    "pomSha256": "7dbab9e10fd5ff5d7cb3c024b40ea95182e72737d34e46b16fde67b1c0fae1f9",
+    "directLicenses": [],
+    "parent": "com.twelvemonkeys:twelvemonkeys:3.15.3"
+  },
+  "com.twelvemonkeys:twelvemonkeys:3.15.3": {
+    "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/twelvemonkeys/3.15.3/twelvemonkeys-3.15.3.pom",
+    "pomSha256": "0b0731af1d029fe1f6d357751c02ced43200fd824e9e3d5ac9770ae5bebf7a5a",
+    "directLicenses": [
+      {
+        "name": "The BSD License",
+        "url": "https://github.com/haraldk/TwelveMonkeys#license"
+      }
+    ]
+  },
+  "guru.nidi:graphviz-java-parent:0.18.1": {
+    "url": "https://repo.maven.apache.org/maven2/guru/nidi/graphviz-java-parent/0.18.1/graphviz-java-parent-0.18.1.pom",
+    "pomSha256": "3cae0b35ecb7f544968ba18c1963a31204ed1f4bc6cb3338fafa8a326f164ff7",
+    "directLicenses": [],
+    "parent": "guru.nidi:guru-nidi-parent-pom:1.1.36"
+  },
+  "guru.nidi:guru-nidi-parent-pom:1.1.36": {
+    "url": "https://repo.maven.apache.org/maven2/guru/nidi/guru-nidi-parent-pom/1.1.36/guru-nidi-parent-pom-1.1.36.pom",
+    "pomSha256": "2e28445f621c72f1ef9ef49d1852384ff1e7137b26b89219d452f0126c9cef8c",
+    "directLicenses": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "org.antlr:antlr-master:3.5.2": {
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr-master/3.5.2/antlr-master-3.5.2.pom",
+    "pomSha256": "42d91a531ea5100eb09b541aa002c3b908e8f282bd73b6e2f52f371ef1331bd6",
+    "directLicenses": [
+      {
+        "name": "BSD licence",
+        "url": "http://antlr.org/license.html"
+      }
+    ],
+    "parent": "org.sonatype.oss:oss-parent:9"
+  },
+  "org.apache.commons:commons-parent:107": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-parent/107/commons-parent-107.pom",
+    "pomSha256": "3b38ba6b152b096162e883b3f10ef1c40a8f37cf9d9392a34cab8fd580a98ffa",
+    "directLicenses": [],
+    "parent": "org.apache:apache:40"
+  },
+  "org.apache.commons:commons-parent:35": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-parent/35/commons-parent-35.pom",
+    "pomSha256": "7098a1ab8336ecd4c9dc21cbbcac869f82c66f64b8ac4f7988d41b4fcb44e49a",
+    "directLicenses": [],
+    "parent": "org.apache:apache:15"
+  },
+  "org.apache.commons:commons-parent:93": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-parent/93/commons-parent-93.pom",
+    "pomSha256": "a88b5f6165a659bf835441837bcc5c53e99fde79b92cfbb86988ce2954cd5267",
+    "directLicenses": [],
+    "parent": "org.apache:apache:35"
+  },
+  "org.apache.commons:commons-parent:98": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-parent/98/commons-parent-98.pom",
+    "pomSha256": "d40318527f56033e0ff0789971cc38c856aa99a685eea11270814e7f1eda9fba",
+    "directLicenses": [],
+    "parent": "org.apache:apache:37"
+  },
+  "org.apache:apache:15": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/apache/15/apache-15.pom",
+    "pomSha256": "36c2f2f979ac67b450c0cb480e4e9baf6b40f3a681f22ba9692287d1139ad494",
+    "directLicenses": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "org.apache:apache:35": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/apache/35/apache-35.pom",
+    "pomSha256": "ea297dcd114136e8b8e8b630230d52a76c2fc69f6c5db25d672b1857000728b8",
+    "directLicenses": [
+      {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "org.apache:apache:37": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/apache/37/apache-37.pom",
+    "pomSha256": "524ec4787aff73af6b3a9fafa154c7f1881b648299b663fdbfcadda1286f2353",
+    "directLicenses": [
+      {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "org.apache:apache:40": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/apache/40/apache-40.pom",
+    "pomSha256": "9c79f575a59ab5b622f591169411a4fdcfab71f8dc0440beaed87ac6b9b941f7",
+    "directLicenses": [
+      {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "org.slf4j:slf4j-bom:2.0.20": {
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-bom/2.0.20/slf4j-bom-2.0.20.pom",
+    "pomSha256": "351a3d34f0886942268efcf291708c48dfadce7f2643837efdb4a6954d4e6c62",
+    "directLicenses": [
+      {
+        "name": "MIT",
+        "url": "https://opensource.org/license/mit"
+      }
+    ]
+  },
+  "org.slf4j:slf4j-parent:1.7.30": {
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-parent/1.7.30/slf4j-parent-1.7.30.pom",
+    "pomSha256": "11647956e48a0c5bfb3ac33f6da7e83f341002b6857efd335a505b687be34b75",
+    "directLicenses": [
+      {
+        "name": "MIT License",
+        "url": "http://www.opensource.org/licenses/mit-license.php"
+      }
+    ]
+  },
+  "org.slf4j:slf4j-parent:2.0.20": {
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-parent/2.0.20/slf4j-parent-2.0.20.pom",
+    "pomSha256": "d931cf99cfd3554d322809df03c43ef897082cd480d6ff91b44d8f067ca324c8",
+    "directLicenses": [],
+    "parent": "org.slf4j:slf4j-bom:2.0.20"
+  },
+  "org.sonatype.oss:oss-parent:7": {
+    "url": "https://repo.maven.apache.org/maven2/org/sonatype/oss/oss-parent/7/oss-parent-7.pom",
+    "pomSha256": "b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454",
+    "directLicenses": []
+  },
+  "org.sonatype.oss:oss-parent:9": {
+    "url": "https://repo.maven.apache.org/maven2/org/sonatype/oss/oss-parent/9/oss-parent-9.pom",
+    "pomSha256": "fb40265f982548212ff82e362e59732b2187ec6f0d80182885c14ef1f982827a",
+    "directLicenses": []
+  }
+}

@@ -29,6 +29,22 @@ def pins():
     return values + [(name, digest)]
 
 
+def pom_metadata(data):
+    tree = ET.fromstring(data)
+    if tree.tag.split("}")[-1] != "project":
+        raise ValueError("Expected a Maven project")
+    result = {"pomSha256": sha256(data).hexdigest(), "directLicenses": []}
+    for item in tree.findall("{*}licenses/{*}license"):
+        result["directLicenses"].append({
+            key: item.findtext("{*}" + key, "").strip() for key in ("name", "url")
+        })
+    parent = tree.find("{*}parent")
+    if parent is not None:
+        result["parent"] = ":".join(parent.findtext("{*}" + key, "").strip()
+                                    for key in ("groupId", "artifactId", "version"))
+    return result
+
+
 def component(archive, path):
     # These pinned Maven descriptors use simple, unescaped property values.
     props = archive.read(path).decode("ascii")
@@ -39,11 +55,7 @@ def component(archive, path):
     pom = path.removesuffix("properties") + "xml"
     result["directLicenses"] = []
     if pom in archive.NameToInfo:
-        tree = ET.fromstring(archive.read(pom))
-        for item in tree.findall("{*}licenses/{*}license"):
-            result["directLicenses"].append({
-                key: item.findtext("{*}" + key, "").strip() for key in ("name", "url")
-            })
+        result.update(pom_metadata(archive.read(pom)))
     return result
 
 

@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 audit = runpy.run_path(str(Path(__file__).with_name("audit-dex.py")))
 inventory = audit["inventory"]
+parents = runpy.run_path(str(Path(__file__).with_name("audit-parents.py")))
 
 
 def jar(entries):
@@ -20,6 +21,37 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_parent_chain(self):
+        projects = {
+            "a:root:2": b"<project><groupId>a</groupId><artifactId>root</artifactId><version>2</version>"
+                         b"<licenses><license><name>Test</name></license></licenses></project>",
+            "a:child:2": b"<project><parent><groupId>a</groupId><artifactId>root</artifactId>"
+                          b"<version>2</version></parent><artifactId>child</artifactId></project>",
+        }
+        sources = {parents["url_for"](name): data for name, data in projects.items()}
+        found = parents["inspect"](["a:child:2"], sources.__getitem__)
+        self.assertEqual(found["a:child:2"]["parent"], "a:root:2")
+        self.assertFalse(found["a:child:2"]["directLicenses"])
+        self.assertEqual(found["a:root:2"]["directLicenses"][0]["name"], "Test")
+        with self.assertRaisesRegex(ValueError, "Wrong project"):
+            parents["inspect"](["a:child:2"], lambda _: projects["a:root:2"])
+        with self.assertRaisesRegex(ValueError, "Invalid parent chain"):
+            parents["inspect"](["a:child:2"], lambda _: projects["a:child:2"].replace(b"root", b"child"))
+        for invalid in ("a:x/y:1", "a:..:1", "a:x:1?query", "a:x:${version}", "a:x:1:2"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                parents["url_for"](invalid)
+
+    def test_parent_order_and_namespaces(self):
+        pom = b'''<project xmlns="urn:maven"><parent><artifactId>base</artifactId>
+        <version> 4 </version><groupId>org.example</groupId></parent>
+        <dependency><parent><artifactId>wrong</artifactId></parent></dependency>
+        <licenses><license><name>Test</name></license></licenses></project>'''
+        meta = audit["pom_metadata"](pom)
+        self.assertEqual(meta["parent"], "org.example:base:4")
+        self.assertEqual(meta["pomSha256"], sha256(pom).hexdigest())
+        self.assertEqual(meta["directLicenses"], [{"name": "Test", "url": ""}])
+        self.assertNotIn("parent", audit["pom_metadata"](b"<project/>"))
+
     def test_verify_every_pin_before_parsing(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

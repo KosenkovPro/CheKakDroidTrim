@@ -136,7 +136,8 @@
               "name": "MIT",
               "url": "https://www.benf.org/other/cfr/license.html"
             }
-          ]
+          ],
+          "pomSha256": "11c2859fa5603186ad5be36cf8410f7d333df67bf674756ed0c46e1f0d00bab0"
         }
       ],
       "notices": {},
@@ -211,13 +212,17 @@
           "groupId": "ch.qos.logback",
           "artifactId": "logback-classic",
           "version": "1.6.7",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "dc46beab497166b1be2662ac295f70563eb652abba71a291c9a121e0eda3ca8a",
+          "parent": "ch.qos.logback:logback-parent:1.6.7"
         },
         {
           "groupId": "ch.qos.logback",
           "artifactId": "logback-core",
           "version": "1.6.7",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "3e20d23cd7a17fd5738cb752ae8190f5f74b2bfbdd48f2b372ddac849077e487",
+          "parent": "ch.qos.logback:logback-parent:1.6.7"
         },
         {
           "groupId": "com.eclipsesource.j2v8",
@@ -228,7 +233,8 @@
               "name": "Eclipse Public License - v 1.0",
               "url": "https://www.eclipse.org/legal/epl-v10.html"
             }
-          ]
+          ],
+          "pomSha256": "31b7b6ebfa47ccfc78b5ae426f4a58114a622c949e351b26301c7b80b5558632"
         },
         {
           "groupId": "com.eclipsesource.j2v8",
@@ -239,7 +245,8 @@
               "name": "Eclipse Public License - v 1.0",
               "url": "https://www.eclipse.org/legal/epl-v10.html"
             }
-          ]
+          ],
+          "pomSha256": "a0252056b3fc320bc6e6beb2cc2705a0c3d80afb8e83faa72a58fe7489accb2e"
         },
         {
           "groupId": "com.google.code.findbugs",
@@ -250,7 +257,9 @@
               "name": "The Apache Software License, Version 2.0",
               "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
             }
-          ]
+          ],
+          "pomSha256": "19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe",
+          "parent": "org.sonatype.oss:oss-parent:7"
         },
         {
           "groupId": "com.google.code.gson",
@@ -261,7 +270,9 @@
               "name": "Apache-2.0",
               "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
             }
-          ]
+          ],
+          "pomSha256": "426bc968a4e521865a58dd17a60389fed6195a1c357e3eb8bcb7cae31387bcae",
+          "parent": "com.google.code.gson:gson-parent:2.15.0"
         },
         {
           "groupId": "com.google.errorprone",
@@ -272,25 +283,33 @@
               "name": "Apache 2.0",
               "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
             }
-          ]
+          ],
+          "pomSha256": "71a0680d277324bab46bec4b00f6f111c1b794a931d0d8cda79bcb9246982f92",
+          "parent": "com.google.errorprone:error_prone_parent:2.50.0"
         },
         {
           "groupId": "com.google.guava",
           "artifactId": "failureaccess",
           "version": "1.0.1",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "e96042ce78fecba0da2be964522947c87b40a291b5fd3cd672a434924103c4b9",
+          "parent": "com.google.guava:guava-parent:26.0-android"
         },
         {
           "groupId": "com.google.guava",
           "artifactId": "guava",
           "version": "31.1-android",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "66292995644e95537ee97a89e8990171d8f3c26acf984830a7791997073d451d",
+          "parent": "com.google.guava:guava-parent:31.1-android"
         },
         {
           "groupId": "com.google.guava",
           "artifactId": "listenablefuture",
           "version": "9999.0-empty-to-avoid-conflict-with-guava",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b",
+          "parent": "com.google.guava:guava-parent:26.0-android"
         },
         {
           "groupId": "com.google.j2objc",
@@ -301,49 +320,65 @@
               "name": "The Apache Software License, Version 2.0",
               "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
             }
-          ]
+          ],
+          "pomSha256": "5faca824ba115bee458730337dfdb2fcea46ba2fd774d4304edbf30fa6a3f055",
+          "parent": "org.sonatype.oss:oss-parent:7"
         },
         {
           "groupId": "com.twelvemonkeys.common",
           "artifactId": "common-image",
           "version": "3.15.3",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "c97f512dfd41f884e9244fa0432dec6a6e9e5b974c1365501791ac6d59ecdd14",
+          "parent": "com.twelvemonkeys.common:common:3.15.3"
         },
         {
           "groupId": "com.twelvemonkeys.common",
           "artifactId": "common-io",
           "version": "3.15.3",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "69466c4c0a5a642f813f100b8f6c8961bbdfa8d3b5d3ec99cfe6011096ad9c1e",
+          "parent": "com.twelvemonkeys.common:common:3.15.3"
         },
         {
           "groupId": "com.twelvemonkeys.common",
           "artifactId": "common-lang",
           "version": "3.15.3",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "8d4f31741d7b34d64b454f695ecb2059a3e1e8c9b1b0e7c0d522dd54d3105bfd",
+          "parent": "com.twelvemonkeys.common:common:3.15.3"
         },
         {
           "groupId": "com.twelvemonkeys.imageio",
           "artifactId": "imageio-core",
           "version": "3.15.3",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "f3681a86b9cad93526ba9844e9711e2570ac295e459e358402de68bafc942253",
+          "parent": "com.twelvemonkeys.imageio:imageio:3.15.3"
         },
         {
           "groupId": "com.twelvemonkeys.imageio",
           "artifactId": "imageio-metadata",
           "version": "3.15.3",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "9e2601f31beb1c19703a9c21fabc5d7dbb9773944fd862b198ed5f63e31affed",
+          "parent": "com.twelvemonkeys.imageio:imageio:3.15.3"
         },
         {
           "groupId": "com.twelvemonkeys.imageio",
           "artifactId": "imageio-webp",
           "version": "3.15.3",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "c3a25d8372a2ea59c3b954d062ef6448538abf0582d8863e3c2325e412a67e4e",
+          "parent": "com.twelvemonkeys.imageio:imageio:3.15.3"
         },
         {
           "groupId": "commons-io",
           "artifactId": "commons-io",
           "version": "2.22.0",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "6425cec0ea760035efa77277de85f89fa6dbed147ab3dd95b8d2cbc55340accf",
+          "parent": "org.apache.commons:commons-parent:98"
         },
         {
           "groupId": "guru.nidi.com.kitfox",
@@ -354,13 +389,16 @@
               "name": "BSD License",
               "url": "https://opensource.org/licenses/BSD-2-Clause"
             }
-          ]
+          ],
+          "pomSha256": "b680dcf7691ee0bd20a3acad4522ee4a63e64a77effa436e5058e23e2f88d6d3"
         },
         {
           "groupId": "guru.nidi",
           "artifactId": "graphviz-java",
           "version": "0.18.1",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "652ad82dfca92d4f71cb8fa1729ddac6924014d04b57b26765486508621c4e6f",
+          "parent": "guru.nidi:graphviz-java-parent:0.18.1"
         },
         {
           "groupId": "hu.kazocsaba",
@@ -371,7 +409,9 @@
               "name": "The MIT License",
               "url": "http://www.opensource.org/licenses/mit-license.php"
             }
-          ]
+          ],
+          "pomSha256": "ed67affe1ec4edc19818a86a499a9ef037d6ba37f7185bd305bb3ada8b5ffaac",
+          "parent": "org.sonatype.oss:oss-parent:7"
         },
         {
           "groupId": "org.antlr",
@@ -382,19 +422,25 @@
               "name": "BSD licence",
               "url": "http://antlr.org/license.html"
             }
-          ]
+          ],
+          "pomSha256": "3c0890dec71174eb3ba3d404ca9e341901ff6b0421808b00713b0dbb1306c17c",
+          "parent": "org.sonatype.oss:oss-parent:9"
         },
         {
           "groupId": "org.antlr",
           "artifactId": "antlr-runtime",
           "version": "3.5.2",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "46a9c2200bb8b12bd7124aa7a5097ff49099908329c851a04cb2051420aa7f25",
+          "parent": "org.antlr:antlr-master:3.5.2"
         },
         {
           "groupId": "org.antlr",
           "artifactId": "antlr",
           "version": "3.5.2",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "065e5e80662feb858795d3c01f7714247bdd319459705ee13b1a4b1968fa22e4",
+          "parent": "org.antlr:antlr-master:3.5.2"
         },
         {
           "groupId": "org.antlr",
@@ -405,25 +451,32 @@
               "name": "BSD licence",
               "url": "http://antlr.org/license.html"
             }
-          ]
+          ],
+          "pomSha256": "b45e82655aa5a48f33d13a43e4345426b156335b35e24b5aea12db5823c16a16"
         },
         {
           "groupId": "org.apache.commons",
           "artifactId": "commons-exec",
           "version": "1.3",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "82827f6019c0f71bd74fba886ab337ff6da291f63df9723379a209d6ad3b44f8",
+          "parent": "org.apache.commons:commons-parent:35"
         },
         {
           "groupId": "org.apache.commons",
           "artifactId": "commons-lang3",
           "version": "3.22.0",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "f2d1b011aa010af1b40c7c7ac3067914ca101f13da7f9cf6fc6771c8a9e82518",
+          "parent": "org.apache.commons:commons-parent:107"
         },
         {
           "groupId": "org.apache.commons",
           "artifactId": "commons-text",
           "version": "1.15.0",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "5e5168687bcedaea2aa8556b8b32f5afa08efcbc31d11b947c8676987bc9d239",
+          "parent": "org.apache.commons:commons-parent:93"
         },
         {
           "groupId": "org.drjekyll",
@@ -434,7 +487,8 @@
               "name": "GNU Lesser General Public License Version 3",
               "url": "https://www.gnu.org/licenses/lgpl-3.0.en.html"
             }
-          ]
+          ],
+          "pomSha256": "97a2ba182630845d819271cfe863f4f263e81a88790c2ddaa291e9b1db1b85a4"
         },
         {
           "groupId": "org.jetbrains",
@@ -445,7 +499,8 @@
               "name": "The Apache Software License, Version 2.0",
               "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
             }
-          ]
+          ],
+          "pomSha256": "965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397"
         },
         {
           "groupId": "org.slf4j",
@@ -456,19 +511,25 @@
               "name": "Apache License, Version 2.0",
               "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
             }
-          ]
+          ],
+          "pomSha256": "16736dd4e71e7097b758be1553506f19a541eeb7766dc36355adaed7a536b455",
+          "parent": "org.slf4j:slf4j-parent:1.7.30"
         },
         {
           "groupId": "org.slf4j",
           "artifactId": "jul-to-slf4j",
           "version": "1.7.30",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "885ce50122d10ae5c78f5f5c938fea9b8b51ab732d367ba9cf59c93e922649d6",
+          "parent": "org.slf4j:slf4j-parent:1.7.30"
         },
         {
           "groupId": "org.slf4j",
           "artifactId": "slf4j-api",
           "version": "2.0.20",
-          "directLicenses": []
+          "directLicenses": [],
+          "pomSha256": "2e625c3f553cddd49f8554cea9926cbf70673b3d6833464f0c5a02f4d9130594",
+          "parent": "org.slf4j:slf4j-parent:2.0.20"
         },
         {
           "groupId": "org.webjars.npm",
@@ -479,7 +540,8 @@
               "name": "MIT",
               "url": "https://spdx.org/licenses/MIT#licenseText"
             }
-          ]
+          ],
+          "pomSha256": "e662df688ac6a7d18e87ba74de2a48ed8137aa834264851f611bb51b799e3177"
         }
       ],
       "notices": {
