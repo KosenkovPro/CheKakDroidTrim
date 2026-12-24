@@ -72,6 +72,7 @@ jobs:
         if: matrix.os == 'ubuntu-22.04'
         run: |
           python -I packaging/test-verify-release.py
+          python -I packaging/test-verify-assets.py
           python -I docs/test-bridge-trace.py
       - name: Test diagnostics, firmware, comparison, dependencies, impact, DEX navigation, tasks and knowledge
         run: node --test docs/preferences.test.cjs docs/diagnostics.test.cjs docs/firmware.test.cjs docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
@@ -294,13 +295,13 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           pattern: '*-unknown-linux-gnu'
-          merge-multiple: true
           path: linux
       - name: Generate and test both Arch package variants
         run: |
           set -euo pipefail
           mkdir inputs
-          cp linux/*.deb inputs/
+          cp linux/x86_64-unknown-linux-gnu/*_amd64.deb inputs/
+          cp linux/aarch64-unknown-linux-gnu/*_arm64.deb inputs/
           python3 packaging/arch/generate.py inputs inputs
           bash packaging/arch/check.sh inputs inputs
           cp packaging/arch/makepkg.sh inputs/
@@ -311,8 +312,24 @@ jobs:
           name: arch-recipe
           path: inputs/*_PKGBUILD
           if-no-files-found: error
-  publish:
+  verify-distributions:
     needs: [build, arch-recipe]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Validate artifact ownership, packages and locked dependencies
+        run: python3 -I packaging/verify-assets.py dist --artifacts artifacts
+      - name: Record build checksums in the job summary
+        run: |
+          cd dist
+          sha256sum CheKakDroidTrim_* >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: verify-distributions
     if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.6.1')
     runs-on: ubuntu-latest
     permissions:
@@ -326,10 +343,9 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          path: dist
-          merge-multiple: true
+          path: artifacts
       - name: Require each expected distribution before attesting
-        run: python3 packaging/verify-assets.py dist
+        run: python3 -I packaging/verify-assets.py dist --artifacts artifacts
       - uses: actions/attest@v4
         with:
           subject-path: 'dist/CheKakDroidTrim_*'

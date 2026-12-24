@@ -149,7 +149,7 @@ def main():
         raise ValueError("Checksum inventory differs from release")
     for name, digest in sums.items():
         download(assets[name], dist, digest)
-    subprocess.run([sys.executable, "-I", ROOT / "packaging/verify-assets.py", dist], check=True)
+    subprocess.run([sys.executable, "-I", ROOT / "packaging/verify-assets.py", dist, "--commit", args.commit], check=True)
     attest(dist, sums, args.commit)
     if args.update_manifests:
         for file, text in manifests(sums).items():
