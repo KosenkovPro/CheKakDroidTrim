@@ -387,7 +387,7 @@ function render() {
     document.body.style.setProperty(
       "--" + key,
       key === "nameWidth" && !v[key]
-        ? "minmax(0,1fr)"
+        ? "1fr"
         : Math.min(1200, Math.max(24, v[key] || def)) + "px",
     );
   document.body.style.setProperty(
@@ -396,7 +396,9 @@ function render() {
   );
   document.body.classList.toggle("light", !!pref.light);
   document.documentElement.lang = pref.en ? "en" : "ru";
-  $("nav").innerHTML =
+  const nav = $("nav");
+  nav.setAttribute("aria-label", T("Разделы", "Sections"));
+  nav.innerHTML =
     `<div class="brand">${icon("phone")}CheKakDroidTrim</div>` +
     [
       T("Приложения", "Apps"),
@@ -421,6 +423,9 @@ function render() {
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
+  const current = nav.querySelector(".on");
+  current.setAttribute("aria-current", "page");
+  $("main").setAttribute("aria-label", current.textContent.trim());
   $("header").innerHTML =
     select(
       "device",
@@ -447,6 +452,8 @@ function render() {
         )
       : "") +
     btn("sync", T("Синхронизация", "Sync"), "primary push", "sync", busy);
+  $("#device").setAttribute("aria-label", T("Устройство", "Device"));
+  $("#profile")?.setAttribute("aria-label", T("Профиль", "Profile"));
   $("header")
     .querySelectorAll("select,input")
     .forEach((e) => (e.disabled = busy));
@@ -575,8 +582,6 @@ ${restrictions()}${user.work ? T("⚠ Рабочий профиль", "⚠ Work 
 <div id="scroll" tabindex="0" role="listbox" aria-label="${T("Приложения", "Applications")}" aria-multiselectable="true" aria-describedby="listKeys"><div id="space"></div></div>
 <small id="listKeys">${T("↑ ↓ Перейти · Пробел Выбрать · Enter Карточка · Esc Закрыть · Ctrl+F Поиск", "↑ ↓ Move · Space Select · Enter Details · Esc Close · Ctrl+F Search")}</small></div><aside hidden></aside></div>`;
   for (const [id, label] of [
-    ["device", T("Устройство", "Device")],
-    ["profile", T("Профиль", "Profile")],
     ["state", T("Состояние", "State")],
     ["category", T("Категория", "Category")],
     ["risk", T("Оценка", "Rating")],
@@ -632,7 +637,6 @@ function paint() {
   let el = $("#scroll");
   if (!el || !el.clientHeight) return;
   offset = el.scrollTop;
-  $(".grid.head").style.marginRight = el.offsetWidth - el.clientWidth + "px";
   let height = opts().view?.compact ? 36 : 50;
   let first = Math.max(0, Math.floor(offset / height) - 3),
     end = first + Math.ceil(el.clientHeight / height) + 7;
@@ -1295,9 +1299,16 @@ async function action(k) {
   }
   if (k.startsWith("tab") && busy) return;
   if (k.startsWith("tab")) {
+    const trigger = document.activeElement;
     tab = +k.slice(3);
     if (tab === 2) historyRows = await file("history");
-    return render();
+    const restore =
+      trigger === document.activeElement &&
+      trigger.matches("nav button") &&
+      trigger.dataset.do === k;
+    render();
+    if (restore) $('nav [aria-current="page"]').focus();
+    return;
   }
   if (k === "version") return update(true);
   if (k.startsWith("release:")) return update(true, k.slice(8));
@@ -1461,6 +1472,23 @@ document.onkeydown = (e) => {
   ) {
     e.preventDefault();
     closeDetails();
+    return;
+  }
+  if (e.target.matches('nav button[data-do^="tab"]')) {
+    const sections = [
+      ...document.querySelectorAll('nav button[data-do^="tab"]'),
+    ];
+    const index = sections.indexOf(e.target);
+    const destination = {
+      ArrowLeft: (index + sections.length - 1) % sections.length,
+      ArrowRight: (index + 1) % sections.length,
+      Home: 0,
+      End: sections.length - 1,
+    };
+    if (Object.hasOwn(destination, e.key)) {
+      e.preventDefault();
+      sections[destination[e.key]].focus();
+    }
     return;
   }
   if (!filtered.length) return;

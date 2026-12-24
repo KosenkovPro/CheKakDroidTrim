@@ -274,7 +274,7 @@ const { chromium } = require("playwright-core"),
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
-            if (cmd === "files" && a.op === "batches") return [];
+            if (cmd === "files" && ["batches", "history"].includes(a.op)) return [];
             if (cmd === "run" && a.job.kind === "Reactivations") {
               if (
                 a.job.acknowledge !== undefined &&
@@ -521,6 +521,7 @@ const { chromium } = require("playwright-core"),
     await page.waitForSelector(".item", { timeout: 4000 });
     assert.match(await page.innerText("main"), /Android запретил доступ ADB/);
     const key = (name) => page.keyboard.press(name);
+    await require("./navigation.cjs")(page);
     const activeOption = () =>
       page.evaluate(() => {
         const list = document.querySelector("#scroll");

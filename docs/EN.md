@@ -263,7 +263,9 @@ CheKakDroidTrim --call reactivation_history '{"serial":"emulator-5584"}'
 - Each event groups one profile’s changes across two observations. It includes Disabled or Uninstalled → Enabled transitions and changes between known build fingerprints. Observation times do not identify the precise activation time. Manual changes, restorations and updates can produce events. No packages are automatically disabled.
 - Pass one event ID as acknowledge to mark it read locally. A per-device reactivation-*.json file in app data stores the latest disabled and uninstalled sets, profile identifiers, build fingerprints, timestamps and the 100 most recent events. dropped counts evicted records. Manual snapshots and ota_report remain separate.
 
-## Keyboard navigation in Apps
+## Keyboard navigation
+
+In the top navigation, use Left and Right to move between sections. Home and End focus the first and last section. Enter or Space opens the focused section. MCP and CLI clients can use `navigate` for the same action. Custom column widths adapt to the available space.
 
 Ctrl+F selects the search text. Down enters the results. Use Up, Down, Page Up, Page Down, Home and End to move. Space toggles selection. Enter opens details. Escape returns to the list from details. F5 synchronizes. Inside a confirmation dialog, Escape cancels the request.
 
