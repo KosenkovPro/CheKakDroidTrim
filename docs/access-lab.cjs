@@ -22,7 +22,7 @@ function guard() {
 }
 function cli(args, status = 0) {
   guard();
-  const r = spawnSync(exe, args, { encoding: "utf8", timeout: 60000 });
+  const r = spawnSync(exe, args, { encoding: "utf8", timeout: 90000, maxBuffer: 32 * 1024 * 1024 });
   assert.equal(r.status, status, r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -168,6 +168,26 @@ async function matrix() {
     profile_dependencies: batch,
   };
   const failures = [];
+  const samples = new Map();
+  function verify(name, data) {
+    if (name === "status") {
+      assert.equal(data.serial, serial);
+      assert.equal(data.policy, "read");
+    }
+    if (name === "recovery_kit")
+      assert.equal(data.verification.matchesCurrent, true);
+    if (name === "snapshot") assert(data.includes(snapshot));
+    if (name === "verify_apk")
+      assert(
+        data.packageMatches &&
+          data.sameBuild &&
+          data.signers.length &&
+          data.abiSupported &&
+          data.sdkSupported,
+      );
+    if (name === "compare_packages") assert.equal(data.partial, false);
+    if (name === "privacy_profile") assert.equal(data.verified, false);
+  }
   await session(inspect, async (tools, call, _rpc, cancelRead) => {
     assert.equal(tools.length, 49);
     for (const { name, inputSchema } of tools) {
@@ -179,23 +199,8 @@ async function matrix() {
       try {
         const response = await call(name, request);
         const data = JSON.parse(response.content[0].text);
-        if (name === "status") {
-          assert.equal(data.serial, serial);
-          assert.equal(data.policy, "read");
-        }
-        if (name === "recovery_kit")
-          assert.equal(data.verification.matchesCurrent, true);
-        if (name === "snapshot") assert(data.includes(snapshot));
-        if (name === "verify_apk")
-          assert(
-            data.packageMatches &&
-              data.sameBuild &&
-              data.signers.length &&
-              data.abiSupported &&
-              data.sdkSupported,
-          );
-        if (name === "compare_packages") assert.equal(data.partial, false);
-        if (name === "privacy_profile") assert.equal(data.verified, false);
+        verify(name, data);
+        samples.set(name, { request, data });
         console.log("PASS inspect", name);
       } catch (e) {
         failures.push(name);
@@ -205,9 +210,30 @@ async function matrix() {
     await cancelRead();
   });
   assert.deepEqual(failures, []);
+  if (!process.argv.includes("--compare-cli")) return;
+  assert.equal(samples.size, 48);
+  const type = (x) => x === null ? "null" : Array.isArray(x) ? "array" : typeof x;
+  const shape = (x) => type(x) === "object"
+    ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, type(v)]))
+    : type(x);
+  for (const [name, { request, data }] of samples) {
+    try {
+      const value = cli(["--call", name, JSON.stringify(request), ...inspect]);
+      verify(name, value);
+      assert.deepEqual(shape(value), shape(data));
+      for (const field of ["package", "serial", "user", "policy", "archiveId"])
+        if (typeof data?.[field] === "string" || typeof data?.[field] === "number")
+          assert.equal(value[field], data[field], field);
+      console.log("PASS CLI", name);
+    } catch (e) {
+      failures.push(name);
+      console.error("FAIL CLI", name, e.message.slice(0, 180));
+    }
+  }
+  assert.deepEqual(failures, []);
 }
 async function main() {
-  if (process.argv.includes("--matrix")) return matrix();
+  if (process.argv.includes("--matrix") || process.argv.includes("--compare-cli")) return matrix();
   assert.equal(
     cli(["--permissions"]).tools.length,
     require("../mcp-tools.json").length,
