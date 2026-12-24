@@ -225,11 +225,13 @@ async function sync(wait = false) {
   const next = await run("Scan");
   if (stop) return;
   let prev = user;
+  const retained = prev && sameProfile(d, next, prev.id);
   for (const u of next.users) {
     const saved = d?.users.find((x) => x.id === u.id);
     if (
       u.issues.length &&
       saved &&
+      sameProfile(d, next, u.id) &&
       (!saved.issues.length || saved.cached) &&
       Object.keys(saved.rows).length
     ) {
@@ -248,14 +250,14 @@ async function sync(wait = false) {
     available().find((u) => u.id === d.current) ||
     available()[0] ||
     d.users[0];
-  if (prev && prev.id !== user.id) {
+  if (prev && (!retained || prev.id !== user.id)) {
     selected.clear();
     focus = "";
   }
   stale = false;
   const fingerprint = buildInfo(d).fingerprint;
-  if (fingerprint && opts().build && opts().build !== fingerprint) {
-    const from = opts().build;
+  const from = firmwareValue(opts().build);
+  if (fingerprint && from && from !== fingerprint) {
     const baseline =
       !user.issues.length &&
       !user.cached &&
@@ -263,6 +265,7 @@ async function sync(wait = false) {
         await file("snapshots", serial),
         from,
         user.id,
+        d,
         saved,
         () => stop,
       ));

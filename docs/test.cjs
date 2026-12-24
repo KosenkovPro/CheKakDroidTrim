@@ -1189,11 +1189,16 @@ const { chromium } = require("playwright-core"),
         },
         "",
       );
-      const oldBuild = { props: { "ro.build.fingerprint": "old" }, utc_ms: 1 };
+      const oldBuild = {
+        props: { "ro.build.fingerprint": "old" },
+        utc_ms: 1,
+        meta: { profileGenerations: { 0: 0 } },
+      };
       const nextBuild = {
         props: { "ro.build.fingerprint": "<new>" },
         utc_ms: 2,
         meta: {
+          profileGenerations: { 0: 0 },
           firmware: {
             candidates: ["LineageOS", "crDroid"],
             basis: "multiple",
@@ -1213,17 +1218,68 @@ const { chromium } = require("playwright-core"),
         ),
         "",
       );
+      for (const [generation, identity] of [
+        [1, "replaced"],
+        [null, "unknown"],
+        ["0", "unknown"],
+        [-1, "unknown"],
+        [4294967296, "unknown"],
+      ]) {
+        const old = {
+          ...oldBuild,
+          meta: { profileGenerations: { 0: generation } },
+        };
+        const report = otaComparison(
+          old,
+          nextBuild,
+          0,
+          { demo: "Disabled" },
+          { demo: "Enabled" },
+          [],
+        );
+        if (
+          report.profileIdentity !== identity ||
+          report.changes !== null ||
+          report.reactivated !== null ||
+          report.compatibility.untestedChanges !== null ||
+          !report.firmwareChanged ||
+          !otaPanel(report).includes("—")
+        )
+          throw Error("unsafe profile comparison");
+      }
+      if (
+        otaComparison(
+          nextBuild,
+          oldBuild,
+          0,
+          { demo: "Disabled" },
+          { demo: "Enabled" },
+          [],
+        ).reactivated !== null
+      )
+        throw Error("reverse activation");
+      for (const value of [" NULL ", "Unknown", " ? "]) {
+        if (
+          buildInfo({ props: { "ro.build.fingerprint": value } })
+            .fingerprint !== null
+        )
+          throw Error("invalid fingerprint");
+      }
       const readBuild = async (id) => {
         if (id === "broken") throw "schema";
         return {
           ...(id === "latest" ? nextBuild : oldBuild),
+          ...(id === "replaced"
+            ? { meta: { profileGenerations: { 0: 99 } } }
+            : {}),
           users: [{ id: 0, issues: id === "incomplete" ? ["denied"] : [] }],
         };
       };
       const baseline = await otaBaseline(
-        ["broken", "latest", "incomplete", "correct"],
+        ["broken", "latest", "incomplete", "replaced", "correct"],
         "old",
         0,
+        nextBuild,
         readBuild,
         () => false,
       );
@@ -1231,6 +1287,7 @@ const { chromium } = require("playwright-core"),
         ["latest", "incomplete"],
         "old",
         0,
+        nextBuild,
         readBuild,
         () => false,
       );
@@ -1238,6 +1295,7 @@ const { chromium } = require("playwright-core"),
         ["correct"],
         "old",
         0,
+        nextBuild,
         readBuild,
         () => true,
       ).catch((e) => e);

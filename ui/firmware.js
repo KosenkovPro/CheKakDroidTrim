@@ -1,13 +1,37 @@
 "use strict";
 
+function firmwareValue(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  return ["", "?", "unknown", "null"].includes(value.toLowerCase())
+    ? null
+    : value;
+}
+
+function profileGeneration(scan, id) {
+  const ids = scan?.meta?.profileGenerations;
+  if (
+    !ids ||
+    typeof ids !== "object" ||
+    Array.isArray(ids) ||
+    !Object.hasOwn(ids, id)
+  )
+    return null;
+  const n = ids[id];
+  return Number.isInteger(n) &&
+    n >= 0 &&
+    n <= 0x7fffffff &&
+    Object.values(ids).filter((value) => value === n).length === 1
+    ? n
+    : null;
+}
+
+function sameProfile(a, b, id) {
+  const generation = profileGeneration(a, id);
+  return generation !== null && generation === profileGeneration(b, id);
+}
+
 function buildInfo(scan) {
-  const prop = (k) => {
-    const value = scan.props?.[k];
-    return typeof value === "string" &&
-      !["", "?", "unknown"].includes(value.trim())
-      ? value.trim()
-      : null;
-  };
+  const prop = (k) => firmwareValue(scan.props?.[k]);
   const firmware = scan.meta?.firmware;
   const valid =
     Array.isArray(firmware?.candidates) &&
@@ -26,11 +50,22 @@ function buildInfo(scan) {
     model: prop("ro.product.model"),
     locale: prop("ro.product.locale"),
     sdk: Number.isInteger(scan.sdk) ? scan.sdk : null,
-    firmware: valid ? firmware : null,
+    firmware: valid
+      ? {
+          ...firmware,
+          properties: Object.fromEntries(
+            Object.entries(firmware.properties)
+              .map(([k, v]) => [k, firmwareValue(v)])
+              .filter(([, v]) => v !== null),
+          ),
+        }
+      : null,
   };
 }
 
-async function otaBaseline(ids, fingerprint, profile, read, cancelled) {
+async function otaBaseline(ids, fingerprint, profile, next, read, cancelled) {
+  if (!firmwareValue(fingerprint) || profileGeneration(next, profile) === null)
+    return null;
   for (const id of ids) {
     if (cancelled()) throw "cancelled";
     let old;
@@ -41,7 +76,12 @@ async function otaBaseline(ids, fingerprint, profile, read, cancelled) {
       continue;
     }
     const u = old.users.find((x) => x.id === profile);
-    if (u && !u.issues?.length && buildInfo(old).fingerprint === fingerprint)
+    if (
+      u &&
+      !u.issues?.length &&
+      sameProfile(old, next, profile) &&
+      buildInfo(old).fingerprint === fingerprint
+    )
       return { id, old };
   }
   return null;
@@ -74,11 +114,21 @@ function otaComparison(old, next, profile, before, after, records) {
     target.firmware?.properties?.["ro.product.device"],
   );
   const firmwareChanged = comparable(source.fingerprint, target.fingerprint);
-  const changes = diff(before, after);
+  const sourceGeneration = profileGeneration(old, profile);
+  const targetGeneration = profileGeneration(next, profile);
+  const profileIdentity =
+    sourceGeneration === null || targetGeneration === null
+      ? "unknown"
+      : sourceGeneration === targetGeneration
+        ? "matched"
+        : "replaced";
+  const changes = profileIdentity === "matched" ? diff(before, after) : null;
   const versionsA = old.meta?.versions?.[profile],
     versionsB = next.meta?.versions?.[profile];
-  const versions = versionsA && versionsB ? diff(versionsA, versionsB) : null;
+  const versions =
+    changes && versionsA && versionsB ? diff(versionsA, versionsB) : null;
   const notices = [];
+  if (!changes) notices.push(profileIdentity);
   if (modelChanged || deviceChanged) notices.push("identity");
   if (firmwareChanged === null) notices.push("fingerprint");
   if (
@@ -93,7 +143,8 @@ function otaComparison(old, next, profile, before, after, records) {
     target.firmware?.basis === "multiple"
   )
     notices.push("multiple");
-  if (old.utc_ms > next.utc_ms) notices.push("order");
+  const reversed = old.utc_ms > next.utc_ms;
+  if (reversed) notices.push("order");
   if (
     !versions ||
     Object.keys(before).some((p) => !Object.hasOwn(versionsA, p)) ||
@@ -104,6 +155,9 @@ function otaComparison(old, next, profile, before, after, records) {
   return {
     mode: "ota_report",
     profile,
+    profileIdentity,
+    sourceGeneration,
+    targetGeneration,
     source,
     target,
     firmwareChanged,
@@ -114,21 +168,25 @@ function otaComparison(old, next, profile, before, after, records) {
     changes,
     versions,
     ratings:
-      old.meta?.ratings && next.meta?.ratings
+      changes && old.meta?.ratings && next.meta?.ratings
         ? diff(old.meta.ratings, next.meta.ratings)
         : null,
-    reactivated: changes.filter(
-      (x) =>
-        ["Disabled", "Uninstalled"].includes(x.before) && x.after === "Enabled",
-    ),
-    added: changes.filter((x) => x.before === null),
-    missing: changes.filter((x) => x.after === null),
+    reactivated: reversed
+      ? null
+      : (changes?.filter(
+          (x) =>
+            ["Disabled", "Uninstalled"].includes(x.before) &&
+            x.after === "Enabled",
+        ) ?? null),
+    added: changes?.filter((x) => x.before === null) ?? null,
+    missing: changes?.filter((x) => x.after === null) ?? null,
     compatibility: {
       matched: evidence.length,
       evidence,
-      untestedChanges: changes
-        .filter((x) => !evidence.some((e) => e.package === x.package))
-        .map((x) => x.package),
+      untestedChanges:
+        changes
+          ?.filter((x) => !evidence.some((e) => e.package === x.package))
+          .map((x) => x.package) ?? null,
     },
   };
 }
@@ -163,6 +221,14 @@ function firmwarePanel(f) {
 
 function otaPanel(data) {
   const warnings = {
+    unknown: T(
+      "Не удалось подтвердить профиль. Сравнение пакетов недоступно.",
+      "Profile identity unavailable. Cannot compare packages.",
+    ),
+    replaced: T(
+      "Номер профиля выдан заново. Сравнение пакетов недоступно.",
+      "Profile ID reused. Cannot compare packages.",
+    ),
     identity: T(
       "Модель или код устройства изменились. Проверьте принадлежность снимков.",
       "Model or device code changed. Check snapshot identity.",
@@ -252,11 +318,11 @@ function otaPanel(data) {
     "<p>" +
     T("Изменений пакетов", "Package changes") +
     " · " +
-    data.changes.length +
+    (data.changes?.length ?? "—") +
     " · " +
     T("Без отчёта для целевой сборки", "Without a target build report") +
     " · " +
-    data.compatibility.untestedChanges.length +
+    (data.compatibility.untestedChanges?.length ?? "—") +
     "</p>" +
     "<h4>" +
     T("Испытания целевой сборки", "Target build tests") +

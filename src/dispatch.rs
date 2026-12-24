@@ -267,6 +267,9 @@ pub(super) fn run(
         }
         return Ok(json!(report));
     }
+    let initial_ids = matches!(job, Job::Scan | Job::Backup)
+        .then(|| identity::generations(t, s).ok())
+        .flatten();
     let d = scan(t, s)?;
     if stopped() {
         return Err("cancelled".into());
@@ -348,12 +351,20 @@ pub(super) fn run(
         Job::Scan => {
             let mut v = json!(d);
             v["policy"] = json!(policy);
+            v["meta"] = inventory_meta(t, &d, dir);
+            let stable = initial_ids.filter(|ids| v["meta"]["profileGenerations"] == json!(ids));
+            if stable.is_none() {
+                v["meta"]["profileGenerations"] = Value::Null;
+            }
             v["reactivation"] = if watch_lease.is_some() {
-                reactivation::observe(t, dir, &d).unwrap_or_else(|e| json!({"issue":e}))
+                stable
+                    .as_ref()
+                    .ok_or_else(|| "Profile identity unavailable or changed during scan".to_owned())
+                    .and_then(|ids| reactivation::observe(dir, &d, ids))
+                    .unwrap_or_else(|e| json!({"issue":e}))
             } else {
                 json!({"issue":"busy"})
             };
-            v["meta"] = inventory_meta(t, &d, dir);
             v["oem"] = oem::detect(t, &d);
             v["oem"]["firmware"] = v["meta"]["firmware"].clone();
             v["roles"] = json!(roles);
@@ -378,7 +389,13 @@ pub(super) fn run(
             }
             Ok(json!(package_flags(t, s, user, &package)?))
         }
-        Job::Backup => Ok(json!(backup(dir, &d, inventory_meta(t, &d, dir))?)),
+        Job::Backup => {
+            let mut meta = inventory_meta(t, &d, dir);
+            if meta["profileGenerations"] != json!(initial_ids) {
+                meta["profileGenerations"] = Value::Null;
+            }
+            Ok(json!(backup(dir, &d, meta)?))
+        }
         Job::Reboot => Ok(json!(reboot(t, s, stopped)?)),
         Job::Forecast { user, goals } => {
             let profile = d

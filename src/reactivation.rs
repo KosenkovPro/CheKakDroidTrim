@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 struct Baseline {
     generation: u32,
     build: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_known: Option<(String, u64)>,
     at: u64,
     inactive: Rows,
 }
@@ -79,8 +81,8 @@ impl Watch {
         let build = d
             .props
             .get("ro.build.fingerprint")
-            .filter(|b| !matches!(b.as_str(), "" | "?" | "unknown"))
-            .cloned();
+            .and_then(|b| firmware::readable(b))
+            .map(str::to_owned);
         let mut skipped = vec![];
         let mut initialized = vec![];
         let mut compared = vec![];
@@ -107,6 +109,7 @@ impl Watch {
             let next = Baseline {
                 generation,
                 build: build.clone(),
+                last_known: None,
                 at,
                 inactive,
             };
@@ -119,6 +122,30 @@ impl Watch {
                 continue;
             };
             compared.push(id);
+            let from = previous
+                .build
+                .as_deref()
+                .and_then(firmware::readable)
+                .map(str::to_owned);
+            let known = from
+                .clone()
+                .map(|b| (b, previous.at))
+                .or(previous.last_known);
+            // A gap in build readings must not extend the package comparison interval.
+            if build.is_none() {
+                self.baselines.get_mut(&id).unwrap().last_known = known;
+            } else if from.is_none()
+                && let Some((old, stamp)) = known.filter(|(b, _)| Some(b) != build.as_ref())
+            {
+                self.record(
+                    id,
+                    generation,
+                    (Some(old), stamp),
+                    (build.clone(), at),
+                    vec![],
+                );
+                added += 1;
+            }
             let changes = previous
                 .inactive
                 .into_iter()
@@ -128,8 +155,7 @@ impl Watch {
                 })
                 .map(|(package, before)| Change { package, before })
                 .collect::<Vec<_>>();
-            let changed = previous
-                .build
+            let changed = from
                 .as_ref()
                 .zip(build.as_ref())
                 .is_some_and(|(a, b)| a != b);
@@ -138,38 +164,13 @@ impl Watch {
             }
             added += 1;
             reactivated += changes.len();
-            let key = hash(
-                json!([
-                    self.device,
-                    id,
-                    generation,
-                    at,
-                    previous.at,
-                    previous.build,
-                    build,
-                    changes
-                ])
-                .to_string()
-                .as_bytes(),
+            self.record(
+                id,
+                generation,
+                (from, previous.at),
+                (build.clone(), at),
+                changes,
             );
-            self.events.insert(
-                0,
-                Event {
-                    id: key,
-                    profile: id,
-                    generation,
-                    from: previous.build,
-                    to: build.clone(),
-                    from_at: previous.at,
-                    at,
-                    changes,
-                    acknowledged: false,
-                },
-            );
-            if self.events.len() > MAX_EVENTS {
-                self.events.pop();
-                self.dropped += 1;
-            }
         }
         // Only retire a profile when both Android sources agree it is absent.
         if !d.users.is_empty()
@@ -181,12 +182,53 @@ impl Watch {
         }
         json!({"initialized":initialized,"compared":compared,"skipped":skipped,"added":added,"reactivated":reactivated,"unread":self.unread()})
     }
+
+    fn record(
+        &mut self,
+        id: u32,
+        generation: u32,
+        (from, from_at): (Option<String>, u64),
+        (build, at): (Option<String>, u64),
+        changes: Vec<Change>,
+    ) {
+        let key = hash(
+            json!([
+                self.device,
+                id,
+                generation,
+                at,
+                from_at,
+                from,
+                build,
+                changes
+            ])
+            .to_string()
+            .as_bytes(),
+        );
+        self.events.insert(
+            0,
+            Event {
+                id: key,
+                profile: id,
+                generation,
+                from,
+                to: build,
+                from_at,
+                at,
+                changes,
+                acknowledged: false,
+            },
+        );
+        if self.events.len() > MAX_EVENTS {
+            self.events.pop();
+            self.dropped += 1;
+        }
+    }
 }
-pub fn observe(t: &mut impl Transport, dir: &Path, d: &Scan) -> R<Value> {
+pub fn observe(dir: &Path, d: &Scan, ids: &BTreeMap<u32, u32>) -> R<Value> {
     let s = &d.serial;
-    let ids = identity::generations(t, s)?;
     let mut state = load(dir, s)?;
-    let result = state.update(d, &ids, now() as u64);
+    let result = state.update(d, ids, now() as u64);
     if stopped() {
         return Err("cancelled".into());
     }
@@ -232,6 +274,36 @@ mod tests {
             d.users.push(user);
         }
         d
+    }
+    #[test]
+    fn missing_fingerprint_keeps_build_and_package_intervals_separate() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = load(dir.path(), "emulator-test").unwrap();
+        let ids = [(0, 0), (10, 42)].into();
+        for (i, b) in [" A ", "A", " Unknown ", "?", "NULL"].iter().enumerate() {
+            assert_eq!(
+                state.update(&scan_fixture(b, Status::Disabled), &ids, i as u64)["added"],
+                0
+            );
+        }
+        save_watch(dir.path(), "emulator-test", &state).unwrap();
+        let mut state = load(dir.path(), "emulator-test").unwrap();
+        let ids = [(0, 0), (10, 43)].into();
+        let next = scan_fixture("B", Status::Enabled);
+        assert_eq!(state.update(&next, &ids, 5)["added"], 2);
+        let package = &state.events[0];
+        assert_eq!(
+            (package.profile, package.from_at, package.changes.len()),
+            (0, 4, 1)
+        );
+        assert!(package.from.is_none());
+        let build = &state.events[1];
+        assert_eq!(
+            (build.profile, build.from_at, build.changes.len()),
+            (0, 1, 0)
+        );
+        assert_eq!(build.from.as_deref(), Some("A"));
+        assert_eq!(state.update(&next, &ids, 6)["added"], 0);
     }
     #[test]
     fn profile_identity_and_partial_inventory() {

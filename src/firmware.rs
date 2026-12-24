@@ -7,6 +7,14 @@ const MARKERS: [(&str, &str); 4] = [
     ("crDroid", "ro.crdroid.build.version"),
 ];
 
+pub fn readable(raw: &str) -> Option<&str> {
+    let v = raw.trim();
+    (!["", "?", "unknown", "null"]
+        .iter()
+        .any(|s| v.eq_ignore_ascii_case(s)))
+    .then_some(v)
+}
+
 pub fn read(t: &mut impl Transport, d: &Scan) -> Value {
     let mut properties = json!({});
     let mut unreadable = vec![];
@@ -21,10 +29,9 @@ pub fn read(t: &mut impl Transport, d: &Scan) -> Value {
     {
         match shell(t, &d.serial, &format!("getprop {key}")) {
             Ok(raw) => {
-                let v = raw.trim();
-                if v.is_empty() || matches!(v, "?" | "unknown" | "null") {
+                let Some(v) = readable(&raw) else {
                     continue;
-                }
+                };
                 properties[key] = json!(v);
                 if let Some((name, _)) = MARKERS.iter().find(|(_, k)| *k == key) {
                     systems.insert(*name);

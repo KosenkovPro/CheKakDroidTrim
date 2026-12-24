@@ -920,8 +920,27 @@ async function extra(name, a = {}) {
       );
       if (name === "ota_report")
         return { ...result, id, other: a.other || null };
-      const { versions, ratings, firmwareChanged, changes } = result;
-      return { id, versions, ratings, firmwareChanged, changes };
+      const {
+        versions,
+        ratings,
+        firmwareChanged,
+        changes,
+        profileIdentity,
+        sourceGeneration,
+        targetGeneration,
+        notices,
+      } = result;
+      return {
+        id,
+        versions,
+        ratings,
+        firmwareChanged,
+        changes,
+        profileIdentity,
+        sourceGeneration,
+        targetGeneration,
+        notices,
+      };
     }
     case "restore_selected": {
       if (

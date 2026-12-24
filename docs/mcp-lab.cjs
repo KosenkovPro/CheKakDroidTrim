@@ -905,10 +905,14 @@ async function main() {
       ]) {
         assert.deepEqual(profile[field], audit[field], field);
       }
-      const id = require("node:path").basename(
-        await tool("snapshot", { action: "save", serial }),
-      );
+      const path = require("node:path");
+      const fs = require("node:fs");
+      const snapshot = await tool("snapshot", { action: "save", serial });
+      const id = path.basename(snapshot);
       const current = await tool("ota_report", { id, serial, user: 0 });
+      assert.equal(current.profileIdentity, "matched");
+      assert.equal(current.sourceGeneration, 0);
+      assert.equal(current.targetGeneration, 0);
       assert.equal(current.firmwareChanged, false);
       assert.deepEqual(current.target.firmware, audit.firmware);
       assert.equal(
@@ -924,6 +928,26 @@ async function main() {
         user: 0,
       });
       assert.deepEqual(saved.source, saved.target);
+      for (const [generation, identity] of [[99999, "replaced"], [null, "unknown"]]) {
+        const copy = JSON.parse(fs.readFileSync(snapshot, "utf8"));
+        if (generation === null) delete copy.meta.profileGenerations;
+        else copy.meta.profileGenerations[0] = generation;
+        const fixture = path.join(path.dirname(snapshot), Date.now() + "-otaTest.json");
+        fs.writeFileSync(fixture, JSON.stringify(copy), { flag: "wx" });
+        try {
+          for (const name of ["ota_report", "changes"]) {
+            const result = await tool(name, { id: path.basename(fixture), other: id, serial, user: 0 });
+            assert.equal(result.profileIdentity, identity);
+            assert.equal(result.changes, null);
+            assert.equal(result.versions, null);
+            assert.equal(result.firmwareChanged, false);
+            if (name === "ota_report") assert.equal(result.reactivated, null);
+          }
+          console.log("PASS snapshot fixture", identity);
+        } finally {
+          fs.unlinkSync(fixture);
+        }
+      }
       await assert.rejects(
         tool("ota_report", { id: "../bad.json", serial, user: 0 }),
         /Unknown snapshot/,
