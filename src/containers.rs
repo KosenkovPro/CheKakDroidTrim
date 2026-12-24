@@ -32,6 +32,9 @@ fn check_sdk(claim: Option<&Value>, report: &Value, key: &str) -> R<Option<u32>>
 }
 
 pub fn choose(dir: &Path) -> R<Value> {
+    #[cfg(windows)]
+    let paths = picker::apks(MAX_PARTS)?;
+    #[cfg(not(windows))]
     let paths = rfd::FileDialog::new()
         .add_filter(
             "APK / split / APKS / APKM / XAPK",
@@ -39,6 +42,9 @@ pub fn choose(dir: &Path) -> R<Value> {
         )
         .pick_files()
         .ok_or("cancelled")?;
+    if stopped() {
+        return Err("cancelled".into());
+    }
     inspect(dir, &paths)
 }
 

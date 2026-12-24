@@ -26,6 +26,7 @@ age = { version = "0.11", default-features = false }
 tar = { version = "0.4", default-features = false }
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
 [target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Threading", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 windows-sys = { version = "0.61", features = ["Win32_Storage_Packaging_Appx", "Win32_Foundation"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1.1", features = ["fs"] }

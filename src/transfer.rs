@@ -290,9 +290,17 @@ fn publish_named(
 
 pub fn run(dir: &Path, serial: &str, r: Request, event: &dyn Fn(Value)) -> R<Value> {
     run_with_picker(dir, serial, r, event, || {
-        rfd::FileDialog::new()
-            .add_filter("CheKakDroidTrim", &["age"])
-            .pick_file()
+        #[cfg(windows)]
+        {
+            picker::encrypted()
+        }
+        #[cfg(not(windows))]
+        {
+            rfd::FileDialog::new()
+                .add_filter("CheKakDroidTrim", &["age"])
+                .pick_file()
+                .ok_or_else(|| "cancelled".into())
+        }
     })
 }
 
@@ -301,7 +309,7 @@ fn run_with_picker(
     serial: &str,
     r: Request,
     event: &dyn Fn(Value),
-    pick: impl FnOnce() -> Option<PathBuf>,
+    pick: impl FnOnce() -> R<PathBuf>,
 ) -> R<Value> {
     let action = match r.action.as_str() {
         "export" => "export",
@@ -339,7 +347,7 @@ fn execute(
     dir: &Path,
     serial: &str,
     r: Request,
-    pick: impl FnOnce() -> Option<PathBuf>,
+    pick: impl FnOnce() -> R<PathBuf>,
     step: &dyn Fn(&'static str) -> R<()>,
 ) -> R<Value> {
     step("prepare")?;
@@ -376,7 +384,7 @@ fn execute(
                 Some(token) => exports.join(filename(&token)?),
                 None => {
                     step("choose")?;
-                    pick().ok_or("cancelled")?
+                    pick()?
                 }
             };
             step("lock")?;
@@ -425,13 +433,13 @@ mod tests {
             }))
             .unwrap()
         };
-        let run = |picker: &dyn Fn() -> Option<PathBuf>| {
+        let run = |picker: &dyn Fn() -> R<PathBuf>| {
             run_with_picker(dir, "private serial", request(), &observer, picker)
         };
         assert_eq!(
             run(&|| {
                 let _other = acquire_device(dir).unwrap();
-                None
+                Err("cancelled".into())
             })
             .unwrap_err(),
             "cancelled"
@@ -443,7 +451,7 @@ mod tests {
         let path = dir.join("private filename");
         let lock = acquire_device(dir).unwrap();
         assert!(
-            run(&|| Some(path.clone()))
+            run(&|| Ok(path.clone()))
                 .unwrap_err()
                 .contains("device lock")
         );
@@ -451,7 +459,7 @@ mod tests {
         assert_eq!(trace.last().unwrap()["stage"], "lock");
         drop(lock);
         fs::write(&path, b"private input").unwrap();
-        assert!(run(&|| Some(path.clone())).is_err());
+        assert!(run(&|| Ok(path.clone())).is_err());
         let trace = events.take();
         assert_eq!(trace.last().unwrap()["stage"], "unlock");
         assert_eq!(trace.last().unwrap()["status"], "failed");

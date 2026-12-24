@@ -32,6 +32,8 @@ mod oem;
 #[cfg(test)]
 mod oem_lab;
 mod performance;
+#[cfg(windows)]
+mod picker;
 mod privacy;
 mod privacy_profile;
 mod profile_links;

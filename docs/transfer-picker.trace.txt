@@ -1,0 +1,151 @@
+Session 1
+trim-bridge Configured 0ms
+trim-bridge Setup 363ms
+trim-bridge Navigation 379ms
+trim-bridge Loaded 421ms
+trim-bridge Ready 5374ms
+trim-bridge Dispatch 5376ms
+trim-bridge Emitted 6582ms
+trim-bridge Received 6584ms
+trim-bridge Synced 6584ms
+trim-bridge Reply 6584ms
+trim-bridge Synced 6835ms
+PASS picker cancellation and next status tool 251 ms
+trim-bridge Synced 8041ms
+trim-bridge Synced 8298ms
+PASS picker cancellation and next status notification 257 ms
+PASS session exit after cancellation
+
+Session 2
+trim-bridge Configured 0ms
+trim-bridge Setup 384ms
+trim-bridge Navigation 397ms
+trim-bridge Loaded 437ms
+trim-bridge Recovery 3591ms
+trim-bridge RecoveryLoaded 3950ms
+trim-bridge Ready 8904ms
+trim-bridge Dispatch 8906ms
+trim-bridge Emitted 10113ms
+trim-bridge Received 10115ms
+trim-bridge Synced 10115ms
+trim-bridge Reply 10116ms
+trim-bridge Synced 10369ms
+PASS picker cancellation and next status tool 253 ms
+trim-bridge Synced 11586ms
+trim-bridge Synced 11828ms
+PASS picker cancellation and next status notification 243 ms
+PASS session exit after cancellation
+
+Session 3
+trim-bridge Configured 0ms
+trim-bridge Setup 345ms
+trim-bridge Navigation 356ms
+trim-bridge Loaded 389ms
+trim-bridge Ready 5365ms
+trim-bridge Dispatch 5367ms
+trim-bridge Emitted 6572ms
+trim-bridge Received 6575ms
+trim-bridge Synced 6575ms
+trim-bridge Reply 6575ms
+trim-bridge Synced 6824ms
+PASS picker cancellation and next status tool 249 ms
+trim-bridge Synced 8040ms
+trim-bridge Synced 8271ms
+PASS picker cancellation and next status notification 231 ms
+PASS session exit after cancellation
+
+Session 4
+trim-bridge Configured 0ms
+trim-bridge Setup 384ms
+trim-bridge Navigation 397ms
+trim-bridge Loaded 435ms
+trim-bridge Ready 5389ms
+trim-bridge Dispatch 5391ms
+trim-bridge Emitted 6602ms
+trim-bridge Received 6604ms
+trim-bridge Synced 6604ms
+trim-bridge Reply 6605ms
+trim-bridge Synced 6871ms
+PASS picker cancellation and next status tool 266 ms
+trim-bridge Synced 8081ms
+trim-bridge Synced 8353ms
+PASS picker cancellation and next status notification 272 ms
+PASS session exit after cancellation
+
+Session 5
+trim-bridge Configured 0ms
+trim-bridge Setup 360ms
+trim-bridge Navigation 372ms
+trim-bridge Loaded 406ms
+trim-bridge Ready 5365ms
+trim-bridge Dispatch 5367ms
+trim-bridge Emitted 6579ms
+trim-bridge Received 6582ms
+trim-bridge Synced 6582ms
+trim-bridge Reply 6583ms
+trim-bridge Synced 6857ms
+PASS picker cancellation and next status tool 274 ms
+trim-bridge Synced 8067ms
+trim-bridge Synced 8294ms
+PASS picker cancellation and next status notification 227 ms
+PASS session exit after cancellation
+
+Session stress
+trim-bridge Configured 0ms
+trim-bridge Setup 370ms
+trim-bridge Navigation 383ms
+trim-bridge Loaded 419ms
+trim-bridge Ready 5383ms
+trim-bridge Dispatch 5384ms
+trim-bridge Emitted 6609ms
+trim-bridge Received 6611ms
+trim-bridge Synced 6611ms
+trim-bridge Reply 6612ms
+trim-bridge Synced 6880ms
+PASS picker cancellation and next status tool 268 ms
+trim-bridge Synced 8104ms
+trim-bridge Synced 8355ms
+PASS picker cancellation and next status notification 250 ms
+trim-bridge Synced 9572ms
+PASS picker cancellation and next status tool 198 ms
+PASS picker cancellation and next status notification 162 ms
+PASS picker cancellation and next status tool 242 ms
+PASS picker cancellation and next status notification 253 ms
+PASS picker cancellation and next status tool 242 ms
+PASS picker cancellation and next status notification 231 ms
+PASS picker cancellation and next status tool 245 ms
+PASS picker cancellation and next status notification 161 ms
+PASS picker cancellation and next status tool 249 ms
+PASS picker cancellation and next status notification 237 ms
+PASS picker cancellation and next status tool 248 ms
+PASS picker cancellation and next status notification 251 ms
+PASS picker cancellation and next status tool 248 ms
+PASS picker cancellation and next status notification 284 ms
+PASS picker cancellation and next status tool 250 ms
+PASS picker cancellation and next status notification 318 ms
+PASS picker cancellation and next status tool 250 ms
+PASS picker cancellation and next status notification 247 ms
+PASS session exit after cancellation
+
+Session stress without trace
+PASS picker cancellation and next status tool 150 ms
+PASS picker cancellation and next status notification 257 ms
+PASS picker cancellation and next status tool 240 ms
+PASS picker cancellation and next status notification 251 ms
+PASS picker cancellation and next status tool 229 ms
+PASS picker cancellation and next status notification 251 ms
+PASS picker cancellation and next status tool 280 ms
+PASS picker cancellation and next status notification 235 ms
+PASS picker cancellation and next status tool 249 ms
+PASS picker cancellation and next status notification 245 ms
+PASS picker cancellation and next status tool 230 ms
+PASS picker cancellation and next status notification 250 ms
+PASS picker cancellation and next status tool 235 ms
+PASS picker cancellation and next status notification 243 ms
+PASS picker cancellation and next status tool 254 ms
+PASS picker cancellation and next status notification 224 ms
+PASS picker cancellation and next status tool 235 ms
+PASS picker cancellation and next status notification 250 ms
+PASS picker cancellation and next status tool 279 ms
+PASS picker cancellation and next status notification 255 ms
+PASS session exit after cancellation
