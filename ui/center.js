@@ -274,6 +274,7 @@ async function extra(name, a = {}) {
       serial: a.serial,
       job: {
         kind: "RecoveryKit",
+        verify: a.verifyKit,
         user: a.user,
         snapshot: a.snapshot,
         packages: a.packages,
@@ -1388,6 +1389,8 @@ function center(card) {
             T("Пакеты через пробел", "Space-separated packages"),
           ),
           b("recovery_kit", T("Создать комплект", "Create kit")),
+          input("verifyKit", T("ID комплекта", "Kit ID")),
+          b("recovery_kit:verify", T("Проверить комплект", "Verify kit")),
         )
       : "") +
     pane(
@@ -1442,6 +1445,8 @@ function center(card) {
             "recovery_kit",
             T("Создать аварийный комплект", "Create recovery kit"),
           ),
+          input("verifyKit", T("ID комплекта", "Kit ID")),
+          b("recovery_kit:verify", T("Проверить комплект", "Verify kit")),
           b(
             "emergency_restore",
             T("Аварийный возврат выделенных", "Emergency restore selection"),
@@ -1711,7 +1716,17 @@ async function centerAction(k) {
       else a.transferId = field("transferToken").trim() || undefined;
     }
   }
-  if (name === "recovery_kit") {
+  if (name === "recovery_kit" && action === "recheck") {
+    const previous = JSON.parse(report);
+    const kit = previous.mode === "safe_apply" ? previous.kit : previous;
+    if (kit?.mode !== "recovery_kit" || !kit.kitId) throw "Recovery kit required";
+    const {serial, profile, snapshot, packages} = kit.manifest;
+    Object.assign(a, {serial, user:profile, snapshot, packages, verifyKit:kit.kitId});
+  } else if (name === "recovery_kit") {
+    if (action === "verify") {
+      a.verifyKit = field("verifyKit").trim();
+      if (!a.verifyKit) throw T("Нужен ID комплекта", "Kit ID required");
+    }
     if (d) a.packages = [...selected];
     else {
       a.serial = field("kitSerial").trim();

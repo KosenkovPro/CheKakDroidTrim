@@ -16,18 +16,28 @@ device() {
     reply=$(adb -s "$serial" "$@" </dev/null) || fail "ADB failed: $*"
     printf '%s\n' "$reply" | tr -d '\r'
 }
-profile_serial() {
-    printf '%s\n' "$identities" | awk -v id="$1" '
+profile_identity() {
+    printf '%s\n' "$identities" | awk -v target="$profile" -v current="$active" -v saved="$generation" '
+        function valid(n) { return n ~ /^(0|[1-9][0-9]*)$/ && n+0 <= 2147483647 }
         { sub(/^[[:space:]]+/, "") }
-        index($0, "UserInfo{" id ":") == 1 {
-            rows++
-            if (!sub(/^.*\}/, "")) exit 1
+        /^UserInfo\{/ && /serialNo=/ {
+            sub(/^UserInfo\{/, "")
+            id=substr($0,1,index($0,":")-1)
+            if (!valid(id) || id in ids || !sub(/^[0-9]+:.*:[0-9a-fA-F]+\}/, "")) exit 1
+            if (index($0, "}")) exit 1
+            fields=0
             for (i=1; i<=NF; i++) if ($i ~ /^serialNo=/) {
                 fields++
-                if ($i ~ /^serialNo=[0-9]+$/) number=substr($i,10)
+                number=substr($i,10)
             }
+            if (fields != 1 || !valid(number) || number in used) exit 1
+            used[number]=1
+            ids[id]=number
         }
-        END { if (rows != 1 || fields != 1 || !length(number)) exit 1; print number }
+        END {
+            if (!valid(current) || !(target in ids) || !(current in ids) || ids[target] != saved) exit 1
+            print current "/" ids[current]
+        }
     '
 }
 check_target() {
@@ -40,18 +50,21 @@ check_target() {
     active=$(device shell am get-current-user) || exit 1
     case "$active" in ''|*[!0-9]*) fail "Foreground profile unavailable" ;; esac
     users=$(device shell pm list users) || exit 1
-    printf '%s\n' "$users" | grep -F "UserInfo{$profile:" >/dev/null || fail "Profile unavailable"
+    printf '%s\n' "$users" | awk -v target="$profile" -v current="$active" '
+        { sub(/^[[:space:]]+/, "") }
+        index($0, "UserInfo{" target ":")==1 { t++ }
+        index($0, "UserInfo{" current ":")==1 { c++ }
+        END { if (t!=1 || c!=1) exit 1 }
+    ' || fail "Profile unavailable"
     identities=$(device shell dumpsys user) || exit 1
-    profile_serial_value=$(profile_serial "$profile") || fail "Profile identity unavailable or changed"
-    [ "$profile_serial_value" = "$generation" ] || fail "Profile identity unavailable or changed"
-    active_serial=$(profile_serial "$active") || fail "Foreground profile unavailable"
-    [ "$foreground" = "$active/$active_serial" ] || [ -z "$foreground" ] || fail "Foreground profile changed"
-    foreground="$active/$active_serial"
+    identity=$(profile_identity) || fail "Profile identity unavailable or changed"
+    [ "$foreground" = "$identity" ] || [ -z "$foreground" ] || fail "Foreground profile changed"
+    foreground="$identity"
 }
 listed() {
     rows=$(device shell pm list packages -s "$@" --user "$profile" "$pkg") || exit 1
     printf '%s\n' "$rows" | awk -v id="package:$pkg" '
-        /^package:[a-zA-Z0-9._-]+$/ { if ($0 == id) found=1; next }
+        /^package:[a-zA-Z0-9._-]+$/ { if ($0 == id && ++found > 1) bad=1; next }
         NF { bad=1 }
         END { if (bad) exit 1; print found ? 1 : 0 }
     ' || fail "Cannot read package state"
@@ -82,6 +95,14 @@ done
 printf 'Type RESTORE %s #%s to enable the listed packages: ' "$serial" "$profile"
 IFS= read -r answer || fail "Cancelled"
 [ "$answer" = "RESTORE $serial #$profile" ] || fail "Cancelled"
+# A late change in the last package must block the first write too.
+check_target
+for pkg in $packages; do
+    current=$(state) || exit 1
+    [ "$current" = "$1" ] || fail "Package state changed: $pkg"
+    shift
+    set -- "$@" "$current"
+done
 for pkg in $packages; do
     check_target
     current=$(state) || exit 1

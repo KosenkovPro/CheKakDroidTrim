@@ -31,8 +31,20 @@ with tempfile.TemporaryDirectory(prefix="kit drift ") as name:
             ("sdk", "SDK mismatch"),
             ("active", "Foreground profile changed"),
             ("target", "Profile identity unavailable or changed"),
+            ("spoof", "Profile unavailable"),
+            ("multiline", "Device unavailable"),
+            ("duplicate", "Profile identity unavailable or changed"),
+            ("foreground", "Profile identity unavailable or changed"),
+            ("ambiguous", "Profile identity unavailable or changed"),
+            ("overflow", "Profile identity unavailable or changed"),
+            ("malformed", "Profile identity unavailable or changed"),
+            ("repeated", "Profile identity unavailable or changed"),
+            ("duplicate-package", "Cannot read package state"),
             ("state", "Package state changed: app.a"),
+            ("second", "Package state changed: app.b"),
+            ("late", "Package state changed: app.a"),
             ("final", "Final verification failed: app.a"),
+            ("restore", "Batch verified"),
             ("ok", "Batch verified"),
         ]:
             folder = root / (script + "-" + case)
@@ -43,10 +55,12 @@ with tempfile.TemporaryDirectory(prefix="kit drift ") as name:
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
             output = result.stdout.decode(errors="replace")
             assert not (folder / "unexpected").exists(), output
-            assert (result.returncode == 0) == (case == "ok"), output
+            assert (result.returncode == 0) == (case in ("ok", "restore")), output
             assert reason in output, output
             writes = folder / "writes"
-            if case in ("final", "ok"):
+            if case == "restore":
+                assert writes.read_text().splitlines() == ["install-a", "app.a", "app.b"]
+            elif case in ("final", "ok"):
                 assert writes.read_text().splitlines() == ["app.a", "app.b"]
             else:
                 assert not writes.exists(), writes.read_text()

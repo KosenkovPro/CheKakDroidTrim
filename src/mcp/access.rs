@@ -50,6 +50,14 @@ fn inspect(tool: &mut Value) -> bool {
         | "validate_plan"
         | "system_health"
         | "profile_dependencies" => return true,
+        "recovery_kit" => {
+            tool["inputSchema"]["required"] =
+                json!(["serial", "user", "packages", "snapshot", "verifyKit"]);
+            tool["description"] = json!(
+                "Inspect mode. Require verifyKit and original arguments. Compare local files against the saved snapshot and current recovery templates. No execution or kit creation."
+            );
+            return true;
+        }
         "details" => ("note", &[]),
         "scenario" => ("select", &[]),
         "policy" => ("mode", &[]),
@@ -226,7 +234,6 @@ mod tests {
             "apk_certificates",
             "apk_resources",
             "safe_apply",
-            "recovery_kit",
             "emergency_restore",
         ];
         assert_eq!(original.tools.len(), blocked.len() + p.tools.len());
@@ -236,6 +243,10 @@ mod tests {
             rejected(&p, name, json!({}));
         }
         for (name, args) in [
+            (
+                "recovery_kit",
+                json!({"serial":"test","user":0,"packages":["org.app"],"snapshot":"s"}),
+            ),
             ("policy", json!({"mode":"expert"})),
             ("knowledge_update", json!({"action":"check"})),
             ("knowledge_update", json!({"action":"reset"})),

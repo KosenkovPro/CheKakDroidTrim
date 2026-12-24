@@ -64,6 +64,21 @@ for name, sha in kit["sha256"].items():
     assert hashlib.sha256((folder/name).read_bytes()).hexdigest() == sha
 assert json.loads((folder/"manifest.json").read_bytes()) == kit["manifest"]
 print("Verified CLI kit", snapshot, flush=True)
+assert kit["kitId"] == folder.name
+def verify(names):
+    guard()
+    request = dict(args, serial=serial, verifyKit=kit["kitId"], packages=names)
+    exe = os.environ.get("TRIM_COVERAGE_EXE", "target/lab.exe")
+    return json.loads(run(exe, "--call", "recovery_kit", json.dumps(request),
+                          "--access", "inspect", "--allow-tools", "recovery_kit"))
+
+
+checked = verify([package])
+assert checked["verification"] == dict(matchesCurrent=True, mismatches=[])
+assert checked["expectedSha256"] == kit["sha256"]
+assert checked["manifest"] == kit["manifest"]
+assert "folder" not in checked
+print("PASS CLI inspect verified five kit files", flush=True)
 if enable_only:
     subprocess.run(["node", Path(__file__).with_name("profile-kit-lab.cjs"), "--compare-owner"],
                    input=json.dumps(kit).encode(), timeout=120, check=True)

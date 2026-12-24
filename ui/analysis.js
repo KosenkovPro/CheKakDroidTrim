@@ -1979,7 +1979,7 @@ function analysisPanel(data, raw) {
       ? "<h4>" +
         T("Аварийный комплект", "Recovery kit") +
         "</h4><p><code>" +
-        esc(kit.folder) +
+        esc(kit.folder || kit.kitId) +
         "</code></p><p>" +
         esc(kit.manifest.serial) +
         " · #" +
@@ -1990,12 +1990,18 @@ function analysisPanel(data, raw) {
         " · SDK " + esc(kit.manifest.sdk ?? "—") +
         " · " +
         esc(kit.manifest.packages.join(", ")) +
-        "</p><p>" +
-        T(
+        "</p>" +
+        (kit.kitId ? btn("x:recovery_kit:recheck", T("Проверить комплект", "Verify kit"), "outline", "", busy) : "") +
+        (kit.verification
+          ? "<p role=\"status\">" + (kit.verification.matchesCurrent
+            ? T("Пять файлов совпали со снимком и текущими шаблонами.", "Five files match the snapshot and current templates.")
+            : T("Файлы отличаются или отсутствуют. Создайте новый комплект.", "Missing or different files. Create a new kit.") +
+              " " + esc(kit.verification.mismatches.join(", "))) + "</p>"
+          : "<p>" + T(
           "Просмотр из папки комплекта с ADB в PATH",
           "Preview from this folder with adb on PATH",
         ) +
-        "</p><code>./restore.ps1</code> · <code>sh restore.sh</code>"
+        "</p><code>./restore.ps1</code> · <code>sh restore.sh</code>")
       : "";
   if (data?.mode === "recovery_kit") return kitPanel(data) + detail;
   if (["safe_apply", "emergency_restore"].includes(data?.mode)) {

@@ -497,6 +497,14 @@ const { chromium } = require("playwright-core"),
               };
             if (cmd === "run" && a.job.kind === "Policy")
               return a.job.mode;
+            if (cmd === "run" && a.job.kind === "RecoveryKit") {
+              window.kitRequest = a;
+              return {
+                mode: "recovery_kit", kitId: a.job.verify,
+                manifest: { serial: a.serial, profile: a.job.user, packages: a.job.packages, snapshot: a.job.snapshot },
+                verification: { matchesCurrent: false, mismatches: ["restore.sh", "<unsafe>"] },
+              };
+            }
             if (cmd === "run" && a.job.kind === "Preview")
               return a.job.goals.map(() => ({
                 Ok: ["pm disable-user --user 10 org.example.app4999"],
@@ -889,6 +897,20 @@ const { chromium } = require("playwright-core"),
       });
     });
     await page.click("[data-do=tab5]");
+    await page.evaluate(() => {
+      report = JSON.stringify({ mode: "recovery_kit", kitId: "kit-123-123456", folder: "test",
+        manifest: {serial: "OFFLINE", profile: 77, snapshot: "saved.json", packages: ["org.other"]} });
+      render();
+    });
+    await page.click('[data-do="x:recovery_kit:recheck"]');
+    await page.waitForSelector("#centerReport [role=status]");
+    const kitRequest = await page.evaluate(() => window.kitRequest);
+    assert.equal(kitRequest.serial, "OFFLINE");
+    assert.deepEqual(kitRequest.job, {kind: "RecoveryKit", user:77, snapshot:"saved.json",
+      packages:["org.other"], verify:"kit-123-123456"});
+    assert.match(await page.innerText("#centerReport"), /restore.sh, <unsafe>/);
+    assert.equal(await page.locator("#centerReport unsafe").count(), 0);
+    await page.click('[data-do="x:close"]');
     await page.fill("#zsearch", "SYSTEMUI");
     await page.selectOption("#zevidence", "guard");
     await page.click('[data-do="x:knowledge"]');
@@ -1401,6 +1423,8 @@ const { chromium } = require("playwright-core"),
         const offlineHtml = center((title, body) => body);
         offlineKit =
           offlineHtml.includes("x:recovery_kit") &&
+          offlineHtml.includes("x:recovery_kit:verify") &&
+          offlineHtml.includes("zverifyKit") &&
           offlineHtml.includes("zkitSerial") &&
           offlineHtml.includes("zkitProfile") &&
           offlineHtml.includes("zkitPackages");

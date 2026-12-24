@@ -2,6 +2,8 @@
 
 Сверьте SDK и отпечаток сборки со снимком. Не переключайте активный профиль во время восстановления. Если состояние пакета изменилось после просмотра, скрипт остановится. Ранее выполненные команды сохраняют силу. Только сообщение `Batch verified` означает, что повторная проверка всего списка прошла.
 
+Перед первой записью оба сценария повторно проверяют состояние всей партии. Неоднозначные номера профилей или повторяющиеся строки целевого пакета блокируют восстановление. В Центре можно сверить пять файлов комплекта с исходным снимком и текущими шаблонами по ID папки.
+
 Поле profileGeneration в manifest.json содержит серийный номер профиля Android. Скрипты сверяют его с данными Android. При ошибке проверки остановитесь. Android может повторно использовать ID удалённого пользователя. Не меняйте номер вручную.
 
 Сохраните папку целиком. В manifest.json указаны устройство, сборка, профиль и выбранные пакеты. Сверьте SHA-256 с исходным отчётом приложения. Идентификаторы и названия пакетов хранятся открыто.
@@ -16,6 +18,8 @@
 # Emergency recovery
 
 Check the SDK and build fingerprint against the snapshot. Keep the same foreground profile throughout the operation. If a package state has changed since preview, the script stops. Earlier writes remain in effect. Wait for `Batch verified` to confirm that the entire list passed a second check.
+
+Both scripts recheck the full batch before the first write. Ambiguous profile numbers or duplicate target package rows stop recovery. In Center, use the directory name to compare all five files with the original snapshot and current templates.
 
 The profileGeneration field in manifest.json holds the Android profile serial number. Stop if the check fails. Android can reuse a deleted user's ID. Do not edit the number manually.
 

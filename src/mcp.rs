@@ -281,6 +281,7 @@ fn valid_string(spec: &Value, s: &str) -> bool {
                     .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
         }
         Some(Some("^[0-9]+$")) => !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()),
+        Some(Some("^kit-[0-9]{1,20}-[A-Za-z0-9]{6}$")) => crate::recovery::valid_kit_id(s),
         Some(Some("^[a-f0-9]{32}$")) => {
             s.len() == 32
                 && s.bytes()
@@ -1025,6 +1026,7 @@ mod tool_contracts {
             "boolean" => json!(false),
             "string" => match spec["pattern"].as_str() {
                 Some("^[0-9]+$") => json!("23"),
+                Some("^kit-[0-9]{1,20}-[A-Za-z0-9]{6}$") => json!("kit-123-123456"),
                 Some("^[A-Za-z]{2}$") => json!("DE"),
                 Some("^[a-f0-9]{32}$") => json!("ab".repeat(16)),
                 None => json!("fixture"),

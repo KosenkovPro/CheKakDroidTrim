@@ -130,7 +130,9 @@ async function main() {
     assert.equal((await rpc("prompts/list")).prompts.length, 5);
   });
   await session(inspect, async (tools, call) => {
-    assert.equal(tools.length, 48);
+    assert.equal(tools.length, 49);
+    assert(tools.find(t => t.name === "recovery_kit").inputSchema.required.includes("verifyKit"));
+    await call("recovery_kit", { serial, user: 0, packages: ["com.android.egg"], snapshot: "s" }, true);
     const fields = (name) =>
       tools.find((t) => t.name === name).inputSchema.properties;
     assert.equal(fields("details").note, undefined);

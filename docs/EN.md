@@ -190,6 +190,8 @@ CheKakDroidTrim --call recovery_kit '{"serial":"emulator-5584","user":0,"snapsho
 
 The response contains folder, manifest and sha256. Save the hashes separately and keep the directory intact. The kit contains plaintext identifiers. A complete saved profile is required. Only packages enabled in that snapshot qualify. A safe_apply snapshot additionally restricts recovery to its original target list.
 
+Select **Verify kit** in the report or enter the original arguments and the kit directory name in Center. MCP and CLI accept the original recovery_kit arguments plus `verifyKit` set to the returned `kitId` (directory name only). Inspect mode requires this field. Verification uses the original snapshot, package order and current templates. It compares all five files, including SHA256SUMS, without running scripts or requiring Android. Check `verification.matchesCurrent` and `verification.mismatches`. A template update can also cause differences. Check the original snapshot and regenerate a mismatched kit before use. The expected hashes in `expectedSha256` do not authenticate the snapshot.
+
 The scripts need an authorized adb on PATH and a working Package Manager. Run without arguments to preview. To apply, use -Apply in PowerShell or --apply in shell and confirm the exact device and profile. Check identity before reusing a network address or emulator port. The scripts verify each result and stop on failure. They cannot recover deleted data or a missing system APK. See the [standalone instructions](../src/recovery/README.md).
 
 ## Encrypted APK transfers
@@ -347,7 +349,7 @@ Use package-review or privacy-review with package, compare-apps with package and
 Use a separate process configuration for each client. Open Center → MCP client permissions to inspect current access and validate args for the next launch. Existing clients retain full mode unless configured otherwise. No external configuration is changed.
 
 - `--access reference` serves bundled resources and prompts without the desktop, sync, ADB or tools.
-- `--access inspect` exposes 48 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
+- `--access inspect` exposes 49 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
 - `--access full` retains all tools, device policies and local confirmation requirements.
   The `settings` tool accepts optional `serial` and `user` constraints. Changing expert mode requires an explicit serial and local approval. Access applies to the whole device. Setting `expert=false` in expert mode requests safe access. In other modes it leaves access unchanged. A replaced Android profile invalidates pending approval. Sync again before retrying.
   Once the current operation finishes, you can revoke write access with `policy` and mode `read` for the selected serial even if the device is offline or the inventory is stale. Revocation does not refresh the inventory. Run `sync` before making further changes.

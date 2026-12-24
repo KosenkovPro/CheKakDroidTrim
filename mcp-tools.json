@@ -2150,10 +2150,16 @@
   },
   {
     "name": "recovery_kit",
-    "description": "Create standalone PowerShell and POSIX shell recovery scripts locally from a saved snapshot. Only previously enabled packages. No ADB writes. Each script previews by default and requires local confirmation to apply.",
+    "description": "Create standalone PowerShell and POSIX shell recovery scripts from a saved snapshot for previously enabled packages. No ADB writes. Supply verifyKit with the returned kitId and original arguments to compare all five files against current templates without writing or executing them.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "verifyKit": {
+          "type": "string",
+          "pattern": "^kit-[0-9]{1,20}-[A-Za-z0-9]{6}$",
+          "minLength": 12,
+          "maxLength": 31
+        },
         "serial": {
           "type": "string"
         },

@@ -97,6 +97,7 @@ pub(super) enum Job {
         user: u32,
         packages: Vec<String>,
         snapshot: String,
+        verify: Option<String>,
     },
     Guarded {
         request: safe::Request,
@@ -271,9 +272,10 @@ pub(super) fn run(
         user,
         packages,
         snapshot,
+        verify,
     } = job
     {
-        return recovery::create(dir, s, user, &snapshot, &packages);
+        return recovery::kit(dir, s, user, &snapshot, &packages, verify.as_deref());
     }
     if matches!(job, Job::OemCatalog) {
         return Ok(oem::catalog());

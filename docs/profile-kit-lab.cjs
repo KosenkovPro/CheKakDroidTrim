@@ -96,6 +96,17 @@ if (previous === "--compare-owner") {
       assert.notEqual(kit.folder, expected.folder);
       assert.deepEqual(kit.manifest, expected.manifest);
       assert.deepEqual(kit.sha256, expected.sha256);
+      assert.equal(kit.kitId, basename(kit.folder));
+      const verified = await rpc("tools/call", {
+        name: "recovery_kit",
+        arguments: { serial, user: 0, packages, snapshot, verifyKit: expected.kitId },
+      });
+      assert(!verified.isError, verified.content[0].text);
+      const check = JSON.parse(verified.content[0].text);
+      assert.deepEqual(check.verification, {matchesCurrent: true, mismatches: []});
+      assert.deepEqual(check.expectedSha256, expected.sha256);
+      assert.equal(check.kitId, expected.kitId);
+      assert(!("folder" in check));
       for (const file of ["manifest.json", "restore.sh", "restore.ps1", "README.md"]) {
         const digest = require("node:crypto").createHash("sha256")
           .update(readFileSync(join(kit.folder, file))).digest("hex");
