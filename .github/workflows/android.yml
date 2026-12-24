@@ -24,4 +24,5 @@ jobs:
           persist-credentials: false
       - run: bash docs/avd-ci.sh
         env:
+          TRIM_ROUNDTRIP: "1"
           TRIM_API: ${{ matrix.api }}
