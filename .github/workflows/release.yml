@@ -238,6 +238,14 @@ jobs:
           test -x squashfs-root/AppRun
           python -I packaging/check-reference.py /usr/bin/CheKakDroidTrim
           python -I packaging/check-reference.py ./squashfs-root/AppRun
+      - name: Restore archived APK through MCP and the installed desktop on disposable Api36
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        timeout-minutes: 18
+        env:
+          TRIM_API: '36'
+        run: |
+          sudo apt-get install -y xvfb xauth python3-pyatspi at-spi2-core libatk-adaptor dbus-x11
+          bash docs/avd-ci.sh install-apk
       - name: Run the AppImage from a live read-only FUSE mount
         if: runner.os == 'Linux'
         shell: bash

@@ -104,19 +104,31 @@ function guard() {
 }
 guard();
 const exe = process.env.TRIM_COVERAGE_EXE || "target/lab.exe";
-// Optional fresh Windows fixture for the full run. Test policy escalation
+const hostedInstall = process.env.TRIM_HOSTED_INSTALL === "1";
+if (hostedInstall) {
+  assert(installOnly && process.platform === "linux");
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+  assert.equal(exe, "/usr/bin/CheKakDroidTrim");
+  const path = require("node:path");
+  assert.equal(path.dirname(process.env.XDG_DATA_HOME), process.env.RUNNER_TEMP);
+  assert.match(path.basename(process.env.XDG_DATA_HOME), /^trim-install\.[A-Za-z0-9]{8}$/);
+}
+// Optional fresh fixture for the full run. Test policy escalation
 // separately. Keep every operation's local confirmation in this run.
 const fresh = process.env.TRIM_FULL_TEST !== undefined;
 if (fresh) {
   const fs = require("node:fs");
   const path = require("node:path");
-  assert.equal(process.platform, "win32");
+  if (!hostedInstall) assert.equal(process.platform, "win32");
   assert.equal(process.argv.length, isolatedOwner ? 3 : 2);
   assert.equal(process.env.TRIM_FULL_TEST, serial);
-  const id = JSON.parse(process.env.TAURI_CONFIG).identifier;
-  assert.match(id, /^store\.chekak\.droidtrim\.fulltest\d+$/);
-  assert(fs.readFileSync(exe).includes(Buffer.from(id)));
-  const root = path.join(process.env.LOCALAPPDATA, id);
+  const id = hostedInstall ? "store.chekak.droidtrim" : JSON.parse(process.env.TAURI_CONFIG).identifier;
+  if (!hostedInstall) {
+    assert.match(id, /^store\.chekak\.droidtrim\.fulltest\d+$/);
+    assert(fs.readFileSync(exe).includes(Buffer.from(id)));
+  }
+  const root = path.join(hostedInstall ? process.env.XDG_DATA_HOME : process.env.LOCALAPPDATA, id);
   fs.mkdirSync(root);
   const key = require("node:crypto").createHash("sha256").update(serial).digest("hex");
   const mode = path.join(root, "mode-" + key);
@@ -312,6 +324,35 @@ async function verifyRecovery(target) {
   await tool("policy", { mode: "read", serial });
 }
 
+// In CI, a separate desktop client exercises the same visible controls as a
+// local reviewer. No approval messages, test hooks or changes to the app.
+async function reviewedInstallCall(name, args, verified) {
+  if (!hostedInstall) return tool(name,args);
+  const request = tool(name,args);
+  let settled = false;
+  request.then(() => { settled = true; }, () => { settled = true; });
+  try {
+    for (let i=0; i<180; i++) {
+      await new Promise(resolve => setTimeout(resolve,250));
+      if (settled) {
+        await request;
+        throw Error("Completed without local review");
+      }
+      const state = await call("tools/call",{name:"status",arguments:{}});
+      if (!state.awaitingConfirmation) continue;
+      assert.equal(state.confirmationStage,verified ? "installApk" : "confirm");
+      guard();
+      execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),name],
+        {timeout:30000,input:JSON.stringify(verified || {}),stdio:["pipe","inherit","inherit"]});
+      return await request;
+    }
+    throw Error("No local confirmation");
+  } catch (error) {
+    if (!settled) await tool("cancel").catch(()=>{});
+    throw error;
+  }
+}
+
 async function verifyInstallConsent() {
   const target = { serial, user: 0, package: pkg };
   const enabled = () =>
@@ -331,7 +372,7 @@ async function verifyInstallConsent() {
   assert(enabled());
   const original = hashes(0);
   assert.deepEqual(hashes(10), original);
-  const [backup] = await tool("backup_apk", { packages: [pkg] });
+  const [backup] = await reviewedInstallCall("backup_apk", { packages: [pkg] });
   assert.deepEqual(backup.files.map((file) => file.sha256).sort(), original);
   assert.match(backup.archiveId, /^\d+$/);
   const args = { ...target, archiveId: backup.archiveId };
@@ -373,7 +414,16 @@ async function verifyInstallConsent() {
     assert.deepEqual(hashes(10), original);
     console.log("PASS installApk cancelled, still absent in profile 0");
     console.log("Review installation from archive", backup.archiveId, original);
-    const result = await tool("install_apk", args);
+    const current = await tool("verify_apk", args);
+    assert.equal(current.archiveDigest, verified.archiveDigest);
+    assert.equal(current.profileIdentity,"matched");
+    assert.deepEqual(current.otherProfiles,{"10":"Enabled"});
+    assert.equal(current.archiveId, args.archiveId);
+    assert.deepEqual(current.signers,verified.signers);
+    const result = await reviewedInstallCall("install_apk", args, current);
+    assert.equal(result.approvalDigest,current.approvalDigest);
+    assert.equal(result.installedState,"Enabled");
+    assert.deepEqual(result.otherProfiles,current.otherProfiles);
     assert(result.installed.includes("Success"));
     assert.equal(result.verifiedInstalledFiles, original.length);
     assert.equal(result.pathsRechecked, true);

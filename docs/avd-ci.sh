@@ -9,6 +9,11 @@ export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 serial=emulator-5592
 name=TrimMatrix$TRIM_API
+if [[ ${1:-} == install-apk ]]; then
+  [[ "$TRIM_API" = 36 ]]
+  serial=emulator-5584
+  name=Api36
+fi
 adb start-server
 test -z "$(adb devices | tail -n +2 | tr -d '[:space:]')"
 sdkmanager --list > "$RUNNER_TEMP/images"
@@ -35,7 +40,7 @@ test -s "$ANDROID_AVD_HOME/$name.ini"
 emulator -list-avds | grep -Fx "$name"
 sudo chown "$(id -u)" /dev/kvm
 test -w /dev/kvm
-emulator -avd "$name" -port 5592 -no-window -no-audio -no-snapshot -no-boot-anim \
+emulator -avd "$name" -port "${serial#emulator-}" -no-window -no-audio -no-snapshot -no-boot-anim \
   -gpu swiftshader_indirect -accel on -cores 2 -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -48,4 +53,18 @@ test "$(adb -s "$serial" shell getprop sys.boot_completed)" = 1
 test "$(adb -s "$serial" shell getprop ro.kernel.qemu)" = 1
 test "$(adb -s "$serial" shell getprop ro.build.version.sdk)" = "$TRIM_API"
 sleep 10
-cargo test --locked -p trim-core --test avd -- --ignored --nocapture
+if [[ ${1:-} == install-apk ]]; then
+  adb -s "$serial" shell pm create-user TrimPrivacy | grep -Fx "Success: created user id 10"
+  adb -s "$serial" shell pm list packages -s -e --user 10 com.android.egg | grep -Fx 'package:com.android.egg'
+  export XDG_DATA_HOME="$(mktemp -d "$RUNNER_TEMP/trim-install.XXXXXXXX")"
+  export TRIM_FULL_TEST="$serial" TRIM_HOSTED_INSTALL=1
+  export TRIM_COVERAGE_EXE=/usr/bin/CheKakDroidTrim
+  export GTK_MODULES=atk-bridge NO_AT_BRIDGE=0 LIBGL_ALWAYS_SOFTWARE=1
+  timeout 300 xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- bash -ec '
+    gsettings set org.gnome.desktop.interface toolkit-accessibility true
+    /usr/bin/python3 -I -c "import pyatspi; pyatspi.Registry.getDesktop(0)"
+    node docs/mcp-lab.cjs --install-only
+  '
+else
+  cargo test --locked -p trim-core --test avd -- --ignored --nocapture
+fi
