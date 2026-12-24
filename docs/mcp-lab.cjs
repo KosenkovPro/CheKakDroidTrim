@@ -1,6 +1,11 @@
 // Launch only against the disposable Api36 instance prepared as described in TESTING.md.
 const { spawn, execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
+const recoveryOnly = process.argv.includes("--recovery-only");
+if (recoveryOnly) {
+  assert.deepEqual(process.argv.slice(2), ["--recovery-only"]);
+  assert.equal(process.env.TRIM_FULL_TEST, "emulator-5584");
+}
 const safeOnly = process.argv.includes("--safe-only");
 const healthOnly = process.argv.includes("--health-only");
 const serial = healthOnly
@@ -30,6 +35,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    recoveryOnly ||
     process.argv.includes("--desktop-only") ||
     process.argv.includes("--privacy-profiles-only") ||
     process.argv.includes("--reactivation-only") ||
@@ -54,6 +60,17 @@ function guard() {
     process.argv.includes("--manifest-only")
   ) {
     assert.equal(adb("getprop", "sys.boot_completed"), "1");
+    if (recoveryOnly) {
+      assert.equal(adb("getprop", "ro.build.version.sdk"), "36");
+      assert.equal(adb("am", "get-current-user"), "0");
+      const users = adb("pm", "list", "users");
+      assert.equal(users.match(/UserInfo[{]/g)?.length, 2);
+      assert.match(users, /UserInfo\{10:TrimPrivacy:/);
+      assert.match(
+        adb("dumpsys", "package", pkg),
+        /User 10: .*installed=true .*enabled=0\b/,
+      );
+    }
     assert.deepEqual(
       execFileSync("adb", ["devices"], { encoding: "utf8" })
         .trim()
@@ -91,7 +108,7 @@ if (fresh) {
   const fs = require("node:fs");
   const path = require("node:path");
   assert.equal(process.platform, "win32");
-  assert.equal(process.argv.length, 2);
+  assert.equal(process.argv.length, recoveryOnly ? 3 : 2);
   assert.equal(process.env.TRIM_FULL_TEST, serial);
   const id = JSON.parse(process.env.TAURI_CONFIG).identifier;
   assert.match(id, /^store\.chekak\.droidtrim\.fulltest\d+$/);
@@ -209,6 +226,85 @@ async function checkLibrary(run) {
     all.bytes,
   );
 }
+async function verifyBackup(result) {
+  console.log(result[0].error || result[0].files);
+  assert(result[0].files.length);
+  const generations = await tool("archive_versions", {
+    serial,
+    user: 0,
+    package: pkg,
+  });
+  assert.equal(generations.versions[0].archiveId, result[0].archiveId);
+  console.log("Select the APK files from the lab backup for", pkg);
+  const inspected = await tool("inspect_archive");
+  assert.equal(inspected.package, pkg);
+  assert.deepEqual(
+    inspected.files.map((file) => file.sha256).sort(),
+    result[0].files.map((file) => file.sha256).sort(),
+  );
+  const transferTarget = { serial, user: 0, package: pkg };
+  const exported = await tool("archive_transfer", {
+    ...transferTarget,
+    action: "export",
+    archiveId: result[0].archiveId,
+  });
+  const imported = await tool("archive_transfer", {
+    ...transferTarget,
+    action: "import",
+    transferId: exported.transferId,
+  });
+  assert.deepEqual(imported.files, result[0].files);
+  assert.deepEqual(imported.verification, exported.verification);
+  assert.notEqual(imported.archiveId, result[0].archiveId);
+}
+
+async function verifyRecovery(target) {
+  guard();
+  const guarded = await tool("safe_apply", {
+    serial,
+    user: 0,
+    packages: [pkg],
+    to: "Disabled",
+  });
+  assert(guarded.applied);
+  assert.equal(guarded.kit.manifest.snapshot, guarded.snapshot);
+  assert.deepEqual(
+    (
+      await tool("recovery_kit", {
+        serial,
+        user: 0,
+        packages: [pkg],
+        snapshot: guarded.snapshot,
+      })
+    ).sha256,
+    guarded.kit.sha256,
+  );
+  assert(
+    (
+      await tool("emergency_restore", {
+        serial,
+        user: 0,
+        packages: [pkg],
+        snapshot: guarded.snapshot,
+      })
+    ).recovery.verified,
+  );
+  if (!fresh) await tool("policy", { mode: "advanced", serial });
+  assert.equal(
+    (await tool("apply", { ...target, all: false, to: "Uninstalled" })).counts
+      .verified,
+    1,
+  );
+  const install = await tool("install_apk", { serial, user: 0, package: pkg });
+  assert(install.installed.includes("Success"));
+  assert(adb("pm", "list", "packages", "-e", "--user", "0", pkg).includes(pkg));
+  const after = await tool("reboot", { serial });
+  assert.equal(after.serial, serial);
+  assert(!after.stale);
+  assert.equal(after.profiles.length, 2);
+  await tool("policy", { mode: "read", serial });
+}
+
 async function main() {
   const init = await call("initialize", {
     protocolVersion: "2025-11-25",
@@ -226,6 +322,21 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (recoveryOnly) {
+    assert.equal((await tool("status")).policy, "advanced");
+    const enabled = () => assert.equal(
+      adb("pm", "list", "packages", "-e", "--user", "0", pkg),
+      "package:" + pkg,
+    );
+    enabled();
+    await verifyBackup(await tool("backup_apk", { packages: [pkg] }));
+    await verifyRecovery({ serial, user: 0, packages: [pkg] });
+    guard();
+    enabled();
+    assert.equal((await tool("status")).policy, "read");
+    console.log("PASS recovery", [...passed].join(", "));
+    return;
+  }
   if (process.argv.length === 3 && process.argv[2] === "--twins-only") {
     const other = "emulator-5588";
     guard();
@@ -2032,35 +2143,7 @@ async function main() {
         : { package: pkg },
     );
     if (name === "backup_apk") {
-      console.log(result[0].error || result[0].files);
-      assert(result[0].files.length);
-      const generations = await tool("archive_versions", {
-        serial,
-        user: 0,
-        package: pkg,
-      });
-      assert.equal(generations.versions[0].archiveId, result[0].archiveId);
-      console.log("Select the APK files from the lab backup for", pkg);
-      const inspected = await tool("inspect_archive");
-      assert.equal(inspected.package, pkg);
-      assert.deepEqual(
-        inspected.files.map((file) => file.sha256).sort(),
-        result[0].files.map((file) => file.sha256).sort(),
-      );
-      const transferTarget = { serial, user: 0, package: pkg };
-      const exported = await tool("archive_transfer", {
-        ...transferTarget,
-        action: "export",
-        archiveId: result[0].archiveId,
-      });
-      const imported = await tool("archive_transfer", {
-        ...transferTarget,
-        action: "import",
-        transferId: exported.transferId,
-      });
-      assert.deepEqual(imported.files, result[0].files);
-      assert.deepEqual(imported.verification, exported.verification);
-      assert.notEqual(imported.archiveId, result[0].archiveId);
+      await verifyBackup(result);
     }
     if (name === "metadata") {
       assert(result.metadata.label);
@@ -2245,50 +2328,7 @@ async function main() {
       (x) => x.entry.goal?.package === pkg,
     ),
   );
-  guard();
-  const guarded = await tool("safe_apply", {
-    serial,
-    user: 0,
-    packages: [pkg],
-    to: "Disabled",
-  });
-  assert(guarded.applied);
-  assert.equal(guarded.kit.manifest.snapshot, guarded.snapshot);
-  assert.deepEqual(
-    (
-      await tool("recovery_kit", {
-        serial,
-        user: 0,
-        packages: [pkg],
-        snapshot: guarded.snapshot,
-      })
-    ).sha256,
-    guarded.kit.sha256,
-  );
-  assert(
-    (
-      await tool("emergency_restore", {
-        serial,
-        user: 0,
-        packages: [pkg],
-        snapshot: guarded.snapshot,
-      })
-    ).recovery.verified,
-  );
-  if (!fresh) await tool("policy", { mode: "advanced", serial });
-  assert.equal(
-    (await tool("apply", { ...target, all: false, to: "Uninstalled" })).counts
-      .verified,
-    1,
-  );
-  const install = await tool("install_apk", { serial, user: 0, package: pkg });
-  assert(install.installed.includes("Success"));
-  assert(adb("pm", "list", "packages", "-e", "--user", "0", pkg).includes(pkg));
-  const after = await tool("reboot", { serial });
-  assert.equal(after.serial, serial);
-  assert(!after.stale);
-  assert.equal(after.profiles.length, 2);
-  await tool("policy", { mode: "read", serial });
+  await verifyRecovery(target);
   assert.deepEqual(names.filter((n) => !passed.has(n)), []);
   console.log("PASS", passed.size, "MCP tools");
 }
