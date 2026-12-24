@@ -804,7 +804,7 @@ function page() {
   if (tab === 1)
     return card(
       T("Снимки состояния", "State snapshots"),
-      `<p>${T("Сохраняются состояния системных пакетов всех профилей. Для данных приложений нужна отдельная резервная копия. Сравнение по ID профиля и пакета.", "Saves system package states for all profiles. Back up app data separately. Compares profile and package IDs.")}</p><div class="row">${btn("backup", T("Создать снимок", "Save snapshot"), "primary", "", busy || !d || stale) + btn("snapshot", T("Сравнить и восстановить", "Compare and restore"), "outline", "", busy || !d || stale) + btn("backups", T("Папка снимков", "Snapshot folder"))}</div>`,
+      `<p>${T("Сохраняются состояния системных пакетов всех профилей. Для данных приложений нужна отдельная резервная копия. Перед восстановлением проверяются ID и серийный номер каждого изменяемого профиля.", "Saves system package states for all profiles. Back up app data separately. Restore checks the ID and serial number of each affected profile.")}</p><div class="row">${btn("backup", T("Создать снимок", "Save snapshot"), "primary", "", busy || !d || stale) + btn("snapshot", T("Сравнить и восстановить", "Compare and restore"), "outline", "", busy || !d || stale) + btn("backups", T("Папка снимков", "Snapshot folder"))}</div>`,
     );
   if (tab === 2)
     return (
@@ -1169,15 +1169,16 @@ async function perform(
   );
   return { result, notes, summary, counts, cancelled: stop, stale };
 }
-async function restore(preview = false, id) {
-  let v = id
-    ? await file("saved", JSON.stringify([serial, id]))
-    : await file("snapshot", serial);
+async function restore(preview = false, id, expectedDigest) {
+  const source = await file("restoreSource", JSON.stringify([serial, id]));
+  const v = JSON.parse(source.raw);
   if (v.device_id !== serial) throw T("Другое устройство", "Different device");
   await sync();
   if (stale) throw T("Нужна синхронизация", "Sync required");
+  const identities = new Map();
   let goals = [],
     notes = [];
+  if (id) notes.push(T("Снимок", "Snapshot") + " · " + id);
   if (
     !buildInfo(v).fingerprint ||
     buildInfo(v).fingerprint !== buildInfo(d).fingerprint
@@ -1187,10 +1188,20 @@ async function restore(preview = false, id) {
     );
   for (let src of v.users) {
     let u = available().find((x) => x.id === src.id);
-    if (!u || src.issues?.length) {
+    if (!u || u.cached || (Object.hasOwn(src, "issues") &&
+        (!Array.isArray(src.issues) || src.issues.length))) {
       notes.push("#" + src.id + " ?");
       continue;
     }
+    const saved = source.generations[src.id];
+    const current = profileGeneration(d, src.id);
+    const identity = !Number.isInteger(saved) || current === null ? "unknown"
+      : saved === current ? "matched" : "replaced";
+    identities.set(src.id, identity);
+    if (identity !== "matched")
+      notes.push("#" + src.id + " · " + (identity === "replaced"
+        ? T("Профиль заменён", "Profile replaced")
+        : T("Не удалось сверить серийный номер профиля", "Profile serial could not be verified")));
     for (let p of src.packages) {
       if (!Object.hasOwn(u.rows, p.name)) {
         notes.push("#" + src.id + " ? " + p.name);
@@ -1200,7 +1211,18 @@ async function restore(preview = false, id) {
         goals.push(goal(u, p.name, p.state, true));
     }
   }
-  return perform(goals, notes, preview);
+  const full = { id, external: id === undefined ? source.raw : undefined, digest: source.digest };
+  let digest;
+  const checkPreview = async (execution) => {
+    digest = await file("rollbackDigest", JSON.stringify([
+      "snapshot-v1", id ?? null, source.digest, [...identities], goals, execution,
+    ]));
+    if (expectedDigest !== undefined && expectedDigest !== digest)
+      throw T("План восстановления изменился. Повторите сравнение.", "Restore plan changed. Compare again.");
+  };
+  const result = await perform(goals, notes, preview, { full }, identities, checkPreview);
+  if (!result) throw "cancelled";
+  return { ...result, digest, profileIdentities: Object.fromEntries(identities) };
 }
 function releaseLabel(c) {
   return {

@@ -23,11 +23,95 @@ pub struct Confirmation {
 pub enum Approval {
     Single(Confirmation),
     Batch { profiles: Vec<Confirmation> },
+    Snapshot { full: FullSnapshot },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FullSnapshot {
+    id: Option<String>,
+    external: Option<String>,
+    digest: String,
+}
+
+pub fn snapshot_source(v: &Value) -> R<Value> {
+    validate(v)?;
+    let mut generations = BTreeMap::new();
+    for profile in v["users"].as_array().ok_or("Missing profiles")? {
+        let id = profile["id"].as_u64().ok_or("Invalid user")? as u32;
+        if let Ok(n) = recovery::saved_generation(v, id) {
+            generations.insert(id, n);
+        }
+    }
+    // Keep the original integer precision when returning an external file via WebView.
+    let raw = v.to_string();
+    Ok(json!({"digest":hash(raw.as_bytes()), "raw":raw, "generations":generations}))
+}
+
+impl FullSnapshot {
+    fn recheck(&self, dir: &Path, d: &Scan, goals: &[Goal]) -> R<BTreeMap<u32, u32>> {
+        let v = match (&self.id, &self.external) {
+            (Some(id), None) => load_snapshot(dir, &d.serial, id)?,
+            (None, Some(raw)) => serde_json::from_str(raw).map_err(err)?,
+            _ => return Err("Choose exactly one snapshot".into()),
+        };
+        validate(&v)?;
+        if goals.is_empty()
+            || v["device_id"] != d.serial
+            || hash(v.to_string().as_bytes()) != self.digest
+        {
+            return Err("Snapshot changed since confirmation".into());
+        }
+        let mut generations = BTreeMap::new();
+        let mut remaining = goals.iter();
+        for src in v["users"].as_array().ok_or("Missing profiles")? {
+            let id = src["id"].as_u64().ok_or("Invalid user")? as u32;
+            let Some(u) = d
+                .users
+                .iter()
+                .find(|u| u.id == Some(id) && u.issues.is_empty())
+            else {
+                continue;
+            };
+            if src.get("issues").is_some_and(|issues| issues != &json!([])) {
+                continue;
+            }
+            for package in src["packages"].as_array().ok_or("Missing packages")? {
+                let name = package["name"].as_str().ok_or("Invalid package")?;
+                let Some(&from) = u.rows.get(name) else {
+                    continue;
+                };
+                let to: Status = serde_json::from_value(package["state"].clone()).map_err(err)?;
+                if from == to {
+                    continue;
+                }
+                let g = remaining.next().ok_or("Missing snapshot target")?;
+                if g.user != id
+                    || g.package != name
+                    || g.from != from
+                    || g.to != to
+                    || g.stop
+                    || g.clear
+                    || [from, to].contains(&Status::Unknown)
+                {
+                    return Err("Snapshot targets changed since confirmation".into());
+                }
+                if let std::collections::btree_map::Entry::Vacant(slot) = generations.entry(id) {
+                    slot.insert(recovery::saved_generation(&v, id)?);
+                }
+            }
+        }
+        if remaining.next().is_some() {
+            return Err("Unexpected snapshot target".into());
+        }
+        Ok(generations)
+    }
 }
 
 impl Approval {
     pub fn recheck(&self, dir: &Path, d: &Scan, goals: &[Goal]) -> R<BTreeMap<u32, u32>> {
         let profiles = match self {
+            Self::Snapshot { full } => return full.recheck(dir, d, goals),
             Self::Single(one) => {
                 return Ok([(one.request.user, recheck(dir, d, one, goals)?)].into());
             }
@@ -250,6 +334,53 @@ mod tests {
         };
         (dir, d, r)
     }
+    #[test]
+    fn external_snapshot_requires_exact_full_diff() {
+        let (dir, d, r) = setup();
+        let v = load_snapshot(dir.path(), &d.serial, r.snapshot.as_ref().unwrap()).unwrap();
+        let source = snapshot_source(&v).unwrap();
+        let full = json!({"external":source["raw"],"digest":source["digest"]});
+        let check = |source: Value, goals: &[Goal]| {
+            serde_json::from_value::<Approval>(json!({"full":source}))
+                .unwrap()
+                .recheck(dir.path(), &d, goals)
+        };
+        let mut goals = vec![];
+        for user in [0, 10] {
+            for package in ["app.one", "app.two"] {
+                goals.push(Goal {
+                    user,
+                    package: package.into(),
+                    from: Disabled,
+                    to: Enabled,
+                    stop: false,
+                    clear: false,
+                });
+            }
+        }
+        assert_eq!(
+            check(full.clone(), &goals).unwrap(),
+            BTreeMap::from([(0, 0), (10, 42)])
+        );
+        assert!(check(full.clone(), &goals[..3]).is_err());
+        assert!(check(full.clone(), &goals[1..]).is_err());
+        goals[0].clear = true;
+        assert!(check(full.clone(), &goals).is_err());
+        goals[0].clear = false;
+        let mut ambiguous = full.clone();
+        ambiguous["id"] = json!(r.snapshot);
+        assert!(check(ambiguous, &goals).is_err());
+        goals.push(Goal {
+            user: 0,
+            package: "app.three".into(),
+            from: Disabled,
+            to: Enabled,
+            stop: false,
+            clear: false,
+        });
+        assert!(check(full, &goals).is_err());
+    }
+
     #[test]
     fn exact_subset_and_recheck() {
         let (dir, mut d, r) = setup();

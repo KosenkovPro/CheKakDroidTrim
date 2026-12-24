@@ -1154,6 +1154,51 @@ mod tests {
     }
 
     #[test]
+    fn full_snapshot_rechecks_identity_and_source_before_backup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut t = Sim::default();
+        guard::change(dir, "sim", "safe").unwrap();
+        invoke(dir, &mut t, apply(vec![goal()])).unwrap();
+        let id = snapshots(dir, "sim").unwrap().remove(0);
+        let saved = load_snapshot(dir, "sim", &id).unwrap();
+        let source = selection::snapshot_source(&saved).unwrap();
+        let restore = |full: Value| Job::Apply {
+            context: context(),
+            goals: vec![Goal {
+                from: Status::Disabled,
+                to: Status::Enabled,
+                ..goal()
+            }],
+            selection: Some(serde_json::from_value(json!({"full":full})).unwrap()),
+            expert: false,
+        };
+        let mut altered = saved.clone();
+        for generation in [json!(13), Value::Null] {
+            altered["meta"]["profileGenerations"]["10"] = generation;
+            let external = selection::snapshot_source(&altered).unwrap();
+            let bad = json!({"external":external["raw"],"digest":external["digest"]});
+            assert!(invoke(dir, &mut t, restore(bad)).is_err());
+        }
+        let stored = json!({"id":id,"digest":source["digest"]});
+        let path = dir.join("backups").join(hash(b"sim")).join(&id);
+        fs::write(&path, altered.to_string()).unwrap();
+        assert_eq!(
+            invoke(dir, &mut t, restore(stored.clone())).unwrap_err(),
+            "Snapshot changed since confirmation"
+        );
+        fs::write(path, saved.to_string()).unwrap();
+        t.fault = "reused";
+        assert!(invoke(dir, &mut t, restore(stored.clone())).is_err());
+        t.fault = "";
+        assert_eq!(t.writes.len(), 1);
+        assert_eq!(snapshots(dir, "sim").unwrap().len(), 1);
+        let verified = invoke(dir, &mut t, restore(stored)).unwrap();
+        assert_eq!(verified[0]["result"]["Ok"], "Enabled");
+        assert_eq!(t.writes.len(), 2);
+    }
+
+    #[test]
     fn selected_restore_requires_matching_preview() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();

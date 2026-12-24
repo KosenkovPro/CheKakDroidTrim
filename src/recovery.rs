@@ -14,9 +14,11 @@ pub(super) fn saved_generation(snapshot: &Value, user: u32) -> R<u32> {
             Err("Snapshot lacks profile identity".into())
         };
     };
-    ids.get(user.to_string())
+    let ids = ids.as_object().ok_or("Snapshot lacks profile identity")?;
+    ids.get(&user.to_string())
         .and_then(Value::as_u64)
         .filter(|v| *v <= i32::MAX as u64 && (*v == 0) == (user == 0))
+        .filter(|v| ids.values().filter(|n| n.as_u64() == Some(*v)).count() == 1)
         .map(|v| v as u32)
         .ok_or_else(|| "Snapshot lacks profile identity".into())
 }
@@ -142,6 +144,10 @@ mod tests {
         assert!(saved_generation(&v, 10).is_err());
         v["meta"] = json!({"profileGenerations":{"10":42,"0":0}});
         assert_eq!(saved_generation(&v, 10), Ok(42));
+        v["meta"]["profileGenerations"]["11"] = json!(42);
+        assert!(saved_generation(&v, 10).is_err());
+        assert_eq!(saved_generation(&v, 0), Ok(0));
+        v["meta"]["profileGenerations"]["11"] = json!(43);
         for invalid in [
             Value::Null,
             json!("42"),

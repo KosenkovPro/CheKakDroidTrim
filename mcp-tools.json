@@ -344,7 +344,7 @@
   },
   {
     "name": "snapshot",
-    "description": "Save, list, compare or restore by id from list or native dialog. Restore requires desktop confirmation.",
+    "description": "Save, list, compare or restore by id from list or native dialog. Restore requires matching profile identities for all changes and desktop confirmation.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -362,6 +362,10 @@
         },
         "id": {
           "type": "string"
+        },
+        "expectedDigest": {
+          "type": "string",
+          "description": "Optional snapshot compare digest. Reject a changed source, profile or plan before confirmation."
         }
       },
       "required": [

@@ -123,6 +123,16 @@ fn drift_and_lost_write_reply() {
 #[test]
 #[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36 only, disables and restores egg"]
 fn confirmed_plan_and_selected_restore() {
+    confirmed_restore(false);
+}
+
+#[test]
+#[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36 only, disables and restores egg"]
+fn confirmed_plan_and_full_restore() {
+    confirmed_restore(true);
+}
+
+fn confirmed_restore(full: bool) {
     let _exclusive = AVD.lock().unwrap();
     inspect([Enabled; 2]);
     let tmp = tempfile::tempdir().unwrap();
@@ -185,19 +195,34 @@ fn confirmed_plan_and_selected_restore() {
     assert_eq!(result[0]["result"]["Ok"], "Disabled", "{result}");
     inspect([Disabled, Enabled]);
     let context = binding(call(json!({"kind":"Scan"})).unwrap());
-    let request =
-        json!({"serial":S,"user":0,"packages":[A],"snapshot":snapshots(dir,S).unwrap()[0]});
-    let plan = call(json!({"kind":"RestorePlan","request":request})).unwrap();
-    assert_eq!(plan["profileIdentity"], "matched");
-    let restored = call(
+    let id = snapshots(dir, S).unwrap().remove(0);
+    let job = if full {
+        let saved = load_snapshot(dir, S, &id).unwrap();
+        let source = selection::snapshot_source(&saved).unwrap();
+        let restore = json!({"kind":"Apply","context":context,
+            "goals":[goal(0,A,Disabled,Enabled)],"expert":false,
+            "selection":{"full":{"id":id,"digest":source["digest"]}}});
+        let mut stale = restore.clone();
+        stale["selection"]["full"]["digest"] = json!("stale");
+        assert_eq!(
+            call(stale).unwrap_err(),
+            "Snapshot changed since confirmation"
+        );
+        assert_eq!(snapshots(dir, S).unwrap().len(), 1);
+        inspect([Disabled, Enabled]);
+        restore
+    } else {
+        let request = json!({"serial":S,"user":0,"packages":[A],"snapshot":id});
+        let plan = call(json!({"kind":"RestorePlan","request":request})).unwrap();
+        assert_eq!(plan["profileIdentity"], "matched");
         json!({"kind":"Apply","context":context,"goals":plan["goals"],
-        "selection":{"request":request,"digest":plan["digest"]},"expert":false}),
-    )
-    .unwrap();
+        "selection":{"request":request,"digest":plan["digest"]},"expert":false})
+    };
+    let restored = call(job).unwrap();
     assert_eq!(restored[0]["result"]["Ok"], "Enabled", "{restored}");
     inspect([Enabled; 2]);
     assert_eq!(t.writes, [format!("pm disable-user --user 0 {A}")]);
-    println!("PASS rejected stale profile and build, disabled and restored {A}");
+    println!("PASS rejected stale profile and build, disabled and restored {A}, full={full}");
 }
 
 #[derive(Debug, PartialEq)]

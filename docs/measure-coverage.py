@@ -97,6 +97,7 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
             cases.append("containers::selection::tests::preview_on_api36")
         if faults:
             cases.extend(["safe::avd::confirmed_plan_and_selected_restore",
+                          "safe::avd::confirmed_plan_and_full_restore",
                           "safe::avd::drift_and_lost_write_reply"])
         for case in cases:
             print("Starting", case, flush=True)

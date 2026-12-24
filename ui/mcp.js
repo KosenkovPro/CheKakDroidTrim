@@ -223,10 +223,12 @@ async function mcpTool(name, a) {
       break;
     }
     case "snapshot":
+      if (a.expectedDigest !== undefined && !["compare", "restore"].includes(a.action))
+        throw "Compare or restore required";
       if (a.action === "list") return file("snapshots", serial);
       if (stale) throw "Stale data";
       if (a.action === "save") return task(() => run("Backup"));
-      return task(() => restore(a.action === "compare", a.id));
+      return task(() => restore(a.action === "compare", a.id, a.expectedDigest));
     case "reboot":
       if (stale) throw "Stale data";
       await action("reboot");

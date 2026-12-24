@@ -416,6 +416,11 @@ const { chromium } = require("playwright-core"),
               };
             }
             if (cmd === "files" && a.op === "snapshot") return window.fixture;
+            if (cmd === "files" && a.op === "restoreSource") {
+              const raw = JSON.stringify(window.fixture);
+              return {raw, generations: window.fixture.meta?.profileGenerations || {},
+                digest: "mock-" + raw};
+            }
             if (
               cmd === "run" &&
               a.job.kind === "Probe" &&
@@ -554,6 +559,7 @@ const { chromium } = require("playwright-core"),
     await require("./dialogs.cjs")(page);
     await require("./reports.cjs")(page);
     await require("./rollback.cjs")(page);
+    await require("./snapshot.cjs")(page);
     const activeOption = () =>
       page.evaluate(() => {
         const list = document.querySelector("#scroll");

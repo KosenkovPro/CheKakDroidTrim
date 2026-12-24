@@ -253,8 +253,12 @@ test("direct MCP handlers route every declared choice and respect local refusals
         ? ["file", "snapshots", serial]
         : action === "save"
           ? ["run", "Backup"]
-          : ["restore", action === "compare", "123"],
+          : ["restore", action === "compare", "123", undefined],
     ]);
+  }
+  for (const action of ["compare", "restore"]) {
+    await call("snapshot", { action, id: "123", expectedDigest: "approved" });
+    assert.deepEqual(calls, [["restore", action === "compare", "123", "approved"]]);
   }
   await call("history");
   assert.deepEqual(calls, [["file", "history"]]);

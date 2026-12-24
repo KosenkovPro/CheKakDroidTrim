@@ -363,16 +363,29 @@ fn file_action(
             let (serial, id): (String, String) = serde_json::from_str(&value).map_err(err)?;
             return load_snapshot(&dir, &serial, &id);
         }
-        "snapshot" => {
+        "snapshot" | "restoreSource" => {
+            let serial = if op == "restoreSource" {
+                let (serial, id): (String, Option<String>) =
+                    serde_json::from_str(&value).map_err(err)?;
+                if let Some(id) = id {
+                    return selection::snapshot_source(&load_snapshot(&dir, &serial, &id)?);
+                }
+                serial
+            } else {
+                value
+            };
             let p = pick(
                 dialog
-                    .set_directory(dir.join("backups").join(hash(value.as_bytes())))
+                    .set_directory(dir.join("backups").join(hash(serial.as_bytes())))
                     .add_filter("JSON", &["json"]),
                 false,
             )?;
             let bytes = fs::read(p).map_err(err)?;
             let v = serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(&bytes))
                 .map_err(err)?;
+            if op == "restoreSource" {
+                return selection::snapshot_source(&v);
+            }
             validate(&v)?;
             return Ok(v);
         }
@@ -548,6 +561,12 @@ mod tests {
         bytes.extend(fs::read(snapshot).unwrap());
         fs::write(dir.join("import.json"), bytes).unwrap();
         assert_eq!(run("snapshot", "sim", "import.json").unwrap(), saved);
+        let native = run("restoreSource", r#"["sim",null]"#, "import.json").unwrap();
+        let stored = run("restoreSource", &json!(["sim", ids[0]]).to_string(), "").unwrap();
+        assert_eq!(native, stored);
+        assert_eq!(stored["generations"], json!({}));
+        assert_eq!(stored["raw"], saved.to_string());
+        assert_eq!(stored["digest"], hash(saved.to_string().as_bytes()));
     }
     #[test]
     fn backups_are_distinct() {
