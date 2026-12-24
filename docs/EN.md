@@ -175,6 +175,7 @@ CheKakDroidTrim --call restore_selected '{"serial":"emulator-5584","user":0,"pac
 ```
 
 Review goals, unchanged, sameBuild and summary. If any target is blocked, the entire selection is blocked. To apply, use the same arguments with action=apply and pass the preview digest as expectedDigest to reject changes since preview. Local confirmation remains mandatory. Batch restores require a verified operation per package and the exact resulting state. Only the last 10,000 device batch entries are considered.
+The selective restore digest binds the request, snapshot and profile identity. For pending changes it also covers the commands, risk assessment, access policy, archive and expert settings. Preview again after upgrading. The app separately rechecks the saved source before writing.
 
 The app saves a fresh snapshot before execution and stops on the first failure. Earlier changes may persist. Check result and counts, then sync again. Restoring system package states may remove packages for the profile. It does not recover app data or replace APK versions.
 

@@ -742,7 +742,7 @@
         },
         "expectedDigest": {
           "type": "string",
-          "description": "Optional digest returned by preview. Refuse changes if the plan no longer matches."
+          "description": "Optional digest returned by restore_selected preview. Refuse changes if the source, profile, commands, risks or execution settings no longer match."
         }
       },
       "required": [

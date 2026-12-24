@@ -406,7 +406,7 @@ const { chromium } = require("playwright-core"),
             }
             if (cmd === "run" && a.job.kind === "RestorePlan") {
               const r = a.job.request;
-              const batch = window.batchRows && r.batch === "42";
+              const batch = r.batch === "42";
               if (!batch && r.snapshot !== "saved.json") throw "Unexpected snapshot";
               return {
                 snapshot: batch ? "42-test.json" : r.snapshot,
@@ -507,7 +507,7 @@ const { chromium } = require("playwright-core"),
             }
             if (cmd === "run" && a.job.kind === "Preview")
               return a.job.goals.map(() => ({
-                Ok: ["pm disable-user --user 10 org.example.app4999"],
+                Ok: [window.testRestoreCommand || "pm disable-user --user 10 org.example.app4999"],
               }));
             if (cmd === "run" && a.job.kind === "Apply") {
               window.appliedContext = a.job.context;
@@ -2311,7 +2311,51 @@ const { chromium } = require("playwright-core"),
       pref.endpoints = [addr];
       await extra("presets", { ...preset, action: "save" });
     }, { preset, addr });
+    const restores = [];
+    for (const source of [{ snapshot: "saved.json" }, { batch: "42" }]) {
+      const args = { ...batch, ...source, action: "preview" };
+      const digest = await page.evaluate(async (args) => {
+        await window.clientRequest({payload: {id: 598, name: "restore_selected", args}});
+        if (window.lastReply.failed) throw Error(window.lastReply.output);
+        return window.lastReply.output.digest;
+      }, args);
+      assert.match(digest, /^[0-9a-f]{64}$/);
+      const apply = { ...args, action: "apply", expectedDigest: digest };
+      for (const option of ["archive", "expert", "command", "role", "policy"]) {
+        const refused = await page.evaluate(async ({apply, option}) => {
+          const previous = { archive: opts().archive, expert: opts().expert };
+          const {roles, policy} = d;
+          window.auditCalls = [];
+          try {
+            if (option === "command") window.testRestoreCommand = "pm disable --user 10 " + apply.packages[0];
+            else if (option === "role") d.roles = { 10: { [apply.packages[0]]: "new-role" } };
+            else if (option === "policy") d.policy = "read";
+            else opts()[option] = !previous[option];
+            const pending = window.clientRequest({payload: {id: 598, name: "restore_selected", args: apply}});
+            const deadline = setTimeout(() => {
+              if ($("dialog").open) $("dialog").close("no");
+            }, 2000);
+            try {
+              await pending;
+              return [window.lastReply, window.auditCalls];
+            } finally {
+              clearTimeout(deadline);
+            }
+          } finally {
+            Object.assign(opts(), previous);
+            Object.assign(d, {roles, policy});
+            delete window.testRestoreCommand;
+          }
+        }, {apply, option});
+        assert.deepEqual(refused, [
+          {id: 598, failed: true, output: "Plan changed. Preview again."},
+          ["RestorePlan", "Preview"],
+        ]);
+      }
+      restores.push(["restore_selected", apply, ["RestorePlan", "Preview"]]);
+    }
     const refusalCases = [
+      ...restores,
       ["presets", { ...preset, action: "save" }],
       ["presets", { ...preset, action: "delete" }],
       ["wireless", { action: "forget", addr }],
@@ -2379,11 +2423,14 @@ const { chromium } = require("playwright-core"),
           " " +
           JSON.stringify(await page.evaluate(() => window.lastReply)),
       );
+      if (name === "restore_selected")
+        assert((await page.innerText("dialog")).includes(args.expectedDigest));
       if (args.pin) assert(!(await page.innerText("dialog")).includes(args.pin));
       assert.match(await page.innerText("dialog"), /External client request/);
       assert(await page.evaluate(() => overview().busy && overview().awaitingConfirmation));
       const stage = {
         install_apk: "installApk",
+        restore_selected: "apply",
         apply: args.clear || args.to === "Uninstalled" ? "review" : "apply",
         safe_apply: "guardedApply",
         emergency_restore: "emergencyRestore",

@@ -1012,11 +1012,6 @@ async function extra(name, a = {}) {
         batch: a.batch,
       };
       const plan = await run("RestorePlan", { request });
-      if (a.expectedDigest !== undefined && a.expectedDigest !== plan.digest)
-        throw T(
-          "План изменился. Обновите просмотр.",
-          "Plan changed. Preview again.",
-        );
       const notes = [
         T("Снимок", "Snapshot") + " · " + plan.snapshot + " · #" + profile,
       ];
@@ -1038,14 +1033,26 @@ async function extra(name, a = {}) {
             " · " +
             plan.unchanged.join(", "),
         );
+      // Rust rechecks the source digest at commit. Bind the public preview
+      // separately to the commands, risk assessment and current policy.
       const selection = { request, digest: plan.digest };
+      let digest;
+      const checkPreview = async (execution) => {
+        digest = await file("rollbackDigest", JSON.stringify([
+          "restore-selected-v2", request, plan, execution,
+        ]));
+        if (a.expectedDigest !== undefined && a.expectedDigest !== digest)
+          throw T("План изменился. Повторите просмотр.", "Plan changed. Preview again.");
+        notes.push("SHA-256 · " + digest);
+      };
+      if (!plan.goals.length) await checkPreview(null);
       const result = plan.goals.length
         ? await perform(plan.goals, notes, a.action === "preview", {
-            selection, identities: new Map([[profile, plan.profileIdentity]]),
+            selection, identities: new Map([[profile, plan.profileIdentity]]), checkPreview,
           })
         : { applied: 0, applicable: [], notes, summary: [], blocked: plan.profileIdentity !== "matched" };
       if (!result) throw "cancelled";
-      return { mode: name, action: a.action, request, ...plan, ...result };
+      return { mode: name, action: a.action, request, ...plan, ...result, digest };
     }
     case "rollback": {
       if (mcpActive !== null && a.action === "apply" && a.serial !== serial)
