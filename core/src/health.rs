@@ -321,6 +321,28 @@ mod tests {
         assert_eq!(component(Some("null"), apps.as_ref()).0, State::Failed);
         assert!(enabled("package:com.example\ninvalid").is_none());
     }
+    #[test]
+    fn contradictory_package_lists_require_a_fresh_snapshot() {
+        struct Changing;
+        impl Transport for Changing {
+            fn run(&mut self, args: &[&str]) -> crate::R<String> {
+                if args.ends_with(&["-d", "--user", "10"]) {
+                    // The enabled package also appears in the later disabled list.
+                    return Ok("package:a\npackage:b".into());
+                }
+                crate::tests::Fake.run(args)
+            }
+        }
+        let first = crate::scan(&mut Changing, "A").unwrap();
+        let profile = &first.users[0];
+        assert!(profile.issues.is_empty());
+        assert_eq!(profile.rows["a"], Status::Unknown);
+        assert_eq!(profile.rows["b"], Status::Disabled);
+        assert_eq!(profile_check(profile), State::Unknown);
+        let fresh = crate::scan(&mut crate::tests::Fake, "A").unwrap();
+        assert_eq!(profile_check(&fresh.users[0]), State::Ok);
+        assert_eq!(profile_check(profile), State::Unknown);
+    }
     struct Device {
         fail: &'static str,
     }

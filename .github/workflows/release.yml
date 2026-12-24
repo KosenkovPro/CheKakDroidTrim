@@ -61,6 +61,11 @@ jobs:
           node-version: 22
       - name: Test offline DEX inventory checks
         run: python -I packaging/test-audit-dex.py
+      - name: Check release manifests and WebView trace validation
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          python -I packaging/test-verify-release.py
+          python -I docs/test-bridge-trace.py
       - name: Test comparison, dependencies, impact, DEX navigation, tasks and knowledge
         run: node --test docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
       - if: matrix.os == 'windows-2022'
