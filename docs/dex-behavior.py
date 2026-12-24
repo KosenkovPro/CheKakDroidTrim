@@ -110,8 +110,9 @@ def exercise(tmp):
         split.write(tmp/"code2.dex", "classes.dex")
         split.write(tmp/"code3.dex", "classes2.dex")
     adapter = tmp/"adapter"
-    compile_java(adapter, ROOT/"docs/CorpusView.java", ROOT/"src/MethodView.java",
+    compile_java(adapter, ROOT/"docs/CorpusView.java", ROOT/"docs/AllocationCases.java", ROOT/"src/MethodView.java",
                  ROOT/"src/EngineView.java", cp=cp)
+    print(run("java", "-cp", str(adapter)+os.pathsep+cp, "AllocationCases"),flush=True)
     run("java", "-Xmx1024m", "-cp", str(adapter)+os.pathsep+cp, "CorpusView", timeout=240)
     print("case jadx cfr vineflower", flush=True)
     failed = []

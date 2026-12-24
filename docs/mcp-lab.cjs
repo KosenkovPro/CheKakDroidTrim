@@ -983,6 +983,12 @@ async function main() {
       assert.equal(retry.explicitCatchAll, 5);
       assert.match(retry.source, /allocateWithoutConstructor\(PlaceholderSpan\.class\)/);
       assert.match(recovered.smali, /new-instance .*PlaceholderSpan;/);
+      assert.equal(recovered.allocationScanLimited, false);
+      assert.deepEqual(recovered.allocationThrows, [{
+        allocationPc: 0x69a, allocationRegister: 0, throwPc: 0x69c,
+        throwRegister: 43, throwValue: "null",
+        type: "Landroidx/compose/ui/text/android/style/PlaceholderSpan;",
+      }]);
       assert.deepEqual(await tool("dex_compare", retryArgs), {
         ...recovered, cacheHit: true,
       });

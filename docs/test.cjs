@@ -1329,6 +1329,7 @@ const { chromium } = require("playwright-core"),
         {
           ...x,
           mode: "dex_compare",
+          allocationThrows: [{allocationPc:1690,allocationRegister:0,type:"<script>",throwPc:1692,throwRegister:43,throwValue:"null"}],
           alternatives: {
             versions: { cfr: "0.152", vineflower: "1.12.0" },
             dexHandlers: 1,
@@ -1357,6 +1358,7 @@ const { chromium } = require("playwright-core"),
         !/<bad>|<script>/.test(multi) &&
           multi.includes("DroidTrimPseudo.allocateWithoutConstructor") &&
           multi.includes("ASTORE 1") &&
+          multi.includes("0x69c  throw v43  // throw null") &&
           multi.includes("DEX 1 · JVM 1") &&
           multi.includes("исходный вывод CFR"),
         hit.includes("x:dex_sources:hit:0"),

@@ -84,6 +84,8 @@ Install a full JDK 17+ and run `jadx_setup`. Choose DEX classes on a package car
 - `dex_compare` takes run, dex and the exact descriptor. It pairs Baksmali with a JADX excerpt from the selected DEX. quality reports unmapped, failed, stub, error or noMarkers. Marker absence cannot establish correctness. Each text has a truncation flag and a 120000 UTF-16 unit limit.
 - `dex_references` takes the same selection and lists static method operands, matching inbound descriptors and outbound calls. pc counts 16-bit code units. Dynamic dispatch and reflection are outside this model.
 
+The dex_compare field allocationThrows identifies adjacent new-instance and throw instructions in the original DEX. PCs are code-unit offsets and registers use absolute v numbers, including parameters. A null result requires a zero constant on all incoming paths tracked by the analysis. Unknown values stay unknown. See [flow analysis limits](DEX-ENGINES.md#allocation-flow).
+
 Lists accept a case-insensitive query and return up to 80 rows. Pass next as offset with the same filters and run. Each call reads fresh temporary APKs. A change to the device, profile, package or ordered APK hashes invalidates run.
 
 ### Method variants and caching

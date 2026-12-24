@@ -1619,6 +1619,15 @@ function analysisPanel(data, raw) {
         esc(data.java || T("Нет точного соответствия", "No exact match")) +
         "</pre>" +
         second +
+        (data.allocationThrows || []).map((s) =>
+          "<p><b>" + T("Выделение без вызова конструктора", "Allocation without a constructor call") +
+          "</b></p><pre>" + esc(
+            "0x" + s.allocationPc.toString(16) + "  new-instance v" + s.allocationRegister + ", " + s.type +
+            "\n0x" + s.throwPc.toString(16) + "  throw v" + s.throwRegister +
+            (s.throwValue === "null" ? "  // throw null" : "  // " + T("значение неизвестно", "unknown value"))
+          ) + "</pre>"
+        ).join("") +
+        (data.allocationScanLimited ? "<p>" + T("Проверка выделений ограничена.", "Allocation scan limited.") + "</p>" : "") +
         "<h4>Baksmali</h4><pre>" +
         esc(data.smali) +
         "</pre>" +

@@ -39,6 +39,14 @@ With engines=true, dex_compare can return alternatives.vineflowerRetry alongside
 
 CFR может поставить общий catch (Throwable) перед специальным обработчиком. Приложение восстанавливает порядок для одного блока try с двумя catch, если таблица JVM подтверждает обратный порядок для одного защищённого диапазона с разными адресами обработчиков. Панель сравнения позволяет раскрыть исходный вывод CFR. Smali и APK остаются без изменений.
 
+### Allocation flow
+
+В UI, MCP и CLI сравнение метода отдельно показывает соседние инструкции выделения и выброса исключения. Проверка читает исходный DEX до преобразования в JVM. Для каждого места она отслеживает значение регистра на переходах, в циклах, ветках switch и обработчиках исключений. Состояние до записи передаётся обработчику при исключении. Неизвестные записи, включая перезапись старшей половины пары регистров, снимают отметку нуля. Копии значений через move не прослеживаются. Адреса отсчитываются от начала инструкций метода.
+
+В конструкторе AndroidParagraphIntrinsics из com.android.egg на Api36 выделение PlaceholderSpan в v0 по адресу 0x69a сразу сопровождается throw v43 по адресу 0x69c. При 45 регистрах и семи входных словах v43 соответствует p5. На всех достигнутых путях в этом месте регистр содержит ноль. Это подтверждает локальный фрагмент псевдокода Vineflower. Восстановление всего конструктора остаётся непроверенным.
+
+The allocationThrows list covers adjacent new-instance and throw instructions. It tracks direct zero constants, including branches, switches and exception handlers, without inferring values through moves. The string "null" describes the thrown reference on the analyzed paths. Other values, incomplete flow information and exhausted edge budgets yield "unknown". This is a local check, not a reconstruction of the entire method. The analysis reports at most 16 sites, skips methods above 65,536 instructions and limits repeated handler and switch processing to 500,000 steps per site. The allocationScanLimited flag indicates a method or site cap. [Synthetic flow tests](AllocationCases.java) include bypasses and a handler that returns to the same throw.
+
 ### Exception handlers
 
 If dex2jar loses handlers of any type, conversion retries from the original method with fewer optimizations. Persistent loss prevents conversion. JVM ranges can split, so counts alone cannot prove equivalence. For one try with two catches, DroidTrim can restore the more specific catch before Throwable when both handlers cover the same range and JVM order confirms the change. Expand the original CFR output to inspect the difference. See [the test procedure](TESTING.md#dex-behavior).

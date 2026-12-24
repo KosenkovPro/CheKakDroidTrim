@@ -4,7 +4,9 @@ import com.android.tools.smali.baksmali.BaksmaliOptions;
 import com.android.tools.smali.baksmali.formatter.BaksmaliWriter;
 import com.android.tools.smali.dexlib2.dexbacked.*;
 import com.android.tools.smali.dexlib2.formatter.DexFormatter;
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
+import com.android.tools.smali.dexlib2.Opcode;
+import com.android.tools.smali.dexlib2.iface.MethodImplementation;
+import com.android.tools.smali.dexlib2.iface.instruction.*;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 import com.google.gson.*;
 import jadx.api.*;
@@ -90,6 +92,96 @@ class MethodView {
         result.put(key + "Truncated", n < value.length());
     }
 
+    // Work on original DEX code-unit offsets, before any dex2jar transforms.
+    // Track one register per pass. A zero constant denotes null at a throw.
+    record State(int pc, boolean zero) {}
+    static String thrownValue(MethodImplementation impl, Map<Integer,Instruction> code,
+                              int target, int register) {
+        var queue = new ArrayDeque<State>();
+        var seen = new HashSet<State>();
+        var blocks = impl.getTryBlocks();
+        int budget = 500000;
+        boolean reached = false;
+        queue.add(new State(0,false));
+        while (!queue.isEmpty()) {
+            var state = queue.removeFirst();
+            if (!seen.add(state)) continue;
+            int pc = state.pc();
+            if (pc == target) {
+                if (!state.zero()) return "unknown";
+                reached = true;
+                // A catch handler can loop back here with a different value.
+            }
+            var ins = code.get(pc);
+            if (ins == null || ins instanceof PayloadInstruction ||
+                ins instanceof com.android.tools.smali.dexlib2.iface.instruction.formats.UnknownInstruction)
+                return "unknown";
+            var op = ins.getOpcode();
+            if (op.canThrow()) {
+                // On an exceptional edge the destination has not been written.
+                for (var block : blocks) {
+                    if (--budget < 0) return "unknown";
+                    int delta = pc - block.getStartCodeAddress();
+                    if (delta < 0 || delta >= block.getCodeUnitCount()) continue;
+                    for (var handler : block.getExceptionHandlers()) {
+                        if (--budget < 0) return "unknown";
+                        queue.add(new State(handler.getHandlerCodeAddress(),state.zero()));
+                    }
+                }
+            }
+            boolean zero = state.zero();
+            if (op.setsRegister()) {
+                if (!(ins instanceof OneRegisterInstruction write)) return "unknown";
+                int dest = write.getRegisterA();
+                if (dest == register || (op.setsWideRegister() && dest+1 == register)) {
+                    zero = switch (op) {
+                        case CONST_4, CONST_16, CONST, CONST_HIGH16 ->
+                            ((NarrowLiteralInstruction)ins).getNarrowLiteral() == 0;
+                        default -> false;
+                    };
+                }
+            }
+            if (op.canContinue()) queue.add(new State(pc+ins.getCodeUnits(),zero));
+            if (ins instanceof OffsetInstruction branch && op != Opcode.FILL_ARRAY_DATA) {
+                int dest = pc + branch.getCodeOffset();
+                if (op == Opcode.SPARSE_SWITCH || op == Opcode.PACKED_SWITCH) {
+                    if (!(code.get(dest) instanceof SwitchPayload payload)) return "unknown";
+                    for (var entry : payload.getSwitchElements()) {
+                        if (--budget < 0) return "unknown";
+                        queue.add(new State(pc+entry.getOffset(),zero));
+                    }
+                } else queue.add(new State(dest,zero));
+            }
+        }
+        return reached ? "null" : "unknown";
+    }
+
+    static List<Object> allocationThrows(MethodImplementation impl) {
+        var sites = new ArrayList<Object>();
+        var code = new LinkedHashMap<Integer,Instruction>();
+        int pc = 0;
+        for (var ins : impl.getInstructions()) {
+            if (code.size() >= 65536) return List.of();
+            code.put(pc, ins);
+            pc += ins.getCodeUnits();
+        }
+        for (var entry : code.entrySet()) {
+            var ins = entry.getValue();
+            if (ins.getOpcode()!=Opcode.NEW_INSTANCE) continue;
+            int next = entry.getKey()+ins.getCodeUnits();
+            var end = code.get(next);
+            if (end==null || end.getOpcode()!=Opcode.THROW) continue;
+            int reg = ((OneRegisterInstruction)end).getRegisterA();
+            var type = (com.android.tools.smali.dexlib2.iface.reference.TypeReference)
+                ((ReferenceInstruction)ins).getReference();
+            sites.add(Map.of("allocationPc",entry.getKey(),"type",type.getType(),
+                "allocationRegister",((OneRegisterInstruction)ins).getRegisterA(),
+                "throwPc",next,"throwRegister",reg,"throwValue",thrownValue(impl,code,next,reg)));
+            if (sites.size() == 16) break;
+        }
+        return sites;
+    }
+
     void scan(int dex) throws Exception {
         File file = new File("code" + dex + ".dex");
         DexBackedDexFile data;
@@ -131,6 +223,9 @@ class MethodView {
                         }
                         result.put("registers", impl.getRegisterCount());
                         result.put("tryBlocks", impl.getTryBlocks().size());
+                        result.put("allocationThrows", allocationThrows(impl));
+                        result.put("allocationScanLimited", instructions > 65536 ||
+                            ((List<?>)result.get("allocationThrows")).size() == 16);
                     }
                     result.put("body", impl != null);
                     result.put("instructions", instructions);

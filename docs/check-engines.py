@@ -37,6 +37,11 @@ def main():
         vf = alt["vineflower"]
         assert vf["syntaxErrors"] == 0
         if "<init>" in fragment:
+            site, = view["allocationThrows"]
+            assert not view["allocationScanLimited"]
+            assert site["allocationPc"] == 0x69a and site["throwPc"] == 0x69c
+            assert site["throwValue"] == "null" and site["throwRegister"] == 43
+            assert site["type"].endswith("/PlaceholderSpan;")
             # Vineflower 1.12.0 can emit only comments for an unsupported constructor.
             # A syntactically valid stub must never be reported as parsed.
             assert vf["status"] == "stub" and vf["stubMarker"]
