@@ -1089,4 +1089,81 @@ mod tool_contracts {
         }
         assert_eq!(supported, 23);
     }
+
+    // Compare the two protocol entry points without invoking a device handler.
+    #[test]
+    fn enum_choices_match_cli_rpc_and_inspect_boundaries() {
+        let full = Access::parse(&[]).unwrap();
+        let inspect = Access::parse(&["--access".into(), "inspect".into()]).unwrap();
+        let mut choices = 0;
+        let mut inspect_allowed = 0;
+        for tool in &full.tools {
+            let name = tool["name"].as_str().unwrap();
+            let schema = &tool["inputSchema"];
+            let mut required = json!({});
+            for key in schema["required"].as_array().unwrap() {
+                let key = key.as_str().unwrap();
+                required[key] = example(&schema["properties"][key]);
+            }
+            for (key, spec) in schema["properties"].as_object().unwrap() {
+                let Some(values) = spec["enum"].as_array() else {
+                    continue;
+                };
+                for value in values {
+                    choices += 1;
+                    let mut args = required.clone();
+                    args[key] = value.clone();
+                    let readable = match (name, key.as_str(), value.as_str().unwrap()) {
+                        ("preview" | "validate_plan", "to", _)
+                        | ("knowledge", "evidence", _)
+                        | ("snapshot", "action", "list")
+                        | ("performance", "action", "history" | "show" | "compare")
+                        | ("restore_selected", "action", "preview")
+                        | ("rollback", "action", "list" | "preview")
+                        | ("knowledge_update", "action", "status")
+                        | ("privacy_profile", "action", "preview" | "preview_rollback") => true,
+                        ("privacy_profile", "preset", _) => args["action"] == "preview",
+                        _ => false,
+                    };
+                    inspect_allowed += usize::from(readable);
+                    for (policy, allowed) in [(&full, true), (&inspect, readable)] {
+                        let cli = startup(&[
+                            "--call".into(),
+                            name.into(),
+                            args.to_string(),
+                            "--access".into(),
+                            policy.mode.into(),
+                        ]);
+                        let rpc = json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":name,"arguments":args}});
+                        let check = |request| {
+                            let mut sent = false;
+                            let reply = dispatch(request, policy, |event| {
+                                assert!(allowed, "{name} {args}");
+                                assert_eq!(event["name"], name);
+                                assert_eq!(event["args"], args);
+                                sent = true;
+                                true
+                            });
+                            assert_eq!(sent, allowed, "{} {name} {args}", policy.mode);
+                            if allowed {
+                                assert!(reply.is_none());
+                            } else {
+                                assert_eq!(reply.unwrap()["error"]["code"], -32602);
+                            }
+                        };
+                        check(rpc);
+                        match cli {
+                            Startup::Serve(_, Some(call)) if allowed => check(call.request),
+                            Startup::Reply(v, 2) if !allowed => {
+                                assert_eq!(v["error"]["code"], -32602)
+                            }
+                            _ => panic!("{} {name} {args}", policy.mode),
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(choices, 130);
+        assert_eq!(inspect_allowed, 23);
+    }
 }
