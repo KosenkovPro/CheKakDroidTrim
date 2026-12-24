@@ -101,6 +101,7 @@ jobs:
           }
           if (-not ($behavior -match '^Corpus ASM core classes from asm-9\.5\.jar: [1-9][0-9]*$')) { throw 'Missing ASM runtime trace' }
           if (@($behavior -cmatch '^\w+ ok ok ok$').Count -ne 26) { throw 'Incomplete DEX comparison corpus' }
+          if (@($behavior -cmatch '^PASS format ').Count -ne 14) { throw 'Incomplete JADX plugin format checks' }
           $sdk = $env:ANDROID_HOME
           foreach ($tools in '36.0.0', '37.0.0') {
             $env:ANDROID_HOME = Join-Path $env:RUNNER_TEMP "sdk-$tools"

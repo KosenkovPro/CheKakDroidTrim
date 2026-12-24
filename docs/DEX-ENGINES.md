@@ -169,11 +169,12 @@ python -I packaging/audit-jadx-rebuild.py --root target/jadx/lib --source target
 Команда `jadx_setup` при установке и повторном вызове записывает `JADX-1.5.7-NOTICES.txt` рядом с движком. Интерфейс, CLI и MCP показывают путь `noticeFile` и контрольную сумму `noticeSha256`. Для уже установленной версии повторите установку через кнопку JADX. При совпадении хеша JAR повторной загрузки нет. До добавления деклараций POM на лабораторной сборке Windows x64 `cf01cc0827b111e0536f626e4755b834bda3f5b0bd24e288f9ec6f21fbe88fef` установка через CLI и повтор через MCP дали один и тот же SHA-256 уведомлений `3500190c47bce66de29a06de6cf25335a853165b5956896e3a00596d156b2495`.
 
 ```sh
+python -I packaging/audit-jadx-fallbacks.py --export target/jadx-notices
 python -I packaging/jadx-notices.py --build target/jadx.zip target/jadx-notices
 python -I packaging/jadx-notices.py
 ```
 
-Первая команда нужна только для регенерации из ZIP и выгрузки `audit-jadx.py --export`. Вторая проверяет файл без сети. Сохранены исходные байты 43 уникальных текстов. Все совпадающие источники перечислены в заголовках. Включены два текста из ZIP и все 54 записи из ведомости. У 55 артефактов поиск по имени не выявил файлов уведомлений. Для них требуется отдельная проверка исходных репозиториев и условий распространения.
+Для регенерации начните с новой выгрузки `audit-jadx.py --export`. Первая команда дополняет её материалами ANTLR, вторая собирает файл из выгрузки и ZIP. Третья проверяет файл без сети. Сохранены исходные байты 44 уникальных текстов. Все совпадающие источники перечислены в заголовках. Включены два текста из ZIP и все 54 записи из ведомости, а также LICENSE.txt из дистрибутива ANTLR 2.7.7. У 55 артефактов поиск по имени не выявил файлов уведомлений. Для них требуется отдельная проверка исходных репозиториев и условий распространения.
 
 ### Rebuild and notice file
 
@@ -194,11 +195,33 @@ python -I packaging/test-audit-dex.py
 cargo test --release --locked generated_method_behavior -- --ignored --nocapture
 ```
 
-Первая команда читает Maven Central. Следующие две выполняются автономно. Последняя требует JDK 21, Android Build Tools 36.0.0 и директории с проверенными движками в `TRIM_TEST_ENGINE_HOME`. [PluginCheck](PluginCheck.java) проверяет реестр поставщиков при загрузке двух синтетических APK с четырьмя DEX. В двух сеансах активировано по десять плагинов с переключением java-input и java-convert. Суммарно инициализировались 11 плагинов из JAR. В обоих сеансах проверены ограничения ZIP и декомпиляция класса из каждого DEX. Тест не проверяет все входные форматы плагинов. На синтетическом корпусе прошли 26 примеров для каждого из трёх движков.
+Первая команда читает Maven Central. Следующие две выполняются автономно. Последняя требует JDK 21, Android Build Tools 36.0.0 и директории с проверенными движками в `TRIM_TEST_ENGINE_HOME`. [PluginCheck](PluginCheck.java) проверяет реестр поставщиков при загрузке двух синтетических APK с четырьмя DEX. В двух сеансах активировано по десять плагинов с переключением java-input и java-convert. Суммарно инициализировались 11 плагинов из JAR. В обоих сеансах проверены ограничения ZIP и декомпиляция класса из каждого DEX. Проверки отдельных форматов приведены ниже. На синтетическом корпусе прошли 26 примеров для каждого из трёх движков.
+
+### Проверка форматов плагинов
+
+В [корпусе](dex-behavior.py) 14 проверок на JADX 1.5.7 с JDK 21. [Тест](PluginCheck.java) требует ограниченного чтения ZIP и проверяет результат декомпиляции. Сообщение ERROR в журнале, ошибка декомпилятора или пропуск строки результата прерывают проверку.
+
+| Вход | Что проверено | Количество |
+|---|---|---:|
+| APKM, APKS и XAPK | Из двух вложенных APK прочитано по классу из каждого из четырёх DEX. При отключении соответствующего плагина список классов пуст | 3 |
+| AAB | Класс из base/dex и строка версии bundletool из BundleConfig.pb | 1 |
+| CLASS, JAR и AAR | java-input и java-convert по отдельности восстанавливают метод chosen, возвращающий 317 | 6 |
+| Smali | Метод и константа после сборки и декомпиляции | 1 |
+| Tiny v2, kotlin.Metadata и SourceDebugExtension | С плагином видно восстановленное имя класса, без него остаётся исходное. Метаданные созданы библиотекой Kotlin в JAR | 3 |
+
+Это локальные минимальные образцы. Для оригинальных APKM и XAPK сторонних упаковщиков и полноценного AAB с ресурсами нужны отдельные испытания. Приложение по-прежнему передаёт движку декомпиляции только извлечённый DEX. Проверка не расширяет перечень файлов, которые пользователь может открыть в приложении.
+
+### Два отсутствующих архива исходников
+
+[Проверка](../packaging/audit-jadx-fallbacks.py) сопоставляет два ответа 404 с ведомостью, сверяет хеши JAR Maven Central и читает [официальный дистрибутив ANTLR](https://www.antlr2.org/download/antlr-2.7.7.tar.gz) без исполнения его кода. В архиве разработчика и Maven по 224 класса. Для 222 совпали все байты. В Tool и Version меняются только две строковые константы в каждом классе с датами 2006-11-01 и 20060906. Скрипт проверяет точное совпадение остальных байтов. В файл уведомлений добавлен исходный LICENSE.txt с указанием авторства Terence Parr. В [POM ANTLR](https://repo.maven.apache.org/maven2/antlr/antlr/2.7.7/antlr-2.7.7.pom) указана BSD License. В архиве разработчика указано public domain. Расхождение требует отдельной оценки.
+
+В [listenablefuture](https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/) только манифест и два файла Maven. Скрипт проверяет точный перечень файлов и хеши метаданных. Архивов исходников в Maven эти проверки не добавляют.
+
+На Windows x64 в изолированной сборке `00075b76f694c031d3e9312613d7cbbb198a69fe235ab8c7eb515492093b45c2` команды CLI и MCP jadx_setup с ранее проверенным JAR записали идентичный файл SHA-256 `5d508bf01d2b2c7e1d55638bd398aeb4da046ef6b412c64a067d8499f220f6b1`. На единственном Api36 все восемь вызовов dex_compare в сценарии --engines-only для com.android.egg завершились успешно. Отдельно прошли 19 тестов аудита, 26 примеров для трёх движков и все 14 проверок форматов.
 
 ### Source archives and plugin loading
 
-Run the four checks above with the pinned engine directory. The notice file now includes the declared license names and URLs for 79 artifacts. For 21 it identifies the parent POM supplying that metadata. Maven Central supplied 53 of the 55 requested source archives. Neither a source marker nor a POM declaration establishes complete notice coverage. The separate runtime test initialized all 11 providers over two sessions and decompiled a class from each of four generated DEX files. This checks registration and DEX loading only.
+Run the four checks above with the pinned engine directory. The notice file now includes the declared license names and URLs for 79 artifacts. For 21 it identifies the parent POM supplying that metadata. Maven Central supplied 53 of the 55 requested source archives. Neither a source marker nor a POM declaration establishes complete notice coverage. The separate runtime test initialized all 11 providers over two sessions and decompiled a class from each of four generated DEX files. The subsequent 14 format checks exercise nested APKs, AAB configuration, class files, JAR, AAR, Smali, Tiny mappings and Kotlin annotations. These are synthetic inputs to the pinned library. The application still sends only extracted DEX to its decompilation process.
 
 ### Изоляция параметров Java
 

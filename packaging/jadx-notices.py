@@ -24,6 +24,10 @@ def index():
             coord = row["coordinate"]
             groups.setdefault(n["sha256"], []).append(
                 (coord + " / " + n["path"], coord.replace(":", "_") + f"/{i:02}.txt"))
+    upstream = runpy.run_path(str(Path(__file__).with_name("audit-jadx-fallbacks.py")))
+    groups[upstream["LICENSE"]] = [
+        ("antlr:antlr:2.7.7 / upstream LICENSE.txt / " + upstream["URL"], upstream["EXPORT"])
+    ]
     return groups
 
 
@@ -32,7 +36,9 @@ def declarations():
     report = json.loads(audit["REPORT"].read_text(encoding="utf-8"))
     rows = json.loads((ROOT / "docs/DEX-JADX.json").read_text(encoding="utf-8"))
     lines = ["", "=== Maven license declarations",
-             "These are publisher metadata. Some full license texts are unavailable."]
+             "These are publisher metadata. Some full license texts are unavailable.",
+             "ANTLR was developed by Terence Parr. The ANTLR 2.7.7 POM and the upstream",
+             "distribution describe rights differently. Both are recorded here."]
     for row, item in zip(rows["artifacts"], report["artifacts"], strict=True):
         if (row["coordinate"] != item["coordinate"] or row["pomSha256"] != item["pomSha256"]
                 or row["licenses"] != item["directLicenses"]

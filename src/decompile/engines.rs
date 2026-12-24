@@ -276,8 +276,19 @@ mod tests {
         let status = execute(cmd, &log).unwrap();
         let trace = fs::read_to_string(log).unwrap();
         assert!(status.success(), "{trace}");
-        for line in trace.lines().filter(|s| s.starts_with("PASS resolved")) {
-            println!("{line}");
+        assert!(
+            !trace.lines().any(|line| line.starts_with("ERROR")),
+            "{trace}"
+        );
+        for (prefix, count) in [("PASS resolved ", 2), ("PASS format ", 14)] {
+            let rows = trace
+                .lines()
+                .filter(|s| s.starts_with(prefix))
+                .collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(rows.len(), count, "{trace}");
+            for line in rows {
+                println!("{line}");
+            }
         }
         let report = json!({"files":(0..2).map(|i|{
             let data=fs::read(input.path().join(format!("{i}.apk"))).unwrap();

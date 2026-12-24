@@ -86,6 +86,53 @@ def check_asm_loads(trace, cp):
     print("Corpus ASM core classes from asm-9.5.jar:", len(loaded), flush=True)
 
 
+def plugin_fixtures(tmp, fixture):
+    folder = fixture / "plugins"
+    folder.mkdir()
+    with ZipFile(fixture / "0.apk") as base:
+        dex = base.read("classes.dex")
+    (folder / "direct.dex").write_bytes(dex)
+    for ext in ("apkm", "apks", "xapk"):
+        with ZipFile(folder / ("sample." + ext), "x") as archive:
+            archive.write(fixture / "0.apk", "base.apk")
+            archive.write(fixture / "1.apk", "feature.apk")
+            if ext == "apkm":
+                archive.writestr("info.json", json.dumps({"apkm_version": 1}))
+            if ext == "xapk":
+                archive.writestr("manifest.json", json.dumps({
+                    "xapk_version": 2, "split_apks": [
+                        {"id": "base", "file": "base.apk"},
+                        {"id": "feature", "file": "feature.apk"}]}))
+            archive.writestr("extra/readme.txt", "local synthetic fixture")
+    # BundleConfig.bundletool.version, nested length-delimited protobuf fields.
+    with ZipFile(folder / "sample.aab", "x") as bundle:
+        bundle.writestr("BundleConfig.pb", b"\x0a\x08\x12\x061.17.2")
+        bundle.writestr("base/dex/classes.dex", dex)
+    source = tmp / "JavaProbe.java"
+    source.write_text("package lab; public class JavaProbe {"
+                      "public static int chosen(){return 317;}}", encoding="utf-8")
+    run("javac", "-proc:none", "--release", "8", "-d", folder, source)
+    with ZipFile(folder / "sample.jar", "x") as jar:
+        jar.write(folder / "lab/JavaProbe.class", "lab/JavaProbe.class")
+    with ZipFile(folder / "sample.aar", "x") as aar:
+        aar.write(folder / "sample.jar", "classes.jar")
+    (folder / "aliases.tiny").write_text(
+        "tiny\t2\t0\toriginal\tnamed\nc\tlab/Case0\tlab/MappedProbe\n", encoding="utf-8")
+    for cls, annotation in [
+        ("RawProbe", ""),
+        ("MetaProbe", '.annotation runtime Lkotlin/Metadata;\n'
+                      '    k = 0x1\n    mv = {0x1, 0x9, 0x0}\n'
+                      '    d1 = @DATA1@\n    d2 = @DATA2@\n.end annotation\n'),
+        ("DebugProbe", '.annotation build Lkotlin/jvm/internal/SourceDebugExtension;\n'
+                       '    value = {"SMAP\\nTrace.kt\\nKotlin\\n*S Kotlin\\n*F\\n'
+                       '+ 1 Trace.kt\\nlab/FromDebug\\n*L\\n1#1,4:1\\n*E\\n"}\n.end annotation\n'),
+    ]:
+        (folder / (cls + ".smali")).write_text(
+            f".class public Llab/{cls};\n.super Ljava/lang/Object;\n{annotation}"
+            ".method public static chosen()I\n    .registers 1\n    const/16 v0, 0x13d\n"
+            "    return v0\n.end method\n", encoding="utf-8")
+
+
 def exercise(tmp):
     cp = os.environ["TRIM_CHECKED_CLASSPATH"]
     subprocess.run([sys.executable, "-I", ROOT / "packaging/audit-dex.py", "--from-loader"],
@@ -138,6 +185,7 @@ def exercise(tmp):
     with ZipFile(fixture/"1.apk", "x") as split:
         split.write(tmp/"code2.dex", "classes.dex")
         split.write(tmp/"code3.dex", "classes2.dex")
+    plugin_fixtures(tmp, fixture)
     adapter = tmp/"adapter"
     compile_java(adapter, ROOT/"docs/CorpusView.java", ROOT/"docs/AllocationCases.java", ROOT/"src/MethodView.java",
                  ROOT/"src/EngineView.java", cp=cp)

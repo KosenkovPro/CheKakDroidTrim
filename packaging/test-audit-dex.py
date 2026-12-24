@@ -21,6 +21,31 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_upstream_comparison_allows_only_the_two_version_constants(self):
+        audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx-fallbacks.py")))
+        compare = audit["compare_dates"]
+        def encoded(date):
+            return b"".join(b"\x01" + len(s).to_bytes(2, "big") + s
+                            for s in (date, b"2.7.7 (" + date + b")"))
+        name = "antlr/Version.class"
+        upstream, central = encoded(b"2006-11-01"), encoded(b"20060906")
+        compare(name, upstream, central)
+        for a, b in [(upstream + b"x", central), (upstream * 2, central * 2),
+                     (upstream, encoded(b"20060907")), (b"", b"")]:
+            with self.assertRaises(ValueError):
+                compare(name, a, b)
+
+    def test_empty_jar_must_not_include_classes_or_extra_resources(self):
+        check = runpy.run_path(str(Path(__file__).with_name("audit-jadx-fallbacks.py")))["check_empty"]
+        base = "META-INF/maven/com.google.guava/listenablefuture/pom."
+        meta = {base + ext: ext.encode() for ext in ("xml", "properties")}
+        row = dict(resources={k: sha256(v).hexdigest() for k, v in meta.items()})
+        items = {"META-INF/MANIFEST.MF": b"", **meta}
+        check(jar(items), row)
+        for extra in [{"extra.class": b""}, {"file": b""}, {base + "xml": b"changed"}]:
+            with self.assertRaises(ValueError):
+                check(jar(items | extra), row)
+
     def test_jadx_parent_declarations_are_distinct_from_direct_metadata(self):
         resolve = runpy.run_path(str(Path(__file__).with_name("audit-jadx-sources.py")))["declaration"]
         row = dict(coordinate="a", directLicenses=[], parent="b")
@@ -46,7 +71,8 @@ class AuditTest(unittest.TestCase):
         notices = runpy.run_path(str(Path(__file__).with_name("jadx-notices.py")))
         data = notices["OUT"].read_bytes()
         notices["check"](data)
-        self.assertEqual(sum(map(len, notices["index"]().values())), 56)
+        self.assertEqual(sum(map(len, notices["index"]().values())), 57)
+        self.assertIn(b"antlr:antlr:2.7.7 / upstream LICENSE.txt", data)
         self.assertIn(b"Declared by parent POM ch.qos.logback:logback-parent:1.6.7", data)
         for malformed in (data[:-1], data + b"x", data[:-3] + b"??\n",
                           data.replace(b"Apache License", b"Apache LicensX", 1)):
