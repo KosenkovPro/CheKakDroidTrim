@@ -401,6 +401,8 @@ const { chromium } = require("playwright-core"),
                 from: rollback ? "ignore" : "allow",
                 to: rollback ? "allow" : "ignore",
                 verified: Boolean(a.job.digest),
+                policy: "advanced",
+                command: "command-" + preset + (rollback ? "-rollback" : "-apply"),
                 digest: "profile-1",
               };
             }
@@ -2425,6 +2427,11 @@ const { chromium } = require("playwright-core"),
       );
       if (name === "restore_selected")
         assert((await page.innerText("dialog")).includes(args.expectedDigest));
+      if (name === "privacy_profile") {
+        const text = await page.innerText("#confirmText");
+        assert(text.includes("command-" + args.preset + "-" + args.action));
+        assert(text.includes("advanced") && text.includes("SHA-256 · profile-1"));
+      }
       if (args.pin) assert(!(await page.innerText("dialog")).includes(args.pin));
       assert.match(await page.innerText("dialog"), /External client request/);
       assert(await page.evaluate(() => overview().busy && overview().awaitingConfirmation));

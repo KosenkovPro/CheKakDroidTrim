@@ -1129,6 +1129,8 @@ function analysisPanel(data, raw) {
       " → " +
       esc(data.to) +
       "</p>" +
+      (data.command ? "<p>" + T("Режим доступа", "Access policy") + " · " + esc(data.policy) +
+        "</p><code>" + esc(data.command) + "</code><p>SHA-256 · <code>" + esc(data.digest) + "</code></p>" : "") +
       (!data.verified
         ? btn(
             "x:privacy_profile:" +

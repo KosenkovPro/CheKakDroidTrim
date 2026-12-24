@@ -211,7 +211,7 @@ fn reject_obsolete_restore() {
 }
 
 #[test]
-#[ignore = "Disposable AVD, running secondary user 10 named TrimLab"]
+#[ignore = "Disposable AVD, running secondary user 10 named TrimLab or TrimPrivacy"]
 fn secondary_background_rollback() {
     assert_eq!(std::env::var("TRIM_UPGRADE_LAB").as_deref(), Ok(SERIAL));
     let mut t = Adb {
@@ -224,7 +224,9 @@ fn secondary_background_rollback() {
         shell(&mut t, SERIAL, "pm list users")
             .unwrap()
             .lines()
-            .any(|l| l.contains("UserInfo{10:TrimLab:") && l.contains("running"))
+            .any(|l| (l.contains("UserInfo{10:TrimLab:")
+                || l.contains("UserInfo{10:TrimPrivacy:"))
+                && l.contains("running"))
     );
     let d = scan(&mut t, SERIAL).unwrap();
     let tmp = tempfile::tempdir().unwrap();
@@ -240,6 +242,19 @@ fn secondary_background_rollback() {
     let token = |v: &Value| Some(v["digest"].as_str().unwrap().to_owned());
     let owner = observe(&mut t, &d, &req(0, false)).unwrap();
     let before = run(&mut t, dir, &d, req(10, false), None).unwrap();
+    assert_eq!(before["policy"], "advanced");
+    assert_eq!(
+        before["command"],
+        "cmd appops set --user 10 com.android.egg RUN_ANY_IN_BACKGROUND ignore"
+    );
+    guard::change(dir, SERIAL, "expert").unwrap();
+    check(&mut t);
+    assert_eq!(
+        run(&mut t, dir, &d, req(10, false), token(&before)).unwrap_err(),
+        "Privacy plan changed since confirmation"
+    );
+    guard::change(dir, SERIAL, "advanced").unwrap();
+    assert_eq!(run(&mut t, dir, &d, req(10, false), None).unwrap(), before);
     let ids = identity::generations(&mut t, SERIAL).unwrap();
     assert_eq!(before["identity"]["profileGeneration"], ids[&10]);
     assert_eq!(owner["identity"]["profileGeneration"], ids[&0]);

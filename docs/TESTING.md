@@ -1,5 +1,11 @@
 # Испытания 1.6.1
 
+## План конфиденциальности и режим доступа
+
+Тест `node docs/privacy-preview.cjs` на Windows требует единственный одноразовый Api36 на порту 5584. Соберите приложение с отдельным идентификатором `store.chekak.droidtrim.privplan` и числовым суффиксом в TAURI_CONFIG. Укажите TRIM_COVERAGE_EXE. В режиме read тест сравнивает CLI и MCP для фоновой работы com.android.egg, камеры и микрофона com.android.camera2, контактов com.google.android.gm и уведомлений com.google.android.adservices.api. Образ должен содержать эти пакеты и разрешения. Проверяются команды Android, совпадение полного плана и отказ при неверном digest. Клиенты вызывают только предварительный просмотр.
+
+Для отдельного теста AppOps нужен запущенный вторичный профиль 10 с именем TrimPrivacy или TrimLab на одноразовом Api36. Установите TRIM_UPGRADE_LAB в `emulator-5584` и TRIM_UPGRADE_AVD в `Api36`. Команда `cargo test --locked --release --bin CheKakDroidTrim privacy_profile::upgrade::secondary_background_rollback -- --ignored --exact` меняет политику только во временном каталоге теста. Проверяет отказ при смене политики, ограничивает и восстанавливает RUN_ANY_IN_BACKGROUND у com.android.egg в профиле 10 и сверяет профиль владельца. Возврат явного allow сохраняет эффективное разрешение, исходный режим по умолчанию может стать явным.
+
 ## Выборочное восстановление и сверка плана
 
 Для Windows соберите изолированное приложение с идентификатором `store.chekak.droidtrim.selecttest` и числовым суффиксом в TAURI_CONFIG. Укажите TRIM_COVERAGE_EXE и запустите `node docs/selective-preview.cjs` с единственным одноразовым Api36 на порту 5584. Нужны профиль 0, режим read и включённый com.android.egg. Тест сохраняет снимок, временно отключает пакет через ADB, сверяет предварительные планы CLI и MCP, проверяет отказ при старом expectedDigest, снова включает пакет и сверяет исходный план. Действие apply на эмуляторе здесь не вызывается.

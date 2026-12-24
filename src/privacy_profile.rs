@@ -45,13 +45,20 @@ pub(super) fn uid(list: &str, p: &str) -> R<u32> {
             .strip_prefix("package:")
             .and_then(|s| s.split_once(" uid:"))
             .ok_or("Malformed UID list")?;
-        rows.push((name, id.parse::<u32>().map_err(err)?));
+        let number = id.parse::<u32>().map_err(err)?;
+        if number.to_string() != id || name.is_empty() || name.contains(char::is_whitespace) {
+            return Err("Malformed UID list".into());
+        }
+        rows.push((name, number));
     }
     let id = rows
         .iter()
         .find(|r| r.0 == p)
         .ok_or("Package UID missing")?
         .1;
+    if rows.iter().filter(|r| r.0 == p).count() != 1 {
+        return Err("Ambiguous package UID".into());
+    }
     if id % 100000 < 10000 || rows.iter().filter(|r| r.1 == id).count() != 1 {
         return Err("Shared or privileged UID".into());
     }
@@ -60,15 +67,33 @@ pub(super) fn uid(list: &str, p: &str) -> R<u32> {
 
 fn package_section<'a>(dump: &'a str, p: &str) -> R<Vec<&'a str>> {
     let heading = format!("Package [{p}]");
+    let mut sections = dump.lines().filter(|l| *l == "Packages:");
+    if sections.next().is_none() || sections.next().is_some() {
+        return Err("Missing or ambiguous packages section".into());
+    }
     let mut lines = dump
         .lines()
         .skip_while(|l| *l != "Packages:")
         .skip(1)
         .take_while(|l| l.is_empty() || l.starts_with(char::is_whitespace))
-        .map(str::trim)
-        .skip_while(|l| !l.starts_with(&heading));
-    lines.next().ok_or("Active package missing")?;
-    Ok(lines.take_while(|l| !l.starts_with("Package [")).collect())
+        .map(str::trim);
+    lines
+        .find(|l| l.starts_with(&heading))
+        .ok_or("Active package missing")?;
+    let mut body = Vec::new();
+    let mut active = true;
+    for line in lines {
+        if line.starts_with(&heading) {
+            return Err("Ambiguous active package".into());
+        }
+        if line.starts_with("Package [") {
+            active = false;
+        }
+        if active {
+            body.push(line);
+        }
+    }
+    Ok(body)
 }
 
 fn runtime(lines: &[&str], user: u32, name: &str) -> R<(&'static str, String)> {
@@ -154,11 +179,15 @@ fn observe(t: &mut impl Transport, d: &Scan, r: &Request) -> R<Value> {
     let dump = shell(t, &d.serial, &format!("dumpsys package {p}"))?;
     let lines = package_section(&dump, p)?;
     let value = |key: &str| {
-        lines
-            .iter()
-            .find_map(|l| l.strip_prefix(key))
+        let mut values = lines.iter().filter_map(|l| l.strip_prefix(key));
+        let first = values
+            .next()
             .filter(|s| !s.is_empty())
-            .ok_or("Incomplete package identity")
+            .ok_or("Incomplete package identity")?;
+        if values.next().is_some() {
+            return Err("Ambiguous package identity");
+        }
+        Ok(first)
     };
     let version = value("versionCode=")?
         .split_whitespace()
@@ -166,7 +195,11 @@ fn observe(t: &mut impl Transport, d: &Scan, r: &Request) -> R<Value> {
         .ok_or("Missing version")?;
     let updated = value("lastUpdateTime=")?;
     let installed = value(&format!("User {user}:"))?;
-    if !installed.split_whitespace().any(|v| v == "installed=true") {
+    if !installed
+        .split_whitespace()
+        .filter(|v| v.starts_with("installed="))
+        .eq(["installed=true"])
+    {
         return Err("Not installed".into());
     }
     let (state, flags) = if matches!(r.preset, Preset::Background) {
@@ -186,7 +219,7 @@ fn observe(t: &mut impl Transport, d: &Scan, r: &Request) -> R<Value> {
     )
 }
 
-fn plan(r: &Request, live: &Value, saved: Option<&Value>) -> R<Value> {
+fn plan(r: &Request, live: &Value, saved: Option<&Value>, mode: &str) -> R<Value> {
     let (allowed, restricted) = r.preset.values();
     let (from, to) = if r.rollback {
         let record = saved.ok_or("No saved restriction")?;
@@ -201,6 +234,8 @@ fn plan(r: &Request, live: &Value, saved: Option<&Value>) -> R<Value> {
         return Err("Already changed or unexpected state".into());
     }
     let mut v = json!({"mode":"privacy_profile","profile":r.user,"package":r.package,"preset":r.preset,"rollback":r.rollback,"setting":r.preset.name(),"from":from,"to":to,"identity":live["identity"],"verified":false});
+    v["policy"] = json!(mode);
+    v["command"] = json!(command(r));
     v["digest"] = json!(hash(v.to_string().as_bytes()));
     Ok(v)
 }
@@ -271,7 +306,7 @@ pub fn run(
     {
         identity.entry("profileGeneration").or_insert(json!(0));
     }
-    let mut result = plan(&r, &live, saved.as_ref())?;
+    let mut result = plan(&r, &live, saved.as_ref(), &mode)?;
     let Some(expected) = digest else {
         return Ok(result);
     };
@@ -291,8 +326,14 @@ pub fn run(
     if ids.get(&r.user).copied().map(u64::from) != live["identity"]["profileGeneration"].as_u64() {
         return Err("Android profile was replaced".into());
     }
-    if !matches!(guard::mode(dir, &d.serial).as_str(), "advanced" | "expert") {
-        return Err("Access revoked before privacy change".into());
+    if shell(t, &d.serial, "getprop ro.build.fingerprint")? != live["identity"]["build"] {
+        return Err("Android build changed before privacy change".into());
+    }
+    if guard::mode(dir, &d.serial) != mode {
+        return Err("Access policy changed before privacy change".into());
+    }
+    if stopped() {
+        return Err("cancelled".into());
     }
     let out = shell(t, &d.serial, &command(&r))?;
     if !out.trim().is_empty() {
@@ -338,6 +379,8 @@ mod tests {
             version: u32,
             writes: usize,
             disconnect: bool,
+            build: &'static str,
+            change_policy: Option<std::path::PathBuf>,
         }
         impl Transport for Fake {
             fn run(&mut self, args: &[&str]) -> R<String> {
@@ -347,6 +390,12 @@ mod tests {
                         "UserInfo{{10:Lab:10}} serialNo={}",
                         self.generation
                     )),
+                    "getprop ro.build.fingerprint" => {
+                        if let Some(dir) = self.change_policy.take() {
+                            guard::change(&dir, "emulator-test", "expert")?;
+                        }
+                        Ok(self.build.into())
+                    }
                     "pm list packages -U --user 10" => Ok("package:org.example uid:1010200".into()),
                     "dumpsys package org.example" => Ok(format!(
                         "Packages:\n  Package [org.example] (123):\n    versionCode={} minSdk=29\n    lastUpdateTime=2026-01-01\n    User 10: installed=true",
@@ -396,6 +445,8 @@ mod tests {
             version: 1,
             writes: 0,
             disconnect: true,
+            build: "lab-build",
+            change_policy: None,
         };
         let call = |t: &mut Fake, rollback: bool, digest: Option<String>| {
             let mut r = request(Preset::Background);
@@ -406,6 +457,27 @@ mod tests {
         let token = || Some(preview["digest"].as_str().unwrap().to_owned());
         assert!(call(&mut fake, false, token()).is_err());
         guard::change(dir, &d.serial, "advanced").unwrap();
+        assert!(
+            call(&mut fake, false, token())
+                .unwrap_err()
+                .contains("plan changed")
+        );
+        let preview = call(&mut fake, false, None).unwrap();
+        let token = || Some(preview["digest"].as_str().unwrap().to_owned());
+        fake.change_policy = Some(dir.to_owned());
+        assert_eq!(
+            call(&mut fake, false, token()).unwrap_err(),
+            "Access policy changed before privacy change"
+        );
+        assert_eq!(fake.writes, 0);
+        guard::change(dir, &d.serial, "advanced").unwrap();
+        fake.build = "different";
+        assert!(
+            call(&mut fake, false, token())
+                .unwrap_err()
+                .contains("build changed")
+        );
+        fake.build = "lab-build";
         fake.generation = 43;
         assert!(
             call(&mut fake, false, token())
@@ -436,12 +508,16 @@ mod tests {
         assert!(call(&mut fake, true, None).is_err());
         fake.version = 1;
         let rollback = call(&mut fake, true, None).unwrap();
-        let result = call(
-            &mut fake,
-            true,
-            Some(rollback["digest"].as_str().unwrap().to_owned()),
-        )
-        .unwrap();
+        let reverse = || Some(rollback["digest"].as_str().unwrap().to_owned());
+        fake.change_policy = Some(dir.to_owned());
+        assert_eq!(
+            call(&mut fake, true, reverse()).unwrap_err(),
+            "Access policy changed before privacy change"
+        );
+        assert_eq!(fake.writes, 1);
+        assert_eq!(fake.mode, "ignore");
+        guard::change(dir, &d.serial, "advanced").unwrap();
+        let result = call(&mut fake, true, reverse()).unwrap();
         assert_eq!(result["verified"], true);
         assert_eq!(fake.mode, "allow");
         assert_eq!(fake.writes, 2);
@@ -476,6 +552,22 @@ mod tests {
         );
         assert!(uid("package:org.example uid:1000", "org.example").is_err());
         assert!(uid(app, "org").is_err());
+        assert!(
+            uid(
+                &format!("{app}\npackage:org.example uid:1010201"),
+                "org.example"
+            )
+            .is_err()
+        );
+        for malformed in ["0010200", "+10200", "10200 uid:10400"] {
+            assert!(
+                uid(
+                    &format!("package:org.example uid:{malformed}"),
+                    "org.example"
+                )
+                .is_err()
+            );
+        }
     }
     #[test]
     fn refuses_hidden_other_profile_and_fixed_grants() {
@@ -485,6 +577,14 @@ mod tests {
         assert!(runtime(&lines, 10, "PERM").is_err());
         assert!(runtime(&lines, 11, "PERM").is_err());
         assert!(package_section(dump, "org").is_err());
+        assert!(package_section(&format!("{dump}\n{dump}"), "org.example").is_err());
+        assert!(
+            package_section(
+                &dump.replace("Hidden system packages:", "  Package [other]:"),
+                "org.example"
+            )
+            .is_err()
+        );
     }
     #[test]
     fn rollback_requires_unchanged_target_and_previously_allowed_access() {
@@ -500,23 +600,28 @@ mod tests {
             let before =
                 json!({"identity":{"version":"1","user":10,"profileGeneration":42},"state":prior});
             let after = json!({"identity":before["identity"],"state":next});
-            let first = plan(&r, &before, None).unwrap();
+            let first = plan(&r, &before, None, "advanced").unwrap();
             assert_eq!(first["to"], next);
-            assert!(plan(&r, &after, None).is_err());
+            assert_eq!(first["command"], command(&r));
+            assert_ne!(
+                first["digest"],
+                plan(&r, &before, None, "expert").unwrap()["digest"]
+            );
+            assert!(plan(&r, &after, None, "advanced").is_err());
             assert!(command(&r).contains("--user 10 org.example"));
             r.rollback = true;
-            assert!(plan(&r, &after, None).is_err());
-            assert!(plan(&r, &before, Some(&before)).is_err());
-            let reverse = plan(&r, &after, Some(&before)).unwrap();
+            assert!(plan(&r, &after, None, "advanced").is_err());
+            assert!(plan(&r, &before, Some(&before), "advanced").is_err());
+            let reverse = plan(&r, &after, Some(&before), "advanced").unwrap();
             assert_eq!(reverse["to"], prior);
             assert_ne!(reverse["digest"], first["digest"]);
             let mut changed = after.clone();
             changed["identity"]["profileGeneration"] = json!(43);
-            assert!(plan(&r, &changed, Some(&before)).is_err());
+            assert!(plan(&r, &changed, Some(&before), "advanced").is_err());
             changed = after.clone();
             changed["identity"]["version"] = json!("2");
-            assert!(plan(&r, &changed, Some(&before)).is_err());
-            assert!(plan(&r, &after, Some(&after)).is_err());
+            assert!(plan(&r, &changed, Some(&before), "advanced").is_err());
+            assert!(plan(&r, &after, Some(&after), "advanced").is_err());
         }
     }
 }

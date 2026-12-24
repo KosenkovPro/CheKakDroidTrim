@@ -774,6 +774,9 @@ async function extra(name, a = {}) {
           [
             serial + " · #" + profile + " · " + request.package,
             plan.setting + " · " + plan.from + " → " + plan.to,
+            T("Режим доступа", "Access policy") + " · " + plan.policy,
+            plan.command,
+            "SHA-256 · " + plan.digest,
             request.rollback
               ? T(
                   "Вернуть сохранённый доступ? Приложение снова сможет им пользоваться.",
