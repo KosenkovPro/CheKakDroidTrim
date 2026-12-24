@@ -30,6 +30,7 @@ function guard() {
   } else assert.equal(adb("getprop", "ro.boot.qemu.avd_name"), "Api36");
   assert.equal(adb("getprop", "ro.kernel.qemu"), "1");
   if (
+    process.argv.includes("--desktop-only") ||
     process.argv.includes("--privacy-profiles-only") ||
     process.argv.includes("--reactivation-only") ||
     process.argv.includes("--list-only") ||
@@ -78,6 +79,7 @@ function guard() {
         encoding: "utf8", timeout: 10000,
       }).trim(), expected);
   }
+  if (process.argv.length === 3 && process.argv[2] === "--twins-only") return;
   assert.match(adb("pm", "list", "users"), /UserInfo\{10:TrimLab:/);
 }
 guard();
@@ -224,6 +226,93 @@ async function main() {
   assert.equal(new Set(names).size, names.length);
   let s = await tool("sync", { serial });
   assert.equal(s.serial, serial);
+  if (process.argv.length === 3 && process.argv[2] === "--twins-only") {
+    const other = "emulator-5588";
+    guard();
+    assert.equal(s.profile, 0);
+    assert.equal(s.policy, "read");
+    assert(Array.isArray(await tool("history", { limit: 3 })));
+    const direct = await tool("compare_devices", { other });
+    assert(Array.isArray(direct));
+    if (process.env.TRIM_TWIN_DIFFERENCE === pkg) {
+      assert.deepEqual(direct.find(row => row.package === pkg), {
+        package: pkg, before: "Enabled", after: "Disabled",
+      });
+    }
+    guard();
+    const second = await tool("sync", { serial: other });
+    assert.equal(second.serial, other);
+    assert.equal(second.profile, 0);
+    assert.equal(second.policy, "read");
+    const reverse = await tool("compare_devices", { other: serial });
+    const order = (a,b) => a.package.localeCompare(b.package);
+    assert.deepEqual(direct.slice().sort(order), reverse.map(({package:p,before,after}) =>
+      ({package:p,before:after,after:before})).sort(order));
+    guard();
+    assert.equal((await tool("sync", { serial })).serial, serial);
+    console.log("PASS bidirectional profile comparison", direct.length);
+    return;
+  }
+  if (process.argv.includes("--desktop-only")) {
+    const id = JSON.parse(process.env.TAURI_CONFIG).identifier;
+    assert.match(id, /^store\.chekak\.droidtrim\.transfertest\d+$/);
+    const fs = require("node:fs");
+    assert(fs.readFileSync(exe).includes(Buffer.from(id)));
+    assert.equal(s.policy, "read");
+    const target = { serial, user: 0 };
+    assert.deepEqual(
+      (await tool("select", { mode: "replace", packages: [pkg] })).selected,
+      [pkg],
+    );
+    assert.equal(
+      (await tool("files", { action: "export", inline: true })).text,
+      pkg,
+    );
+    assert.equal((await tool("navigate", { page: "settings" })).tab, 3);
+    const light = s.settings.light;
+    assert.equal(
+      (await tool("settings", { key: "light", value: !light })).settings.light,
+      !light,
+    );
+    assert.equal(
+      (await tool("settings", { key: "light", value: light })).settings.light,
+      light,
+    );
+    await tool("navigate", { page: "apps" });
+    await tool("view", { ...target, compact: !!s.settings.view?.compact });
+    assert(Array.isArray(await tool("activity")));
+    assert(
+      (await tool("metadata", { ...target, package: pkg })).metadata.label,
+    );
+    await tool("presets", { ...target, action: "list" });
+    assert(Array.isArray(await tool("wireless", { action: "list" })));
+    const release = await tool("update", {
+      target: "check",
+      channel: "rollback",
+    });
+    assert.match(release.release.commit, /^[a-f0-9]{40}$/);
+    const setup = await tool("jadx_setup");
+    assert(setup.installed);
+    assert.deepEqual(
+      fs.readFileSync(setup.noticeFile),
+      fs.readFileSync(
+        require("node:path").join(__dirname, "../packaging/JADX-NOTICES.txt"),
+      ),
+    );
+    const dec = await tool("decompile_dex", {
+      ...target,
+      package: pkg,
+      mode: "quality",
+    });
+    assert(dec.javaFiles > 0);
+    console.log("JADX", dec.javaFiles, "files, partial:", dec.partial);
+    await checkLibrary(dec.run);
+    const state = await tool("status");
+    assert.equal(state.policy, "read");
+    assert(!state.busy && !state.stale && !state.awaitingConfirmation);
+    console.log("PASS isolated desktop tools", passed.size);
+    return;
+  }
   if (process.argv.includes("--plan-only")) {
     // The test only previews. Never upgrade the user's local policy.
     const cli = (name, args) => JSON.parse(execFileSync(

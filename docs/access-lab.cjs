@@ -32,7 +32,10 @@ async function session(flags, check) {
     stdio: ["pipe", "pipe", "inherit"],
   });
   const finished = once(proc, "exit");
-  const timer = setTimeout(() => proc.kill(), 90000);
+  const timer = setTimeout(
+    () => proc.kill(),
+    process.argv.includes("--matrix") ? 600000 : 90000,
+  );
   const out = createInterface({ input: proc.stdout })[Symbol.asyncIterator]();
   let id = 0;
   const rpc = async (method, params = {}, denied = false) => {
@@ -72,7 +75,42 @@ async function session(flags, check) {
       list.tools.map((t) => t.name),
       expected.tools,
     );
-    await check(list.tools, call, rpc);
+    const cancelRead = async () => {
+      guard();
+      function submit(name, args) {
+        proc.stdin.write(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: "tools/call",
+            id: ++id,
+            params: { name, arguments: args },
+          }) + "\n",
+        );
+        return id;
+      }
+      const active = submit("package_links", { serial, user: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const cancel = submit("cancel", {});
+      const responses = new Map();
+      for (let i = 0; i < 2; ++i) {
+        const line = await out.next();
+        assert(!line.done);
+        const msg = JSON.parse(line.value);
+        assert(!msg.error && [active, cancel].includes(msg.id));
+        responses.set(msg.id, msg.result);
+      }
+      assert.equal(responses.size, 2);
+      const ack = responses.get(cancel);
+      assert(!ack.isError);
+      assert.equal(JSON.parse(ack.content[0].text).stopRequested, true);
+      const read = responses.get(active);
+      assert(read.isError);
+      assert.match(read.content[0].text, /cancelled/i);
+      const state = JSON.parse((await call("status")).content[0].text);
+      assert(!state.busy && !state.awaitingConfirmation);
+      console.log("PASS inspect cancel");
+    };
+    await check(list.tools, call, rpc, cancelRead);
     assert.deepEqual(await rpc("tools/list"), list);
   } finally {
     proc.stdin.end();
@@ -83,7 +121,93 @@ async function session(flags, check) {
     }
   }
 }
+async function matrix() {
+  const { basename } = require("node:path");
+  const id = JSON.parse(process.env.TAURI_CONFIG).identifier;
+  assert.match(
+    id,
+    /^store\.chekak\.droidtrim\.(transfertest|coveragetest)\d+$/,
+  );
+  assert(require("node:fs").readFileSync(exe).includes(Buffer.from(id)));
+  const pkg = "com.android.egg";
+  const target = { serial, user: 0 };
+  const batch = { ...target, packages: [pkg] };
+  const local = (name, args) =>
+    cli(["--call", name, JSON.stringify(args), "--allow-tools", name]);
+  const snapshot = basename(local("snapshot", { serial, action: "save" }));
+  const kit = local("recovery_kit", { ...batch, snapshot });
+  assert.equal(kit.manifest.snapshot, snapshot);
+  const args = {
+    sync: { serial },
+    profile: target,
+    packages: { query: pkg },
+    details: { package: pkg },
+    preview: { ...batch, to: "Disabled" },
+    snapshot: { serial, action: "list" },
+    changes: { id: snapshot },
+    ota_report: { id: snapshot },
+    reactivation_history: { serial },
+    recovery_kit: { ...batch, snapshot, verifyKit: kit.kitId },
+    performance: { serial, action: "history" },
+    privacy_profile: {
+      ...target,
+      package: pkg,
+      preset: "background",
+      action: "preview",
+    },
+    restore_selected: { ...batch, snapshot, action: "preview" },
+    rollback: { action: "list" },
+    compare_packages: {
+      ...target,
+      packages: [pkg, "com.android.dreams.basic"],
+    },
+    assess_risk: batch,
+    simulate_removal: batch,
+    validate_plan: { ...batch, to: "Disabled" },
+    knowledge_update: { action: "status" },
+    profile_dependencies: batch,
+  };
+  const failures = [];
+  await session(inspect, async (tools, call, _rpc, cancelRead) => {
+    assert.equal(tools.length, 49);
+    for (const { name, inputSchema } of tools) {
+      if (name === "cancel") continue;
+      const request =
+        args[name] ??
+        (inputSchema.required.includes("package") ? { package: pkg } : {});
+      guard();
+      try {
+        const response = await call(name, request);
+        const data = JSON.parse(response.content[0].text);
+        if (name === "status") {
+          assert.equal(data.serial, serial);
+          assert.equal(data.policy, "read");
+        }
+        if (name === "recovery_kit")
+          assert.equal(data.verification.matchesCurrent, true);
+        if (name === "snapshot") assert(data.includes(snapshot));
+        if (name === "verify_apk")
+          assert(
+            data.packageMatches &&
+              data.sameBuild &&
+              data.signers.length &&
+              data.abiSupported &&
+              data.sdkSupported,
+          );
+        if (name === "compare_packages") assert.equal(data.partial, false);
+        if (name === "privacy_profile") assert.equal(data.verified, false);
+        console.log("PASS inspect", name);
+      } catch (e) {
+        failures.push(name);
+        console.error("FAIL inspect", name, e.message.slice(0, 180));
+      }
+    }
+    await cancelRead();
+  });
+  assert.deepEqual(failures, []);
+}
 async function main() {
+  if (process.argv.includes("--matrix")) return matrix();
   assert.equal(
     cli(["--permissions"]).tools.length,
     require("../mcp-tools.json").length,
@@ -131,8 +255,16 @@ async function main() {
   });
   await session(inspect, async (tools, call) => {
     assert.equal(tools.length, 49);
-    assert(tools.find(t => t.name === "recovery_kit").inputSchema.required.includes("verifyKit"));
-    await call("recovery_kit", { serial, user: 0, packages: ["com.android.egg"], snapshot: "s" }, true);
+    assert(
+      tools
+        .find((t) => t.name === "recovery_kit")
+        .inputSchema.required.includes("verifyKit"),
+    );
+    await call(
+      "recovery_kit",
+      { serial, user: 0, packages: ["com.android.egg"], snapshot: "s" },
+      true,
+    );
     const fields = (name) =>
       tools.find((t) => t.name === name).inputSchema.properties;
     assert.equal(fields("details").note, undefined);
