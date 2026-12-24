@@ -258,6 +258,27 @@ mod tests {
             .status()
             .unwrap();
         assert!(status.success());
+        let registry: Value =
+            serde_json::from_str(include_str!("../../docs/DEX-REBUILD.json")).unwrap();
+        let jar = checked(root).unwrap();
+        let work = input.path();
+        fs::write(
+            work.join("PluginCheck.java"),
+            include_str!("../../docs/PluginCheck.java"),
+        )
+        .unwrap();
+        let mut cmd = java_command(work, &jar);
+        cmd.arg("PluginCheck.java");
+        for entry in registry["plugins"].as_object().unwrap().values() {
+            cmd.arg(entry.as_str().unwrap());
+        }
+        let log = work.join("plugins.log");
+        let status = execute(cmd, &log).unwrap();
+        let trace = fs::read_to_string(log).unwrap();
+        assert!(status.success(), "{trace}");
+        for line in trace.lines().filter(|s| s.starts_with("PASS resolved")) {
+            println!("{line}");
+        }
         let report = json!({"files":(0..2).map(|i|{
             let data=fs::read(input.path().join(format!("{i}.apk"))).unwrap();
             json!({"bytes":data.len(),"sha256":hash(&data)})

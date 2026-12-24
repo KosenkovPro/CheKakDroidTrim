@@ -136,6 +136,36 @@ fn invoke_jadx(
     command.args(args);
     execute(command, log)
 }
+const JAVA_OVERRIDES: &[&str] = &[
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "JDK_JAVA_OPTIONS",
+    "CLASSPATH",
+    "JADX_DISABLE_ALL_SECURITY_FLAGS",
+    "JADX_DISABLE_XML_SECURITY",
+    "JADX_DISABLE_ZIP_SECURITY",
+    "JADX_ZIP_MAX_ENTRIES_COUNT",
+    "JADX_ZIP_BOMB_MIN_UNCOMPRESSED_SIZE",
+    "JADX_ZIP_BOMB_DETECTION_FACTOR",
+    "JADX_CLS_PROCESS_LIMIT",
+];
+
+#[test]
+fn isolated_java_environment() {
+    let dir = Path::new("work");
+    let cmd = java_command(dir, Path::new("test.jar"));
+    let vars: std::collections::BTreeMap<_, _> = cmd.get_envs().collect();
+    for &key in JAVA_OVERRIDES {
+        assert_eq!(vars.get(std::ffi::OsStr::new(key)), Some(&None));
+    }
+    for (key, subdir) in [("JADX_CONFIG_DIR", "config"), ("JADX_CACHE_DIR", "cache")] {
+        assert_eq!(
+            vars[std::ffi::OsStr::new(key)],
+            Some(dir.join(subdir).as_os_str())
+        );
+    }
+}
+
 fn java_command(input: &Path, jar: &Path) -> Command {
     let mut command = Command::new("java");
     #[cfg(windows)]
@@ -144,6 +174,10 @@ fn java_command(input: &Path, jar: &Path) -> Command {
         command.creation_flags(0x08000000);
     }
 
+    // Keep host JVM injection flags and JADX safety overrides out of every engine.
+    for key in JAVA_OVERRIDES {
+        command.env_remove(key);
+    }
     command
         .current_dir(input)
         .env("JADX_CONFIG_DIR", input.join("config"))

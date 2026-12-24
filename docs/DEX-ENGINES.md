@@ -166,7 +166,7 @@ python -I packaging/audit-jadx-rebuild.py --root target/jadx/lib --source target
 
 ### Файл уведомлений
 
-Команда `jadx_setup` при установке и повторном вызове записывает `JADX-1.5.7-NOTICES.txt` рядом с движком. Интерфейс, CLI и MCP показывают путь `noticeFile` и контрольную сумму `noticeSha256`. Для уже установленной версии повторите установку через кнопку JADX. При совпадении хеша JAR повторной загрузки нет. На лабораторной сборке Windows x64 `cf01cc0827b111e0536f626e4755b834bda3f5b0bd24e288f9ec6f21fbe88fef` установка через CLI и повтор через MCP дали один и тот же SHA-256 уведомлений `3500190c47bce66de29a06de6cf25335a853165b5956896e3a00596d156b2495`.
+Команда `jadx_setup` при установке и повторном вызове записывает `JADX-1.5.7-NOTICES.txt` рядом с движком. Интерфейс, CLI и MCP показывают путь `noticeFile` и контрольную сумму `noticeSha256`. Для уже установленной версии повторите установку через кнопку JADX. При совпадении хеша JAR повторной загрузки нет. До добавления деклараций POM на лабораторной сборке Windows x64 `cf01cc0827b111e0536f626e4755b834bda3f5b0bd24e288f9ec6f21fbe88fef` установка через CLI и повтор через MCP дали один и тот же SHA-256 уведомлений `3500190c47bce66de29a06de6cf25335a853165b5956896e3a00596d156b2495`.
 
 ```sh
 python -I packaging/jadx-notices.py --build target/jadx.zip target/jadx-notices
@@ -179,4 +179,31 @@ python -I packaging/jadx-notices.py
 
 The independent Windows build reproduced the entire JAR byte for byte. The verifier also checks 1,824 compiler outputs and the service registrations for 11 plugins against the pinned source. The build executes Gradle scripts. The comparison does not exercise plugin behavior.
 
-Run `jadx_setup` again to add the notice file to an existing installation. A verified JAR is reused. The UI, CLI and MCP report the path and SHA-256. The file preserves the two release texts and all 54 detected dependency notices, including the 22 with no exact match in the merged JAR. For 55 artifacts, the filename scan found no notice files. Review of those sources and distribution terms remains open.
+Run `jadx_setup` again to add the notice file to an existing installation. A verified JAR is reused. The UI, CLI and MCP report the path and SHA-256. The file preserves the two release texts and all 54 detected dependency notices, including the 22 with no exact match in the merged JAR. For 55 artifacts, the filename scan found no notice files. See the source scan below for the follow-up. Distribution terms remain under review.
+
+### Исходники зависимостей и запуск плагинов
+
+[Ведомость Maven](DEX-JADX-SOURCES.json) связывает 79 артефактов с проверенными SHA-256 их POM. Для 58 артефактов издатель указал лицензии в собственном POM, для 21 ближайшее объявление найдено выше по цепочке. Проверены 22 родительских POM, включая общие. Файл уведомлений перечисляет исходные названия и ссылки вместе с координатами родителя, если объявление взято оттуда. Поля отражают метаданные издателей и не определяют условия использования автоматически.
+
+Для 55 зависимостей без обнаруженных уведомлений проверен вариант `-sources.jar` той же версии на Maven Central. Повторный запуск [скрипта](../packaging/audit-jadx-sources.py) подтвердил хеши 53 архивов. Для `antlr:antlr:2.7.7` и `com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava` получен HTTP 404. В исходниках поиск по имени не обнаружил отдельных уведомлений. В первых 8 КиБ 4 128 из 4 484 файлов Java, Kotlin и Scala в 43 архивах найдено слово copyright или SPDX-License-Identifier. Маркер сам по себе не даёт полного текста лицензии. У 10 архивов маркеров по этому критерию нет. Для дальнейшего разбора в ведомости сохранены URL, SHA-256, количества файлов и пример пути для каждого совпадения.
+
+```sh
+python -I packaging/audit-jadx-sources.py
+python -I packaging/jadx-notices.py
+python -I packaging/test-audit-dex.py
+cargo test --release --locked generated_method_behavior -- --ignored --nocapture
+```
+
+Первая команда читает Maven Central. Следующие две выполняются автономно. Последняя требует JDK 21, Android Build Tools 36.0.0 и директории с проверенными движками в `TRIM_TEST_ENGINE_HOME`. [PluginCheck](PluginCheck.java) проверяет реестр поставщиков при загрузке двух синтетических APK с четырьмя DEX. В двух сеансах активировано по десять плагинов с переключением java-input и java-convert. Суммарно инициализировались 11 плагинов из JAR. В обоих сеансах проверены ограничения ZIP и декомпиляция класса из каждого DEX. Тест не проверяет все входные форматы плагинов. На синтетическом корпусе прошли 26 примеров для каждого из трёх движков.
+
+### Source archives and plugin loading
+
+Run the four checks above with the pinned engine directory. The notice file now includes the declared license names and URLs for 79 artifacts. For 21 it identifies the parent POM supplying that metadata. Maven Central supplied 53 of the 55 requested source archives. Neither a source marker nor a POM declaration establishes complete notice coverage. The separate runtime test initialized all 11 providers over two sessions and decompiled a class from each of four generated DEX files. This checks registration and DEX loading only.
+
+### Изоляция параметров Java
+
+Для дочерних процессов движков сбрасываются `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `CLASSPATH` и переменные JADX, меняющие защиту XML, ZIP, строк и лимиты анализа. Папки настроек и кэша назначаются внутри временного каталога. Системные настройки Java на компьютере сохраняются. Такой запуск не обеспечивает полной изоляции процесса.
+
+На Windows x64 SHA-256 лабораторной сборки `5974f15df28ad381d7d55459152dc85ac8aef09e08a4a31f8ae5e7426298f6ff`. Контрольный вызов `java -version` с `JDK_JAVA_OPTIONS=-XtrimLabInvalidOption` завершился с кодом 1. В окружении тестового процесса три переменные параметров JVM получили этот же аргумент, CLASSPATH указывал на несуществующий путь. На одноразовом Api36 с двумя профилями для com.android.egg владельца прошёл `node docs/mcp-lab.cjs --engines-only`, включая восемь вызовов dex_compare с проверками перегрузок, абстрактного метода, конструктора и кэша. В отдельном запуске CLI получены dex_methods и dex_compare для RemoteActionCompatParcelizer.read с cacheHit=false, текстом JADX и статусом parsed у CFR и Vineflower. Повторный вызов jadx_setup через CLI и MCP дал один файл уведомлений SHA-256 `6ed32d1f42df18496646cccc0de4db040a55af91a7ed9b61ed80f39bdccbc8bd`.
+
+The application clears inherited JVM options and JADX overrides affecting safety checks and analysis limits for its Java children. The API 36 emulator test passed with deliberately invalid host JVM flags in the test process. A separate CLI comparison ran without a cache hit. This isolation does not sandbox Java.

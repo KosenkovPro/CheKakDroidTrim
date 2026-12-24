@@ -21,12 +21,35 @@ def jar(entries):
 
 
 class AuditTest(unittest.TestCase):
+    def test_jadx_parent_declarations_are_distinct_from_direct_metadata(self):
+        resolve = runpy.run_path(str(Path(__file__).with_name("audit-jadx-sources.py")))["declaration"]
+        row = dict(coordinate="a", directLicenses=[], parent="b")
+        parent = dict(directLicenses=[], parent="c")
+        top = dict(directLicenses=[{"name": "MIT"}])
+        chain = {"b": parent, "c": top}
+        self.assertEqual(resolve(row, chain), ("c", top["directLicenses"]))
+        self.assertEqual(resolve(dict(row, **top), chain), ("a", top["directLicenses"]))
+        for bad in (dict(directLicenses=[]), parent):
+            with self.assertRaises(ValueError):
+                resolve(row, dict(chain, c=bad))
+
+    def test_jadx_source_markers_do_not_count_as_notice_texts(self):
+        scan = runpy.run_path(str(Path(__file__).with_name("audit-jadx-sources.py")))["source_info"]
+        data = jar({"a.java": b"/* Copyright */", "b.kt": b"// SPDX-License-Identifier: MIT",
+                    "c.scala": b"class C", "a.class": b"copyright", "META-INF/NOTICE": b"abc"})
+        summary = scan(data)
+        self.assertEqual(summary["sourceFiles"], 3)
+        self.assertEqual(summary["markedFiles"], 2)
+        self.assertEqual(summary["notices"], {"META-INF/NOTICE": sha256(b"abc").hexdigest()})
+
     def test_jadx_notices_match_every_original_digest(self):
         notices = runpy.run_path(str(Path(__file__).with_name("jadx-notices.py")))
         data = notices["OUT"].read_bytes()
         notices["check"](data)
         self.assertEqual(sum(map(len, notices["index"]().values())), 56)
-        for malformed in (data[:-1], data + b"x", data[:-3] + b"??\n"):
+        self.assertIn(b"Declared by parent POM ch.qos.logback:logback-parent:1.6.7", data)
+        for malformed in (data[:-1], data + b"x", data[:-3] + b"??\n",
+                          data.replace(b"Apache License", b"Apache LicensX", 1)):
             with self.assertRaises(ValueError):
                 notices["check"](malformed)
 

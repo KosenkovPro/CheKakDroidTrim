@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
+import runpy
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -26,6 +27,26 @@ def index():
     return groups
 
 
+def declarations():
+    audit = runpy.run_path(str(Path(__file__).with_name("audit-jadx-sources.py")))
+    report = json.loads(audit["REPORT"].read_text(encoding="utf-8"))
+    rows = json.loads((ROOT / "docs/DEX-JADX.json").read_text(encoding="utf-8"))
+    lines = ["", "=== Maven license declarations",
+             "These are publisher metadata. Some full license texts are unavailable."]
+    for row, item in zip(rows["artifacts"], report["artifacts"], strict=True):
+        if (row["coordinate"] != item["coordinate"] or row["pomSha256"] != item["pomSha256"]
+                or row["licenses"] != item["directLicenses"]
+                or ("sources" in item) != (not row["notices"])):
+            raise ValueError("Mismatched Maven license inventory")
+        name, licenses = audit["declaration"](item, report["parents"])
+        lines.extend(["", row["coordinate"]])
+        if name != row["coordinate"]:
+            lines.append("Declared by parent POM " + name)
+        for license in licenses:
+            lines.append(license["name"] + "  " + license["url"])
+    return ("\n".join(lines) + "\n").encode()
+
+
 def heading(digest, entries):
     names = "\n".join(label for label, _ in entries)
     return f"\n=== {names}\nSHA-256 {digest}\nBytes ".encode()
@@ -44,8 +65,8 @@ def check(data):
             raise ValueError("Notice contents")
         if stream.read(1) != b"\n":
             raise ValueError("Notice delimiter")
-    if stream.read(1):
-        raise ValueError("Extra notice data")
+    if stream.read() != declarations():
+        raise ValueError("License declarations")
 
 
 def build(archive, export):
@@ -60,6 +81,7 @@ def build(archive, export):
                 if sha256(text).hexdigest() != digest:
                     raise ValueError(path)
             result.extend(heading(digest, entries) + f"{len(text)}\n".encode() + text + b"\n")
+    result.extend(declarations())
     check(result)
     OUT.write_bytes(result)
 
