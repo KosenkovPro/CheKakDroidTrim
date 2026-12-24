@@ -15,7 +15,11 @@ async function exercise() {
   );
   const version = require("../tauri.conf.json").version;
   const id = process.env.TRIM_COVERAGE_ID || "store.chekak.droidtrim.lab";
-  assert.match(id, /^store\.chekak\.droidtrim\.(lab|coveragetest\d+|archivetest\d+)$/);
+  assert.match(id, /^store\.chekak\.droidtrim\.(lab|coveragetest\d+|archivetest\d+|kittest\d+)$/);
+  if (id.includes(".kittest")) {
+    assert.equal(dirname(exe), resolve("target/coverage", id));
+    assert(require("node:fs").readFileSync(exe).includes(Buffer.from(id)));
+  }
   const ready = process.argv.includes("--ready");
   const count = process.argv.includes("--exhaust") ? 3 : process.argv.includes("--twice") ? 2 : 1;
   const triggers = ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);

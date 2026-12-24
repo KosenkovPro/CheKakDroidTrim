@@ -39,6 +39,8 @@ enum Bridge {
 static BRIDGE: std::sync::OnceLock<Bridge> = std::sync::OnceLock::new();
 
 // Diagnostics must never include client payloads, paths or Android identifiers.
+// Opt-in repeat diagnostics allow four extra sync events without unbounded stderr writes.
+static EXTRA_SYNCS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static TRACE_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Milestone {
@@ -68,7 +70,13 @@ pub(super) fn milestone(point: Milestone) {
     static SEEN: AtomicU32 = AtomicU32::new(0);
     if let Some(start) = TRACE_START.get() {
         let bit = 1 << point as u32;
-        if SEEN.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+        let first = SEEN.fetch_or(bit, Ordering::Relaxed) & bit == 0;
+        if first
+            || matches!(point, Milestone::Synced)
+                && EXTRA_SYNCS
+                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+                    .is_ok()
+        {
             let _ = writeln!(
                 io::stderr().lock(),
                 "trim-bridge {point:?} {}ms",
@@ -79,7 +87,11 @@ pub(super) fn milestone(point: Milestone) {
 }
 
 fn begin_monitoring() {
-    if std::env::var("TRIM_BRIDGE_TRACE").as_deref() == Ok("1") {
+    let mode = std::env::var("TRIM_BRIDGE_TRACE");
+    if matches!(mode.as_deref(), Ok("1" | "repeat")) {
+        if mode.as_deref() == Ok("repeat") {
+            EXTRA_SYNCS.store(4, std::sync::atomic::Ordering::Relaxed);
+        }
         let _ = TRACE_START.set(std::time::Instant::now());
         milestone(Milestone::Configured);
     }
@@ -647,6 +659,9 @@ fn bridge_deadline() {
     if std::env::var_os("TRIM_BRIDGE_TIMEOUT_CHILD").is_some() {
         begin_monitoring();
         milestone(Milestone::Configured);
+        for _ in 0..10 {
+            milestone(Milestone::Synced);
+        }
         monitor_startup(&BRIDGE, Duration::from_millis(5))
             .join()
             .unwrap();
@@ -656,19 +671,22 @@ fn bridge_deadline() {
     ACTIVE.set(Bridge::Ready).unwrap();
     monitor_startup(&ACTIVE, Duration::ZERO).join().unwrap();
     assert_eq!(ACTIVE.get(), Some(&Bridge::Ready));
-    let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "mcp::bridge_deadline", "--nocapture"])
-        .env("TRIM_BRIDGE_TIMEOUT_CHILD", "1")
-        .env("TRIM_BRIDGE_TRACE", "1")
-        .env_remove("LLVM_PROFILE_FILE")
-        .current_dir(tempfile::tempdir().unwrap().path())
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(4));
-    let trace = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(trace.matches("trim-bridge Configured ").count(), 1);
-    assert_eq!(trace.matches("trim-bridge Expired ").count(), 1);
-    assert!(String::from_utf8_lossy(&out.stderr).contains("before request dispatch"));
+    for (mode, count) in [("1", 1), ("repeat", 5)] {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "mcp::bridge_deadline", "--nocapture"])
+            .env("TRIM_BRIDGE_TIMEOUT_CHILD", "1")
+            .env("TRIM_BRIDGE_TRACE", mode)
+            .env_remove("LLVM_PROFILE_FILE")
+            .current_dir(tempfile::tempdir().unwrap().path())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(4));
+        let trace = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(trace.matches("trim-bridge Configured ").count(), 1);
+        assert_eq!(trace.matches("trim-bridge Expired ").count(), 1);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("before request dispatch"));
+        assert_eq!(trace.matches("trim-bridge Synced ").count(), count);
+    }
 }
 
 #[test]

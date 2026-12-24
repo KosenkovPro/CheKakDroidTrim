@@ -13,7 +13,7 @@ def main():
     synced = threading.Event()
     with subprocess.Popen(
         [exe, "--mcp", "--access", "inspect", "--allow-tools", "packages,status"],
-        env={**os.environ, "TRIM_BRIDGE_TRACE": "1"},
+        env={**os.environ, "TRIM_BRIDGE_TRACE": "repeat" if "--repeat" in sys.argv else "1"},
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     ) as server:
         def watch():
@@ -69,30 +69,39 @@ def main():
                 assert server.wait(timeout=12) == 3
                 print("PASS EOF with unread output, exit code 3")
                 return
-            ping = "--ping" in sys.argv
-            if ping:
-                send("ping", {}, id=4)
-            send("tools/call", dict(name="status", arguments={}), id=3)
-            responsive = synced.wait(5)
-            if "--disconnect" in sys.argv:
-                server.stdout.close()
-                code = server.wait(timeout=10)
-                assert responsive and code == 3, (responsive, code)
-                print("PASS closed pipe during large reply, exit code", code)
-                return
-            page = first + server.stdout.readline()
-            assert len(page) > 16384, len(page)
-            if ping:
-                assert json.loads(server.stdout.readline()) == dict(jsonrpc="2.0", id=4, result={})
-            for expected, line in [(2, page), (3, server.stdout.readline())]:
-                reply = json.loads(line)
-                assert reply["id"] == expected and not reply["result"]["isError"]
-            status = json.loads(reply["result"]["content"][0]["text"])
-            assert status["serial"] == "emulator-5584" and status["policy"] == "read"
+            cycles = 5 if "--repeat" in sys.argv else 1
+            for cycle in range(cycles):
+                request = 2 + cycle * 3
+                if cycle:
+                    synced.clear()
+                    send("tools/call", dict(name="packages", arguments=dict(limit=500)), id=request)
+                    first = server.stdout.read(1)
+                    assert first == b"{"
+                ping = "--ping" in sys.argv or cycles > 1
+                if ping:
+                    send("ping", {}, id=request + 2)
+                send("tools/call", dict(name="status", arguments={}), id=request + 1)
+                responsive = synced.wait(5)
+                if "--disconnect" in sys.argv:
+                    server.stdout.close()
+                    code = server.wait(timeout=10)
+                    assert responsive and code == 3, (responsive, code)
+                    print("PASS closed pipe during large reply, exit code", code)
+                    return
+                page = first + server.stdout.readline()
+                assert len(page) > 16384, len(page)
+                if ping:
+                    assert json.loads(server.stdout.readline()) == dict(jsonrpc="2.0", id=request + 2, result={})
+                for expected, line in [(request, page), (request + 1, server.stdout.readline())]:
+                    reply = json.loads(line)
+                    assert reply["id"] == expected and not reply["result"]["isError"]
+                status = json.loads(reply["result"]["content"][0]["text"])
+                assert status["serial"] == "emulator-5584" and status["policy"] == "read"
+                assert not status["busy"] and not status["stale"]
+                print("Page bytes", len(page), "status processed before drain", responsive)
+                assert responsive, f"WebView stalled on cycle {cycle + 1}"
             server.stdin.close()
             assert server.wait(timeout=10) == 0
-            print("Page bytes", len(page), "status processed before drain", responsive)
-            assert responsive, "Status failed to reach Synced while the client paused stdout"
         finally:
             timeout.cancel()
             if server.poll() is None:
