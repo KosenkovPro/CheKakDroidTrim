@@ -47,9 +47,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 libgtk-3-dev rpm libarchive-tools
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
+          toolchain: '1.101.0'
           targets: ${{ matrix.target }}
+      - name: Record compiler, target and source timestamp
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc -vV
+          cargo -V
+          rustc -V | grep -F 'rustc 1.101.0 (4fe83d837 '
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
       - name: Check production line coverage of trim-core
         if: matrix.target == 'x86_64-pc-windows-msvc'
@@ -138,7 +147,7 @@ jobs:
           mkdir "$RUNNER_TEMP/trim-dmg-tools"
           install -m 755 packaging/macos/retry_detach.py "$RUNNER_TEMP/trim-dmg-tools/hdiutil"
           echo "$RUNNER_TEMP/trim-dmg-tools" >> "$GITHUB_PATH"
-      - run: npx --yes @tauri-apps/cli@2 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - run: npx --yes @tauri-apps/cli@2.13.1 build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
       - name: Assemble Windows packages and verify embedded files
         if: runner.os == 'Windows'
         shell: pwsh
