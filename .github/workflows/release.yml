@@ -201,7 +201,7 @@ jobs:
           set -eu
           mkdir dist
           root="target/$TARGET/release/bundle"
-          base=dist/CheKakDroidTrim_1.6.1
+          base=dist/CheKakDroidTrim_1.7.0
           case "$TARGET" in
             x86_64-unknown-linux-gnu)
               python3 -I packaging/linux/deb-epoch.py "$root"/deb/*.deb "${base}_amd64.deb"
@@ -278,7 +278,7 @@ jobs:
           set -eu
           sudo apt-get install -y ./dist/*.deb
           name=$(dpkg-deb -f dist/*.deb Package)
-          test "$(dpkg-query -W -f='${Version}' "$name")" = 1.6.1
+          test "$(dpkg-query -W -f='${Version}' "$name")" = 1.7.0
           test -x "$(dpkg -L "$name" | grep '^/usr/bin/.' | head -1)"
           chmod +x dist/*.AppImage
           dist/*.AppImage --appimage-extract >/dev/null
@@ -385,7 +385,7 @@ jobs:
           sha256sum CheKakDroidTrim_* >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: verify-distributions
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.6.1')
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.7.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -408,8 +408,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(jq -r .version tauri.conf.json)" = 1.6.1
+          test "$(jq -r .version tauri.conf.json)" = 1.7.0
           cd dist
           sha256sum CheKakDroidTrim_* > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release create v1.6.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 1.6.1" --notes-file ../docs/RELEASE.md --latest ./*
+          gh release create v1.7.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 1.7.0" --notes-file ../docs/RELEASE.md --latest ./*

@@ -1,10 +1,10 @@
-# CheKakDroidTrim 1.6.1
+# CheKakDroidTrim 1.7.0
 
-In development builds, `--mcp` starts the window and its 60-second startup timer on the first permitted tool call or task request. Initialization, ping, tool discovery, resources, prompts and access denials run without a WebView or Android access. Use `--access reference` to keep the entire session desktop-free.
+In 1.7.0, `--mcp` starts the window and its 60-second startup timer on the first permitted tool call or task request. Initialization, ping, tool discovery, resources, prompts and access denials run without a WebView or Android access. Use `--access reference` to keep the entire session desktop-free.
 
 A desktop manager for Android system packages using ADB without root. Get a [release](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) for Windows x64 or ARM64, Linux x64 or ARM64, or macOS Intel or Apple Silicon. On Windows the portable executable still uses the local application data directory. Windows requires WebView2.
 
-In development builds, status timeout -32001 includes `error.data.lastStage`. Dispatched means no receipt was confirmed, Received means the page accepted the request, and Synced means it passed initial synchronization. On Windows, loss of WebView2 closes the app's own file picker before shutdown waits for pending operations. Commands already sent to Android are never replayed.
+In 1.7.0, status timeout -32001 includes `error.data.lastStage`. Dispatched means no receipt was confirmed, Received means the page accepted the request, and Synced means it passed initial synchronization. On Windows, loss of WebView2 closes the app's own file picker before shutdown waits for pending operations. Commands already sent to Android are never replayed.
 
 After local approval, reboot waits 12 seconds for Android to save package settings. You can cancel during the wait. The app rechecks the device, profiles and access mode before sending the command. Cancelling after dispatch only stops monitoring.
 
@@ -32,7 +32,7 @@ For package changes, call `preview` first. Review the commands, profile IDs and 
 
 Windows publisher signing and Apple notarization are unavailable. Verify SHA256SUMS.txt. The built-in installer requires GitHub CLI on PATH to verify the public release workflow attestation. You can install releases manually. AppImage updates are manual. Test coverage is documented in [testing notes](TESTING.md).
 
-## Highlights in 1.6
+## Highlights in 1.7
 
 82 MCP tools, 23 task-enabled operations, dependency maps, impact previews, emergency recovery kits, encrypted versioned APK backups, reversible privacy controls, performance comparisons and DEX method views. On Windows, the app can rebuild a failed WebView2 window up to twice before it accepts commands. For other tools and tasks routed through the WebView, the app waits up to 30 seconds for receipt. Unaccepted calls expire with WebView delivery timeout (-32001, CLI exit 5) and cannot start later. Accepted work and confirmation dialogs have no delivery deadline. For status alone, the desktop bridge returns JSON-RPC error -32001 after 30 seconds without a response. CLI status exits with code 5 on that timeout. Late replies are discarded. A device change is never replayed automatically.
 
@@ -367,7 +367,7 @@ Use a separate process configuration for each client. Open Center → MCP client
 
 Development builds use the same writer for protocol replies, including ping. After stdin closes, the server waits up to five seconds to drain queued responses. A stalled shutdown returns code 3.
 
-In 1.6.1 a dedicated thread writes WebView replies. Keep reading stdout while requests are in flight. The window can still process status during a temporary pause, but the client must resume reading to receive replies. A full queue (64 waiting replies) or a failed write requests cancellation and session exit with code 3. Check state and history before retrying a change.
+Since 1.6.1 a dedicated thread writes WebView replies. Keep reading stdout while requests are in flight. The window can still process status during a temporary pause, but the client must resume reading to receive replies. A full queue (64 waiting replies) or a failed write requests cancellation and session exit with code 3. Check state and history before retrying a change.
 
 Check tools/list for effective schemas and `_meta["store.chekak/access"]`. The bundled registry documents all tools. These process controls do not isolate devices or redact tool responses. A client with independent OS process execution can start a different process.
 
@@ -399,7 +399,7 @@ Development builds include `release.commit` in the confirmation digest. The publ
 
 Use the MCP tool `update` with `{"target":"check","channel":"rollback"}` or run the same request with `--call update`. Channels are `stable`, `preview` and `rollback`. A null `release` means there is no candidate. Inspect the file name, version and SHA-256. To proceed, send `target=install` with the same channel and the exact `release.digest` as `expectedDigest`. Local confirmation is required. The plan is checked again against GitHub before downloading. The public attestation bundle is verified by gh against this repository and its release workflow. The app checks the bytes again before opening the installer. A successful response reports `installerLaunched`. Confirm the actual installed version after restarting. Installation does not restore data or change packages on Android.
 
-## Windows packaging in the development branch
+## Windows packaging in 1.7.0
 
 Build NSIS and MSI with `cargo tauri build --bundles nsis,msi --ci -- --locked`. Run `pwsh -NoProfile -File packaging/windows/build.ps1` from the repository root with Windows SDK MakeAppx, Python 3 and Node.js available. For a native ARM64 build pass `-Architecture arm64`. The output under `target/windows-dist` includes the portable executable, NSIS, English and Russian MSI installers and an unsigned MSIX. The MSIX needs a trusted publisher signature before normal deployment and requires WebView2. Its manifest declares full trust for the desktop process and the CheKakDroidTrim.exe execution alias. The publisher identity is provisional. No publisher signature or Store approval is implied.
 
@@ -472,7 +472,7 @@ Open the sources under a Knowledge result, or request `knowledge` with `detailed
 
 Reboot, access elevation and APK backup bind the confirmation to the selected device, build, SDK and foreground profile serial. APK backup also binds the destination profile and rechecks its serial, the build fingerprint and the foreground user after copying the files. Sync again after an identity change. Revoking write access remains available offline.
 
-In development builds, `verify_apk` and `install_apk` return `targetUser` and `otherProfiles`. Other profile IDs map to Enabled, Disabled or Uninstalled. For example, `{"10":"Disabled"}` means the app is installed but disabled in profile 10. An empty object means there are no other profiles. A null value means the roster or inventory is incomplete and installation is blocked. Review the list in the confirmation window. APK code is shared across profiles. Changes to the roster, profile serials or package state in other profiles invalidate approval before installation. If verification fails after installation, check each profile before taking further action. The app does not retry the install.
+In 1.7.0, `verify_apk` and `install_apk` return `targetUser` and `otherProfiles`. Other profile IDs map to Enabled, Disabled or Uninstalled. For example, `{"10":"Disabled"}` means the app is installed but disabled in profile 10. An empty object means there are no other profiles. A null value means the roster or inventory is incomplete and installation is blocked. Review the list in the confirmation window. APK code is shared across profiles. Changes to the roster, profile serials or package state in other profiles invalidate approval before installation. If verification fails after installation, check each profile before taking further action. The app does not retry the install.
 
 After installation, `installedState` reports the package state in the target profile. `enabledSetting` is the Android setting (0 default, 1 explicitly enabled, 2 disabled, 3 disabled by user, 4 disabled until used). `stopped` reports the Android flag and does not indicate whether a process is running. Unavailable settings or flags return null. CheKakDroidTrim does not launch the installed app.
 

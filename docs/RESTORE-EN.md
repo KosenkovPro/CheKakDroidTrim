@@ -1,6 +1,6 @@
 # Restore package states and undo batches
 
-These instructions describe the development branch. Check `tools/list` for your build and access level. Version 1.6.1 predates the new `expectedDigest` fields on `snapshot` and `rollback`.
+These instructions describe version 1.7.0. Check `tools/list` for your build and access level. Version 1.6.1 predates the new `expectedDigest` fields on `snapshot` and `rollback`.
 
 ## Restore a snapshot
 
