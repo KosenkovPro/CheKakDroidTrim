@@ -24,6 +24,12 @@ def check(command):
     names = [tool["name"] for tool in registry]
     assert len(names) == len(set(names)) == 82
     assert cli("--permissions")["tools"] == names
+    # Keep inspect under the same bounded subprocess checks as the other modes.
+    inspect = cli("--permissions", "--access", "inspect")
+    assert inspect["mode"] == "inspect" and not inspect["allowList"]
+    assert len(inspect["tools"]) == len(set(inspect["tools"])) == 49
+    assert set(inspect["tools"]) <= set(names)
+    print("PASS inspect CLI permissions, 49 tools")
     limited = cli("--permissions", "--access", "inspect", "--allow-tools", "status")
     assert limited == {"mode": "inspect", "allowList": True, "tools": ["status"]}
     # Exercise normal MCP too. No display, Android session or WebView required.

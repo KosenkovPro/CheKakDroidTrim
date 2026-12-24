@@ -211,6 +211,7 @@ jobs:
           for asset in dist/*; do test -s "$asset"; done
       - name: Install and remove both MSI languages on disposable Windows runner
         if: runner.os == 'Windows'
+        timeout-minutes: 16
         shell: pwsh
         run: |
           $packages = @(Get-ChildItem dist/*.msi)
@@ -219,17 +220,18 @@ jobs:
           if (Test-Path -LiteralPath $exe) { throw 'Expected a clean runner' }
           function Invoke-TrimMsi($operation, $package) {
             $argsLine = "$operation `"$($package.FullName)`" /qn /norestart"
+            Write-Output "MSI $operation $($package.Name)"
             $process = Start-Process msiexec.exe -ArgumentList $argsLine -WindowStyle Hidden -PassThru
             if (!$process.WaitForExit(180000) -or $process.ExitCode -ne 0) { throw "Windows Installer failed for $operation $package" }
           }
           foreach ($package in $packages) {
             Invoke-TrimMsi /i $package
             try {
+              Write-Output "MSI payload $($package.Name)"
               node docs/check-nsis.cjs $exe (Get-ChildItem dist/*-portable.exe).FullName MSI
               if ($LASTEXITCODE) { throw 'Unexpected installed executable' }
-              $inventory = & $exe --permissions --access inspect | ConvertFrom-Json
-              if ($LASTEXITCODE -or $inventory.mode -ne 'inspect') { throw 'Installed CLI did not start' }
-              python -I packaging/check-reference.py $exe
+              Write-Output "MSI installed CLI and MCP $($package.Name)"
+              python -u -I packaging/check-reference.py $exe
               if ($LASTEXITCODE) { throw 'Installed MSI reference mode failed' }
             } finally {
               Invoke-TrimMsi /x $package
