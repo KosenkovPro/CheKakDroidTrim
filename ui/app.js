@@ -1002,6 +1002,7 @@ async function perform(
   preview = false,
   selection = undefined,
   identities = undefined,
+  checkPreview = undefined,
 ) {
   const context = planContext(goals.map((g) => g.user));
   let plans = await run("Preview", { goals, context }),
@@ -1037,6 +1038,11 @@ async function perform(
       (reason || p.Ok.join("\n"))
     );
   });
+  if (checkPreview) {
+    await checkPreview({context, plans, ok, policy: access(),
+      archive: !!opts().archive, expert: !!opts().expert});
+    if (stop) throw "cancelled";
+  }
   if (opts().archive && ok.some((x) => x.to === "Uninstalled"))
     notes.push(
       T(

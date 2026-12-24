@@ -1121,14 +1121,15 @@ function analysisPanel(data, raw) {
       detail
     );
   }
-  if (data?.mode === "restore_selected") {
+  if (data?.mode === "rollback" || data?.mode === "restore_selected") {
+    const batch = data.mode === "rollback";
     const ready =
       data.action === "preview" && !data.blocked && data.applicable?.length;
     return (
       "<h3>" +
-      T("Выборочный откат", "Selective restore") +
-      " · #" +
-      esc(data.profile) +
+      (batch
+        ? T("Откат партии", "Batch rollback") + " · " + esc(data.batch)
+        : T("Выборочный откат", "Selective restore") + " · #" + esc(data.profile)) +
       "</h3>" +
       "<pre>" +
       esc([...(data.notes || []), ...(data.summary || [])].join("\n")) +
@@ -1147,10 +1148,10 @@ function analysisPanel(data, raw) {
           " · " +
           data.counts.verified +
           " / " +
-          data.goals.length +
+          (batch ? data.summary.length : data.goals.length) +
           "</p>"
         : "") +
-      (ready
+      (ready && !batch
         ? btn(
             "x:restore_selected:apply",
             T("Восстановить по плану", "Restore as previewed"),

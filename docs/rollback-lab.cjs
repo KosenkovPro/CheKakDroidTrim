@@ -1,7 +1,7 @@
 // Dedicated Windows lab build, disposable Api36 with users 0 and 10 only.
 // The snapshot and history are synthetic. No policy changes or approvals.
 const { main, guard, serial } = require("./tasks-lab.cjs");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -113,6 +113,7 @@ async function run() {
           [user],
         );
         const plan = await call({ ...args, user });
+        assert.match(plan.digest, /^[0-9a-f]{64}$/);
         assert.deepEqual(plan.profiles, [user]);
         assert.equal(plan.summary.length, 1);
         assert.equal(plan.blocked, true);
@@ -123,12 +124,17 @@ async function run() {
           /Profile mismatch/,
         );
         assert.match(
-          await call({ ...args, user, action: "apply" }, "rollback", true),
+          await call({ ...args, user, action: "apply", expectedDigest: plan.digest }, "rollback", true),
           /заблокирована|targets blocked/,
         );
       }
       await call({ serial, user: 0 }, "profile");
       all = await call(args);
+      assert.notEqual(all.digest, scoped.digest);
+      assert.match(
+        await call({ ...args, action: "apply", expectedDigest: scoped.digest }, "rollback", true),
+        /План отката изменился|Rollback plan changed/,
+      );
       assert.deepEqual(
         [...all.profiles].sort((a, b) => a - b),
         users,
@@ -148,13 +154,35 @@ async function run() {
       [
         "--call",
         "rollback",
-        JSON.stringify(input),
+        JSON.stringify({ ...input, expectedDigest: expected.digest }),
         "--allow-tools",
         "rollback",
       ],
       { encoding: "utf8", timeout: 90000 },
     );
     assert.deepEqual(JSON.parse(output), expected);
+  }
+  const rejectStale = (expectedDigest) => {
+    guard();
+    const result = spawnSync(
+      exe,
+      ["--call", "rollback", JSON.stringify({ ...args, expectedDigest }),
+        "--allow-tools", "rollback"],
+      { encoding: "utf8", timeout: 90000 },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(JSON.parse(result.stdout), /План отката изменился|Rollback plan changed/);
+  };
+  rejectStale(scoped.digest);
+  const snapshot = path.join(backups, point);
+  const original = fs.readFileSync(snapshot);
+  const changed = JSON.parse(original);
+  changed.props["ro.build.fingerprint"] += "-changed";
+  try {
+    fs.writeFileSync(snapshot, JSON.stringify(changed));
+    rejectStale(all.digest);
+  } finally {
+    fs.writeFileSync(snapshot, original);
   }
   assert.deepEqual(inventory(), before);
   console.log(

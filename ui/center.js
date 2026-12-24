@@ -1010,7 +1010,10 @@ async function extra(name, a = {}) {
       if (a.user !== undefined && (!Number.isInteger(a.user) || a.user !== profile))
         throw "Profile mismatch";
       const list = await batches(a.user);
-      if (a.action === "list") return list;
+      if (a.action === "list") {
+        if (a.expectedDigest !== undefined) throw "Preview or apply required";
+        return list;
+      }
       const b = a.batch ? list.find((x) => x.batch === a.batch) : list[0];
       if (!b) throw "Batch missing";
       await sync();
@@ -1047,9 +1050,24 @@ async function extra(name, a = {}) {
         profiles.push({ request, digest: plan.digest });
         goals.push(...plan.goals);
       }
-      const result = await perform(goals, notes, a.action !== "apply", { profiles }, identities);
+      let digest;
+      const checkPreview = async (execution) => {
+        digest = await file("rollbackDigest", JSON.stringify([
+          "rollback-v1", a.user ?? null, b.batch, b.snapshot,
+          b.verified.map((g) => [g.user, g.package, g.from, g.to]),
+          profiles.map((p) => [p.request.user, p.digest, identities.get(p.request.user)]),
+          execution,
+        ]));
+        if (a.expectedDigest !== undefined && a.expectedDigest !== digest)
+          throw T(
+            "План отката изменился. Повторите просмотр.",
+            "Rollback plan changed. Preview again.",
+          );
+      };
+      const result = await perform(goals, notes, a.action !== "apply", { profiles }, identities, checkPreview);
       if (!result) throw "cancelled";
-      return { ...result, batch: b.batch, snapshot: b.snapshot, profiles: [...grouped.keys()] };
+      return { ...result, mode: name, action: a.action, digest, batch: b.batch,
+        allProfiles: a.user === undefined, snapshot: b.snapshot, profiles: [...grouped.keys()] };
     }
     case "presets": {
       let key = "presets:" + JSON.stringify([serial, profile]),
@@ -1100,8 +1118,7 @@ async function extra(name, a = {}) {
     }
   }
 }
-function resultView() {
-  let data = JSON.parse(report);
+function resultView(data = JSON.parse(report)) {
   if (data?.mode === "knowledge") return knowledgePanel(data);
   if (data?.mode === "knowledge_update") return catalogPanel(data);
   if (data?.mode === "clientAccess") return clientAccessPanel(data);
@@ -1145,14 +1162,16 @@ function resultView() {
   );
 }
 function center(card) {
+  const data = report && JSON.parse(report);
+  const rollback = data?.mode === "rollback" && data.action === "preview" ? data : null;
   const b = (id, label, style = "outline") =>
     btn("x:" + id, label, style, "", busy);
-  const input = (key, label, type = "text") =>
+  const input = (key, label, type = "text", value = "") =>
     '<input type="' +
     type +
     '" id="z' +
     key +
-    '" placeholder="' +
+    '" value="' + esc(value) + '" placeholder="' +
     esc(label) +
     '" aria-label="' +
     esc(label) +
@@ -1319,7 +1338,7 @@ function center(card) {
     (report
       ? card(
           T("Результат", "Result"),
-          '<div id="centerReport">' + resultView() + "</div>" +
+          '<div id="centerReport">' + resultView(data) + "</div>" +
             b("close", T("Закрыть", "Close")),
         )
       : "") +
@@ -1337,9 +1356,9 @@ function center(card) {
             T("Аварийный возврат выделенных", "Emergency restore selection"),
             "warn",
           ),
-          box("zrollbackAll", T("Откат по всем профилям партии", "Undo across all batch profiles"), false),
+          box("zrollbackAll", T("Откат по всем профилям партии", "Undo across all batch profiles"), rollback?.allProfiles),
           b("rollback:list", T("Список партий", "Batches")),
-          input("batch", T("ID или последняя", "ID or latest")),
+          input("batch", T("ID или последняя", "ID or latest"), "text", rollback?.batch),
           b("rollback:preview", T("План", "Preview")),
           b("rollback:apply", T("Отменить партию", "Undo batch"), "warn"),
         ) +
@@ -1760,7 +1779,6 @@ async function centerAction(k) {
         if (field(k)) a[k] = +field(k);
     }
   }
-  let previewBatch;
   await task(async () => {
     if (name === "privacy_profile") {
       const prev = JSON.parse(report);
@@ -1787,6 +1805,13 @@ async function centerAction(k) {
       if (prev.mode !== "privacy_profile" || prev.profile !== a.user)
         throw "Privacy profile required";
       a.package = prev.package;
+    }
+    if (name === "rollback" && action === "apply") {
+      const prev = report && JSON.parse(report);
+      if (prev?.mode !== name || prev.action !== "preview" || prev.blocked ||
+          !prev.applicable?.length || !prev.digest || prev.batch !== a.batch)
+        throw T("Сначала просмотрите план отката партии.", "Preview the batch rollback first.");
+      a.expectedDigest = prev.digest;
     }
     if (name === "restore_selected") {
       if (action === "sources") {
@@ -1842,7 +1867,6 @@ async function centerAction(k) {
       }
     }
     const v = await trackedAnalysis(name, () => extra(name, a));
-    if (name === "rollback" && action === "preview") previewBatch = v.batch;
     if (name === "metadata") {
       toast(v.metadata?.error || v.metadata?.label || v.package);
       return;
@@ -1857,10 +1881,6 @@ async function centerAction(k) {
       "";
     tab = 5;
   });
-  if (previewBatch && $("#zbatch")) {
-    $("#zbatch").value = previewBatch;
-    $("#zrollbackAll").checked = a.user === undefined;
-  }
 }
 
 async function exploreAction(action, arg) {

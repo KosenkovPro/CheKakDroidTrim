@@ -71,6 +71,25 @@ module.exports = async function rollback(page) {
     assert.match(report[3].output, /targets blocked/);
     assert.deepEqual(report.slice(4), [false, false]);
   }
+  const bindings = await page.evaluate(async () => {
+    const saved = window.batchRows;
+    const archive = opts().archive;
+    try {
+      window.batchRows = saved.filter((row) => row.entry.goal?.user !== 11);
+      const args = {serial:"TEST-A", batch:"42", action:"preview"};
+      const single = await mcpTool("rollback", {...args, user:10});
+      const full = await mcpTool("rollback", args);
+      opts().archive = !archive;
+      const changed = await mcpTool("rollback", args);
+      return [single, full, changed];
+    } finally {
+      opts().archive = archive;
+      window.batchRows = saved;
+    }
+  });
+  assert.equal(bindings[0].applicable.length, 1);
+  assert.deepEqual(bindings[0].applicable, bindings[1].applicable);
+  assert.equal(new Set(bindings.map((plan) => plan.digest)).size, 3);
   const preview = async (all) => {
     await page.locator("#zrollbackAll").setChecked(all);
     await page.click('[data-do="x:rollback:preview"]');
@@ -88,7 +107,27 @@ module.exports = async function rollback(page) {
     );
   };
   await preview(false);
+  const scopedDigest = await page.evaluate(() => JSON.parse(report).digest);
+  assert.match(scopedDigest, /^[a-f0-9]{64}$/);
+  await page.locator("#zrollbackAll").setChecked(true);
+  await page.evaluate(() => { window.auditCalls = []; });
+  await page.click('[data-do="x:rollback:apply"]');
+  await page.waitForFunction(() => !busy && document.body.innerText.includes("Rollback plan changed"));
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  assert(!(await page.evaluate(() => window.auditCalls)).includes("Apply"));
   await preview(true);
+  const allDigest = await page.evaluate(() => JSON.parse(report).digest);
+  assert.notEqual(allDigest, scopedDigest);
+  const mismatch = await page.evaluate(async (expectedDigest) => {
+    await window.clientRequest({
+      payload: {id: 710, name:"rollback", args: {
+        serial:"TEST-A", batch:"42", action:"apply", user:10, expectedDigest,
+      }},
+    });
+    return window.lastReply;
+  }, allDigest);
+  assert.equal(mismatch.failed, true);
+  assert.match(mismatch.output, /Rollback plan changed/);
   await page.evaluate(() => {
     window.auditCalls = [];
   });
@@ -99,13 +138,13 @@ module.exports = async function rollback(page) {
   await page.waitForFunction(() => !busy);
   assert(!(await page.evaluate(() => window.auditCalls)).includes("Apply"));
   for (const all of [false, true]) {
-    await page.evaluate((all) => {
-      const args = { serial: "TEST-A", batch: "42", action: "apply" };
+    await page.evaluate(({all, expectedDigest}) => {
+      const args = { serial: "TEST-A", batch: "42", action: "apply", expectedDigest };
       if (!all) args.user = 10;
       window.remote = window.clientRequest({
         payload: { id: 703, name: "rollback", args },
       });
-    }, all);
+    }, {all, expectedDigest: all ? allDigest : scopedDigest});
     await page.waitForSelector("dialog[open]");
     const text = await page.innerText("dialog");
     assert(text.includes("#10 · org.example.app0002"));

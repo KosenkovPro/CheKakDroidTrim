@@ -284,6 +284,10 @@ const { chromium } = require("playwright-core"),
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
             if (cmd === "files" && a.op === "batches") return window.batchRows || [];
+            if (cmd === "files" && a.op === "rollbackDigest") {
+              const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a.value));
+              return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, "0")).join("");
+            }
             if (cmd === "files" && a.op === "history") return [];
             if (cmd === "run" && a.job.kind === "Reactivations") {
               if (

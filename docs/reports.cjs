@@ -134,6 +134,15 @@ module.exports = async function reports(page) {
       },
       { mode: "restore_sources", snapshots: [title], batches: [child] },
       {
+        mode: "rollback",
+        batch: "42",
+        action: "preview",
+        notes: [title],
+        summary: [title, child],
+        applicable: ids,
+        allProfiles: true,
+      },
+      {
         mode: "restore_selected",
         profile: 10,
         action: "preview",
@@ -789,7 +798,7 @@ module.exports = async function reports(page) {
   }
   await cdp.detach();
   assert.equal(axChecks, 22);
-  assert.equal(count, 52);
+  assert.equal(count, 53);
   console.log("PASS", axChecks, "Edge accessibility tree checks");
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate((saved) => {

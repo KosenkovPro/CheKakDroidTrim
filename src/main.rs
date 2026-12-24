@@ -346,6 +346,7 @@ fn file_action(
         }
         "logs" | "backups" => open::that(dir.join(op)).map_err(err)?,
         "batches" => return Ok(json!(selection::history(&dir, &value))),
+        "rollbackDigest" => return Ok(json!(hash(value.as_bytes()))),
         "history" => {
             return Ok(json!(
                 fs::read_to_string(dir.join("logs/history.jsonl"))

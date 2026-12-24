@@ -739,7 +739,7 @@
   },
   {
     "name": "rollback",
-    "description": "List, preview or revert verified changes. Set user to restrict to the active profile. Omitting user includes all profiles in the batch. Omit batch for the latest matching batch. Apply requires serial and local confirmation.",
+    "description": "List, preview or revert verified changes. Set user to restrict to the active profile. Omitting user includes all profiles in the batch. Omit batch for the latest matching batch. Apply requires serial and local confirmation. Pass the preview digest as expectedDigest to reject a changed plan.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -759,6 +759,10 @@
         },
         "batch": {
           "type": "string"
+        },
+        "expectedDigest": {
+          "type": "string",
+          "description": "Digest returned by rollback preview. Binds the batch, profile scope, device context and restore plans."
         }
       },
       "required": [
