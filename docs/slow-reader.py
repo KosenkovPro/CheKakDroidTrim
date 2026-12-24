@@ -44,7 +44,9 @@ def main():
                 assert server.wait(timeout=10) == 0
                 print("PASS 32 ordered pings at EOF")
                 return
-            send("tools/call", dict(name="packages", arguments=dict(limit=500)), id=2)
+            # Clear saved UI filters so the response actually fills the pipe.
+            page_args = dict(limit=500, query="", category="", risk="", state="")
+            send("tools/call", dict(name="packages", arguments=page_args), id=2)
             first = server.stdout.read(1)
             assert first == b"{"
             if "--full-eof" in sys.argv:
@@ -74,7 +76,7 @@ def main():
                 request = 2 + cycle * 3
                 if cycle:
                     synced.clear()
-                    send("tools/call", dict(name="packages", arguments=dict(limit=500)), id=request)
+                    send("tools/call", dict(name="packages", arguments=page_args), id=request)
                     first = server.stdout.read(1)
                     assert first == b"{"
                 ping = "--ping" in sys.argv or cycles > 1

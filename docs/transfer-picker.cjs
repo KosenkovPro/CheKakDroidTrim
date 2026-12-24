@@ -57,7 +57,7 @@ async function run() {
     trace("receive", msg.id, msg.error?.code);
     const p = pending.get(msg.id);
     pending.delete(msg.id);
-    if (msg.error) p.reject(Error(msg.error.code));
+    if (msg.error) p.reject(Error([msg.error.code, msg.error.data?.lastStage].filter(Boolean).join(" ")));
     else p.resolve(msg.result);
   });
   output.on("close", () => {

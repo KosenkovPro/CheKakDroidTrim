@@ -6,6 +6,10 @@ on:
     paths:
       - .github/workflows/update-handoff.yml
       - packaging/windows/update-handoff.*
+      - docs/bridge-loss.cjs
+      - docs/transfer-picker.cjs
+      - src/picker.rs
+      - src/mcp/browser.rs
 permissions:
   contents: read
   attestations: read
@@ -44,3 +48,18 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:NODE_PATH="$pwd/target/tools/node_modules"
           ./packaging/windows/update-handoff.ps1
+      - name: Verify native picker cancellation and WebView2 loss without Android devices
+        if: always() && runner.environment == 'github-hosted' && !cancelled()
+        shell: pwsh
+        run: |
+          $env:TRIM_COVERAGE_ID = "store.chekak.droidtrim.transfertest$env:GITHUB_RUN_ID"
+          $env:TAURI_CONFIG = @{identifier=$env:TRIM_COVERAGE_ID} | ConvertTo-Json -Compress
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = New-Item -ItemType Directory -Path "target/coverage/$env:TRIM_COVERAGE_ID"
+          $env:TRIM_COVERAGE_EXE = Join-Path $dir.FullName 'lab.exe'
+          Copy-Item -LiteralPath 'target/release/CheKakDroidTrim.exe' -Destination $env:TRIM_COVERAGE_EXE
+          $env:PATH="$env:ANDROID_HOME/platform-tools;$env:PATH"
+          node docs/bridge-loss.cjs --picker
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node docs/transfer-picker.cjs --inspect-only --stress

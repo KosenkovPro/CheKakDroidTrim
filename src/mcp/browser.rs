@@ -108,6 +108,12 @@ pub fn watch(window: tauri::WebviewWindow) {
                 // Only the mtime is needed. No request or device details are persisted.
                 let _ = save(&dir.join(MARKER), b"");
             }
+            // An open picker holds BUSY until its modal loop returns. Once the
+            // page is lost it can no longer send Cancel. Signal only our picker
+            // before waiting, leaving writes and compensation undisturbed.
+            if retry.is_none() {
+                crate::picker::host_lost();
+            }
             // Allow a native operation, including compensation, to finish on its own.
             drop(BUSY.lock().unwrap_or_else(|e| e.into_inner()));
             if let Some((name, delay)) = retry {

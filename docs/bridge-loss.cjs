@@ -5,7 +5,10 @@ const { resolve, dirname, basename } = require("node:path");
 const { once } = require("node:events");
 const assert = require("node:assert/strict");
 async function exercise() {
-  guard();
+  const picker = process.argv.includes("--picker");
+  if (picker) {
+    assert.equal(execFileSync("adb", ["devices"], {encoding:"utf8"}).trim(), "List of devices attached");
+  } else guard();
   const exe = resolve(process.env.TRIM_COVERAGE_EXE || "target/lab.exe");
   assert.equal(basename(exe), "lab.exe");
   assert(
@@ -15,21 +18,22 @@ async function exercise() {
   );
   const version = require("../tauri.conf.json").version;
   const id = process.env.TRIM_COVERAGE_ID || "store.chekak.droidtrim.lab";
-  assert.match(id, /^store\.chekak\.droidtrim\.(lab|coveragetest\d+|archivetest\d+|kittest\d+)$/);
-  if (id.includes(".kittest")) {
+  assert.match(id, /^store\.chekak\.droidtrim\.(lab|coveragetest\d+|archivetest\d+|kittest\d+|preferences\d+|transfertest\d+)$/);
+  if (/\.(kittest|preferences|transfertest)\d+$/.test(id)) {
     assert.equal(dirname(exe), resolve("target/coverage", id));
     assert(require("node:fs").readFileSync(exe).includes(Buffer.from(id)));
   }
+  if (picker) assert(id.includes(".transfertest"));
   const ready = process.argv.includes("--ready");
   const count = process.argv.includes("--exhaust") ? 3 : process.argv.includes("--twice") ? 2 : 1;
-  const triggers = ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);
-  const host = spawn(exe, ready ? ["--mcp","--access","inspect"] : ["--call", "status", "{}", "--access", "inspect"], {
+  const triggers = picker ? ["Dispatch"] : ready ? ["Ready"] : ["Loaded","RecoveryLoaded","FinalLoaded"].slice(0,count);
+  const host = spawn(exe, picker ? ["--call","inspect_archive","{}","--allow-tools","inspect_archive"] : ready ? ["--mcp","--access","inspect"] : ["--call", "status", "{}", "--access", "inspect"], {
     env: { ...process.env, TRIM_BRIDGE_TRACE: "1" },
   });
   const done = once(host, "close");
   const marker = resolve(process.env.LOCALAPPDATA, id, "webview-early-exit");
   const timer = setTimeout(() => host.kill(), 90000);
-  let trace = "",
+  let killTime = 0, trace = "",
     reply = "",
     forced = 0;
   host.stdout.on("data", (v) => (reply += v));
@@ -38,13 +42,21 @@ async function exercise() {
     if (
       forced >= triggers.length ||
       !trace.includes("trim-bridge " + triggers[forced] + " ") ||
-      (!ready && trace.includes("trim-bridge Ready "))
+      (!picker && !ready && trace.includes("trim-bridge Ready "))
     )
       return;
     forced++;
     const check = [
       "$ErrorActionPreference='Stop'",
       "$owner=Get-Process -Id " + host.pid,
+      ...(picker ? [
+        "Start-Sleep -Milliseconds 1400",
+        "Add-Type -AssemblyName UIAutomationClient",
+        "$ui=[System.Windows.Automation.AutomationElement]",
+        "$cond=New-Object System.Windows.Automation.PropertyCondition($ui::ProcessIdProperty,$owner.Id)",
+        "$dialogs=@($ui::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,$cond) | Where-Object {$_.Current.ClassName -eq '#32770'})",
+        "if($dialogs.Count -ne 1){throw 'Expected one native file picker'}",
+      ] : []),
       "if($owner.Path -ne $env:TRIM_HOST_PATH){throw 'Wrong parent'}",
       "$child=@(Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe' AND ParentProcessId=" +
         host.pid +
@@ -65,11 +77,22 @@ async function exercise() {
         env: { ...process.env, TRIM_HOST_PATH: exe },
       },
     );
+    if (picker) {
+      killTime = Date.now();
+      setTimeout(() => { if (host.exitCode === null) host.kill(); }, 8000).unref();
+    }
   });
   try {
     const outcome=await done;
     assert.equal(forced,triggers.length,trace);
     assert.equal(require("node:fs").statSync(marker).size, 0);
+    if (picker) {
+      assert.deepEqual(outcome,[6,null],trace);
+      assert.equal(reply,"");
+      assert(!trace.slice(trace.indexOf("trim-bridge Dispatch ")).includes("Recovery"),trace);
+      console.log("PASS browser loss with native picker, exit without replay in",Date.now()-killTime,"ms");
+      return;
+    }
     if (ready || count===3) {
       assert.deepEqual(outcome,[6,null],trace);
       assert.equal(reply,"");

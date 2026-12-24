@@ -1,6 +1,8 @@
 //! A per-operation shell dialog. Its COM interface stays on a dedicated STA
 //! thread, including cancellation while Show is dispatching modal messages.
-use super::{PathBuf, R, err, stopped};
+use super::{PathBuf, R, err};
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use std::cell::RefCell;
 use std::os::windows::ffi::OsStringExt;
 use windows::{
@@ -25,6 +27,16 @@ use windows::{
     },
     core::{Interface, w},
 };
+
+// The page that accepted the request is gone permanently. Unlike STOP,
+// this must also cover a queued operation resetting STOP on entry.
+static HOST_LOST: AtomicBool = AtomicBool::new(false);
+pub(crate) fn host_lost() {
+    HOST_LOST.store(true, Ordering::Release);
+}
+fn stopped() -> bool {
+    super::stopped() || HOST_LOST.load(Ordering::Acquire)
+}
 
 thread_local! {
     static ACTIVE: RefCell<Option<IFileOpenDialog>> = const { RefCell::new(None) };

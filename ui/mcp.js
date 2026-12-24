@@ -341,7 +341,7 @@ async function connectMcp(first) {
       if (p.name === "cancel") output = await cancelRequest();
       else {
         await first;
-        if (p.statusToken) void invoke("mcp_status_stage", { synced: true });
+        if (p.statusToken) void invoke("mcp_status_stage", { synced: true, token: p.statusToken });
         if (owned) {
           if (queued.cancelled) throw "cancelled";
           queued = null;

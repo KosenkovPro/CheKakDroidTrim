@@ -441,6 +441,80 @@ fn isolate_stdio() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn installer_does_not_keep_client_pipe_open() {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    const KEY: &str = "TRIM_TEST_PIPE_ROLE";
+    let helper = |role: &str| {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "mcp::installer_does_not_keep_client_pipe_open",
+            "--nocapture",
+        ])
+        .env(KEY, role)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        cmd
+    };
+    match std::env::var(KEY).as_deref() {
+        Ok("installer") => {
+            std::fs::write("running", []).unwrap();
+            let start = Instant::now();
+            while !Path::new("release").exists() && start.elapsed() < Duration::from_secs(12) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            std::fs::write("finished", []).unwrap();
+        }
+        Ok("host") => {
+            isolate_stdio();
+            let mut installer = helper("installer").spawn().unwrap();
+            let start = Instant::now();
+            while !Path::new("running").exists() {
+                assert!(start.elapsed() < Duration::from_secs(10));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(installer.try_wait().unwrap().is_none());
+            println!("installerLaunched");
+        }
+        _ => {
+            let dir = tempfile::tempdir().unwrap();
+            let mut host = helper("host")
+                .current_dir(dir.path())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut pipe = host.stdout.take().unwrap();
+            let (send, receive) = std::sync::mpsc::channel();
+            let reader = std::thread::spawn(move || {
+                let mut reply = String::new();
+                pipe.read_to_string(&mut reply).unwrap();
+                let _ = send.send(reply);
+            });
+            assert!(host.wait().unwrap().success());
+            let reply = receive.recv_timeout(Duration::from_secs(3));
+            let finished = dir.path().join("finished");
+            assert!(!finished.exists());
+            std::fs::write(dir.path().join("release"), []).unwrap();
+            reader.join().unwrap();
+            let start = Instant::now();
+            while !finished.exists() {
+                assert!(start.elapsed() < Duration::from_secs(5));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(
+                reply
+                    .expect("installer retained stdout")
+                    .contains("installerLaunched")
+            );
+        }
+    }
+}
+
 pub fn configure() {
     match startup(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Startup::Desktop => (),
@@ -604,11 +678,13 @@ fn task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, termi
 }
 #[tauri::command]
 pub fn mcp_status_stage(synced: bool, token: Option<String>) -> bool {
-    if !synced
-        && !token
-            .and_then(|t| t.parse().ok())
-            .is_some_and(status::receive)
-    {
+    if !token.and_then(|t| t.parse().ok()).is_some_and(|token| {
+        if synced {
+            status::sync(token)
+        } else {
+            status::receive(token)
+        }
+    }) {
         return false;
     }
     milestone(if synced {
