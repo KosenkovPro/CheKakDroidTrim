@@ -1750,6 +1750,48 @@ const { chromium } = require("playwright-core"),
     assert.match(expansion[0], /подлинность OBB|authenticate OBB/);
     assert(expansion[0].includes("<img src=obb>") && expansion[0].includes("SHA-256"));
     assert.equal(expansion[1],0);
+    const deliveryCodes = [
+      "abi-mismatch", "ambiguous-sdk", "country-or-device-group",
+      "indexed-apks-required", "invalid-multi-abi", "manifest-sdk",
+      "missing-abis", "missing-base", "missing-compatible-split",
+      "missing-features", "missing-module-master", "missing-required-split",
+      "missing-variants", "no-unique-variant", "texture-mismatch",
+      "unavailable-dependency", "unknown-abi", "unknown-abis", "unknown-delivery",
+      "unknown-density", "unknown-locale", "unknown-sdk",
+      "unknown-texture-support", "unsupported-targeting",
+    ];
+    const delivery = await page.evaluate((codes) => {
+      const old = pref.en;
+      try {
+        return [false, true].map((en) => {
+          pref.en = en;
+          const element = document.createElement("section");
+          element.innerHTML = analysisPanel({
+            mode: "inspect_archive", package: "org.test", files: [],
+            verification: { versionCode: "1" }, format: "APKS", skipped: 0,
+            selection: {status:"unknown", reason:"missing-features",
+              physicalDisplay:{densityDpi:420, reason:"unknown-locale"}},
+          }, "{}");
+          return {
+            rendered: element.textContent,
+            descriptions: codes.map(archiveSelectionReason),
+            fallback: archiveSelectionReason("<img src=unexpected>"),
+          };
+        });
+      } finally {
+        pref.en = old;
+      }
+    }, deliveryCodes);
+    assert.match(delivery[0].rendered, /Неполный список возможностей.*языки устройства/s);
+    assert.match(delivery[1].rendered, /Android feature list incomplete.*device languages/s);
+    for (const [i, code] of deliveryCodes.entries()) {
+      for (const lang of delivery) {
+        assert(lang.descriptions[i].includes("<code>" + code + "</code>"));
+        assert(!lang.fallback.includes("<img"));
+      }
+      assert.notEqual(delivery[0].descriptions[i], delivery[1].descriptions[i]);
+    }
+    console.log("PASS 24 APKS selection reasons in RU/EN");
     await page.click('[data-do="x:close"]');
     await page.fill("#ztransferPackage", "org.example.app0002");
     await page.fill("#zgeneration", "123");

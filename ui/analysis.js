@@ -994,6 +994,37 @@ function vineflowerRetryPanel(retry) {
     reportText(T("Повторный анализ Vineflower", "Vineflower retry"), retry.source || retry.failure || "") + "</details>"
   );
 }
+function archiveSelectionReason(code) {
+  const messages = {
+    "indexed-apks-required": ["Нужен архив APKS с индексом", "An indexed APKS archive is required"],
+    "missing-features": ["Неполный список возможностей Android. Нельзя проверить условия модулей.", "Android feature list incomplete. Cannot evaluate module requirements."],
+    "unknown-locale": ["Не удалось определить языки устройства", "Cannot determine device languages"],
+    "unknown-density": ["Не удалось определить плотность экрана", "Cannot determine display density"],
+    "unknown-texture-support": ["Не удалось определить поддерживаемые форматы текстур", "Cannot determine supported texture formats"],
+    "texture-mismatch": ["Форматы текстур не подходят устройству", "No compatible texture format"],
+    "abi-mismatch": ["Нет подходящей архитектуры процессора", "No compatible CPU architecture"],
+    "unknown-abis": ["Не удалось определить архитектуры устройства", "Cannot determine device architectures"],
+    "unknown-abi": ["Индекс содержит неизвестную архитектуру", "Unknown CPU architecture in the index"],
+    "missing-abis": ["Нет сведений об архитектурах варианта", "Variant architecture information missing"],
+    "invalid-multi-abi": ["Некорректная комбинация архитектур в индексе", "Invalid architecture combination in the index"],
+    "unknown-sdk": ["Не удалось прочитать уровень API из индекса", "Cannot read API level from the index"],
+    "ambiguous-sdk": ["Неоднозначные ограничения версии Android", "Ambiguous Android version requirements"],
+    "manifest-sdk": ["Не подтверждена совместимость с минимальной версией Android из манифеста", "Cannot satisfy the minimum Android version in the manifest"],
+    "missing-variants": ["В индексе нет списка вариантов", "Variant list missing from the index"],
+    "no-unique-variant": ["Нельзя выбрать единственный вариант для устройства", "Cannot select a unique device variant"],
+    "missing-base": ["Не найден подходящий базовый модуль", "No eligible base module"],
+    "missing-module-master": ["У модуля нет подходящего основного APK", "No matching master APK for a module"],
+    "missing-compatible-split": ["Для модуля не найдена совместимая часть", "No compatible split for a module"],
+    "missing-required-split": ["В наборе нет обязательной части APK", "A required split is missing"],
+    "unavailable-dependency": ["Недоступна зависимость модуля", "A module dependency is unavailable"],
+    "country-or-device-group": ["Нужны сведения о стране или группе устройств", "Country or device group information required"],
+    "unknown-delivery": ["Не удалось проверить условия получения модуля", "Cannot evaluate module delivery conditions"],
+    "unsupported-targeting": ["Условия подбора из индекса не поддерживаются", "Unsupported targeting conditions in the index"],
+  };
+  return Object.hasOwn(messages, code)
+    ? T(...messages[code]) + " · <code>" + esc(code) + "</code>"
+    : esc(code);
+}
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
   if (data?.mode === "compare_packages") return comparisonPanel(data) + detail;
@@ -1185,12 +1216,12 @@ function analysisPanel(data, raw) {
               (data.selection.densityDpi ? T("Текущая плотность", "Effective density") + " · " + esc(data.selection.densityDpi) + " dpi<br>" : "") +
               data.selection.paths.map((path) => esc(path)).join("<br>") +
               "<br>"
-            : T("Подбор недоступен", "Selection unavailable") + " · " + esc(data.selection.reason)) +
+            : T("Подбор недоступен", "Selection unavailable") + " · " + archiveSelectionReason(data.selection.reason)) +
           (data.selection.physicalDisplay
             ? "<br><b>" + T("При физической плотности", "At physical density") + " · " +
               esc(data.selection.physicalDisplay.densityDpi) + " dpi</b><br>" +
               (data.selection.physicalDisplay.paths?.map((path) => esc(path)).join("<br>") ||
-               esc(data.selection.physicalDisplay.reason))
+               archiveSelectionReason(data.selection.physicalDisplay.reason))
             : "") +
           "<br>" + T("По условиям неподписанного индекса. Установка не выполнялась.",
                       "Based on unsigned index conditions. No installation performed.") +

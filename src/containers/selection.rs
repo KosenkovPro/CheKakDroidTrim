@@ -11,6 +11,42 @@ struct Device {
     textures: Option<Vec<&'static str>>,
 }
 
+// Never treat a bad line as evidence that an install-time feature is absent.
+fn device_features(output: &str) -> Option<BTreeMap<String, u64>> {
+    let mut features = BTreeMap::new();
+    for line in output.lines().map(str::trim).filter(|s| !s.is_empty()) {
+        let entry = line.strip_prefix("feature:")?;
+        let (name, value) = entry.split_once('=').unwrap_or((entry, "0"));
+        if name.is_empty() || name.contains(char::is_whitespace) {
+            return None;
+        }
+        let version = match value.strip_prefix("0x") {
+            Some(hex) if name == "reqGlEsVersion" => u32::from_str_radix(hex, 16).ok()?,
+            _ => value.parse::<u32>().ok()?,
+        };
+        if features
+            .insert(name.to_owned(), u64::from(version))
+            .is_some()
+        {
+            return None;
+        }
+    }
+    Some(features)
+}
+
+fn device_languages(locales: &str) -> Option<BTreeSet<String>> {
+    locales
+        .split(',')
+        .map(|tag| {
+            let lang = tag.trim().split(['-', '_']).next()?;
+            (matches!(lang.len(), 2 | 3)
+                && lang.bytes().all(|b| b.is_ascii_alphabetic())
+                && !lang.eq_ignore_ascii_case("und"))
+            .then(|| lang.to_ascii_lowercase())
+        })
+        .collect()
+}
+
 pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value> {
     if report["variants"].is_null() {
         return Ok(json!({"status":"unknown","reason":"indexed-apks-required"}));
@@ -21,32 +57,19 @@ pub fn preview(t: &mut impl Transport, serial: &str, report: &Value) -> R<Value>
     let sdk = shell(t, serial, "getprop ro.build.version.sdk")?
         .parse()
         .map_err(err)?;
-    let mut locales = String::new();
+    let mut languages = BTreeSet::new();
     for cmd in [
         "settings get system system_locales",
         "getprop persist.sys.locale",
         "getprop ro.product.locale",
     ] {
-        locales = shell(t, serial, cmd)?;
-        if !locales.is_empty() && locales != "null" {
+        let locales = shell(t, serial, cmd)?;
+        if let Some(value) = firmware::readable(&locales) {
+            languages = device_languages(value).unwrap_or_default();
             break;
         }
     }
-    let languages = locales
-        .split(',')
-        .filter_map(|s| s.trim().split(['-', '_']).next())
-        .filter(|s| matches!(s.len(), 2 | 3))
-        .map(str::to_ascii_lowercase)
-        .collect();
-    let mut features = BTreeMap::new();
-    for line in shell(t, serial, "pm list features")?.lines() {
-        if let Some(f) = line.strip_prefix("feature:") {
-            let (name, version) = f.split_once('=').unwrap_or((f, "0"));
-            if let Ok(n) = version.parse() {
-                features.insert(name.to_owned(), n);
-            }
-        }
-    }
+    let features = device_features(&shell(t, serial, "pm list features")?).unwrap_or_default();
     let abis = shell(t, serial, "getprop ro.product.cpu.abilist")?
         .split(',')
         .map(str::trim)
@@ -424,6 +447,143 @@ fn select(d: &Device, r: &Value) -> R<Value> {
 mod tests {
     use super::*;
 
+    struct Probe<'a> {
+        features: &'a str,
+        locale: &'a str,
+        online: bool,
+    }
+
+    impl Transport for Probe<'_> {
+        fn run(&mut self, args: &[&str]) -> R<String> {
+            if args == ["devices", "-l"] {
+                return Ok(if self.online {
+                    "sim device"
+                } else {
+                    "sim offline"
+                }
+                .into());
+            }
+            assert!(args.starts_with(&["-s", "sim", "shell"]));
+            Ok(match args[3..].join(" ").as_str() {
+                "getprop ro.build.version.sdk" => "36",
+                "settings get system system_locales" => self.locale,
+                "getprop persist.sys.locale" => " ? ",
+                "getprop ro.product.locale" => "EN_us,ru-RU",
+                "getprop ro.product.cpu.abilist" => "x86_64,arm64-v8a",
+                "pm list features" => self.features,
+                "wm density" => "Physical density: 420\nOverride density: 320",
+                "am get-config --device" => "opengl-version: 0x30000\nopengl-extensions: GL_OES_compressed_ETC1_RGB8_texture",
+                cmd => panic!("Unexpected device command: {cmd}"),
+            }.into())
+        }
+    }
+    #[test]
+    fn preview_rejects_partial_feature_and_language_lists() {
+        let mut t = Probe {
+            features: "feature:reqGlEsVersion=0x30000\nfeature:camera=2",
+            locale: " NULL ",
+            online: false,
+        };
+        assert_eq!(
+            preview(&mut t, "sim", &Value::Null).unwrap()["reason"],
+            "indexed-apks-required"
+        );
+        let target = json!({"minimum":[],"alternatives":[],"languages":[]});
+        let base = json!({"name":"base","delivery":"install-time","typeId":1,"knownConditions":true,
+            "conditions":{"features":[]},"dependencies":[]});
+        let mut camera = base.clone();
+        camera["name"] = json!("camera");
+        camera["conditions"]["features"] = json!([{"name":"camera","version":2}]);
+        let mut report = json!({"variants":[{"targeting":target,"number":1,"verification":{"abis":[]},"modules":[base,camera]}],
+            "files":[{"variant":1,"module":"base","split":"","name":"base.apk","targeting":target},
+                     {"variant":1,"module":"camera","split":"camera","name":"camera.apk","targeting":target},
+                     {"variant":1,"module":"base","split":"config.ru","name":"ru.apk","targeting":target}]});
+        report["files"][2]["targeting"]["languages"] = json!(["ru"]);
+        assert_eq!(
+            preview(&mut t, "sim", &report).unwrap_err(),
+            "Device unavailable"
+        );
+        t.online = true;
+        let result = preview(&mut t, "sim", &report).unwrap();
+        assert_eq!(result["languages"], json!(["en", "ru"]));
+        assert_eq!(result["paths"], json!(["base.apk", "camera.apk", "ru.apk"]));
+        for invalid in [
+            "feature:audio\nfeature:camera=bad",
+            "feature:audio\npermission denied",
+            "feature:camera=2\nfeature:camera=1",
+            "feature:=5",
+            "feature:bad name",
+        ] {
+            t.features = invalid;
+            assert_eq!(
+                preview(&mut t, "sim", &report).unwrap()["reason"],
+                "missing-features"
+            );
+        }
+        t.features = "feature:audio";
+        assert_eq!(
+            preview(&mut t, "sim", &report).unwrap()["paths"],
+            json!(["base.apk", "ru.apk"])
+        );
+        for invalid in ["en,42", "ru,und", "fr,", "error"] {
+            t.locale = invalid;
+            assert_eq!(
+                preview(&mut t, "sim", &report).unwrap()["reason"],
+                "unknown-locale"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "Read-only, disposable Api36 emulator-5584 and local signed APKS fixtures"]
+    fn preview_on_api36() {
+        let serial = "emulator-5584";
+        assert_eq!(std::env::var("TRIM_SAFE_AVD").as_deref(), Ok(serial));
+        let mut t = Adb {
+            path: "adb".into(),
+            cancelled: || false,
+            report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
+        };
+        assert_eq!(
+            devices(&mut t).unwrap(),
+            vec![(serial.into(), "device".into())]
+        );
+        for (key, expected) in [
+            ("ro.kernel.qemu", "1"),
+            ("ro.boot.qemu.avd_name", "Api36"),
+            ("ro.build.version.sdk", "36"),
+            ("sys.boot_completed", "1"),
+        ] {
+            assert_eq!(
+                shell(&mut t, serial, &format!("getprop {key}")).unwrap(),
+                expected
+            );
+        }
+        for name in ["features", "hardware", "texture"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("target/apk-corpus/{name}.apks"));
+            let report = inspect(tmp.path(), &[path]).unwrap();
+            let result = preview(&mut t, serial, &report).unwrap();
+            println!("{name}: {result}");
+            assert_eq!(result["status"], "preview");
+            assert_eq!(result["modules"], json!(["base", "photos"]));
+            let paths = result["paths"].as_array().unwrap();
+            assert!(paths.contains(&json!("splits/base-master_3.apk")));
+            assert!(paths.contains(&json!("splits/photos-master_3.apk")));
+            if name == "hardware" {
+                assert_eq!(result["deviceAbis"][0], "x86_64");
+                assert!(paths.contains(&json!("splits/base-x86_64_3.apk")));
+            } else if name == "texture" {
+                assert!(
+                    ["astc", "etc2"]
+                        .iter()
+                        .any(|key| paths.contains(&json!(format!("splits/base-{key}_3.apk"))))
+                );
+            }
+        }
+    }
+
     #[test]
     #[ignore = "Run docs/build-bundle-corpus.py"]
     fn bundletool_multi_abi() {
@@ -472,6 +632,20 @@ mod tests {
             &[Path::new(env!("CARGO_MANIFEST_DIR")).join("target/apk-corpus/texture.apks")],
         )
         .unwrap();
+        let mut probe = Probe {
+            features: "feature:camera",
+            locale: "en",
+            online: true,
+        };
+        let preview = preview(&mut probe, "sim", &r).unwrap();
+        assert_eq!(preview["textureFormats"], json!(["etc2", "etc1"]));
+        assert_eq!(preview["status"], "preview");
+        assert!(
+            preview["paths"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("splits/base-etc2_3.apk"))
+        );
         let mut d = Device {
             sdk: 36,
             languages: ["en".into()].into(),
@@ -538,6 +712,23 @@ mod tests {
             &[Path::new(env!("CARGO_MANIFEST_DIR")).join("target/apk-corpus/hardware.apks")],
         )
         .unwrap();
+        let mut probe = Probe {
+            features: "feature:camera",
+            locale: "en",
+            online: true,
+        };
+        let result = preview(&mut probe, "sim", &r).unwrap();
+        assert_eq!(result["densityDpi"], 320);
+        assert_eq!(result["physicalDisplay"]["densityDpi"], 420);
+        for (v, split) in [(&result, "xhdpi"), (&result["physicalDisplay"], "xxhdpi")] {
+            assert!(
+                v["paths"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!(format!("splits/base-{split}_3.apk"))),
+                "{v}"
+            );
+        }
         let mut d = Device {
             sdk: 36,
             languages: ["en".into()].into(),

@@ -18,6 +18,8 @@ CRITICAL = {
     "src/transfer.rs", "src/mcp/access.rs", "src/updates.rs", "src/knowledge.rs",
     "src/lab.rs", "src/containers.rs", "src/containers/toc.rs", "src/containers/xapk.rs", "src/mcp.rs", "src/oem.rs",
     "core/src/manifest.rs", "src/apk_manifest.rs", "src/mcp/status.rs",
+    "src/containers/selection.rs", "src/containers/toc/delivery.rs",
+    "src/firmware.rs", "src/reactivation.rs", "src/links.rs", "src/mcp/reference.rs",
     *(["src/mcp/browser.rs"] if os.name == "nt" else []),
 }
 
@@ -90,17 +92,23 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
         profiles.append(installer)
     objects = []
     if avd:
+        cases = []
+        if corpus:
+            cases.append("containers::selection::tests::preview_on_api36")
         if faults:
-            print("Starting guarded AVD rollback faults", flush=True)
-            extra = tmp / "faults.profraw"
+            cases.extend(["safe::avd::confirmed_plan_and_selected_restore",
+                          "safe::avd::drift_and_lost_write_reply"])
+        for case in cases:
+            print("Starting", case, flush=True)
+            extra = tmp / (case.split("::")[-1] + ".profraw")
             try:
-                log = run(binary, "--ignored", "--exact", "safe::avd::drift_and_lost_write_reply",
+                log = run(binary, "--ignored", "--exact", case,
                           env={**os.environ, "TRIM_SAFE_AVD":"emulator-5584", "LLVM_PROFILE_FILE":str(extra)})
             except subprocess.CalledProcessError as exc:
                 print(exc.output)
                 raise
-            if "test result: ok. 1 passed" not in log:
-                raise RuntimeError("Missing recovery fault test")
+            if "test result: ok. 1 passed" not in log or f"test {case} ... ok" not in log:
+                raise RuntimeError(f"Missing AVD test: {case}")
             print(log.strip().splitlines()[-1])
             profiles.append(extra)
         identifier = "store.chekak.droidtrim.lab"

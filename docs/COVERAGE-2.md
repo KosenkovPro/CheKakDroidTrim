@@ -1,6 +1,61 @@
 # Покрытие Rust перед выпуском 2.0.0
 
-[Новый прогон 1e13a54](ACCEPTANCE-1e13a54.md#покрытие-строк-rust) охватывает 29 критических модулей. Для повторного запуска используйте [инструкцию с проверкой отката](TESTING.md#замер-покрытия-с-проверкой-отката).
+## Windows x64, Api36, 24 декабря 2026
+
+Замер для изменений выбора частей APKS поверх 8dd358e. Rust 1.100.0. [Инструкция](TESTING.md#замер-покрытия-с-проверкой-отката) и [сценарий](measure-coverage.py).
+
+```powershell
+python -u -I docs/measure-coverage.py --apk-corpus --public-release --avd --fresh --faults --enforce
+```
+
+| Группа | Выполнено | Всего | Покрытие | Порог |
+|---|---:|---:|---:|---:|
+| Ядро, 7 файлов | 1014 | 1108 | 91,52% | 80% |
+| Критические модули, включая ядро, 35 файлов | 6206 | 6820 | 91,00% | 90% |
+
+Обычный запуск прошли 24 теста ядра и 131 тест приложения. Из пропущенных отдельно прошли 12 тестов корпуса APK, проверка опубликованной версии, выбор частей APKS, применение с выборочным восстановлением и проверка возврата после сбоев. Прогон включал сбой WebView2 и остановку чтения ответов MCP. На одноразовом Api36 временно отключались пакеты com.android.egg и com.android.dreams.basic. Полное аварийное восстановление с флагом `--recovery` в этот замер не входит.
+
+В таблице учтены исполняемые строки Rust из записей DA экспорта LLVM после исключения тестов. Порог применяется ко всей группе по сумме строк. Это не оценка покрытия ветвей, JavaScript или всего приложения. Данные для сверки после запуска находятся в `target/coverage/summary.json`, `core.lcov` и `desktop.lcov` в том же каталоге.
+
+| Файл | Выполнено | Всего |
+|---|---:|---:|
+| `core/src/actions.rs` | 130 | 136 |
+| `core/src/counters.rs` | 91 | 103 |
+| `core/src/data.rs` | 76 | 85 |
+| `core/src/health.rs` | 229 | 249 |
+| `core/src/identity.rs` | 34 | 42 |
+| `core/src/lib.rs` | 328 | 336 |
+| `core/src/manifest.rs` | 126 | 157 |
+| `src/apk_manifest.rs` | 102 | 106 |
+| `src/archive.rs` | 353 | 373 |
+| `src/containers.rs` | 161 | 186 |
+| `src/containers/selection.rs` | 358 | 370 |
+| `src/containers/toc.rs` | 78 | 81 |
+| `src/containers/toc/delivery.rs` | 105 | 114 |
+| `src/containers/xapk.rs` | 99 | 100 |
+| `src/dispatch.rs` | 364 | 441 |
+| `src/firmware.rs` | 32 | 32 |
+| `src/guard.rs` | 154 | 159 |
+| `src/knowledge.rs` | 171 | 198 |
+| `src/lab.rs` | 291 | 335 |
+| `src/links.rs` | 148 | 156 |
+| `src/main.rs` | 309 | 342 |
+| `src/mcp.rs` | 387 | 424 |
+| `src/mcp/access.rs` | 84 | 88 |
+| `src/mcp/browser.rs` | 53 | 67 |
+| `src/mcp/reference.rs` | 78 | 79 |
+| `src/mcp/status.rs` | 41 | 52 |
+| `src/oem.rs` | 89 | 100 |
+| `src/privacy_profile.rs` | 231 | 256 |
+| `src/reactivation.rs` | 194 | 200 |
+| `src/recovery.rs` | 109 | 112 |
+| `src/safe.rs` | 353 | 396 |
+| `src/selection.rs` | 146 | 152 |
+| `src/transfer.rs` | 199 | 214 |
+| `src/updates.rs` | 238 | 300 |
+| `src/vault.rs` | 265 | 279 |
+
+[Предыдущий прогон 1e13a54](ACCEPTANCE-1e13a54.md#покрытие-строк-rust) охватывает 29 критических модулей. Для повторного запуска используйте [инструкцию с проверкой отката](TESTING.md#замер-покрытия-с-проверкой-отката).
 
 ## Исторический замер
 

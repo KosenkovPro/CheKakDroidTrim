@@ -189,7 +189,8 @@ python -u -I docs/measure-coverage.py --apk-corpus --public-release --avd --fres
 ```
 
 - `--fresh` изолирует данные приложения. В сочетании с `--avd` проверяются в том числе принудительное завершение дочернего процесса WebView2 и повторный запуск окна. Отдельно проверяются паузы чтения MCP.
-- `--faults` запускает [пять сценариев возврата](../src/safe/avd.rs) непосредственно в Rust. Тест временно отключает указанные два пакета профиля 0 и проверяет восстановление. Защитная обёртка блокирует команду удаления. Диалоги не участвуют.
+- Сочетание `--avd --apk-corpus` включает подбор частей из подписанных features.apks, hardware.apks и texture.apks по ответам эмулятора API 36. Установка частей не выполняется.
+- `--faults` запускает [проверку контекста подтверждения, выборочный возврат и пять сценариев восстановления](../src/safe/avd.rs) непосредственно в Rust. Тест временно отключает указанные два пакета профиля 0 и проверяет восстановление. Защитная обёртка блокирует команду удаления. Диалоги не участвуют.
 - Дополнительный `--recovery` запускает проверку CLI с подтверждениями через окно приложения. Только в этом режиме новый каталог инициализируется с политикой safe.
 - До завершения экспорта LLVM не запускайте повторную сборку тестов в том же каталоге target. На Windows занятый исполняемый файл может помешать чтению карты покрытия.
 
@@ -383,6 +384,15 @@ cargo test --locked --release --bin CheKakDroidTrim decompile::engines::tests::g
 The test runs 31,200 comparisons on generated examples in separate JVM processes per candidate. It checks outputs, exception classes and array mutations over a finite domain. It does not cover arbitrary APKs, general side effects, exception messages or execution on ART.
 
 ## APKS от bundletool
+
+Для независимой сверки с bundletool 1.18.3 используйте один одноразовый Api36 на порту 5584. Нужны три архива от build-bundle-corpus.py и проверяемый JAR в target/bundletool-all-1.18.3.jar. Запускайте отдельно от замера LLVM.
+
+~~~powershell
+$env:TRIM_SAFE_AVD = 'emulator-5584'
+python -I docs/check-apks-delivery.py
+~~~
+
+[Сценарий](check-apks-delivery.py) запускает тест обработчика Rust, получает описание того же эмулятора через get-device-spec и извлекает наборы через extract-apks во временный каталог. Для каждой части сравниваются имя и SHA-256. При разных значениях плотности сравнение допускается только с тем вариантом отчёта, чья плотность совпадает с device spec. Приложения на эмулятор не устанавливаются.
 
 После python docs/build-apk-corpus.py выполните python -I docs/build-bundle-corpus.py. Генератор использует [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) из target или загружает его во временный каталог, сверяет SHA-256 и создаёт одноразовый ключ. Требуется JDK 21. Используется [часть полей commands.proto](https://github.com/google/bundletool/blob/1.18.3/src/main/proto/commands.proto) для самостоятельных APK и split. Модули с дополнительными типами APK, включая instant, и несколько самостоятельных APK в одном варианте не поддерживаются.
 
