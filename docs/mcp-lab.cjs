@@ -1639,6 +1639,10 @@ async function main() {
     const { dex, descriptor } = list.rows[0];
     const args = { ...base, run: list.run, dex, descriptor, engines: true };
     const first = await tool("dex_compare", args);
+    assert.equal(first.review.verified,false);
+    assert.equal(first.review.preferred,"jadx");
+    assert(first.controlFlow.calls > 0);
+    assert.equal(first.alternatives.sameHandlerSequence,true);
     assert.match(first.smali, /\.method public static read\(/);
     assert.match(first.java, / read\(/);
     const check = (v, id, pattern) => {

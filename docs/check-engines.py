@@ -1,5 +1,6 @@
 """Exercise optional method engines against the Api36 com.android.egg quality corpus."""
 import json
+import os
 import subprocess
 
 SERIAL = "emulator-5584"
@@ -10,7 +11,7 @@ def cmd(*args):
 
 
 def call(name, **args):
-    return json.loads(cmd("target/lab.exe", "--call", name, json.dumps(args)))
+    return json.loads(cmd(os.getenv("TRIM_COVERAGE_EXE","target/lab.exe"), "--call", name, json.dumps(args)))
 
 
 def main():
@@ -34,6 +35,12 @@ def main():
         assert view["smali"] and view["body"]
         assert alt.get("descriptor") == row["descriptor"], alt.get("conversionFailure") or alt.get("failure")
         assert view["quality"] == "stub"
+        assert view["review"]["preferred"] in ("cfr","vineflower","smali"),view["review"]
+        assert view["review"]["verified"] is False
+        assert view["controlFlow"]["calls"] > 0
+        assert isinstance(alt["sameHandlerSequence"],bool)
+        if not alt["sameHandlerSequence"]:
+            assert view["review"]["preferred"] == "smali"
         vf = alt["vineflower"]
         assert vf["syntaxErrors"] == 0
         if "<init>" in fragment:

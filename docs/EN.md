@@ -504,3 +504,5 @@ In 2.0 system_health rechecks an explicitly missing service once if ADB remains 
 Use dex_compare to examine controlFlow counts and review.preferred. The review skips partial output and repaired alternatives and compares the order of handler types. It never certifies equivalence. Kotlin Continuation in a signature is a clue only. The original views remain available.
 
 The activity tool lists up to 100 calls received by this window, with timestamps, state and elapsed milliseconds for finished calls. No arguments or returned data are logged. Native queries and other windows are outside its scope. ResultReady indicates a 30-second timeout transferring a completed ordinary call from the WebView. Check the actual state before retrying. Tasks and status use separate protocols.
+
+On Windows, if inspect_archive or archive_transfer opens the first window, dispatch waits for five seconds of WebView2 uptime. The application can recreate a failed browser before dispatch. It never automatically repeats a dispatched operation.

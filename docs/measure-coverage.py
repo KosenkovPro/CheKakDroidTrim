@@ -37,7 +37,13 @@ def test_lines(path):
         if line.strip() not in ("#[test]", "#[cfg(test)]") or i + 1 in excluded:
             continue
         indent = line[:len(line) - len(line.lstrip())]
+        # Test-only imports and reexports have no item body. Do not mask the
+        # production function that follows, even with a braced import list.
+        imported = re.match(r"(?:pub(?:\([^)]*\))? )?use ",lines[i+1].strip())
         for j in range(i + 1, len(lines)):
+            if imported and lines[j].rstrip().endswith(";"):
+                excluded.update(range(i + 1, j + 2))
+                break
             if lines[j] == indent + "}" or lines[j].endswith(";") and lines[j].startswith(indent+"mod "):
                 excluded.update(range(i + 1, j + 2))
                 break
@@ -174,6 +180,10 @@ def measure(package, target, label, llvm, tmp, corpus=False, public_release=Fals
     run(llvm/"llvm-profdata", "merge", "-sparse", *profiles, "-o", profile)
     data = run(llvm/"llvm-cov", "export", binary, *objects, f"-instr-profile={profile}", "-format=lcov")
     (OUT / (label+".lcov")).write_text(data, encoding="utf-8")
+    return parse_lcov(data)
+
+
+def parse_lcov(data):
     files = {}
     for block in data.split("end_of_record"):
         name = re.search(r"^SF:(.+)$", block, re.M)
@@ -224,6 +234,10 @@ def main():
         files = measure("trim-core", ["--lib"], "core", llvm, tmp)
         if not args.core_only:
             files.update(measure("CheKakDroidTrim", ["--bin","CheKakDroidTrim"], "desktop", llvm, tmp, args.apk_corpus, args.public_release, args.avd, args.recovery, args.fresh, args.faults, args.install_apk))
+    summarize(files,args,host)
+
+
+def summarize(files,args,host):
     core = {p.relative_to(ROOT).as_posix() for p in (ROOT/"core"/"src").rglob("*.rs") if p.name!="tests.rs"}
     groups = {"core":(core,80)}
     if not args.core_only:

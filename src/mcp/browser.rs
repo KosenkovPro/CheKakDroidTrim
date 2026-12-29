@@ -17,8 +17,16 @@ pub(super) fn closing() {
     CLOSING.store(true, Ordering::Release);
 }
 
-fn remaining(age: Duration, last_failure: Option<Duration>, replacement: bool) -> Duration {
-    if replacement || last_failure.is_some_and(|elapsed| elapsed < Duration::from_secs(86400)) {
+fn starts_with_picker(request: &Value) -> bool {
+    let name = request
+        .get("name")
+        .or_else(|| request.pointer("/params/name"))
+        .and_then(Value::as_str);
+    matches!(name, Some("inspect_archive" | "archive_transfer"))
+}
+
+fn remaining(age: Duration, last_failure: Option<Duration>, guarded: bool) -> Duration {
+    if guarded || last_failure.is_some_and(|elapsed| elapsed < Duration::from_secs(86400)) {
         Duration::from_secs(5).saturating_sub(age)
     } else {
         Duration::ZERO
@@ -38,7 +46,15 @@ pub(super) fn settle(app: &AppHandle, label: &str) -> Duration {
         .unwrap()
         .map(|t| t.elapsed())
         .unwrap_or_default();
-    remaining(age, last_failure, label != "main")
+    // A native picker may outlive its WebView. Give the browser the same
+    // startup grace period even on a fresh machine, before admitting the call.
+    let picker = CALL.get().is_some_and(|c| starts_with_picker(&c.request))
+        || FIRST
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|f| starts_with_picker(&f.event));
+    remaining(age, last_failure, label != "main" || picker)
 }
 
 fn replacement(
@@ -151,7 +167,18 @@ pub fn watch(window: tauri::WebviewWindow) {
 mod tests {
     use super::*;
     #[test]
-    fn settle_only_recent_failures_or_new_replacement_browsers() {
+    fn picker_grace_period_covers_both_transports() {
+        for name in ["archive_transfer", "inspect_archive"] {
+            assert!(starts_with_picker(&json!({"name":name})));
+            assert!(starts_with_picker(&json!({"params":{"name":name}})));
+        }
+        assert!(!starts_with_picker(&json!({"name":"status"})));
+        assert!(!starts_with_picker(
+            &json!({"args":{"name":"archive_transfer"}})
+        ));
+    }
+    #[test]
+    fn settle_only_guarded_or_recent_failures() {
         let secs = Duration::from_secs;
         assert_eq!(remaining(secs(1), None, false), Duration::ZERO);
         assert_eq!(remaining(secs(1), Some(secs(86400)), false), Duration::ZERO);

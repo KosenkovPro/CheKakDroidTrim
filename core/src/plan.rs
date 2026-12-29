@@ -93,6 +93,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reject_drift_before_writes() {
+        let mut plan = PlanContext {
+            serial: "emulator-5584".into(),
+            sdk: 36,
+            current: 0,
+            fingerprint: "build".into(),
+            generations: [(0, 0), (10, 22)].into(),
+        };
+        let mut scan = Scan {
+            serial: plan.serial.clone(),
+            current: Some(0),
+            sdk: Some(36),
+            props: [("ro.build.fingerprint".into(), "build".into())].into(),
+            ..Default::default()
+        };
+        assert_eq!(plan.generation(10), Ok(22));
+        assert!(plan.generation(11).is_err());
+        assert_eq!(plan.check_scan(&scan), Ok(()));
+        scan.props.clear();
+        assert!(plan.check_scan(&scan).is_err());
+        scan.sdk = None;
+        assert!(plan.check_scan(&scan).is_err());
+        scan.current = Some(10);
+        assert_eq!(
+            plan.check_scan(&scan).unwrap_err(),
+            "Active user changed or unavailable"
+        );
+        scan.serial = "emulator-5586".into();
+        assert_eq!(plan.check_scan(&scan).unwrap_err(), "Device mismatch");
+        plan.generations.remove(&0);
+        assert!(plan.check_profiles(&plan.generations).is_err());
+    }
+    #[test]
     fn reject_profile_aliases_before_plan_execution() {
         let decode = |rows: &str| {
             let prefix =

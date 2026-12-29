@@ -289,6 +289,92 @@ mod symbols_test {
         b
     }
     #[test]
+    fn class_edges_member_owners_and_bad_indices() {
+        let mut b = dex(&["Lapp/main/A;", "Lbase/B;", "Lapi/C;", "I"]);
+        let class = 112 + 4 * 8;
+        let interfaces = b.len();
+        let proto = interfaces + 6;
+        let field = proto + 12;
+        let method = field + 8;
+        b.resize(method + 8, 0);
+        for (off, n) in [
+            (32, method + 8),
+            (class + 8, 1),
+            (class + 12, interfaces),
+            (interfaces, 1),
+            (72, 1),
+            (76, proto),
+            (80, 1),
+            (84, field),
+            (88, 1),
+            (92, method),
+            (field, 1),
+            (method, 1),
+        ] {
+            write(&mut b, off, n);
+        }
+        b[interfaces + 4] = 2;
+        let mut names = BTreeSet::new();
+        let v = inspect(&b, &mut names).unwrap();
+        assert_eq!(names, BTreeSet::from(["app.main".to_owned()]));
+        assert_eq!(v["externalMemberOwners"], json!([["base", 2]]));
+        assert_eq!(
+            v["inheritanceAndInterfaces"],
+            json!([["app.main → api", 1], ["app.main → base", 1]])
+        );
+        for (offset, n, reason) in [
+            (class, 4, "DEX type index"),
+            (class + 8, 4, "DEX type index"),
+            (interfaces, 5, "DEX interface table"),
+            (interfaces, 1_000_001, "DEX interface limit"),
+            (method + 4, 4, "DEX member index"),
+            (method + 2, 1, "DEX member index"),
+            (field + 2, 4, "DEX member index"),
+            (128, 4, "DEX string id"),
+        ] {
+            let mut bad = b.clone();
+            write(&mut bad, offset, n);
+            assert_eq!(inspect(&bad, &mut BTreeSet::new()).unwrap_err(), reason);
+        }
+        let classes = b.len();
+        b.extend_from_slice(&[0; 64]);
+        write(&mut b, 32, classes + 64);
+        write(&mut b, 96, 2);
+        write(&mut b, 100, classes);
+        assert_eq!(inspect(&b, &mut names).unwrap_err(), "Duplicate DEX class");
+    }
+    #[test]
+    fn strings_are_bounded_and_cancellable() {
+        let mut b = dex(&["first", "last"]);
+        let mut strings = Vec::new();
+        assert_eq!(
+            visit_strings(&b, || false, |s| strings.push(s.to_owned())),
+            Ok(0)
+        );
+        assert_eq!(strings, ["first", "last"]);
+        assert_eq!(
+            visit_strings(&b, || true, |_| panic!()).unwrap_err(),
+            "cancelled"
+        );
+        let p = b.len();
+        write(&mut b, 112, p);
+        assert_eq!(
+            visit_strings(&b, || false, |_| panic!()).unwrap_err(),
+            "DEX string offset"
+        );
+        b.extend_from_slice(&[0x80; 5]);
+        assert_eq!(
+            visit_strings(&b, || false, |_| panic!()).unwrap_err(),
+            "DEX string prefix"
+        );
+        b[p] = 1;
+        b.extend_from_slice(&[65; 4100]);
+        assert_eq!(
+            visit_strings(&b, || false, |s| assert_eq!(s, "last")),
+            Ok(1)
+        );
+    }
+    #[test]
     fn multidex_type_tables_and_arrays() {
         let mut s = Symbols::default();
         s.add(&dex(&["La/First;", "[Lb/Provider;", "I", "Lc/Second;"]))

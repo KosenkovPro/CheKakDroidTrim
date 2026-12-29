@@ -48,12 +48,17 @@ try {
   assert.equal(r.recovery.complete, true);
   assert.equal(r.recovery.finalScanError, null);
   assert.equal(r.recovery.health.Ok.verdict, "ok");
+  const savedEnabled = r.recovery.items[0].savedEnabled;
+  assert([0,1].includes(savedEnabled));
   assert.deepEqual(r.recovery.items, [
     {
       package: pkg,
       verified: true,
       stepVerified: true,
       finalState: "Enabled",
+      savedEnabled,
+      finalEnabled:savedEnabled,
+      enabledSettingVerified:true,
       error: null,
     },
   ]);

@@ -55,7 +55,7 @@ sudo apt-get remove -y "$name"
 test ! -e /usr/bin/CheKakDroidTrim
 source "$(dirname "$0")/fedora.sh"
 prepare_fedora
-docker run --pull=never --rm -i -v "$work:/input:ro" "$image" bash -seu <<'FEDORA'
+docker run --pull=never --rm -i --env "baseline=$baseline" --env "next=$next" -v "$work:/input:ro" "$image" bash -seu <<'FEDORA'
 set -o pipefail
 test ! -e /usr/bin/CheKakDroidTrim
 dnf -y install python3
