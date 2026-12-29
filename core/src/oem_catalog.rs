@@ -234,13 +234,18 @@ pub fn catalog() -> Value {
 /// are explicitly empty, rather than supplied by the host or a cached scan.
 pub fn offline(sample: Option<&str>) -> R<Value> {
     let mut result = catalog();
-    let Some(text) = sample else { return Ok(result) };
+    let Some(text) = sample else {
+        return Ok(result);
+    };
     if text.chars().count() > 4096 || text.lines().count() > 128 {
         return Err("OEM sample too large".into());
     }
     let mut d = Scan::default();
     let mut supplied = std::collections::BTreeSet::new();
-    for key in IDENTITY.into_iter().chain(FAMILIES.iter().flat_map(|f| f.keys.iter().copied())) {
+    for key in IDENTITY
+        .into_iter()
+        .chain(FAMILIES.iter().flat_map(|f| f.keys.iter().copied()))
+    {
         d.props.insert(key.into(), String::new());
     }
     for line in text.lines().map(str::trim).filter(|s| !s.is_empty()) {
@@ -248,7 +253,11 @@ pub fn offline(sample: Option<&str>) -> R<Value> {
         let key = key.trim();
         let value = value.trim();
         let slot = d.props.get_mut(key).ok_or("Unsupported OEM property")?;
-        if !supplied.insert(key) || value.is_empty() || value.len() > 512 || value.chars().any(char::is_control) {
+        if !supplied.insert(key)
+            || value.is_empty()
+            || value.len() > 512
+            || value.chars().any(char::is_control)
+        {
             return Err("Invalid or duplicate OEM property".into());
         }
         *slot = value.to_owned();
@@ -441,11 +450,18 @@ mod tests {
 
     #[test]
     fn offline_samples_cannot_probe_arbitrary_properties() {
-        for sample in ["", "ro.serialno=private", "ro.product.brand=Samsung\nro.product.brand=Honor",
-            "ro.product.brand=\u{0000}"] {
+        for sample in [
+            "",
+            "ro.serialno=private",
+            "ro.product.brand=Samsung\nro.product.brand=Honor",
+            "ro.product.brand=\u{0000}",
+        ] {
             assert!(offline(Some(sample)).is_err());
         }
-        let v = offline(Some("ro.product.brand=Samsung\nro.product.vendor.brand=Honor")).unwrap();
+        let v = offline(Some(
+            "ro.product.brand=Samsung\nro.product.vendor.brand=Honor",
+        ))
+        .unwrap();
         assert_eq!(v["simulation"]["basis"], "conflict");
         assert_eq!(v["simulation"]["prefixes"], json!([]));
         assert_eq!(v["simulation"]["simulated"], true);

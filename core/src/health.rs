@@ -192,7 +192,11 @@ fn recent(raw: &str, now: u64, user: u32) -> (State, String) {
 pub fn diagnose(t: &mut impl Transport, d: &Scan, user: u32) -> Report {
     let mut report = inspect(t, d, user);
     // Diagnostic evidence only. Recovery and write guards call inspect directly.
-    if report.checks.iter().any(|c| c.key == "adb" && c.state == State::Ok) {
+    if report
+        .checks
+        .iter()
+        .any(|c| c.key == "adb" && c.state == State::Ok)
+    {
         for check in &mut report.checks {
             if check.state != State::Failed {
                 continue;
@@ -549,7 +553,11 @@ mod tests {
         let d = Scan::default();
         let mut device = Transient(0);
         let report = diagnose(&mut device, &d, 10);
-        let pm = report.checks.iter().find(|c| c.key == "packageManager").unwrap();
+        let pm = report
+            .checks
+            .iter()
+            .find(|c| c.key == "packageManager")
+            .unwrap();
         assert_eq!(device.0, 2);
         assert_eq!(pm.state, State::Failed);
         assert_eq!(pm.recheck, Some(State::Ok));

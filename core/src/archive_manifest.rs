@@ -27,8 +27,11 @@ pub fn parts(m: &Value) -> R<&Vec<Value>> {
     }
     Ok(files)
 }
-pub fn required_bytes(m:&Value)->R<u64>{
-    Ok(parts(m)?.iter().map(|f| f["bytes"].as_u64().unwrap_or_default()).sum())
+pub fn required_bytes(m: &Value) -> R<u64> {
+    Ok(parts(m)?
+        .iter()
+        .map(|f| f["bytes"].as_u64().unwrap_or_default())
+        .sum())
 }
 
 #[cfg(test)]
@@ -36,15 +39,20 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
-    fn capacity_only_from_valid_parts(){
-        let mut m=json!({"files":[{"name":"0.apk","bytes":3,"sha256":"a".repeat(64)},{"name":"1.apk","bytes":2,"sha256":"b".repeat(64)}]});
-        assert_eq!(required_bytes(&m),Ok(5));
-        for (field,val) in [("bytes",json!(0)),("bytes",json!(MAX_BYTES)),("name",json!("../1.apk")),("sha256",json!("z".repeat(64)))] {
-            let mut bad=m.clone();
-            bad["files"][1][field]=val;
+    fn capacity_only_from_valid_parts() {
+        let mut m = json!({"files":[{"name":"0.apk","bytes":3,"sha256":"a".repeat(64)},{"name":"1.apk","bytes":2,"sha256":"b".repeat(64)}]});
+        assert_eq!(required_bytes(&m), Ok(5));
+        for (field, val) in [
+            ("bytes", json!(0)),
+            ("bytes", json!(MAX_BYTES)),
+            ("name", json!("../1.apk")),
+            ("sha256", json!("z".repeat(64))),
+        ] {
+            let mut bad = m.clone();
+            bad["files"][1][field] = val;
             assert!(required_bytes(&bad).is_err());
         }
-        m["files"]=json!([]);
+        m["files"] = json!([]);
         assert!(parts(&m).is_err());
     }
 }

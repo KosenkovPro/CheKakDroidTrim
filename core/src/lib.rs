@@ -513,19 +513,19 @@ pub fn scan(t: &mut impl Transport, s: &str) -> R<Scan> {
 pub mod actions;
 pub mod counters;
 pub mod data;
+pub mod dex;
+pub mod firmware;
 pub mod health;
 pub mod identity;
 pub mod knowledge_catalog;
 pub mod links;
-pub mod dex;
-pub mod firmware;
 pub mod manifest;
-pub mod plan;
 pub mod metrics;
 pub mod oem_catalog;
+pub mod plan;
 #[cfg(test)]
 mod tests;
 
+pub mod archive_manifest;
 pub mod method_review;
 pub mod recovery_source;
-pub mod archive_manifest;

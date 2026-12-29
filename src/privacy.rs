@@ -220,15 +220,31 @@ fn permission_evidence(parts: &[Value], device: &Value) -> Vec<Value> {
         let name = format!("android.permission.{permission}");
         let mut sources = BTreeSet::new();
         for part in parts {
-            if part["requested"].as_array().is_some_and(|values| values.iter().any(|p| p.as_str() == Some(name.as_str()))) {
-                sources.insert(part["split"].as_str().filter(|s| !s.is_empty()).unwrap_or("base"));
+            if part["requested"]
+                .as_array()
+                .is_some_and(|values| values.iter().any(|p| p.as_str() == Some(name.as_str())))
+            {
+                sources.insert(
+                    part["split"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("base"),
+                );
             }
         }
         let grant = device["permissions"]["runtime"][name.as_str()].as_bool();
-        let modes = ops["modes"].as_array().into_iter().flatten()
-            .filter(|m| m["op"] == op).collect::<Vec<_>>();
-        let events = ops["events"].as_array().into_iter().flatten()
-            .filter(|e| e["op"] == op).collect::<Vec<_>>();
+        let modes = ops["modes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|m| m["op"] == op)
+            .collect::<Vec<_>>();
+        let events = ops["events"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| e["op"] == op)
+            .collect::<Vec<_>>();
         if sources.is_empty() && grant.is_none() && modes.is_empty() && events.is_empty() {
             continue;
         }
@@ -319,14 +335,20 @@ mod tests {
         assert_eq!(unknown[0]["eventsReadable"], false);
         assert!(unknown[0]["runtimeGranted"].is_null());
         let ops = appops("CAMERA: allow\nFINE_LOCATION: ignore; rejectTime=+1s ago").unwrap();
-        let rows = permission_evidence(&parts, &json!({
-            "permissions":{"runtime":{"android.permission.CAMERA":true}},
-            "appOps":ops
-        }));
+        let rows = permission_evidence(
+            &parts,
+            &json!({
+                "permissions":{"runtime":{"android.permission.CAMERA":true}},
+                "appOps":ops
+            }),
+        );
         assert_eq!(rows[0]["declaredBy"], json!(["demo"]));
         assert_eq!(rows[0]["runtimeGranted"], true);
         assert_eq!(rows[0]["events"], json!([]));
-        assert_eq!(rows[1]["permission"], "android.permission.ACCESS_FINE_LOCATION");
+        assert_eq!(
+            rows[1]["permission"],
+            "android.permission.ACCESS_FINE_LOCATION"
+        );
         assert_eq!(rows[1]["events"][0]["kind"], "rejection");
     }
     #[test]

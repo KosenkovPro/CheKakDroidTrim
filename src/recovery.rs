@@ -5,7 +5,7 @@ const SH: &str = include_str!("recovery/restore.sh");
 const PS: &str = include_str!("recovery/restore.ps1");
 const README: &str = include_str!("recovery/README.md");
 
-pub(super) use trim_core::recovery_source::{saved_generation,validate_source};
+pub(super) use trim_core::recovery_source::{saved_generation, validate_source};
 
 pub fn create(dir: &Path, serial: &str, user: u32, id: &str, packages: &[String]) -> R<Value> {
     kit(dir, serial, user, id, packages, None)

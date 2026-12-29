@@ -79,25 +79,33 @@ pub(super) fn accept(token: u64, id: &Value) -> bool {
 
 static REPLIES: std::sync::LazyLock<Mutex<Pending>> = std::sync::LazyLock::new(Default::default);
 
-pub(super) fn ready(app: AppHandle, id:Value)->Option<String>{
-    let (token,rx)=REPLIES.lock().unwrap().add(&id)?;
+pub(super) fn ready(app: AppHandle, id: Value) -> Option<String> {
+    let (token, rx) = REPLIES.lock().unwrap().add(&id)?;
     tauri::async_runtime::spawn(async move {
-        use tokio::time::{Duration,timeout};
-        if timeout(Duration::from_secs(30),rx).await.is_ok() || !finish(token,&id){return;}
-        let mut result=error(&id,-32001,"WebView reply lost. Outcome unknown. Check state before retrying.");
-        result["error"]["data"]=json!({"lastStage":"ResultReady","retrySafe":false});
-        if CALL.get().is_some(){
-            let ok=write_reply(io::stdout().lock(),&result).is_ok();
-            finish_cli(if ok {5} else {3});
+        use tokio::time::{Duration, timeout};
+        if timeout(Duration::from_secs(30), rx).await.is_ok() || !finish(token, &id) {
+            return;
+        }
+        let mut result = error(
+            &id,
+            -32001,
+            "WebView reply lost. Outcome unknown. Check state before retrying.",
+        );
+        result["error"]["data"] = json!({"lastStage":"ResultReady","retrySafe":false});
+        if CALL.get().is_some() {
+            let ok = write_reply(io::stdout().lock(), &result).is_ok();
+            finish_cli(if ok { 5 } else { 3 });
         } else {
-            queue_output(app, move |app| {send(&app,result);});
+            queue_output(app, move |app| {
+                send(&app, result);
+            });
         }
     });
     Some(token.to_string())
 }
 
-pub(super) fn finish(token:u64,id:&Value)->bool{
-    REPLIES.lock().unwrap().claim(token,id)
+pub(super) fn finish(token: u64, id: &Value) -> bool {
+    REPLIES.lock().unwrap().claim(token, id)
 }
 
 fn delivery(app: &AppHandle, mut event: Value) -> bool {
@@ -245,13 +253,13 @@ fn one_terminal_response_per_status_even_when_ids_are_reused() {
 }
 
 #[test]
-fn lost_reply_does_not_consume_a_new_response(){
-    let id=json!(123);
-    let add=|| REPLIES.lock().unwrap().add(&id).unwrap().0;
-    let token=add();
-    assert!(!finish(token,&json!(456)));
-    assert!(finish(token,&id));
-    let next=add();
-    assert!(!finish(token,&id));
-    assert!(finish(next,&id));
+fn lost_reply_does_not_consume_a_new_response() {
+    let id = json!(123);
+    let add = || REPLIES.lock().unwrap().add(&id).unwrap().0;
+    let token = add();
+    assert!(!finish(token, &json!(456)));
+    assert!(finish(token, &id));
+    let next = add();
+    assert!(!finish(token, &id));
+    assert!(finish(next, &id));
 }

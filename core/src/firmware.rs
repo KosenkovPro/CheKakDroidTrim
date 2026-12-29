@@ -1,6 +1,6 @@
-use crate::{Scan, Transport, shell};
 #[cfg(test)]
 use crate::R;
+use crate::{Scan, Transport, shell};
 use serde_json::{Value, json};
 
 const MARKERS: [(&str, &str); 4] = [

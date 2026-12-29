@@ -3,7 +3,10 @@ use super::*;
 pub(super) use trim_core::plan::PlanContext;
 
 #[cfg(test)]
-pub(crate) fn fixture_plan(d: &Scan, generations: std::collections::BTreeMap<u32, u32>) -> PlanContext {
+pub(crate) fn fixture_plan(
+    d: &Scan,
+    generations: std::collections::BTreeMap<u32, u32>,
+) -> PlanContext {
     PlanContext {
         serial: d.serial.clone(),
         current: d.current.unwrap(),
@@ -32,7 +35,9 @@ pub(super) enum Job {
         groups: Option<Vec<String>>,
     },
     OemAudit,
-    OemCatalog { sample: Option<String> },
+    OemCatalog {
+        sample: Option<String>,
+    },
     Transfer {
         request: transfer::Request,
     },

@@ -358,9 +358,9 @@ fn method_view(
             .ok_or("DEX request")?
             .clone(),
     );
-    if out["mode"]=="dex_compare" {
-        let review=trim_core::method_review::review(&out);
-        out["review"]=review;
+    if out["mode"] == "dex_compare" {
+        let review = trim_core::method_review::review(&out);
+        out["review"] = review;
     }
     out["run"] = json!(pin);
     Ok(out)

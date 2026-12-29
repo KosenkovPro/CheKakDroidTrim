@@ -1,7 +1,7 @@
 //! Read-only relationships reported by PackageManager. Never persist raw dumps.
-use crate::{R, Rows, Scan, Transport, shell};
 #[cfg(test)]
 use crate::Status;
+use crate::{R, Rows, Scan, Transport, shell};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -260,9 +260,14 @@ fn profile_provider_owners() {
 
 #[test]
 fn conflicting_owners_are_never_selected_by_dump_order() {
-    let rows = ["client", "one", "two"].map(|p| (p.to_string(), Status::Enabled)).into();
+    let rows = ["client", "one", "two"]
+        .map(|p| (p.to_string(), Status::Enabled))
+        .into();
     let raw = "  Package [client] (1):\n    requested permissions:\n      access\n    usesLibraries:\n      lib\n  Package [one] (2):\n    declared permissions:\n      access: prot=normal\n  Package [two] (3):\n    declared permissions:\n      access: prot=signature";
-    for libs in ["lib -> (apk) one\nlib -> (apk) two", "lib -> (apk) two\nlib -> (apk) one"] {
+    for libs in [
+        "lib -> (apk) one\nlib -> (apk) two",
+        "lib -> (apk) two\nlib -> (apk) one",
+    ] {
         let v = parse(raw, libs, &rows).unwrap();
         assert_eq!(v["items"], json!([]));
         assert_eq!(v["conflicts"]["permissions"], json!(["access"]));

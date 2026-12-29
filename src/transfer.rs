@@ -38,10 +38,9 @@ impl<R: Read> Read for Cancellable<R> {
     }
 }
 
-use trim_core::archive_manifest::parts;
 #[cfg(test)]
 use trim_core::archive_manifest::MAX_BYTES;
-
+use trim_core::archive_manifest::parts;
 
 fn append(w: &mut tar::Builder<impl Write>, name: &str, len: u64, data: impl Read) -> R<()> {
     let mut header = tar::Header::new_ustar();
@@ -100,7 +99,7 @@ fn unpack(input: impl Read, stage: &Path, serial: &str, user: u32, p: &str) -> R
                 return Err("Archive format, device, profile or package mismatch".into());
             }
             vault::saved_generation(&m)?;
-            vault::require_space(stage,trim_core::archive_manifest::required_bytes(&m)?)?;
+            vault::require_space(stage, trim_core::archive_manifest::required_bytes(&m)?)?;
         } else {
             let part = &m["files"][count - 1];
             let name = format!("{}.apk", count - 1);

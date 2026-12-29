@@ -167,7 +167,9 @@ const { chromium } = require("playwright-core"),
             if (cmd === "mcp_result_ready") return String(a.id);
             if (cmd === "mcp_reply") {
               if (a.statusToken) window.statusReplies?.push(a.statusToken);
-              window.lastReply = a;
+              if (!a.statusToken && a.replyToken !== String(a.id)) throw Error("missing reply token");
+              const { replyToken, ...response } = a;
+              window.lastReply = response;
               return;
             }
             if (cmd === "run" && a.job.kind === "Reboot") {

@@ -97,7 +97,9 @@ pub fn compare(a: &Value, b: &Value) -> R<Value> {
             .zip(b["summary"][key]["median"].as_f64())
         {
             let later = &b["summary"][key];
-            let percent = (x > 0.0).then(|| (y - x) / x * 100.0).filter(|n| n.is_finite());
+            let percent = (x > 0.0)
+                .then(|| (y - x) / x * 100.0)
+                .filter(|n| n.is_finite());
             delta[key] = json!({
                 "before":x, "after":y, "change":y-x, "changePercent":percent,
                 "beforeCount":row["count"], "afterCount":later["count"],
@@ -111,14 +113,16 @@ pub fn compare(a: &Value, b: &Value) -> R<Value> {
     )
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn percentile_needs_twenty_valid_points() {
-        let mut rows: Vec<_> = (1..=20).rev().map(|n| json!({"metrics":{"cpu":n}})).collect();
+        let mut rows: Vec<_> = (1..=20)
+            .rev()
+            .map(|n| json!({"metrics":{"cpu":n}}))
+            .collect();
         assert_eq!(summary(&rows)["cpu"]["p95"], 19.0);
         rows[0] = json!({"metrics":{"cpu":null}});
         let stats = summary(&rows);

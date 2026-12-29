@@ -24,7 +24,10 @@ fn profile_map<'de, D: serde::Deserializer<'de>>(input: D) -> Result<BTreeMap<u3
             out.write_str("distinct Android profile IDs and serial numbers")
         }
 
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
             let mut result = BTreeMap::new();
             let mut serials = std::collections::BTreeSet::new();
             while let Some((key, serial)) = map.next_entry::<String, u32>()? {
@@ -92,7 +95,8 @@ mod tests {
     #[test]
     fn reject_profile_aliases_before_plan_execution() {
         let decode = |rows: &str| {
-            let prefix = r#"{"serial":"test","current":0,"sdk":36,"fingerprint":"f","generations":"#;
+            let prefix =
+                r#"{"serial":"test","current":0,"sdk":36,"fingerprint":"f","generations":"#;
             serde_json::from_str::<PlanContext>(&[prefix, rows, "}"].concat())
         };
         for rows in [

@@ -1,5 +1,5 @@
-use crate::{R,valid};
-use serde_json::{Value,json};
+use crate::{R, valid};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 pub fn saved_generation(snapshot: &Value, user: u32) -> R<u32> {
     let Some(ids) = snapshot["meta"].get("profileGenerations") else {
@@ -19,7 +19,12 @@ pub fn saved_generation(snapshot: &Value, user: u32) -> R<u32> {
         .ok_or_else(|| "Snapshot lacks profile identity".into())
 }
 
-pub fn validate_source<'a>(v: &'a Value, serial: &str, user: u32, packages: &[String]) -> R<&'a str> {
+pub fn validate_source<'a>(
+    v: &'a Value,
+    serial: &str,
+    user: u32,
+    packages: &[String],
+) -> R<&'a str> {
     if v["device_id"] != serial
         || serial.is_empty()
         || serial.starts_with('-')
@@ -37,7 +42,10 @@ pub fn validate_source<'a>(v: &'a Value, serial: &str, user: u32, packages: &[St
                     .all(|b| b.is_ascii_graphic() && b != 39 && b != b'@')
         })
         .ok_or("Unsupported or missing build fingerprint")?;
-    if v["users"].as_array().is_none_or(|rows|rows.iter().filter(|x|x["id"]==user).count()!=1){
+    if v["users"]
+        .as_array()
+        .is_none_or(|rows| rows.iter().filter(|x| x["id"] == user).count() != 1)
+    {
         return Err("Missing or ambiguous snapshot profile".into());
     }
     let profile = v["users"]
@@ -47,8 +55,12 @@ pub fn validate_source<'a>(v: &'a Value, serial: &str, user: u32, packages: &[St
     if profile["issues"] != json!([]) {
         return Err("Incomplete saved profile".into());
     }
-    let mut names=BTreeSet::new();
-    if profile["packages"].as_array().is_some_and(|rows| rows.iter().filter_map(|x|x["name"].as_str()).any(|name| !names.insert(name))) {
+    let mut names = BTreeSet::new();
+    if profile["packages"].as_array().is_some_and(|rows| {
+        rows.iter()
+            .filter_map(|x| x["name"].as_str())
+            .any(|name| !names.insert(name))
+    }) {
         return Err("Ambiguous snapshot package".into());
     }
     let enabled = profile["packages"]
@@ -81,19 +93,19 @@ pub fn validate_source<'a>(v: &'a Value, serial: &str, user: u32, packages: &[St
 }
 
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     fn source() -> Value {
         json!({"device_id":"emulator-5584","props":{"ro.build.fingerprint":"test/device:16/build/release-keys"},"users":[{"id":0,"issues":[],"packages":[{"name":"app.a","state":"Enabled"},{"name":"app.b","state":"Disabled"},{"name":"app.c","state":"Enabled"}]}]})
     }
 
     #[test]
-    fn ambiguous_rows_are_rejected(){
-        for pointer in ["/users/0/packages","/users"] {
-            let mut v=source();
-            let rows=v.pointer_mut(pointer).unwrap().as_array_mut().unwrap();
+    fn ambiguous_rows_are_rejected() {
+        for pointer in ["/users/0/packages", "/users"] {
+            let mut v = source();
+            let rows = v.pointer_mut(pointer).unwrap().as_array_mut().unwrap();
             rows.push(rows[0].clone());
-            assert!(validate_source(&v,"emulator-5584",0,&["app.a".into()]).is_err());
+            assert!(validate_source(&v, "emulator-5584", 0, &["app.a".into()]).is_err());
         }
     }
     #[test]

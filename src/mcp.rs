@@ -259,10 +259,13 @@ fn session_request(
                     Ok(data) => (data, false),
                     Err(message) => (json!(message), true),
                 };
-                return Some(response(id, json!({
-                    "content": [{"type":"text","text":output.to_string()}],
-                    "isError": failed
-                })));
+                return Some(response(
+                    id,
+                    json!({
+                        "content": [{"type":"text","text":output.to_string()}],
+                        "isError": failed
+                    }),
+                ));
             }
             if emit(&event) {
                 return None;
@@ -785,8 +788,8 @@ pub fn mcp_status_stage(synced: bool, token: Option<String>) -> bool {
     true
 }
 #[tauri::command]
-pub fn mcp_result_ready(app:AppHandle,id:Value)->Option<String>{
-    status::ready(app,id)
+pub fn mcp_result_ready(app: AppHandle, id: Value) -> Option<String> {
+    status::ready(app, id)
 }
 #[tauri::command]
 pub fn mcp_reply(
@@ -797,12 +800,14 @@ pub fn mcp_reply(
     status_token: Option<String>,
     reply_token: Option<String>,
 ) {
-    let accepted=match (status_token,reply_token){
-        (Some(t),None)=> t.parse().is_ok_and(|n|status::claim(n,&id)),
-        (None,Some(t))=> t.parse().is_ok_and(|n|status::finish(n,&id)),
-        _=>false,
+    let accepted = match (status_token, reply_token) {
+        (Some(t), None) => t.parse().is_ok_and(|n| status::claim(n, &id)),
+        (None, Some(t)) => t.parse().is_ok_and(|n| status::finish(n, &id)),
+        _ => false,
     };
-    if !accepted {return;}
+    if !accepted {
+        return;
+    }
     milestone(Milestone::Reply);
     queue_output(app, move |app| reply(app, id, output, failed));
 }
@@ -1312,9 +1317,16 @@ mod tool_contracts {
                     continue;
                 }
                 if name == "oem_catalog" {
-                    let Startup::Reply(data, 0) = result else { panic!("native OEM call") };
-                    let rpc = dispatch(json!({"jsonrpc":"2.0","id":9,"method":"tools/call",
-                        "params":{"name":name,"arguments":args}}), &policy, |_| panic!("unexpected desktop")).unwrap();
+                    let Startup::Reply(data, 0) = result else {
+                        panic!("native OEM call")
+                    };
+                    let rpc = dispatch(
+                        json!({"jsonrpc":"2.0","id":9,"method":"tools/call",
+                        "params":{"name":name,"arguments":args}}),
+                        &policy,
+                        |_| panic!("unexpected desktop"),
+                    )
+                    .unwrap();
                     assert_eq!(rpc["result"]["isError"], false);
                     assert_eq!(rpc["result"]["content"][0]["text"], data.to_string());
                     assert_eq!(data["simulation"]["family"], "Samsung");

@@ -2,8 +2,8 @@
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Duration;
-use trim_core::metrics::{MAX_SAMPLES, compare, history, summary};
 use trim_core::counters::{Counters, read as counters};
+use trim_core::metrics::{MAX_SAMPLES, compare, history, summary};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

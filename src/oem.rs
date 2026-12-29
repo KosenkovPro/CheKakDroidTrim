@@ -1,7 +1,7 @@
 use super::*;
-pub use trim_core::oem_catalog::{component, detect, offline};
 #[cfg(test)]
 pub use trim_core::oem_catalog::{IDENTITY, catalog};
+pub use trim_core::oem_catalog::{component, detect, offline};
 
 pub fn audit(t: &mut impl Transport, d: &Scan) -> Value {
     let detected = detect(t, d);
