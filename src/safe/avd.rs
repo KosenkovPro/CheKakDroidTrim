@@ -398,6 +398,9 @@ fn exercise(case: Case) {
     let lose = matches!(case, LostReply | Offline | Cancel);
     let offline = case == Offline;
     let d = inspect([Enabled; 2]);
+    let prior = enabled_setting(&mut adb(), &d, 0, B).unwrap();
+    assert!(prior <= 1);
+    let setting = |n| if n == 0 { "default-state" } else { "enable" };
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("logs")).unwrap();
     guard::change(dir.path(), S, "advanced").unwrap();
@@ -439,7 +442,12 @@ fn exercise(case: Case) {
             changed_sdk.set(true);
             return Ok(());
         }
-        shell(&mut adb(), S, &format!("pm enable --user 0 {B}"))?;
+        // The external actor restores visibility but changes the explicit override.
+        shell(
+            &mut adb(),
+            S,
+            &format!("pm {} --user 0 {B}", setting(1 - prior)),
+        )?;
         inspect([Disabled, Enabled]);
         Ok(())
     })
@@ -460,7 +468,32 @@ fn exercise(case: Case) {
         }
     );
     assert_eq!(t.writes.len(), if lose { 1 } else { 2 });
-    assert_eq!(report["recovery"]["complete"], !offline);
+    if case == Drift {
+        let recovery = &report["recovery"];
+        let row = recovery["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["package"] == B)
+            .unwrap();
+        assert_eq!(row["savedEnabled"], prior, "{recovery}");
+        assert_eq!(row["finalEnabled"], 1 - prior, "{recovery}");
+        assert_eq!(row["enabledSettingVerified"], false);
+        assert_eq!(recovery["health"]["Ok"]["verdict"], "ok");
+        // Only the fixture owner may reset the other actor's setting.
+        shell(
+            &mut adb(),
+            S,
+            &format!("pm {} --user 0 {B}", setting(prior)),
+        )
+        .unwrap();
+        assert_eq!(enabled_setting(&mut adb(), &d, 0, B), Some(prior));
+    }
+    assert_eq!(
+        report["recovery"]["complete"],
+        !offline && case != Drift,
+        "{report}"
+    );
     assert_eq!(report["recovery"]["verified"], !offline);
     if offline {
         let current = inspect([Disabled, Enabled]);

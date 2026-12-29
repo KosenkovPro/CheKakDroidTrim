@@ -155,7 +155,47 @@ fn check_exports(dir: &Path, named: bool) {
                 secret(),
             )
             .unwrap_err();
-            assert!(err.contains("os error 28"), "{err}");
+            assert!(
+                err.starts_with("Insufficient storage for APK staging"),
+                "{err}"
+            );
+            assert!(fs::read_dir(unpack.path()).unwrap().next().is_none());
+        }
+        // Consume space only after the APK was opened, past the capacity check.
+        // The small export spans multiple encrypted chunks, forcing another read.
+        {
+            struct Race<'a> {
+                input: &'a [u8],
+                stage: &'a Path,
+                filled: bool,
+            }
+            impl Read for Race<'_> {
+                fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                    if !self.filled && self.stage.join("0.apk").exists() {
+                        let free = fs2::available_space(self.stage)?;
+                        assert!(free <= 2 * 1024 * 1024);
+                        fs::write(self.stage.join("other"), vec![1; free as usize])?;
+                        self.filled = true;
+                    }
+                    self.input.read(buf)
+                }
+            }
+            let unpack = tempfile::tempdir_in(dir).unwrap();
+            let mut race = Race {
+                input: &original,
+                stage: unpack.path(),
+                filled: false,
+            };
+            let err = open(
+                &mut race,
+                unpack.path(),
+                "lab",
+                10,
+                "example.test",
+                secret(),
+            )
+            .unwrap_err();
+            assert!(race.filled && err.contains("os error 28"), "{err}");
         }
         assert_eq!(entries(), vec![path.clone()]);
         println!("PASS ENOSPC on encrypted export and import staging");

@@ -50,6 +50,10 @@ async function main() {
       capabilities: {},
       clientInfo: { name: "ref-test", version: "1" },
     });
+    app.stdin.write(
+      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
+        "\n",
+    );
     const sample = "ro.product.brand=Samsung\nro.product.manufacturer=Google";
     const native = spawnSync(exe, ["--call", "oem_catalog", JSON.stringify({sample})], {
       encoding: "utf8", timeout: 10000,
@@ -68,10 +72,6 @@ async function main() {
       prompts: {},
       tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } },
     });
-    app.stdin.write(
-      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
-        "\n",
-    );
     assert.deepEqual((await rpc("tools/list")).tools, tools);
     const { resources } = await rpc("resources/list");
     assert.equal(resources.length, 3);
