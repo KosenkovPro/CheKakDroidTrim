@@ -1,5 +1,8 @@
 //! Read-only relationships reported by PackageManager. Never persist raw dumps.
-use super::*;
+use crate::{R, Rows, Scan, Transport, shell};
+#[cfg(test)]
+use crate::Status;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn read(t: &mut impl Transport, d: &Scan, user: u32) -> R<Value> {
@@ -11,11 +14,15 @@ pub fn read(t: &mut impl Transport, d: &Scan, user: u32) -> R<Value> {
     let raw = shell(t, &d.serial, "dumpsys package packages")?;
     let libs = shell(t, &d.serial, "dumpsys package libraries");
     let mut result = parse(&raw, libs.as_deref().unwrap_or_default(), &u.rows)?;
-    result["libraryIssue"] = json!(libs.err());
+    if let Err(message) = libs {
+        result["libraryIssue"] = json!(message);
+    }
     Ok(result)
 }
 fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
+    // Keep ambiguity explicit, never let dump ordering choose the owner.
     let mut providers = BTreeMap::new();
+    let mut conflicts = BTreeSet::new();
     for line in libraries.lines() {
         if let Some((name, provider)) = line.split_once(" ->")
             && let Some(pkg) = provider.trim().strip_prefix("(apk) ")
@@ -24,10 +31,15 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
                 .trim()
                 .split_once(" version=")
                 .map_or((name.trim(), None), |(n, v)| (n, Some(v)));
-            providers.insert((id, version), pkg.trim());
+            let key = (id, version);
+            let owner = pkg.trim();
+            if providers.insert(key, owner).is_some_and(|old| old != owner) {
+                conflicts.insert(key);
+            }
         }
     }
     let mut declared = BTreeMap::new();
+    let mut ambiguous_permissions = BTreeSet::new();
     let mut requests = vec![];
     let mut edges = BTreeSet::new();
     let mut external = BTreeSet::new();
@@ -93,11 +105,16 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
         }
         match section {
             "declared permissions:" => {
-                declared.insert(value, pkg);
+                if declared.insert(value, pkg).is_some_and(|old| old != pkg) {
+                    ambiguous_permissions.insert(value);
+                }
             }
             "requested permissions:" => requests.push((pkg, value)),
             "usesLibraries:" | "usesStaticLibraries:" | "usesOptionalLibraries:" => {
                 let version = line.trim().split_once(" version:").map(|(_, v)| v.trim());
+                if conflicts.contains(&(value, version)) {
+                    continue;
+                }
                 let Some(&provider) = providers.get(&(value, version)) else {
                     continue;
                 };
@@ -130,7 +147,8 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
         return Err("No readable Android packages".into());
     }
     for (from, permission) in requests {
-        if let Some(&to) = declared.get(permission)
+        if !ambiguous_permissions.contains(permission)
+            && let Some(&to) = declared.get(permission)
             && to != from
             && to != "android"
         {
@@ -140,9 +158,18 @@ fn parse(raw: &str, libraries: &str, rows: &Rows) -> R<Value> {
     let items:Vec<_>=edges.into_iter().map(|(from,to,kind,evidence)|json!({"from":from,"to":to,"kind":kind,"evidence":evidence})).collect();
     let external:Vec<_>=external.into_iter().map(|(from,to,evidence,optional)|json!({"from":from,"to":to,"evidence":evidence,"optional":optional})).collect();
     shared.retain(|_, members| members.len() > 1);
-    Ok(
-        json!({"scanned":scanned.len(),"items":items,"sharedUsers":shared,"externalLibraries":external}),
-    )
+    let issue = (!conflicts.is_empty() || !ambiguous_permissions.is_empty())
+        .then_some("Conflicting package declarations");
+    Ok(json!({
+        "scanned": scanned.len(), "items": items, "sharedUsers": shared,
+        "externalLibraries": external, "libraryIssue": issue,
+        "conflicts": {
+            "libraries": conflicts.into_iter().map(|(name, version)| json!({
+                "name": name, "version": version,
+            })).collect::<Vec<_>>(),
+            "permissions": ambiguous_permissions,
+        }
+    }))
 }
 #[test]
 fn filters_profiles_and_keeps_evidence() {
@@ -229,4 +256,17 @@ fn profile_provider_owners() {
     assert_eq!(out.len(), 1);
     assert_eq!(out["hello"], "demo");
     assert!(authorities("Permission denied", &rows).is_err());
+}
+
+#[test]
+fn conflicting_owners_are_never_selected_by_dump_order() {
+    let rows = ["client", "one", "two"].map(|p| (p.to_string(), Status::Enabled)).into();
+    let raw = "  Package [client] (1):\n    requested permissions:\n      access\n    usesLibraries:\n      lib\n  Package [one] (2):\n    declared permissions:\n      access: prot=normal\n  Package [two] (3):\n    declared permissions:\n      access: prot=signature";
+    for libs in ["lib -> (apk) one\nlib -> (apk) two", "lib -> (apk) two\nlib -> (apk) one"] {
+        let v = parse(raw, libs, &rows).unwrap();
+        assert_eq!(v["items"], json!([]));
+        assert_eq!(v["conflicts"]["permissions"], json!(["access"]));
+        assert_eq!(v["conflicts"]["libraries"][0]["name"], "lib");
+        assert!(v["libraryIssue"].is_string());
+    }
 }

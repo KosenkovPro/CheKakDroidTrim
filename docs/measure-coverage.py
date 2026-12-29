@@ -20,7 +20,7 @@ CRITICAL = {
     "core/src/manifest.rs", "src/apk_manifest.rs", "src/apk_manifest/splits.rs",
     "src/containers/apkm.rs", "src/mcp/status.rs",
     "src/containers/selection.rs", "src/containers/toc/delivery.rs",
-    "src/firmware.rs", "src/reactivation.rs", "src/links.rs", "src/mcp/reference.rs",
+    "core/src/firmware.rs", "src/reactivation.rs", "core/src/links.rs", "src/mcp/reference.rs",
     *(["src/mcp/browser.rs", "src/picker.rs"] if os.name == "nt" else []),
 }
 

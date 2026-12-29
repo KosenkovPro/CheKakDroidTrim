@@ -200,6 +200,47 @@ fn manifest(part: &Value) -> Value {
     json!({"file":part["file"],"split":part["split"],"requested":requested,"intentHosts":hosts,"startup":startup})
 }
 
+// Only exact, known pairs. A declared permission, its current grant and an
+// AppOps event have different meanings. Never infer activity from a grant.
+fn permission_evidence(parts: &[Value], device: &Value) -> Vec<Value> {
+    let mut rows = vec![];
+    let ops = &device["appOps"];
+    for (permission, op) in [
+        ("CAMERA", "CAMERA"),
+        ("RECORD_AUDIO", "RECORD_AUDIO"),
+        ("READ_CONTACTS", "READ_CONTACTS"),
+        ("WRITE_CONTACTS", "WRITE_CONTACTS"),
+        ("READ_CALENDAR", "READ_CALENDAR"),
+        ("WRITE_CALENDAR", "WRITE_CALENDAR"),
+        ("ACCESS_FINE_LOCATION", "FINE_LOCATION"),
+        ("ACCESS_COARSE_LOCATION", "COARSE_LOCATION"),
+        ("READ_SMS", "READ_SMS"),
+        ("SEND_SMS", "SEND_SMS"),
+    ] {
+        let name = format!("android.permission.{permission}");
+        let mut sources = BTreeSet::new();
+        for part in parts {
+            if part["requested"].as_array().is_some_and(|values| values.iter().any(|p| p.as_str() == Some(name.as_str()))) {
+                sources.insert(part["split"].as_str().filter(|s| !s.is_empty()).unwrap_or("base"));
+            }
+        }
+        let grant = device["permissions"]["runtime"][name.as_str()].as_bool();
+        let modes = ops["modes"].as_array().into_iter().flatten()
+            .filter(|m| m["op"] == op).collect::<Vec<_>>();
+        let events = ops["events"].as_array().into_iter().flatten()
+            .filter(|e| e["op"] == op).collect::<Vec<_>>();
+        if sources.is_empty() && grant.is_none() && modes.is_empty() && events.is_empty() {
+            continue;
+        }
+        rows.push(json!({
+            "permission": name, "op": op, "declaredBy": sources,
+            "runtimeGranted": grant, "modes": modes, "events": events,
+            "eventsReadable": ops["events"].is_array(),
+        }));
+    }
+    rows
+}
+
 pub(super) fn inspect(
     t: &mut impl Transport,
     s: &str,
@@ -254,8 +295,9 @@ pub(super) fn inspect(
     if stopped() {
         return Err("cancelled".into());
     }
+    let evidence = permission_evidence(&parts, &device);
     Ok(
-        json!({"mode":"privacy_report","package":p,"profile":user,"parts":parts,"android":device,"issues":issues,"observedAt":now()}),
+        json!({"mode":"privacy_report","permissionEvidence":evidence,"package":p,"profile":user,"parts":parts,"android":device,"issues":issues,"observedAt":now()}),
     )
 }
 
@@ -269,6 +311,23 @@ mod tests {
         assert_eq!(result, json!({"install":{"x":true},"runtime":{"y":false}}));
         assert!(permissions(dump, "a.demo", 2).is_err());
         assert!(permissions(dump, "a", 0).is_err());
+    }
+    #[test]
+    fn correlate_split_grants_and_events_without_inventing_access() {
+        let parts = [json!({"split":"demo","requested":["android.permission.CAMERA"]})];
+        let unknown = permission_evidence(&parts, &json!({}));
+        assert_eq!(unknown[0]["eventsReadable"], false);
+        assert!(unknown[0]["runtimeGranted"].is_null());
+        let ops = appops("CAMERA: allow\nFINE_LOCATION: ignore; rejectTime=+1s ago").unwrap();
+        let rows = permission_evidence(&parts, &json!({
+            "permissions":{"runtime":{"android.permission.CAMERA":true}},
+            "appOps":ops
+        }));
+        assert_eq!(rows[0]["declaredBy"], json!(["demo"]));
+        assert_eq!(rows[0]["runtimeGranted"], true);
+        assert_eq!(rows[0]["events"], json!([]));
+        assert_eq!(rows[1]["permission"], "android.permission.ACCESS_FINE_LOCATION");
+        assert_eq!(rows[1]["events"][0]["kind"], "rejection");
     }
     #[test]
     fn modes_are_not_events() {

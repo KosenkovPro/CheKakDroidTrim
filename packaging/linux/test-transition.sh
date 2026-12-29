@@ -6,16 +6,23 @@ repo=KosenkovPro/CheKakDroidTrim
 cpu=$(dpkg --print-architecture)
 [[ $cpu == "$1" && ! -e /usr/bin/CheKakDroidTrim ]]
 work=$(mktemp -d)
-for version in 1.6.1 1.7.0; do
+baseline=1.6.1
+next=1.7.0
+if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=1.7.0; next=2.0.0; fi
+for version in "$baseline" "$next"; do
     case "$version" in
         1.6.1) commit=387468e6fd052e31a3069793a4e9cd9b3595e4bc ;;
         1.7.0) commit=3713bf4378440edcea1da22a3c83b0c1b0dee3e7 ;;
     esac
     for suffix in "$cpu.deb" "$cpu.AppImage" "$(uname -m).rpm" "$cpu.flatpak"; do
         name="CheKakDroidTrim_${version}_$suffix"
-        gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"
+        if [[ "$version" == 2.0.0 ]]; then
+            cp "$TRIM_CANDIDATE/$name" "$work/$name"
+        else
+            gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"
         gh attestation verify "$work/$name" --repo "$repo" --source-ref refs/heads/main \
             --source-digest "$commit" --signer-workflow "$repo/.github/workflows/release.yml"
+        fi
     done
     mkdir -p "$work/$version/docs" "$work/$version/packaging"
     cp "reference-$version"/{tauri.conf.json,mcp-tools.json} "$work/$version/"
@@ -31,7 +38,7 @@ mkdir -p "$state/backups"
 printf '{"fixture":true}' > "$state/backups/marker.json"
 mode="$state/mode-$(printf emulator-5584 | sha256sum | cut -d' ' -f1)"
 printf read > "$mode"
-for version in 1.6.1 1.7.0 1.6.1; do
+for version in "$baseline" "$next" "$baseline"; do
     base="$work/CheKakDroidTrim_${version}_$cpu"
     name=$(dpkg-deb -f "$base.deb" Package)
     sudo apt-get -y --allow-downgrades install "$base.deb"
@@ -53,7 +60,7 @@ set -o pipefail
 test ! -e /usr/bin/CheKakDroidTrim
 dnf -y install python3
 operation=install
-for version in 1.6.1 1.7.0 1.6.1; do
+for version in "$baseline" "$next" "$baseline"; do
     file="/input/CheKakDroidTrim_${version}_$(uname -m).rpm"
     dnf -y --setopt=install_weak_deps=False "$operation" "$file"
     test "$(rpm -q --qf '%{VERSION}' che-kak-droid-trim)" = "$version"
@@ -66,7 +73,7 @@ FEDORA
 sudo apt-get install -y flatpak dbus-x11
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user --noninteractive --no-related flathub org.gnome.Platform//50
-for version in 1.6.1 1.7.0 1.6.1; do
+for version in "$baseline" "$next" "$baseline"; do
     flatpak install --user --noninteractive --no-deps --bundle "$work/CheKakDroidTrim_${version}_$cpu.flatpak"
     dbus-run-session -- python3 -I "$work/$version/packaging/check-reference.py" flatpak run --user store.chekak.droidtrim
     echo "PASS $cpu Flatpak $version"

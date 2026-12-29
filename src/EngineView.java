@@ -75,6 +75,7 @@ class EngineView {
         var actual = new ArrayList<String>();
         for (var block : method.tryCatchBlocks)
             actual.add(block.type == null ? "*" : block.type);
+        result.put("sameHandlerSequence",expected.equals(actual));
         result.put("dexHandlers",expected.size());
         result.put("jvmHandlers",actual.size());
         result.put("preserveHandlers",retry);

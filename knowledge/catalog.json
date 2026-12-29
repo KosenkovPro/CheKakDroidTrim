@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.12.21.1",
+  "version": "2026.12.29.1",
   "sources": {
     "original": "https://github.com/KosenkovPro/CheKakDroidTrim/blob/0f2938bbecf1b1ccd1386c09c1d8c8369d7902b2/ui/center.js",
     "project": "knowledge/catalog.json",
@@ -136,15 +136,15 @@
     {
       "package": "com.huawei.hms",
       "ru": {
-        "name": "Мобильные службы Huawei",
-        "impact": "Интеграция приложений Huawei"
+        "name": "Назначение не подтверждено",
+        "impact": "Для HMS Core Huawei указывает com.huawei.hwid. Проверьте этот пакет в своей прошивке."
       },
       "en": {
-        "name": "Huawei Mobile Services",
-        "impact": "Huawei app integration"
+        "name": "Role unconfirmed",
+        "impact": "Huawei identifies HMS Core as com.huawei.hwid. Check this package on the current firmware."
       },
-      "updated": "2026-12-20",
-      "source": "original",
+      "updated": "2026-12-29",
+      "source": "project",
       "evidence": "editorial"
     },
     {
@@ -501,13 +501,13 @@
       "package": "com.oppo.launcher",
       "ru": {
         "name": "Домашний экран",
-        "impact": "Запуск приложений и навигация"
+        "impact": "Если выбран по умолчанию, отключение может оставить профиль без домашнего экрана."
       },
       "en": {
         "name": "Home launcher",
-        "impact": "App launching and navigation"
+        "impact": "If this is the default launcher, disabling it may leave this profile without a home screen."
       },
-      "updated": "2026-12-21",
+      "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
     },
@@ -515,13 +515,13 @@
       "package": "com.coloros.launcher",
       "ru": {
         "name": "Домашний экран",
-        "impact": "Запуск приложений и навигация"
+        "impact": "Если выбран по умолчанию, отключение может оставить профиль без домашнего экрана."
       },
       "en": {
         "name": "Home launcher",
-        "impact": "App launching and navigation"
+        "impact": "If this is the default launcher, disabling it may leave this profile without a home screen."
       },
-      "updated": "2026-12-21",
+      "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
     },
@@ -529,13 +529,13 @@
       "package": "com.bbk.launcher2",
       "ru": {
         "name": "Домашний экран",
-        "impact": "Запуск приложений и навигация"
+        "impact": "Если выбран по умолчанию, отключение может оставить профиль без домашнего экрана."
       },
       "en": {
         "name": "Home launcher",
-        "impact": "App launching and navigation"
+        "impact": "If this is the default launcher, disabling it may leave this profile without a home screen."
       },
-      "updated": "2026-12-21",
+      "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
     },
@@ -557,13 +557,13 @@
       "package": "com.oneplus.launcher",
       "ru": {
         "name": "Домашний экран",
-        "impact": "Запуск приложений и навигация"
+        "impact": "Если выбран по умолчанию, отключение может оставить профиль без домашнего экрана."
       },
       "en": {
         "name": "Home launcher",
-        "impact": "App launching and navigation"
+        "impact": "If this is the default launcher, disabling it may leave this profile without a home screen."
       },
-      "updated": "2026-12-21",
+      "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
     },
@@ -585,13 +585,13 @@
       "package": "com.asus.launcher",
       "ru": {
         "name": "Домашний экран",
-        "impact": "Запуск приложений и навигация"
+        "impact": "Если выбран по умолчанию, отключение может оставить профиль без домашнего экрана."
       },
       "en": {
         "name": "Home launcher",
-        "impact": "App launching and navigation"
+        "impact": "If this is the default launcher, disabling it may leave this profile without a home screen."
       },
-      "updated": "2026-12-21",
+      "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
     },
@@ -599,13 +599,13 @@
       "package": "com.motorola.launcher3",
       "ru": {
         "name": "Домашний экран",
-        "impact": "Запуск приложений и навигация"
+        "impact": "Если выбран по умолчанию, отключение может оставить профиль без домашнего экрана."
       },
       "en": {
         "name": "Home launcher",
-        "impact": "App launching and navigation"
+        "impact": "If this is the default launcher, disabling it may leave this profile without a home screen."
       },
-      "updated": "2026-12-21",
+      "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
     },
@@ -613,13 +613,13 @@
       "package": "com.sonyericsson.home",
       "ru": {
         "name": "Домашний экран",
-        "impact": "Запуск приложений и навигация"
+        "impact": "Если выбран по умолчанию, отключение может оставить профиль без домашнего экрана."
       },
       "en": {
         "name": "Home launcher",
-        "impact": "App launching and navigation"
+        "impact": "If this is the default launcher, disabling it may leave this profile without a home screen."
       },
-      "updated": "2026-12-21",
+      "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
     }

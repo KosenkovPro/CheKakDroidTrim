@@ -509,7 +509,7 @@ fn guarded_split_roundtrip() {
             to,
             snapshot,
         };
-        let context = crate::dispatch::PlanContext::fixture(&d, [(10, 42)].into());
+        let context = crate::dispatch::fixture_plan(&d, [(10, 42)].into());
         let rollback_state = t.clone();
         let report = safe::run(
             &mut t,

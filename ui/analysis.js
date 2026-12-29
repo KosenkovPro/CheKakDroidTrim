@@ -292,6 +292,20 @@ function privacyPanel(data) {
       "AppOps records do not show network connections. Missing records cannot rule out access.",
     ) +
     "</p>" +
+    (data.permissionEvidence?.length
+      ? section(T("Манифест, выдача и события", "Declarations, grants and events"),
+          data.permissionEvidence.map(x => [
+            x.permission,
+            x.declaredBy.join(", ") || T("Нет в прочитанных декларациях", "Not in inspected declarations"),
+            x.runtimeGranted === null ? T("Выдача неизвестна", "Grant unknown") :
+              x.runtimeGranted ? T("Выдано", "Granted") : T("Не выдано", "Not granted"),
+            ...x.modes.map(m => (m.uidPrefix ? "UID " : "") + m.mode),
+            x.eventsReadable
+              ? x.events.map(e => [labels[e.kind], e.when].filter(Boolean).join(" ")).join(", ") ||
+                T("Нет записей событий", "No recorded events")
+              : T("События недоступны", "Events unavailable"),
+          ].join(" · ")), true)
+      : "") +
     (ops
       ? section(
           T("События AppOps", "AppOps events"),
@@ -521,7 +535,11 @@ function performancePanel(data) {
                 fmt(row.beforeCount) +
                 "/" +
                 fmt(row.afterCount) +
-                ")"
+                ")" +
+                (Number.isFinite(row.changePercent) ? " · " + fmt(row.changePercent) + "%" : "") +
+                (row.partial ? " · " + T("Есть пропуски", "Missing samples") : "") +
+                (Number.isFinite(row.beforeP95) && Number.isFinite(row.afterP95)
+                  ? " · P95 " + fmt(row.beforeP95) + " → " + fmt(row.afterP95) : "")
               : "—") +
             "</p>"
           );
@@ -650,6 +668,8 @@ function performancePanel(data) {
       fmt(stats.min) +
       " · max " +
       fmt(stats.max) +
+      (Number.isFinite(stats.p95) ? " · P95 " + fmt(stats.p95) : "") +
+      (stats.missing ? " · " + T("Пропусков", "Missing") + " " + fmt(stats.missing) : "") +
       "</small>" +
       notes +
       readings(key, label) +
@@ -1125,6 +1145,15 @@ function archivePeers(data) {
 }
 function analysisPanel(data, raw) {
   const detail = "<details><summary>JSON</summary>" + raw + "</details>";
+  if (data?.mode === "activity") {
+    const labels={waiting:T("Ожидание","Waiting"),running:T("Выполняется","Running"),
+      task:T("Задача","Task"),completed:T("Готово","Completed"),failed:T("Ошибка","Failed"),
+      cancelled:T("Отменено","Cancelled")};
+    return "<h3>"+T("Журнал MCP текущего окна","MCP activity in this window")+"</h3>"+
+      (data.items.length ? "<ol>"+data.items.map(r=>"<li>"+esc(r.time)+" · "+esc(r.name)+" · "+
+        esc(labels[r.state] || r.state)+(Number.isFinite(r.durationMs)?" · "+r.durationMs+T(" мс"," ms"):"")+"</li>").join("")+"</ol>" :
+        "<p>"+T("Нет запросов","No requests")+"</p>")+detail;
+  }
   if (data?.installed && data.noticeFile)
     return (
       "<h3>" + esc(data.engine) + "</h3><p>" +
@@ -1782,6 +1811,28 @@ function analysisPanel(data, raw) {
         "</p>";
     if (data.mode === "dex_compare") {
       const alt = data.alternatives;
+      if (data.review) {
+        const k = data.review.preferred;
+        const source = k === "jadx" ? data.java : k === "smali" ? data.smali : alt?.[k]?.source;
+        const flow = data.controlFlow;
+        const labels = {
+          noBody:T("Нет тела метода","No method body"),
+          partialAllocationScan:T("Частичный анализ выделения памяти","Partial allocation scan"),
+          continuation:T("В сигнатуре есть Kotlin Continuation","Kotlin Continuation in signature"),
+          checkJadx:T("Сверьте вывод JADX с DEX","Cross-check JADX against DEX"),
+          conversionFailed:T("Не удалось сопоставить метод","Method conversion or mapping failed"),
+          handlerMismatch:T("Различается последовательность обработчиков","Handler sequences differ")
+        };
+        html += "<p>" + T("Начните с ", "Start with ") + esc(k || T("просмотра исходного DEX","the original DEX")) +
+          T(". Эквивалентность не проверена.",". Equivalence unverified.") + "</p>" +
+          (flow ? "<p>" + [
+            [T("Условия","Conditions"),flow.conditionals],[T("Переходы","Jumps"),flow.jumps],
+            ["switch",flow.switches],[T("Вызовы","Calls"),flow.calls],["throw",flow.throws],
+            ["monitor-enter",flow.monitors],["catch-all",flow.catchAll]
+          ].map(([label,n])=>label+" "+esc(String(n))).join(" · ")+"</p>" : "") +
+          data.review.flags.map(f=>"<p>"+esc(labels[f] || f)+"</p>").join("") +
+          (source ? "<details><summary>"+esc(k)+"</summary>"+reportText(k,source)+"</details>" : "");
+      }
       const second = alt
         ? alt.failure || alt.conversionFailure
           ? "<p class='warn'>" +
@@ -2208,6 +2259,8 @@ function analysisPanel(data, raw) {
             mark(x.state) +
             "<small>" +
             esc(x.detail) +
+            (x.recheck ? " · " + T("Повторная проверка", "Recheck") + " " + mark(x.recheck) +
+              " · " + T("Исходный вывод сохранён", "Initial verdict retained") : "") +
             "</small></div>",
         )
         .join("") +
@@ -2258,6 +2311,7 @@ function analysisPanel(data, raw) {
           esc(data.issues.join(", ")) +
           "</p>"
         : "") +
+      (data.cascade ? impactCascadePanel(data.cascade) : "") +
       data.targets
         .map(
           (t) =>
@@ -2813,7 +2867,10 @@ function analysisPanel(data, raw) {
         "Правила распознавания. Совпадение префикса не подтверждает системную роль или совместимость прошивки.",
         "Recognition rules. Prefix matches cannot establish system roles or firmware compatibility.",
       ) +
-      "</p><div class='reportList'>" +
+      "</p>" +
+      (data.simulation ? oemSimulationPanel(data.simulation) : "") +
+      "<p>" + T("Свойства идентификации", "Identity properties") + " · " +
+      esc((data.identityKeys || []).join(", ")) + "</p><div class='reportList'>" +
       data.families
         .map(
           (f) =>
@@ -3076,6 +3133,15 @@ function analysisPanel(data, raw) {
         "Visibility and permission requests do not imply hard dependencies.",
       ) +
       "</small>" +
+      (data.conflicts?.libraries?.length || data.conflicts?.permissions?.length
+        ? "<details><summary>" + T("Спорные объявления профиля", "Conflicting declarations in profile") +
+          "</summary><p>" + T("Владельцы не определены. Эти связи исключены из графа.",
+            "Ownership is ambiguous. These links were excluded from the graph.") + "</p>" +
+          data.conflicts.libraries.map(x => "<p>" + T("Библиотека", "Library") + " · " +
+            esc(x.name) + " · " + esc(x.version ?? "—") + "</p>").join("") +
+          data.conflicts.permissions.map(x => "<p>" + T("Разрешение", "Permission") +
+            " · " + esc(x) + "</p>").join("") + "</details>"
+        : "") +
       ((data.libraryIssue ?? data.androidIssue)
         ? '<p class="warn">' +
           esc(data.libraryIssue ?? data.androidIssue) +
@@ -3106,4 +3172,40 @@ function analysisPanel(data, raw) {
     );
   }
   return null;
+}
+
+function impactCascadePanel({sources, counts, consumers}) {
+  if (!sources.length) return "";
+  const names = {
+    direct: T("Прямые", "Direct"),
+    indirect: T("Косвенные", "Indirect"),
+    catalogOnly: T("Только по каталогу", "Catalog evidence required"),
+  };
+  return '<details id="impactCascade"><summary>' +
+    T("Активные приложения под риском", "Active apps at risk") + " · " + consumers.length +
+    "</summary><p>" + Object.entries(names).map(([k, label]) => label + " " + counts[k]).join(" · ") +
+    "</p><small>" + T(
+      "Для каждого пакета показан один путь. Предпочтение отдано связям библиотек и оверлеев. Прогноз не доказывает сбой.",
+      "One path per package, preferring library and overlay declarations. A path does not prove a failure.",
+    ) + "</small>" + consumers.map(x =>
+      "<p>" + esc(x.id) + " → " + esc(x.parent) + " · " + names[x.kind] +
+      (x.distance > 1 ? " · " + T("До пакета ", "To ") + esc(x.root) + " · " + x.distance : "") +
+      (x.catalogPath ? "<br>" + T("С учётом каталога", "Including catalog links") +
+        " · " + esc(x.catalogPath.parent) + " · " + esc(x.catalogPath.root) + " · " + x.catalogPath.distance : "") + "</p>",
+    ).join("") + "</details>";
+}
+
+function oemSimulationPanel(s) {
+  return '<section id="oemSimulation"><h4>' + T("Симуляция", "Simulation") +
+    " · " + esc(s.family === "Unknown" ? T("Не определено", "Unknown") : s.family) + "</h4>" +
+    "<p>" + T("Только введённые свойства. Совместимость с прошивкой не проверялась.",
+      "Based on supplied properties only. Firmware compatibility was not tested.") + "</p>" +
+    (s.conflict || s.firmwareMismatch
+      ? '<p class="warn">' + T("Свойства противоречат друг другу", "Conflicting properties") + "</p>"
+      : "") +
+    "<p>" + T("Бренды", "Brands") + " · " + esc(s.families.join(", ") || "—") + "</p>" +
+    "<p>" + T("Оболочки", "Firmware families") + " · " + esc(s.firmwareFamilies.join(", ") || "—") +
+    "</p><ul>" + s.supplied.map(k => "<li>" + esc(k) + " · " +
+      esc(Object.hasOwn(s.evidence, k) ? s.evidence[k] : T("Нет совпадения", "No match")) +
+      "</li>").join("") + "</ul></section>";
 }

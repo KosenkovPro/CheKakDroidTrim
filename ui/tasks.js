@@ -171,7 +171,7 @@ async function trackedAnalysis(name, operation) {
     updateSessionPanel();
   }
 }
-async function receiveTask(p, first) {
+async function receiveTask(p, first, entry) {
   const reply = (result, code = null, terminal = false, id = p.id) =>
     invoke("mcp_task_reply", { id, result, code, terminal });
   if (p.taskMethod) {
@@ -223,6 +223,7 @@ async function receiveTask(p, first) {
     if (t) sessionTasks.finish(t, "failed", String(e));
     return reply(String(e), -32603);
   } finally {
+    if (entry && t) entry.state=t.state.status;
     if (t && activeSessionTask === t) activeSessionTask = null;
     if (mcpActive === owner) mcpActive = null;
     updateSessionPanel();

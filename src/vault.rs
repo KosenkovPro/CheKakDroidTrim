@@ -323,6 +323,14 @@ pub(super) fn portable_stage(
         .1
         .manifest)
 }
+pub(super) fn require_space(target:&Path,bytes:u64)->R<()> {
+    let free=fs2::available_space(target).map_err(err)?;
+    if free < bytes {
+        return Err(format!("Insufficient storage for APK staging (required {bytes}, available {free} bytes)"));
+    }
+    Ok(())
+}
+
 fn copy_generation(
     dir: &Path,
     serial: &str,
@@ -339,6 +347,7 @@ fn copy_generation(
         None => ids.first().ok_or("Archive missing")?,
     };
     let g = read(&root, id, user, p)?;
+    require_space(target,g.bytes)?;
     for (i, path) in g.parts.iter().enumerate() {
         let out = fs::File::create_new(target.join(format!("{i}.apk"))).map_err(err)?;
         check_copy(path, &g.manifest["files"][i], out)?;

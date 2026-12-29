@@ -7,20 +7,27 @@ case "$(uname -m):$1" in
     *) exit 1 ;;
 esac
 work=$(mktemp -d "$RUNNER_TEMP/transition.XXXXXX")
-for version in 1.6.1 1.7.0; do
+baseline=1.6.1
+next=1.7.0
+if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=1.7.0; next=2.0.0; fi
+for version in "$baseline" "$next"; do
     case "$version" in
         1.6.1) commit=387468e6fd052e31a3069793a4e9cd9b3595e4bc ;;
         1.7.0) commit=3713bf4378440edcea1da22a3c83b0c1b0dee3e7 ;;
     esac
     name="CheKakDroidTrim_${version}_$1.dmg"
-    gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"
+    if [[ "$version" == 2.0.0 ]]; then
+            cp "$TRIM_CANDIDATE/$name" "$work/$name"
+        else
+            gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"
     gh attestation verify "$work/$name" --repo "$repo" --source-ref refs/heads/main \
         --source-digest "$commit" --signer-workflow "$repo/.github/workflows/release.yml"
+        fi
 done
 unset GH_TOKEN
 app="$work/CheKakDroidTrim.app"
 mount="$work/image"
-for version in 1.6.1 1.7.0 1.6.1; do
+for version in "$baseline" "$next" "$baseline"; do
     hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$work/CheKakDroidTrim_${version}_$1.dmg"
     trap 'hdiutil detach "$mount"' EXIT
     if [[ -d $app ]]; then mv "$app" "$work/previous-$version.app"; fi

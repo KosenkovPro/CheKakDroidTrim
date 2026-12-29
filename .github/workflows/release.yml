@@ -9,6 +9,12 @@ on:
       - packaging/windows/update-handoff.*
   pull_request:
   workflow_dispatch:
+    inputs:
+      preview:
+        description: Publish a prerelease for this revision
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 jobs:
@@ -201,7 +207,7 @@ jobs:
           set -eu
           mkdir dist
           root="target/$TARGET/release/bundle"
-          base=dist/CheKakDroidTrim_1.7.0
+          base=dist/CheKakDroidTrim_2.0.0
           case "$TARGET" in
             x86_64-unknown-linux-gnu)
               python3 -I packaging/linux/deb-epoch.py "$root"/deb/*.deb "${base}_amd64.deb"
@@ -278,7 +284,7 @@ jobs:
           set -eu
           sudo apt-get install -y ./dist/*.deb
           name=$(dpkg-deb -f dist/*.deb Package)
-          test "$(dpkg-query -W -f='${Version}' "$name")" = 1.7.0
+          test "$(dpkg-query -W -f='${Version}' "$name")" = 2.0.0
           test -x "$(dpkg -L "$name" | grep '^/usr/bin/.' | head -1)"
           chmod +x dist/*.AppImage
           dist/*.AppImage --appimage-extract >/dev/null
@@ -383,9 +389,75 @@ jobs:
         run: |
           cd dist
           sha256sum CheKakDroidTrim_* >> "$GITHUB_STEP_SUMMARY"
-  publish:
+  candidate-transition:
     needs: verify-distributions
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.7.0')
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      TRIM_CANDIDATE: candidate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            cpu: x64
+          - os: windows-11-arm
+            cpu: arm64
+          - os: ubuntu-22.04
+            cpu: amd64
+          - os: ubuntu-22.04-arm
+            cpu: arm64
+          - os: macos-15
+            cpu: aarch64
+          - os: macos-15-intel
+            cpu: x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: reference-2.0.0
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            packaging
+      - uses: actions/checkout@v6
+        with:
+          ref: 3713bf4378440edcea1da22a3c83b0c1b0dee3e7
+          path: reference-1.7.0
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            packaging
+      - uses: actions/download-artifact@v7
+        with:
+          path: candidate
+          merge-multiple: true
+      - name: Verify published binaries and test NSIS and both MSI languages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./packaging/windows/test-transition.ps1 -Architecture ${{ matrix.cpu }}
+      - name: Verify published binaries and test DMG replacement
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/macos/test-transition.sh ${{ matrix.cpu }}
+      - name: Verify published binaries and test DEB, AppImage, RPM and Flatpak
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/linux/test-transition.sh ${{ matrix.cpu }}
+
+  preview:
+    needs: candidate-transition
+    if: github.event_name == 'workflow_dispatch' && inputs.preview && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/roadmap-2')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -408,8 +480,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(jq -r .version tauri.conf.json)" = 1.7.0
+          version=$(jq -r .version tauri.conf.json)
+          cd dist
+          sha256sum CheKakDroidTrim_* > SHA256SUMS.txt
+          gh release create "v$version-preview.$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "CheKakDroidTrim $version preview" --notes "Test build only. No publisher signature or notarization. Verify GitHub attestations and SHA256SUMS.txt." ./*
+  publish:
+    needs: candidate-transition
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.0.0')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Require each expected distribution before attesting
+        run: python3 -I packaging/verify-assets.py dist --artifacts artifacts
+      - uses: actions/attest@v4
+        with:
+          subject-path: 'dist/CheKakDroidTrim_*'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(jq -r .version tauri.conf.json)" = 2.0.0
           cd dist
           sha256sum CheKakDroidTrim_* > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release create v1.7.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 1.7.0" --notes-file ../docs/RELEASE.md --latest ./*
+          gh release create v2.0.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 2.0.0" --notes-file ../docs/RELEASE.md --latest ./*

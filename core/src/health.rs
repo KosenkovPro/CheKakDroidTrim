@@ -16,6 +16,8 @@ pub struct Check {
     pub key: &'static str,
     pub state: State,
     pub detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recheck: Option<State>,
 }
 #[derive(Debug, Serialize)]
 pub struct Report {
@@ -54,6 +56,7 @@ impl Report {
             key,
             state,
             detail: detail.into(),
+            recheck: None,
         });
     }
     pub fn disconnected(profile: u32) -> Self {
@@ -63,13 +66,15 @@ impl Report {
     }
 }
 fn service(t: &mut impl Transport, s: &str, r: &mut Report, key: &'static str, name: &str) {
-    let state = match shell(t, s, &format!("service check {name}")) {
+    r.add(key, service_state(t, s, name), name)
+}
+fn service_state(t: &mut impl Transport, s: &str, name: &str) -> State {
+    match shell(t, s, &format!("service check {name}")) {
         Ok(v) if v == format!("Service {name}: found") => State::Ok,
         Ok(v) if v == format!("Service {name}: not found") => State::Failed,
         Err(e) if e == "not found" => State::Failed,
         _ => State::Unknown,
-    };
-    r.add(key, state, name)
+    }
 }
 fn enabled(raw: &str) -> Option<BTreeSet<&str>> {
     let mut list = BTreeSet::new();
@@ -186,6 +191,22 @@ fn recent(raw: &str, now: u64, user: u32) -> (State, String) {
 // the original verdict or retry inside a write/recovery precondition.
 pub fn diagnose(t: &mut impl Transport, d: &Scan, user: u32) -> Report {
     let mut report = inspect(t, d, user);
+    // Diagnostic evidence only. Recovery and write guards call inspect directly.
+    if report.checks.iter().any(|c| c.key == "adb" && c.state == State::Ok) {
+        for check in &mut report.checks {
+            if check.state != State::Failed {
+                continue;
+            }
+            let name = match check.key {
+                "packageManager" => "package",
+                "activityManager" => "activity",
+                "inputManager" => "input_method",
+                "telephony" => "phone",
+                _ => continue,
+            };
+            check.recheck = Some(service_state(t, &d.serial, name));
+        }
+    }
     if report.inventory.is_empty() || report.verdict == State::Failed {
         return report;
     }
@@ -510,6 +531,32 @@ mod tests {
             };
             Ok(out.into())
         }
+    }
+    #[test]
+    fn service_recheck_does_not_clear_failure_or_retry_in_write_guards() {
+        struct Transient(u32);
+        impl Transport for Transient {
+            fn run(&mut self, args: &[&str]) -> crate::R<String> {
+                if args[2..].join(" ") == "shell service check package" {
+                    self.0 += 1;
+                    if self.0 == 1 {
+                        return Ok("Service package: not found".into());
+                    }
+                }
+                Device { fail: "" }.run(args)
+            }
+        }
+        let d = Scan::default();
+        let mut device = Transient(0);
+        let report = diagnose(&mut device, &d, 10);
+        let pm = report.checks.iter().find(|c| c.key == "packageManager").unwrap();
+        assert_eq!(device.0, 2);
+        assert_eq!(pm.state, State::Failed);
+        assert_eq!(pm.recheck, Some(State::Ok));
+        assert_eq!(report.verdict, State::Failed);
+        let mut guard = Transient(0);
+        inspect(&mut guard, &d, 10);
+        assert_eq!(guard.0, 1);
     }
     #[test]
     fn fresh_checks_non_phone_denial_and_disconnect() {

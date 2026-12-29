@@ -91,7 +91,7 @@ test("legacy shape, bilingual queries and evidence filters", () => {
 test("exact package references remain separate from protection and catalog updates", () => {
   const entries = query({ detailed: true }).entries;
   const refs = entries.filter((row) => row.packageReference);
-  assert.equal(refs.length, 39);
+  assert.equal(refs.length, 43);
   const sources = read("../knowledge/README.md");
   assert.equal(refs.filter((r) => r.packageReference.kind === "aospSource").length, 3);
   assert.equal(refs.filter((r) => r.packageReference.kind === "vendorDocumentation").length, 12);
@@ -100,7 +100,7 @@ test("exact package references remain separate from protection and catalog updat
   assert.equal(aosp.length, 16);
   for (const row of refs) {
     const { url, kind, checked } = row.packageReference;
-    assert.equal(checked, "2026-12-24");
+    assert.equal(checked, kind==="community"?"2026-12-29":"2026-12-24");
     const link = new URL(url);
     assert.equal(link.protocol, "https:");
     if (kind === "aospManifest") {
@@ -117,6 +117,8 @@ test("exact package references remain separate from protection and catalog updat
       if (kind === "aospSource") {
         assert.equal(link.host, "android.googlesource.com");
         assert.match(link.pathname, /\/(?:[a-f0-9]{40}\/.*\.java|refs\/tags\/aml_per_341011100)$/);
+      } else if(kind==="community") {
+        assert.equal(link.host,"github.com");
       } else if (kind === "integrationSource") {
         assert.equal(link.host, "github.com");
         assert.match(link.pathname, /^\/TelegramMessenger\/Telegram-Android\/blob\/[0-9a-f]{40}\/.*\/NotificationBadge\.java$/);

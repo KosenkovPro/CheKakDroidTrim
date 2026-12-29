@@ -516,6 +516,16 @@ pub mod data;
 pub mod health;
 pub mod identity;
 pub mod knowledge_catalog;
+pub mod links;
+pub mod dex;
+pub mod firmware;
 pub mod manifest;
+pub mod plan;
+pub mod metrics;
+pub mod oem_catalog;
 #[cfg(test)]
 mod tests;
+
+pub mod method_review;
+pub mod recovery_source;
+pub mod archive_manifest;

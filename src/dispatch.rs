@@ -1,72 +1,15 @@
 //! Route Android jobs independently of the desktop window and IPC.
 use super::*;
-use std::collections::BTreeMap;
+pub(super) use trim_core::plan::PlanContext;
 
-// Captured before preview, never reconstructed from the post-confirmation scan.
-#[derive(Deserialize)]
-pub(super) struct PlanContext {
-    serial: String,
-    current: u32,
-    sdk: u32,
-    fingerprint: String,
-    #[serde(deserialize_with = "profile_map")]
-    generations: BTreeMap<u32, u32>,
-}
-
-// Internally tagged jobs buffer JSON keys as strings before decoding the payload.
-fn profile_map<'de, D: serde::Deserializer<'de>>(input: D) -> Result<BTreeMap<u32, u32>, D::Error> {
-    serde_json::from_value(Value::deserialize(input)?).map_err(serde::de::Error::custom)
-}
-
-impl PlanContext {
-    pub(super) fn generation(&self, user: u32) -> R<u32> {
-        self.generations
-            .get(&user)
-            .copied()
-            .ok_or_else(|| "Missing profile identity".into())
-    }
-
-    #[cfg(test)]
-    pub(super) fn fixture(d: &Scan, generations: BTreeMap<u32, u32>) -> Self {
-        Self {
-            serial: d.serial.clone(),
-            current: d.current.unwrap(),
-            sdk: d.sdk.unwrap(),
-            fingerprint: d.props["ro.build.fingerprint"].clone(),
-            generations,
-        }
-    }
-
-    pub(super) fn check_profiles(&self, live: &BTreeMap<u32, u32>) -> R<()> {
-        if !self.generations.contains_key(&self.current) {
-            return Err("Missing profile identity".into());
-        }
-        if self
-            .generations
-            .iter()
-            .any(|(id, generation)| live.get(id) != Some(generation))
-        {
-            return Err("Android profile was replaced".into());
-        }
-        Ok(())
-    }
-
-    pub(super) fn check_scan(&self, d: &Scan) -> R<()> {
-        if self.serial != d.serial {
-            return Err("Device mismatch".into());
-        }
-        if d.current != Some(self.current) {
-            return Err("Active user changed or unavailable".into());
-        }
-        if d.sdk != Some(self.sdk)
-            || d.props
-                .get("ro.build.fingerprint")
-                .and_then(|v| firmware::readable(v))
-                != Some(self.fingerprint.as_str())
-        {
-            return Err("Firmware changed".into());
-        }
-        Ok(())
+#[cfg(test)]
+pub(crate) fn fixture_plan(d: &Scan, generations: std::collections::BTreeMap<u32, u32>) -> PlanContext {
+    PlanContext {
+        serial: d.serial.clone(),
+        current: d.current.unwrap(),
+        sdk: d.sdk.unwrap(),
+        fingerprint: d.props["ro.build.fingerprint"].clone(),
+        generations,
     }
 }
 
@@ -89,7 +32,7 @@ pub(super) enum Job {
         groups: Option<Vec<String>>,
     },
     OemAudit,
-    OemCatalog,
+    OemCatalog { sample: Option<String> },
     Transfer {
         request: transfer::Request,
     },
@@ -276,8 +219,8 @@ pub(super) fn run(
     {
         return recovery::kit(dir, s, user, &snapshot, &packages, verify.as_deref());
     }
-    if matches!(job, Job::OemCatalog) {
-        return Ok(oem::catalog());
+    if let Job::OemCatalog { sample } = job {
+        return oem::offline(sample.as_deref());
     }
     if let Job::SourceLibrary { request } = job {
         return decompile::library::run(dir, s, request);
@@ -440,7 +383,7 @@ pub(super) fn run(
         | Job::InspectArchive { .. }
         | Job::Transfer { .. }
         | Job::RecoveryKit { .. }
-        | Job::OemCatalog => {
+        | Job::OemCatalog { .. } => {
             unreachable!()
         }
         Job::OemAudit => Ok(oem::audit(t, &d)),
@@ -1261,7 +1204,7 @@ mod tests {
         assert_eq!(snapshots(dir, "sim").unwrap().len(), 3);
         t.fault = "offline";
         invoke(dir, &mut t, Job::SystemHealth { user: 10 }).unwrap();
-        invoke(dir, &mut t, Job::OemCatalog).unwrap();
+        invoke(dir, &mut t, Job::OemCatalog { sample: None }).unwrap();
     }
 
     #[test]

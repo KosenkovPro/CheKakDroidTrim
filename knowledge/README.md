@@ -56,3 +56,14 @@ Publish a reviewed catalog by merging it into main. Retain schema 1, the exact s
 С Google Play сверены [Chrome](https://play.google.com/store/apps/details?id=com.android.chrome), [YouTube](https://play.google.com/store/apps/details?id=com.google.android.youtube), [Google Play services](https://play.google.com/store/apps/details?id=com.google.android.gms), [Gboard](https://play.google.com/store/apps/details?id=com.google.android.inputmethod.latin) и [XOS Launcher](https://play.google.com/store/apps/details?id=com.transsion.XOSLauncher). Сверка идентификатора не устанавливает подлинность APK, влияние удаления или совместимость с прошивкой.
 
 External references ship with the application separately from catalog updates. Only exact, case-sensitive package names match. To verify offline parity, set TRIM_COVERAGE_EXE to the isolated Windows desktop build, check that ADB has no devices and run `python -I docs/check-knowledge-offline.py`. The test compares detailed CLI and MCP responses without opening the links.
+
+## Редакция 2026.12.29.1
+
+Согласно [HuaweiApiAvailability](https://developer.huawei.com/consumer/en/doc/HMS-References/huaweiapiavailability/), SERVICES_PACKAGE равен com.huawei.hwid. Для com.huawei.hms назначение оставлено неподтверждённым. Ниже указаны сторонние упоминания, включая пользовательский отчёт по Motorola. Эти ссылки не подтверждают состав конкретной прошивки, работоспособность команд или совместимость эмулятора.
+
+| Пакет | Стороннее упоминание |
+| --- | --- |
+| `com.coloros.launcher` | [GitHub](https://github.com/Cobylinweiqi/Deskly) |
+| `com.motorola.launcher3` | [GitHub](https://github.com/Genymobile/scrcpy/issues/6659) |
+| `com.oneplus.launcher` | [GitHub](https://github.com/reiryuki/OPlus-Launcher-34-Magisk-Module/blob/main/customize.sh) |
+| `com.bbk.launcher2` | [GitHub](https://github.com/sakumuc/vivo-theme-pack-for-funtouch-os/blob/main/BlueArchiveTheme.itz/com.bbk.launcher2) |

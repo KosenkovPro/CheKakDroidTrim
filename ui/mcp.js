@@ -322,9 +322,18 @@ async function connectMcp(first) {
       });
       if (!accepted) return;
     }
-    activity.unshift({ time: new Date().toISOString(), name: p.name });
+    const start = Date.now();
+    const entry = { time: new Date(start).toISOString(), name: p.name, state: "waiting" };
+    activity.unshift(entry);
     activity.splice(100);
-    if (p.task) return receiveTask(p, first);
+    if (p.task) {
+      entry.state = "task";
+      try { return await receiveTask(p, first, entry); }
+      finally {
+        if (entry.state === "task") entry.state="failed";
+        entry.durationMs=Math.max(0,Date.now()-start);
+      }
+    }
     let readonly = ["status", "history", "cancel"].includes(p.name);
     let failed = false,
       output,
@@ -346,6 +355,7 @@ async function connectMcp(first) {
           if (queued.cancelled) throw "cancelled";
           queued = null;
         }
+        entry.state = "running";
         output = await mcpTool(p.name, p.args);
       }
     } catch (e) {
@@ -357,11 +367,14 @@ async function connectMcp(first) {
         mcpActive = null;
       }
     }
+    entry.durationMs=Math.max(0,Date.now()-start);
+    entry.state = failed ? (output === "cancelled" ? "cancelled" : "failed") : "completed";
+    const replyToken = p.statusToken ? null : await invoke("mcp_result_ready",{id:p.id});
     await invoke("mcp_reply", {
       id: p.id,
       output: output ?? null,
       failed,
-      ...(p.statusToken ? { statusToken: p.statusToken } : {}),
+      ...(p.statusToken ? { statusToken: p.statusToken } : {replyToken}),
     });
   }
   // Serialize only admission. A cancellation must follow the request it targets

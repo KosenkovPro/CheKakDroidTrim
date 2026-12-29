@@ -162,7 +162,7 @@ fn archive_install_two_profiles() {
                     op: op.into(),
                     archive,
                     approved,
-                    context: Some(PlanContext::fixture(&d, generations.clone())),
+                    context: Some(crate::dispatch::fixture_plan(&d, generations.clone())),
                 },
                 &mut adb(),
                 &mut adb(),
@@ -426,7 +426,7 @@ fn exercise(case: Case) {
         to: Uninstalled,
         snapshot: None,
     };
-    let context = PlanContext::fixture(&d, [(0, 0)].into());
+    let context = crate::dispatch::fixture_plan(&d, [(0, 0)].into());
     let report = run(&mut t, &mut rollback, &d, dir.path(), req, &context, |_| {
         assert!(!lose);
         inspect([Disabled; 2]);

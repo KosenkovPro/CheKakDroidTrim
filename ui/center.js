@@ -281,12 +281,12 @@ async function extra(name, a = {}) {
       },
     });
   }
-  if (name === "oem_catalog") return run("OemCatalog");
+  if (name === "oem_catalog") return run("OemCatalog", { sample: a.sample });
   if (name === "dex_engines_setup")
     return invoke("update", { kind: "dex_engines", install: "" });
   if (name === "jadx_setup")
     return invoke("update", { kind: "jadx", install: "" });
-  if (name === "activity") return activity.slice();
+  if (name === "activity") return activity.map(row=>({...row}));
   if (name === "knowledge") return searchKnowledge(a);
   if (name === "knowledge_update") return updateKnowledge(a);
   if (name === "wireless") {
@@ -1365,6 +1365,12 @@ function center(card) {
           T("Справка", "Reference"),
           b("oem_catalog", T("Каталог OEM", "OEM catalog")),
         )) +
+    card(T("Симуляция OEM без устройства", "Offline OEM simulation"),
+      "<p>" + T("Введите только свойства из каталога, по одному ключ=значение на строку. Не вставляйте полный дамп.",
+        "Enter only catalog properties, one key=value per line. Do not paste a full dump.") +
+      '</p><textarea id="zoemSample" maxlength="4096" rows="3" style="width:100%" placeholder="ro.product.brand=Samsung" aria-label="' +
+      T("Свойства OEM", "OEM properties") + '"></textarea>' +
+      b("oem_catalog:simulate", T("Проверить образец", "Analyze sample"))) +
     (d
       ? pane(
           T("Производительность устройства", "Device performance"),
@@ -1374,7 +1380,7 @@ function center(card) {
           ),
           input(
             "perfSamples",
-            T("Замеры · 2–30 (5)", "Samples · 2–30 (5)"),
+            T("Замеры · 2–120 (5)", "Samples · 2–120 (5)"),
             "number",
           ),
           input(
@@ -1669,6 +1675,10 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "oem_catalog" && action === "simulate") {
+    a.sample = field("oemSample").trim();
+    if (!a.sample) throw T("Введите свойства OEM", "Enter OEM properties");
+  }
   if (name === "compare_devices") {
     a.detailed = true;
     const input = $("#zotherProfile");
@@ -2037,6 +2047,7 @@ async function centerAction(k) {
       return;
     }
     if (name === "view" || name === "policy") return;
+    if (name === "activity") v = {mode:name, items:v};
     if (name === "presets" && action === "load") {
       report = "";
       tab = 0;

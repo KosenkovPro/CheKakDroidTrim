@@ -188,6 +188,57 @@ function manifestEvidence(live) {
   return { links, signals };
 }
 
+// Group changes before traversal. An already disabled intermediary cannot
+// carry a new failure, and a package leaving the profile is not a consumer.
+function impactCascade(states, goals, targets) {
+  const sources = [...new Set(goals
+    .filter(t => t.from === "Enabled" && ["Disabled", "Uninstalled"].includes(t.to))
+    .map(t => t.package))].sort();
+  const after = new Map(goals.map(t => [t.package, t.to]));
+  const declared = new Map(), possible = new Map();
+  function connect(index, from, to) {
+    if (!index.has(to)) index.set(to, new Set());
+    index.get(to).add(from);
+  }
+  for (const target of targets) {
+    for (const {from, to, kind} of target.dependencies) {
+      if (!Object.hasOwn(states, from) || !Object.hasOwn(states, to)) continue;
+      if ((after.get(from) ?? states[from]) !== "Enabled") continue;
+      if (kind === "library" || kind === "overlay") connect(declared, from, to);
+      else if (kind !== "catalog") continue;
+      connect(possible, from, to);
+    }
+  }
+  function walk(index) {
+    const queue = sources.map(id => ({id, distance: 0, root: id}));
+    const seen = new Set(sources);
+    const paths = new Map();
+    for (const step of queue) {
+      for (const id of [...(index.get(step.id) || [])].sort()) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const row = {id, root: step.root, parent: step.id, distance: step.distance + 1};
+        paths.set(id, row);
+        queue.push(row);
+      }
+    }
+    return paths;
+  }
+  const reliable = walk(declared);
+  const candidates = walk(possible);
+  const counts = {direct: 0, indirect: 0, catalogOnly: 0};
+  const consumers = [];
+  for (const [id, hint] of candidates) {
+    const path = reliable.get(id);
+    const kind = !path ? "catalogOnly" : path.distance === 1 ? "direct" : "indirect";
+    counts[kind]++;
+    consumers.push({...(path || hint), kind,
+      ...(path && (hint.parent !== path.parent || hint.root !== path.root || hint.distance !== path.distance)
+        ? {catalogPath: hint} : {})});
+  }
+  return {sources, counts, consumers};
+}
+
 function forecast(mode, live, catalogs, trace = dependencyReport) {
   const { links, signals } = manifestEvidence(live);
   const graph = { ...live, items: [...live.items, ...links] };
@@ -258,6 +309,7 @@ function forecast(mode, live, catalogs, trace = dependencyReport) {
     issues,
     targets,
     verdict,
+    cascade: impactCascade(live.states, live.targets, targets),
     readOnly: true,
     manifestLinks: links,
     scope:
@@ -265,7 +317,7 @@ function forecast(mode, live, catalogs, trace = dependencyReport) {
   };
 }
 if (typeof module !== "undefined")
-  module.exports = { forecast, manifestEvidence };
+  module.exports = { forecast, manifestEvidence, impactCascade };
 
 function profileEvidence(live) {
   const { links, signals } = manifestEvidence(live);

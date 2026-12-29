@@ -164,6 +164,7 @@ const { chromium } = require("playwright-core"),
               window.receipts.add(a.token);
               return true;
             }
+            if (cmd === "mcp_result_ready") return String(a.id);
             if (cmd === "mcp_reply") {
               if (a.statusToken) window.statusReplies?.push(a.statusToken);
               window.lastReply = a;
@@ -1525,9 +1526,9 @@ const { chromium } = require("playwright-core"),
           offlineHtml.includes("zkitSerial") &&
           offlineHtml.includes("zkitProfile") &&
           offlineHtml.includes("zkitPackages");
-        offlineCatalog = center((title, body) => body).includes(
-          "x:oem_catalog",
-        );
+        offlineCatalog = ["x:oem_catalog","x:oem_catalog:simulate","zoemSample"].every(s=>offlineHtml.includes(s));
+        if (analysisPanel({mode:"activity",items:[{name:"<script>",time:"t",state:"failed",durationMs:0}]},"").includes("<script>"))
+          throw Error("unsafe activity report");
       } finally {
         d = previousDevice;
       }

@@ -5,8 +5,6 @@ use age::secrecy::{ExposeSecret, SecretString};
 use std::io::{BufReader, Read};
 
 const FORMAT: &str = "CheKakDroidTrim-1";
-const MAX_PARTS: usize = 1024;
-const MAX_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_MANIFEST: u64 = 1024 * 1024;
 
 #[derive(Deserialize)]
@@ -40,31 +38,10 @@ impl<R: Read> Read for Cancellable<R> {
     }
 }
 
-fn parts(m: &Value) -> R<&Vec<Value>> {
-    let files = m["files"]
-        .as_array()
-        .filter(|v| !v.is_empty() && v.len() <= MAX_PARTS)
-        .ok_or("Invalid part count")?;
-    let mut total = 0u64;
-    for (i, f) in files.iter().enumerate() {
-        let bytes = f["bytes"]
-            .as_u64()
-            .filter(|n| *n > 0)
-            .ok_or("Invalid part size")?;
-        total = total
-            .checked_add(bytes)
-            .filter(|n| *n <= MAX_BYTES)
-            .ok_or("Archive too large")?;
-        if f["name"] != format!("{i}.apk")
-            || !f["sha256"]
-                .as_str()
-                .is_some_and(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
-        {
-            return Err("Invalid part metadata".into());
-        }
-    }
-    Ok(files)
-}
+use trim_core::archive_manifest::parts;
+#[cfg(test)]
+use trim_core::archive_manifest::MAX_BYTES;
+
 
 fn append(w: &mut tar::Builder<impl Write>, name: &str, len: u64, data: impl Read) -> R<()> {
     let mut header = tar::Header::new_ustar();
@@ -123,7 +100,7 @@ fn unpack(input: impl Read, stage: &Path, serial: &str, user: u32, p: &str) -> R
                 return Err("Archive format, device, profile or package mismatch".into());
             }
             vault::saved_generation(&m)?;
-            parts(&m)?;
+            vault::require_space(stage,trim_core::archive_manifest::required_bytes(&m)?)?;
         } else {
             let part = &m["files"][count - 1];
             let name = format!("{}.apk", count - 1);

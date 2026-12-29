@@ -196,7 +196,8 @@ pub(super) fn analyze_with_hosts(
         if deep && name.starts_with("classes") && name.ends_with(".dex") && !name.contains('/') {
             let bytes = read_dex(f)?;
             if let Some(found) = hosts.as_deref_mut() {
-                dex::scan_hosts(&bytes, found)?;
+                let skipped = dex::visit_strings(&bytes, stopped, |s| found.url(s))?;
+                found.skipped += skipped;
             }
             let mut entry = crate::dex::inspect(&bytes, &mut names)?;
             entry["name"] = json!(name);

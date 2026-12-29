@@ -50,6 +50,18 @@ async function main() {
       capabilities: {},
       clientInfo: { name: "ref-test", version: "1" },
     });
+    const sample = "ro.product.brand=Samsung\nro.product.manufacturer=Google";
+    const native = spawnSync(exe, ["--call", "oem_catalog", JSON.stringify({sample})], {
+      encoding: "utf8", timeout: 10000,
+      env: { SystemRoot: process.env.SystemRoot, PATH: "", TRIM_BRIDGE_TRACE: "1" },
+    });
+    assert.equal(native.status, 0, String(native.error || native.stderr));
+    assert.doesNotMatch(native.stderr, /trim-bridge (Setup|Ready|Dispatch)/);
+    const catalog = await rpc("tools/call", {name: "oem_catalog", arguments: {sample}});
+    assert.deepEqual(JSON.parse(catalog.content[0].text), JSON.parse(native.stdout));
+    assert.equal(JSON.parse(native.stdout).simulation.conflict, true);
+    assert.equal((await rpc("tools/call", {name: "oem_catalog",
+      arguments: {sample: "ro.serialno=not-allowed"}})).isError, true);
     assert.deepEqual(init.capabilities, {
       tools: {},
       resources: {},

@@ -152,3 +152,43 @@ test("profile maps queried actions only to exposed filters and surfaces partial 
     ["role: sms", "provider conflict", "APK unavailable"],
   );
 });
+
+test("batch cascade prioritizes active declared paths and counts each consumer once", () => {
+  const v = fixture();
+  Object.assign(v.states, { d: "Enabled", e: "Disabled", f: "Enabled", g: "Enabled", h: "Enabled" });
+  v.scanned = Object.keys(v.states).length;
+  v.items.push(
+    {from: "d", to: "c", kind: "overlay"},
+    {from: "c", to: "d", kind: "library"},
+    {from: "e", to: "a", kind: "library"},
+    {from: "f", to: "e", kind: "library"},
+    {from: "g", to: "b", kind: "optionalLibrary"},
+    {from: "a", to: "b", kind: "library"},
+    {from: "h", to: "d", kind: "visibility"},
+  );
+  const catalogs = [{format: "NG", data: {
+    d: {dependencies: ["a"]}, h: {dependencies: ["d"]},
+  }}];
+  const {cascade} = forecast("validate_plan", v, catalogs, trace);
+  assert.deepEqual(cascade.sources, ["a", "b"]);
+  assert.deepEqual(cascade.counts, {direct: 1, indirect: 1, catalogOnly: 1});
+  const rows = new Map(cascade.consumers.map(x => [x.id, x]));
+  assert.equal(rows.size, 3);
+  assert.equal(rows.get("c").kind, "direct");
+  assert.equal(rows.get("d").root, "b");
+  assert.equal(rows.get("d").distance, 2);
+  assert.equal(rows.get("d").catalogPath.root, "a");
+  assert.equal(rows.get("h").kind, "catalogOnly");
+  assert.equal(rows.get("h").distance, 2);
+  v.targets.reverse();
+  assert.deepEqual(forecast("validate_plan", v, catalogs, trace).cascade, cascade);
+});
+
+test("enabling or removing an inactive provider is not a new loss", () => {
+  const v = fixture();
+  for (const t of v.targets) {
+    t.from = v.states[t.package] = "Disabled";
+    t.to = t.package === "a" ? "Enabled" : "Uninstalled";
+  }
+  assert.deepEqual(run(v).cascade.consumers, []);
+});

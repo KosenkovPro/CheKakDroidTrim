@@ -639,7 +639,7 @@ mod tests {
             if drift == "active_replacement" {
                 d.current = Some(0);
             }
-            let context = PlanContext::fixture(&d, [(10, 42), (0, 0)].into());
+            let context = crate::dispatch::fixture_plan(&d, [(10, 42), (0, 0)].into());
             let mut t = RecoveryDevice {
                 state: Uninstalled,
                 online: true,
@@ -746,7 +746,7 @@ mod tests {
             online: false,
             writes: vec![],
         };
-        let context = PlanContext::fixture(&d, [(10, 42)].into());
+        let context = crate::dispatch::fixture_plan(&d, [(10, 42)].into());
         let caps = Caps::read(&mut t, &d.serial);
         assert!(restore_one(&mut t, &d, 10, &context, "one", &caps, false).is_err());
         assert!(t.writes.is_empty());
@@ -756,7 +756,7 @@ mod tests {
                 &mut t,
                 &d,
                 10,
-                &PlanContext::fixture(&d, [(10, 41)].into()),
+                &crate::dispatch::fixture_plan(&d, [(10, 41)].into()),
                 "one",
                 &caps,
                 false
@@ -840,7 +840,7 @@ mod tests {
             &mut t,
             &d,
             10,
-            &PlanContext::fixture(&d, [(10, 42)].into()),
+            &crate::dispatch::fixture_plan(&d, [(10, 42)].into()),
             &["one".into(), "two".into()],
             &Value::Null,
         );

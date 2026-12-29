@@ -217,10 +217,24 @@ class MethodView {
                 } else if (selected) {
                     int units = 0, instructions = 0;
                     if (impl != null) {
+                        int conditionals=0, jumps=0, switches=0, calls=0, throwsCount=0, monitors=0, catchAll=0;
                         for (var instruction : impl.getInstructions()) {
                             units += instruction.getCodeUnits();
                             instructions++;
+                            String op = instruction.getOpcode().name();
+                            if (op.startsWith("IF_")) conditionals++;
+                            if (op.startsWith("GOTO")) jumps++;
+                            if (op.equals("PACKED_SWITCH") || op.equals("SPARSE_SWITCH")) switches++;
+                            if (op.startsWith("INVOKE_")) calls++;
+                            if (op.equals("THROW")) throwsCount++;
+                            if (op.equals("MONITOR_ENTER")) monitors++;
                         }
+                        for (var block : impl.getTryBlocks())
+                            for (var handler : block.getExceptionHandlers())
+                                if (handler.getExceptionType() == null) catchAll++;
+                        result.put("controlFlow", Map.of("conditionals",conditionals,"jumps",jumps,
+                            "switches",switches,"calls",calls,"throws",throwsCount,"monitors",monitors,
+                            "catchAll",catchAll,"continuation",id.contains("Lkotlin/coroutines/Continuation;")));
                         result.put("registers", impl.getRegisterCount());
                         result.put("tryBlocks", impl.getTryBlocks().size());
                         result.put("allocationThrows", allocationThrows(impl));

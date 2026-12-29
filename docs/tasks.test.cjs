@@ -319,6 +319,7 @@ test("delivery preserves queued cancellation and rejects stale task events befor
           if (args.token === "1") return admission;
           return args.token !== "expired";
         }
+        if (name === "mcp_result_ready") return String(args.id);
         if (name === "mcp_reply") replies.push([args.id, args.failed, args.output]);
         return false;
       },

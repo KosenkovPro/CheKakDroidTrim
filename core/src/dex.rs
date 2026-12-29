@@ -1,5 +1,6 @@
 //! Static DEX table inspection. No bytecode is loaded or executed.
-use super::*;
+use crate::R;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn u32_at(buf: &[u8], i: usize) -> R<usize> {
@@ -37,7 +38,14 @@ fn string(buf: &[u8], strings: (usize, usize), id: usize) -> R<String> {
     }
     Err("DEX string prefix".into())
 }
-pub(super) fn scan_hosts(buf: &[u8], hosts: &mut privacy::Hosts) -> R<()> {
+/// Visit bounded constants without retaining the string pool or desktop state.
+/// Returns the number of constants omitted because they exceeded the limit.
+pub fn visit_strings(
+    buf: &[u8],
+    stopped: impl Fn() -> bool,
+    mut visit: impl FnMut(&str),
+) -> R<usize> {
+    let mut skipped = 0;
     let strings = table(buf, 56, 4)?;
     for i in 0..strings.0 {
         if i % 1024 == 0 && stopped() {
@@ -45,12 +53,12 @@ pub(super) fn scan_hosts(buf: &[u8], hosts: &mut privacy::Hosts) -> R<()> {
         }
         // Ignore long constants rather than returning private URL paths or payloads.
         match string(buf, strings, i) {
-            Ok(value) => hosts.url(&value),
-            Err(e) if e == "DEX descriptor length" => hosts.skipped += 1,
+            Ok(value) => visit(&value),
+            Err(e) if e == "DEX descriptor length" => skipped += 1,
             Err(e) => return Err(e),
         }
     }
-    Ok(())
+    Ok(skipped)
 }
 fn namespace(ty: &str) -> Option<&str> {
     ty.trim_start_matches('[')

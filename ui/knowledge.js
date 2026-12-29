@@ -46,7 +46,14 @@ const packageReferences = new Map(Object.entries({
   "com.google.android.youtube": "https://play.google.com/store/apps/details?id=com.google.android.youtube",
   "com.transsion.XOSLauncher": "https://play.google.com/store/apps/details?id=com.transsion.XOSLauncher"
 }));
+const communityReferences = new Map(Object.entries({
+  "com.coloros.launcher": "https://github.com/Cobylinweiqi/Deskly",
+  "com.motorola.launcher3": "https://github.com/Genymobile/scrcpy/issues/6659",
+  "com.oneplus.launcher": "https://github.com/reiryuki/OPlus-Launcher-34-Magisk-Module/blob/main/customize.sh",
+  "com.bbk.launcher2": "https://github.com/sakumuc/vivo-theme-pack-for-funtouch-os/blob/main/BlueArchiveTheme.itz/com.bbk.launcher2"
+}));
 function packageReference(id) {
+  if (communityReferences.has(id)) return {url:communityReferences.get(id),kind:"community",checked:"2026-12-29"};
   const url = packageReferences.get(id);
   if (!url) return null;
   return {
@@ -121,6 +128,7 @@ function knowledgeSources(entry) {
           playListing: "Google Play",
           aospSource: T("Исходники и метки AOSP", "AOSP source and tags"),
           vendorDocumentation: T("Документация производителя", "Vendor documentation"),
+          community: T("Стороннее упоминание, прошивка не проверена", "Community reference, firmware unverified"),
           integrationSource: T("Сторонняя интеграция · Telegram", "Third-party integration · Telegram"),
         }[ref.kind]) +
         " · " + esc(ref.checked) +

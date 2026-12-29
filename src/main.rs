@@ -19,14 +19,11 @@ mod apk_view;
 mod archive;
 mod containers;
 mod decompile;
-mod dex;
 mod dispatch;
 use dispatch::Job;
-mod firmware;
 mod guard;
 mod knowledge;
 mod lab;
-mod links;
 mod mcp;
 mod oem;
 #[cfg(test)]
@@ -474,6 +471,7 @@ fn main() {
             mcp::mcp_reference,
             mcp::mcp_access,
             mcp::mcp_permissions,
+            mcp::mcp_result_ready,
             mcp::mcp_reply,
             mcp::mcp_accept_delivery,
             mcp::mcp_status_stage,

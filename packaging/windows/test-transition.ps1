@@ -8,6 +8,12 @@ $versions = [ordered]@{
     '1.6.1' = '387468e6fd052e31a3069793a4e9cd9b3595e4bc'
     '1.7.0' = '3713bf4378440edcea1da22a3c83b0c1b0dee3e7'
 }
+$sequence = '1.6.1','1.7.0','1.6.1'
+if ($env:TRIM_CANDIDATE) {
+    $versions.Remove('1.6.1')
+    $versions['2.0.0'] = $env:GITHUB_SHA
+    $sequence = '1.7.0','2.0.0','1.7.0'
+}
 $repo = $env:GITHUB_REPOSITORY
 $dest = Join-Path $env:RUNNER_TEMP 'trim-msi-transition'
 $homeDir = Join-Path $env:LOCALAPPDATA 'store.chekak.droidtrim'
@@ -21,6 +27,10 @@ foreach ($version in $versions.Keys) {
     foreach ($suffix in $suffixes) {
         $name = "CheKakDroidTrim_${version}_${Architecture}$suffix"
         $path = Join-Path $dest $name
+        if ($version -eq '2.0.0') {
+            Copy-Item -LiteralPath (Join-Path $env:TRIM_CANDIDATE $name) -Destination $path
+            continue
+        }
         gh release download "v$version" --repo $repo --pattern $name --dir $dest
         if ($LASTEXITCODE) { throw "Download failed for $name" }
         gh attestation verify $path --repo $repo --source-ref refs/heads/main --source-digest $versions[$version] --signer-workflow "$repo/.github/workflows/release.yml"
@@ -51,7 +61,7 @@ function Invoke-TrimPackage([string]$operation, [string]$path) {
 foreach ($language in 'en-US','ru-RU') {
     $installed = $null
     try {
-        foreach ($version in '1.6.1','1.7.0','1.6.1') {
+        foreach ($version in $sequence) {
             $prefix = Join-Path $dest "CheKakDroidTrim_${version}_${Architecture}"
             $msi = "${prefix}_$language.msi"
             Invoke-TrimPackage /i $msi
@@ -69,7 +79,7 @@ foreach ($language in 'en-US','ru-RU') {
 }
 $nsisExe = Join-Path $env:LOCALAPPDATA 'CheKakDroidTrim/CheKakDroidTrim.exe'
 if (Test-Path -LiteralPath $nsisExe) { throw 'Unexpected NSIS installation' }
-foreach ($version in '1.6.1','1.7.0','1.6.1') {
+foreach ($version in $sequence) {
     $prefix = Join-Path $dest "CheKakDroidTrim_${version}_${Architecture}"
     $process = Start-Process -FilePath "$prefix-setup.exe" -ArgumentList '/S /NS' -WindowStyle Hidden -PassThru
     if (!$process.WaitForExit(180000) -or $process.ExitCode -ne 0) { throw 'NSIS transition failed' }

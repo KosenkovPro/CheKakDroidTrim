@@ -1,4 +1,7 @@
-use super::*;
+use crate::{Scan, Transport, shell};
+#[cfg(test)]
+use crate::R;
+use serde_json::{Value, json};
 
 const MARKERS: [(&str, &str); 4] = [
     ("LineageOS", "ro.lineage.version"),

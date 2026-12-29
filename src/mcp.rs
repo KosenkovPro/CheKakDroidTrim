@@ -252,6 +252,18 @@ fn session_request(
                 }
                 event["task"] = task.clone();
             }
+            // The immutable OEM catalog never needs the desktop. Validation
+            // and task capability checks above still apply to native calls.
+            if p["name"] == "oem_catalog" {
+                let (output, failed) = match oem::offline(event["args"]["sample"].as_str()) {
+                    Ok(data) => (data, false),
+                    Err(message) => (json!(message), true),
+                };
+                return Some(response(id, json!({
+                    "content": [{"type":"text","text":output.to_string()}],
+                    "isError": failed
+                })));
+            }
             if emit(&event) {
                 return None;
             }
@@ -401,6 +413,12 @@ fn startup(args: &[String]) -> Startup {
         .unwrap_or(json!({}));
     if let Err(e) = policy.validate(&name, &params) {
         return Startup::Reply(error(&json!(1), -32602, e), 2);
+    }
+    if name == "oem_catalog" {
+        return match oem::offline(params["sample"].as_str()) {
+            Ok(data) => Startup::Reply(data, 0),
+            Err(message) => Startup::Reply(json!(message), 1),
+        };
     }
     let mut request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":params}});
     if task {
@@ -767,18 +785,24 @@ pub fn mcp_status_stage(synced: bool, token: Option<String>) -> bool {
     true
 }
 #[tauri::command]
+pub fn mcp_result_ready(app:AppHandle,id:Value)->Option<String>{
+    status::ready(app,id)
+}
+#[tauri::command]
 pub fn mcp_reply(
     app: AppHandle,
     id: Value,
     output: Value,
     failed: bool,
     status_token: Option<String>,
+    reply_token: Option<String>,
 ) {
-    if let Some(token) = status_token
-        && !token.parse().is_ok_and(|t| status::claim(t, &id))
-    {
-        return;
-    }
+    let accepted=match (status_token,reply_token){
+        (Some(t),None)=> t.parse().is_ok_and(|n|status::claim(n,&id)),
+        (None,Some(t))=> t.parse().is_ok_and(|n|status::finish(n,&id)),
+        _=>false,
+    };
+    if !accepted {return;}
     milestone(Milestone::Reply);
     queue_output(app, move |app| reply(app, id, output, failed));
 }
@@ -1278,10 +1302,22 @@ mod tool_contracts {
             }
             let launch =
                 |mode: &str, a: &Value| startup(&[mode.into(), name.into(), a.to_string()]);
+            if name == "oem_catalog" {
+                args["sample"] = json!("ro.product.brand=Samsung");
+            }
             for mode in ["--call", "--task"] {
                 let result = launch(mode, &args);
                 if mode == "--task" && tool["execution"]["taskSupport"] != "optional" {
                     assert!(matches!(result, Startup::Reply(_, 2)), "{name}");
+                    continue;
+                }
+                if name == "oem_catalog" {
+                    let Startup::Reply(data, 0) = result else { panic!("native OEM call") };
+                    let rpc = dispatch(json!({"jsonrpc":"2.0","id":9,"method":"tools/call",
+                        "params":{"name":name,"arguments":args}}), &policy, |_| panic!("unexpected desktop")).unwrap();
+                    assert_eq!(rpc["result"]["isError"], false);
+                    assert_eq!(rpc["result"]["content"][0]["text"], data.to_string());
+                    assert_eq!(data["simulation"]["family"], "Samsung");
                     continue;
                 }
                 let Startup::Serve(_, Some(call)) = result else {

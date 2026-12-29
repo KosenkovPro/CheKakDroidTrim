@@ -1,4 +1,4 @@
-# CheKakDroidTrim 1.7.0
+# CheKakDroidTrim 2.0.0
 
 In 1.7.0, `--mcp` starts the window and its 60-second startup timer on the first permitted tool call or task request. Initialization, ping, tool discovery, resources, prompts and access denials run without a WebView or Android access. Use `--access reference` to keep the entire session desktop-free.
 
@@ -293,7 +293,8 @@ CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"record",
 CheKakDroidTrim --call performance '{"serial":"emulator-5584","action":"history"}'
 ```
 
-- record accepts 2–30 samples and 1000–30000 ms, defaulting to 5 and 2000. Actual elapsedMs includes ADB overhead. Cancelling during collection discards the partial series.
+- In 2.0 each metric includes missing and a nearest-rank p95 for at least 20 valid samples. Comparisons flag partial data and report changePercent only for a positive baseline. The application UID and profile generation are checked after every application sample.
+- record accepts 2–120 samples and 1000–30000 ms, defaulting to 5 and 2000. Actual elapsedMs includes ADB overhead. Cancelling during collection discards the partial series.
 - Enter a package in the active profile's measurement form or pass package and user together to record. A unique unprivileged UID is required. Four additional metrics track process count and summed RSS in MiB for that UID, active services owned by the package and registered jobs by source. Isolated processes under other UIDs are excluded. History stores up to 32 largest app processes and 64 service names per sample. Comparisons require matching package, UID, user and profile serialNo. Network rates remain device-wide.
 - History picks the closest earlier run compatible with the newest one, falling back to the oldest run if no match exists. Change the Before selection or pass a saved ID as `before` to `history`. The response includes the selected `before` (null for empty history). Unknown IDs are rejected. Each row includes `endedAt` and `comparisonIssue`. A null issue means the comparison is available. Other values identify the baseline (`baseline`), overlapping or reversed runs (`order`), no shared metrics (`metrics`) or a mismatched field (`target`, `build`, `count`, `intervalMs`). The `compare` action rechecks both runs.
 - history lists saved runs. show takes id. compare takes before and the later id. Runs must share the device, Android build, sample count and requested interval. Results include medians, after minus before, valid sample counts and sameBoot. Warm-up after a reboot can affect readings.
@@ -489,3 +490,17 @@ In Center, check the knowledge catalog for updates and expand Changes. Use the s
 ## Settings recovery
 
 MCP and CLI status include settingsStorage when startup preferences required repair or saving failed. The value recovered means the original text was preserved locally in settings.recovery. The value memory means settings changes apply only to this session. The field is absent during normal operation. Unreadable JSON disables automatic update checks. Review Settings and the selected profile before applying changes. The backup may contain device and app identifiers and is never included in status.
+
+## Development towards 2.0
+
+The impact views and the predict_impact, simulate_removal and validate_plan calls include a batch cascade. Active consumers are counted once. Direct and indirect paths use library and overlay declarations in preference to catalog hints. For catalogOnly consumers, follow parent towards root using catalogPath at each step where present. Optional libraries and visibility are excluded. This is a forecast, including when policy blocks the plan. Android links (package_links) lists ambiguous library and permission owners in conflicts for the entire profile and excludes those declarations from traversal.
+
+Use Offline OEM simulation in the Center or pass sample to oem_catalog. Each line contains one key=value from identityKeys or a family property. Only allowlisted, distinct keys are accepted, up to 128 lines and 4096 characters. CLI and MCP can run this tool without starting a WebView or contacting Android. The simulation does not override live device detection or establish compatibility.
+
+In 2.0 system_health rechecks an explicitly missing service once if ADB remains available. The optional recheck field never overrides the initial verdict. Write and recovery guards do not retry. In privacy_report, permissionEvidence correlates known permission and AppOps pairs across APK declarations, runtime grants, modes and events. Null means the grant is unknown. An empty event list cannot establish absence of activity, especially when eventsReadable is false. UID modes may affect multiple packages.
+
+## Method and session diagnostics in 2.0
+
+Use dex_compare to examine controlFlow counts and review.preferred. The review skips partial output and repaired alternatives and compares the order of handler types. It never certifies equivalence. Kotlin Continuation in a signature is a clue only. The original views remain available.
+
+The activity tool lists up to 100 calls received by this window, with timestamps, state and elapsed milliseconds for finished calls. No arguments or returned data are logged. Native queries and other windows are outside its scope. ResultReady indicates a 30-second timeout transferring a completed ordinary call from the WebView. Check the actual state before retrying. Tasks and status use separate protocols.
