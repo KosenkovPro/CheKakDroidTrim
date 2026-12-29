@@ -59,7 +59,14 @@ fn huawei() {
         [Enabled, Disabled, Uninstalled]
     );
     assert!(scan(&mut Fake, "B").is_err());
-    assert!(failure("Failure [policy]").is_some())
+    assert!(failure("Failure [policy]").is_some());
+    assert_eq!(
+        failure(
+            "adb: failed to install: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE: Failed to override installation location]"
+        ),
+        Some("INSTALL_FAILED_INSUFFICIENT_STORAGE")
+    );
+    assert_eq!(failure("package:install_failed_insufficient_storage"), None);
 }
 #[test]
 #[ignore = "Disposable Api36 emulator only"]

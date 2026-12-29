@@ -123,6 +123,10 @@ pub fn failure(s: &str) -> Option<&'static str> {
         ("not allowed", "denied"),
         ("unknown option", "unsupported"),
         ("unknown command", "unsupported"),
+        (
+            "install_failed_insufficient_storage",
+            "INSTALL_FAILED_INSUFFICIENT_STORAGE",
+        ),
         ("failure", "failure"),
         ("exception occurred", "exception"),
         ("error:", "error"),

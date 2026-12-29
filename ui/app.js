@@ -151,8 +151,13 @@ async function task(fn) {
   } catch (e) {
     if (d && (targetDrift(e) || /offline|timeout|stale|unauthorized|transport/i.test(String(e))))
       stale = true;
-    toast(e);
-    phase = String(e);
+    phase = String(e) === "INSTALL_FAILED_INSUFFICIENT_STORAGE"
+      ? T(
+          "Android не хватает места для установки. Освободите место на устройстве и повторите проверку архива.",
+          "Android lacks space for installation. Free up device storage and verify the archive again.",
+        )
+      : String(e);
+    toast(phase);
     if (mcpActive !== null) throw e;
   } finally {
     busy = false;

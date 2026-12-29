@@ -15,7 +15,47 @@ function cli(action, options = {}) {
   ], { encoding: "utf8", timeout: 90000 }));
 }
 
+async function longSeries() {
+  let series;
+  await main({
+    names: ["performance"],
+    async session({ rpc }) {
+      guard();
+      const reply = await rpc("tools/call", {
+        name: "performance",
+        arguments: { serial, action: "record", samples: 120, intervalMs: 1000 },
+      });
+      assert(!reply.isError, reply.content[0].text.slice(0, 100));
+      series = JSON.parse(reply.content[0].text);
+      assert.equal(series.samples.length, 120);
+      assert.equal(series.count, 120);
+      const keys = new Set(series.samples.flatMap(s => Object.keys(s.metrics)));
+      let percentiles = 0;
+      for (const key of keys) {
+        const sorted = series.samples.map(s => s.metrics[key]).filter(Number.isFinite)
+          .sort((a, b) => a - b);
+        const row = series.summary[key];
+        if (!sorted.length) {
+          assert.equal(row, undefined);
+          continue;
+        }
+        assert.equal(row.missing, 120 - sorted.length);
+        assert.equal(row.count, sorted.length);
+        assert.equal(row.p95, sorted.length < 20 ? null : sorted[Math.ceil(sorted.length * 0.95) - 1]);
+        if (row.p95 !== null) percentiles++;
+      }
+      assert(percentiles > 0);
+      console.log("PASS 120 samples, independently verified p95 for", percentiles, "metrics");
+    },
+  });
+  guard();
+  assert.deepEqual(cli("show", { id: series.id }), series);
+  console.log("PASS 120 samples match CLI");
+}
+
 async function run() {
+  guard();
+  if (process.argv.includes("--long-only")) return longSeries();
   const options = { samples: 2, intervalMs: 1000 };
   const first = cli("record", options);
   const app = cli("record", { ...options, package: "com.android.vending", user: 0 });
