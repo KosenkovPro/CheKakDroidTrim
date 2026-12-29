@@ -62,4 +62,5 @@ jobs:
           $env:PATH="$env:ANDROID_HOME/platform-tools;$env:PATH"
           node docs/bridge-loss.cjs --picker
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node docs/transfer-picker.cjs --inspect-only --stress
+          $env:NODE_PATH="$pwd/target/tools/node_modules"
+          node packaging/windows/update-handoff.picker.cjs
