@@ -28,20 +28,15 @@ jobs:
         with:
           node-version: 24
       - name: Build current Windows application
-        run: cargo build --release --locked
+        run: npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles nsis -- --locked
       - name: Verify the comparison binary from the pinned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $initial = 'CheKakDroidTrim_1.6.1_x64-setup.exe'
-          gh release download v1.6.1 -R $env:GITHUB_REPOSITORY -p $initial -D $env:RUNNER_TEMP
+          $file = 'CheKakDroidTrim_1.7.0_x64-portable.exe'
+          gh release download v1.7.0 -R $env:GITHUB_REPOSITORY -p $file -D $env:RUNNER_TEMP
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh attestation verify "$env:RUNNER_TEMP/$initial" --repo $env:GITHUB_REPOSITORY --source-ref refs/heads/main --source-digest 387468e6fd052e31a3069793a4e9cd9b3595e4bc --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $file = 'CheKakDroidTrim_1.6.0_x64-portable.exe'
-          gh release download v1.6.0 -R $env:GITHUB_REPOSITORY -p $file -D $env:RUNNER_TEMP
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh attestation verify "$env:RUNNER_TEMP/$file" --repo $env:GITHUB_REPOSITORY --source-ref refs/heads/main --source-digest dbc13487526ec32d1f6676a034b870b8a70a1bc8 --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
+          gh attestation verify "$env:RUNNER_TEMP/$file" --repo $env:GITHUB_REPOSITORY --source-ref refs/heads/main --source-digest 3713bf4378440edcea1da22a3c83b0c1b0dee3e7 --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
       - name: Exercise local confirmation, MCP reply, NSIS launch and installation
         run: |
           npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund --ignore-scripts

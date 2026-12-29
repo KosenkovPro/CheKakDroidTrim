@@ -7,19 +7,21 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
 }
 $homeDir = Join-Path $env:LOCALAPPDATA 'store.chekak.droidtrim'
 $installed = Join-Path $env:LOCALAPPDATA 'CheKakDroidTrim/CheKakDroidTrim.exe'
-$reference = Join-Path $env:RUNNER_TEMP 'CheKakDroidTrim_1.6.0_x64-portable.exe'
+$reference = Join-Path $env:RUNNER_TEMP 'CheKakDroidTrim_1.7.0_x64-portable.exe'
 if ((Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $installed)) { throw 'Expected a fresh runner' }
-if ((Get-FileHash $reference).Hash -ne '34dabf7c9e24c0ffce0d66af4d37b73ae871fb6cde35de1d2aeb5cd220fba6e4') { throw 'Unexpected reference' }
-$initial = Join-Path $env:RUNNER_TEMP 'CheKakDroidTrim_1.6.1_x64-setup.exe'
+if ((Get-FileHash $reference).Hash -ne 'bb7693ff60064eceea68a84215478d154051da3f5797d5430f161b0dcf010c32') { throw 'Unexpected reference' }
+$initial = (Resolve-Path 'target/release/bundle/nsis/CheKakDroidTrim_2.0.0_x64-setup.exe').Path
 $proc = Start-Process -FilePath $initial -ArgumentList '/S /NS' -WindowStyle Hidden -PassThru
 if (!$proc.WaitForExit(180000) -or $proc.ExitCode -ne 0) { throw 'Baseline installation failed' }
 $baseline = (Get-FileHash -LiteralPath $installed).Hash
-Write-Output 'PASS baseline v1.6.1 installed'
+node docs/check-nsis.cjs $installed 'target/release/CheKakDroidTrim.exe'
+if ($LASTEXITCODE) { throw 'Baseline mismatch' }
+Write-Output 'PASS baseline v2.0.0 installed'
 node packaging/windows/update-handoff.cjs
 if ($LASTEXITCODE) { throw 'WebView2 handoff failed' }
 $ownerId = [int](Get-Content -LiteralPath "$env:RUNNER_TEMP/trim-app.pid" -Raw)
-$name = 'CheKakDroidTrim_1.6.0_x64-setup.exe'
-$sha = 'd67dc3777dc598fa16d0b77514f3d272ba98cf34d9724e6ef661ca61ab464892'
+$name = 'CheKakDroidTrim_1.7.0_x64-setup.exe'
+$sha = '81808442969e354609b7cf4360936d313d1903a2a4b8481d5fe5abf4d51eaee1'
 $stage = @(Get-ChildItem -LiteralPath $homeDir -Directory -Filter 'release-*')
 if ($stage.Count -ne 1) { throw 'Expected one staged installer' }
 $setup = Join-Path $stage[0].FullName $name
