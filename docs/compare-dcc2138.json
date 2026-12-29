@@ -1,0 +1,225 @@
+{
+  "identical": [
+    "CheKakDroidTrim_2.0.0_aarch64-apple-darwin.cdx.json",
+    "CheKakDroidTrim_2.0.0_aarch64-pc-windows-msvc.cdx.json",
+    "CheKakDroidTrim_2.0.0_aarch64-unknown-linux-gnu.cdx.json",
+    "CheKakDroidTrim_2.0.0_arm64.AppImage",
+    "CheKakDroidTrim_2.0.0_arm64.deb",
+    "CheKakDroidTrim_2.0.0_x86_64-apple-darwin.cdx.json",
+    "CheKakDroidTrim_2.0.0_x86_64-pc-windows-msvc.cdx.json",
+    "CheKakDroidTrim_2.0.0_x86_64-unknown-linux-gnu.cdx.json"
+  ],
+  "different": {
+    "CheKakDroidTrim_2.0.0_PKGBUILD": {
+      "bytes": [
+        1325,
+        1325
+      ],
+      "sha256": [
+        "f2c1b0045cfe43da43c4a57993f83407dfbc6e4f2a856a667fb7f2a563073b5f",
+        "5a6971c7cf6fa9d8fe86f6e4b62c3b89eee12551e33e90aee1fa6c700469fd7a"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_aarch64.dmg": {
+      "bytes": [
+        5622036,
+        5622041
+      ],
+      "sha256": [
+        "24615ba62578faecc5821f7deb2afa3c1cac7cf531c7572e843005403baec0f1",
+        "75a44232216ed2ef0169da82e9a8da928d4b6ac763dee33c0f6207fe0a8c5451"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_aarch64.rpm": {
+      "bytes": [
+        6704742,
+        6704743
+      ],
+      "sha256": [
+        "a1a235046d5effab70f66fdb508127e8e533adba487366b6296eb0af6a15689a",
+        "d2e420c5fa88cad5d447e91be734cf895d4a5a30a50a80e106f7187952f6b37b"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_amd64.AppImage": {
+      "bytes": [
+        85080568,
+        85080568
+      ],
+      "sha256": [
+        "cd6170084c09262f2aa42e3032adc6cb5bdfe4aa5717c36e8d2f0e6688a631d4",
+        "c902a274834baf6b71a4cdfac158c45fc2d9357ac400a604b281e65c48442e50"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_amd64.deb": {
+      "bytes": [
+        6990464,
+        6990462
+      ],
+      "sha256": [
+        "ef4280c6aafd83433da27d6f2442ba4e4006a373f177a2a76865aaf613aaf43f",
+        "c1c8c50c074e7d28f8d9d4b21f814363166fda6ad724dcbd299d55a1830d6c45"
+      ],
+      "regularDataFiles": [
+        "usr/bin/CheKakDroidTrim"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_amd64.flatpak": {
+      "bytes": [
+        4911200,
+        4911664
+      ],
+      "sha256": [
+        "f97953a7ffdb3677c82af8c472cb55c71b9d96b782207ffddce821c9280dec2d",
+        "949175640402bcd56abbabf05ce14d08f1010f5717a72b92598b06abb717cd12"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_arm64-portable.exe": {
+      "bytes": [
+        14716928,
+        14716928
+      ],
+      "sha256": [
+        "a3bf422d1b82f3c63f58e8109e59ec8506bab91636ef2fee9ddb3d3427b5e5d8",
+        "b8c7e5c059a35895d5c6bf48f15d151a2ce8488ed069b4a851edf53b49cfe420"
+      ],
+      "peSections": [
+        ".rdata",
+        ".text",
+        "headers"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_arm64-setup.exe": {
+      "bytes": [
+        3843607,
+        3846290
+      ],
+      "sha256": [
+        "a39f331ed4b538eb680e1e44c8d03f9cf1f37e24ebee65421cad01c16b0d585c",
+        "59b46769890e79c82ed429b6d194c0bb80b18739ce3bc571e66f65431ce75716"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_arm64-unsigned.msix": {
+      "bytes": [
+        5656655,
+        5656653
+      ],
+      "sha256": [
+        "7eaed234eb7a4c03aa553887b9c8129b2978e21bb5a6d37a3f0e8cefd7653a36",
+        "3e4e399c2179639f8a03c088dd8a060bbe83de08e9a5d84b47c83998c296d591"
+      ],
+      "zipEntries": [
+        "AppxBlockMap.xml",
+        "CheKakDroidTrim.exe"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_arm64.flatpak": {
+      "bytes": [
+        4268896,
+        4268896
+      ],
+      "sha256": [
+        "40cdc8f334adffd6100bf64160d7efbf44d16f219dc23608c469c40a716f29f2",
+        "01f2640be98fe6da228e2ef2f8ec40540cc2dacf961bb175a8c8acb209229495"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_arm64_en-US.msi": {
+      "bytes": [
+        5795840,
+        5795840
+      ],
+      "sha256": [
+        "e118815207689568e2e6c3221642dedd4bd2e326e8405a03b0086085dc3ff1bf",
+        "3afcfd1951825a9e514210027a675335c68d9450189921522103e9bfbb92f0d3"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_arm64_ru-RU.msi": {
+      "bytes": [
+        5795840,
+        5795840
+      ],
+      "sha256": [
+        "3827d9bd7cba7d21be618258a7aba21875f39255801b24471b231667841437e3",
+        "f9bb2510b235c44d9d5458df2d56845b51e1f2441f910bf812f10f065a7504e7"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_x64-portable.exe": {
+      "bytes": [
+        17222144,
+        17222144
+      ],
+      "sha256": [
+        "babf3f740b380f33bbbacb1ddecc87214ccc6eb9cfc207de8d075ed5ecf4632c",
+        "371b44cefa53434e096d7c5db0d713f0065a6c617d152c437e08c03cbdcade0d"
+      ],
+      "peSections": [
+        ".rdata",
+        ".text",
+        "headers"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_x64-setup.exe": {
+      "bytes": [
+        4289822,
+        4286027
+      ],
+      "sha256": [
+        "8e6594a623ee48b024c235505ed9c40c75deb8d70cf3040ec5dc17b55343bee0",
+        "d474664e3cbdbd1e52a38435da0941eeb6b9fa5d7a78576736f3b34b92d9f12f"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_x64-unsigned.msix": {
+      "bytes": [
+        5998899,
+        5998890
+      ],
+      "sha256": [
+        "1113d04bf9a9654ad601161d04f55d66ed0700635c3c4a5f1be913f4a811f549",
+        "26e650aa949ca3144a78fcd1c4ecead1171784e0909b4dce5d213e63853b8e37"
+      ],
+      "zipEntries": [
+        "AppxBlockMap.xml",
+        "CheKakDroidTrim.exe"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_x64.dmg": {
+      "bytes": [
+        5923071,
+        5923028
+      ],
+      "sha256": [
+        "aab0d4364853de4427455b74be20d59bec0edae617db9a852ea4212bfe4be303",
+        "d94bfd8c3ff186d2e2ac38e6c850eb9ab40311b7bf387c9f51fcda0ebcf75ffa"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_x64_en-US.msi": {
+      "bytes": [
+        6119424,
+        6119424
+      ],
+      "sha256": [
+        "c13af31597d9e2f68a1417b41eaa978a5578572d9fc2278dbce7714aa76c03d9",
+        "c6701d8fd1d44d58220abfbc8ced2d7140514f6860bbe605ac04a5f83afc8ee0"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_x64_ru-RU.msi": {
+      "bytes": [
+        6119424,
+        6119424
+      ],
+      "sha256": [
+        "203f7bf5c87259902001a98eba1712e3069743269fbacc6199ce3841d5ba86c0",
+        "f60b7ef44491928c94f6d5f0bdec07812934fe5940a40b03a9fd5f34d1152611"
+      ]
+    },
+    "CheKakDroidTrim_2.0.0_x86_64.rpm": {
+      "bytes": [
+        7212146,
+        7212150
+      ],
+      "sha256": [
+        "192e9a7d4d71107cb5062b2a1410bc3f1b3deb513f365ce6b46de3a12ad6e56b",
+        "3d3f0926b8db4185cf336eac03301de68c983f1496bae3e329c9890e0c30c070"
+      ]
+    }
+  }
+}
