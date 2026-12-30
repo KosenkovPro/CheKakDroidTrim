@@ -197,6 +197,10 @@ async function run() {
     console.log("PASS MCP CLI", report.transition, report.recovery.status);
   } finally {
     set(true);
+    // Let PackageManager persist the final package state before a cold stop.
+    await pause(12000);
+    check();
+    state("-e");
   }
 }
 run().catch((e) => {
