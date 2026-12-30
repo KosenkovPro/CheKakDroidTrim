@@ -10,7 +10,7 @@ target=aosp_cf_x86_64_only_phone-userdebug
 zip=aosp_cf_x86_64_only_phone-ota-17174557.zip
 cvd fetch --default_build="17087704/$target" --boot_build="17174557/$target{$zip}" --target_directory="$PWD"
 test -s "$zip"
-sha256sum "$zip"
+echo "4670da385fa34fc354bd45dbbd0e305d6f1209ca086d1ea5c33c583b2970d760  $zip" | sha256sum -c
 unzip -p "$zip" META-INF/com/android/metadata | tee metadata
 grep -qx 'ota-type=AB' metadata
 grep -qx 'post-build-incremental=17174557' metadata
@@ -35,6 +35,10 @@ test "$(ad shell getprop ro.build.version.incremental)" = 17087704
 ad root
 ad wait-for-device
 test "$(ad shell id -u)" = 0
+owner() { ad shell dumpsys user | grep 'UserInfo{0:' | grep -oE 'serialNo=[0-9]+' | head -1; }
+generation=$(owner)
+test -n "$generation"
+ad shell pm list packages -s -e --user 0 |grep -Fx package:com.android.egg
 before=$(ad shell cat /proc/sys/kernel/random/boot_id)
 slot=$(ad shell getprop ro.boot.slot_suffix)
 ad shell getprop ro.build.fingerprint
@@ -48,17 +52,25 @@ ad push payload.bin /data/ota_package/update.bin
 ad shell chmod 0644 /data/ota_package/update.bin
 ad shell restorecon /data/ota_package/update.bin
 headers=$(unzip -p "$zip" payload_properties.txt)
-[[ "$headers" =~ ^[A-Za-z0-9_=/+.$[:space:]-]+$ ]]
+test -n "$headers"
+if grep -qvE '^[A-Z_]+=[A-Za-z0-9=/+]+$' <<<"$headers"; then exit 1; fi
 timeout 900 adb -s "$serial" shell "update_engine_client --update --follow --payload=file:///data/ota_package/update.bin --headers='$headers'"
 ad reboot
 sleep 10
 boot
 test "$(ad shell getprop ro.build.version.incremental)" = 17174557
 test "$(ad shell getprop ro.build.fingerprint)" = "$(sed -n 's/^post-build=//p' metadata)"
+test "$(owner)" = "$generation"
+echo "Profile $generation, slot $slot -> $(ad shell getprop ro.boot.slot_suffix)"
 test "$before" != "$(ad shell cat /proc/sys/kernel/random/boot_id)"
 test "$slot" != "$(ad shell getprop ro.boot.slot_suffix)"
 ad shell pm list users
 ad shell pm list packages -s -u --show-versioncode --user 0 >after.txt
+for inventory in before.txt after.txt; do
+  grep -E '^package:com\.android\.egg versionCode:[0-9]+$' "$inventory"
+done
+diff -u <(sort before.txt) <(sort after.txt) >versions.diff || test "$?" = 1
+wc -l before.txt after.txt versions.diff
 ad shell pm list packages -d --user 0 |grep -Fx package:com.android.egg
 ad shell pm enable --user 0 com.android.egg
 ad shell pm list packages -e --user 0 |grep -Fx package:com.android.egg
