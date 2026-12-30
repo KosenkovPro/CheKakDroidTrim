@@ -47,6 +47,24 @@ function casesFor({name,inputSchema:s}) {
     return row;
   });
 }
+function consent(n,a) {
+  switch(n) {
+    case "settings": return ["en","light"].includes(a.key)?"Без диалога":"Изменение настройки или повышение доступа";
+    case "policy": return a.mode==="read"?"Без диалога":"При переключении на запись, всё устройство";
+    case "reboot": return "Перед перезагрузкой";
+    case "files": return a.action==="path"?"Добавление ADB в PATH":"Выбор файла или открытие папки, inline без диалога";
+    case "snapshot": return a.action==="restore"?"План восстановления":"Без применения плана";
+    case "update": return a.target==="install"?"Перед установкой версии":"Без установки приложения";
+    case "backup_apk": return "Состав резервной копии";
+    case "restore_selected": case "rollback": return "План возврата и дополнительные опасные операции";
+    case "presets": return {save:"При замене",load:"Если профиль не подтверждён",delete:"Перед удалением",list:"Без диалога"}[a.action];
+    case "wireless": return ["discover","list"].includes(a.action)?"Без диалога":"Действие и адрес ADB";
+    case "knowledge_update": return ["install","reset"].includes(a.action)?"Редакция и изменения":"Проверка без установки";
+    case "inspect_archive": return "Выбор источника архива";
+    case "dex_export": return "Путь сохранения";
+    default: return "Без подтверждения плана";
+  }
+}
 const lines=["# Сценарии UI, CLI и MCP для 2.0.1","",
   "Шаблоны параметров, а не команды для массового запуска. Замените поля в угловых скобках, укажите числовой user и дополните параметры конкретного действия по mcp-tools.json. Часть сочетаний предназначена для проверки отказов. Права процесса и режим доступа приложения проверяются отдельно. Для recovery_kit в inspect дополнительно требуется verifyKit.",
   "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.0.1.md).", "",
@@ -60,7 +78,7 @@ for(const t of tools){
     const stage=read?"Чтение или отказ":n==="apply"?["План",a.to==="Uninstalled"?"удаление":"",a.clear?"очистка":""].filter(Boolean).join(" → "):
       n==="privacy_profile"?"Расширенный режим, план и подтверждение":n==="archive_transfer"?"Выбор файла, локальный пароль":
       n==="install_apk"?"Профиль и подпись APK":n==="safe_apply"?"Защищённый план":n==="emergency_restore"?"Снимок и возврат":
-      n==="knowledge_update"&&["install","reset"].includes(a.action)?"Редакция и изменения":"По условиям действия";
+      consent(n,a);
     const quote=s=>String.fromCharCode(96)+s+String.fromCharCode(96);
     lines.push([route.get(n),quote("--call "+n+" '"+JSON.stringify(a)+"'"),quote(JSON.stringify({name:n,arguments:a})),read?"inspect":"full",stage].join(" | "));
   }

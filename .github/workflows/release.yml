@@ -145,6 +145,12 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or -not ($archives -match 'test result: ok\. 12 passed')) { throw "Incomplete signed archive tests for $tools" }
           }
       - run: cargo test --workspace --locked --release --target ${{ matrix.target }}
+      - name: Verify cancelled inspections leave no partial files for all five formats
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release --target "$TARGET" --bin CheKakDroidTrim -- --ignored --exact containers::tests::cancel_all_formats | tee target/cancel-formats.log
+          grep -F 'test result: ok. 1 passed' target/cancel-formats.log
       - name: Interrupt a named encrypted export and verify recovery
         shell: bash
         run: |

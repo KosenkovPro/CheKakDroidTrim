@@ -268,6 +268,30 @@ fn inspect(dir: &Path, paths: &[PathBuf]) -> R<Value> {
 mod tests {
     use super::*;
     use zip::{ZipWriter, write::SimpleFileOptions};
+    // The process-wide stop flag belongs to a single desktop process.
+    // Run this test in an isolated test executable, never alongside other cases.
+    #[test]
+    #[ignore = "Run by exact name in a separate process"]
+    fn cancel_all_formats() {
+        let root = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir_in(root.path()).unwrap();
+        let base = root.path().join("base.apk");
+        let split = root.path().join("config.apk");
+        fs::write(&base, b"example").unwrap();
+        fs::write(&split, b"second").unwrap();
+        let mut cases = vec![vec![base.clone()], vec![base, split]];
+        for ext in ["apks", "apkm", "xapk"] {
+            let path = root.path().join(format!("bundle.{ext}"));
+            write_zip(&path, &[("base.apk", b"example")]);
+            cases.push(vec![path]);
+        }
+        crate::cancel();
+        for paths in cases {
+            assert_eq!(inspect(stage.path(), &paths).unwrap_err(), "cancelled");
+            assert_eq!(fs::read_dir(stage.path()).unwrap().count(), 0);
+        }
+    }
+
     pub(super) fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
         let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
         for (name, data) in entries {

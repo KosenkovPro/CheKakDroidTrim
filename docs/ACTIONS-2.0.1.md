@@ -11,12 +11,12 @@
 Устройство и профиль | `--call profile '{"serial":"<serial>","user":"<user>"}'` | `{"name":"profile","arguments":{"serial":"<serial>","user":"<user>"}}` | inspect | Чтение или отказ
 Приложения → список | `--call packages '{}'` | `{"name":"packages","arguments":{}}` | inspect | Чтение или отказ
 Приложения → список | `--call details '{"package":"<package>"}'` | `{"name":"details","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
-Приложения → список | `--call select '{"mode":"add"}'` | `{"name":"select","arguments":{"mode":"add"}}` | full | По условиям действия
-Приложения → список | `--call select '{"mode":"remove"}'` | `{"name":"select","arguments":{"mode":"remove"}}` | full | По условиям действия
-Приложения → список | `--call select '{"mode":"replace"}'` | `{"name":"select","arguments":{"mode":"replace"}}` | full | По условиям действия
-Приложения → список | `--call select '{"mode":"allFiltered"}'` | `{"name":"select","arguments":{"mode":"allFiltered"}}` | full | По условиям действия
-Приложения → список | `--call select '{"mode":"clearFiltered"}'` | `{"name":"select","arguments":{"mode":"clearFiltered"}}` | full | По условиям действия
-Приложения → список | `--call select '{"mode":"clear"}'` | `{"name":"select","arguments":{"mode":"clear"}}` | full | По условиям действия
+Приложения → список | `--call select '{"mode":"add"}'` | `{"name":"select","arguments":{"mode":"add"}}` | full | Без подтверждения плана
+Приложения → список | `--call select '{"mode":"remove"}'` | `{"name":"select","arguments":{"mode":"remove"}}` | full | Без подтверждения плана
+Приложения → список | `--call select '{"mode":"replace"}'` | `{"name":"select","arguments":{"mode":"replace"}}` | full | Без подтверждения плана
+Приложения → список | `--call select '{"mode":"allFiltered"}'` | `{"name":"select","arguments":{"mode":"allFiltered"}}` | full | Без подтверждения плана
+Приложения → список | `--call select '{"mode":"clearFiltered"}'` | `{"name":"select","arguments":{"mode":"clearFiltered"}}` | full | Без подтверждения плана
+Приложения → список | `--call select '{"mode":"clear"}'` | `{"name":"select","arguments":{"mode":"clear"}}` | full | Без подтверждения плана
 Приложения → план | `--call preview '{"to":"Enabled","all":false,"stop":false,"clear":false,"serial":"<serial>","user":"<user>","packages":["<package>"]}'` | `{"name":"preview","arguments":{"to":"Enabled","all":false,"stop":false,"clear":false,"serial":"<serial>","user":"<user>","packages":["<package>"]}}` | inspect | Чтение или отказ
 Приложения → план | `--call preview '{"to":"Enabled","all":false,"stop":false,"clear":true,"serial":"<serial>","user":"<user>","packages":["<package>"]}'` | `{"name":"preview","arguments":{"to":"Enabled","all":false,"stop":false,"clear":true,"serial":"<serial>","user":"<user>","packages":["<package>"]}}` | inspect | Чтение или отказ
 Приложения → план | `--call preview '{"to":"Enabled","all":false,"stop":true,"clear":false,"serial":"<serial>","user":"<user>","packages":["<package>"]}'` | `{"name":"preview","arguments":{"to":"Enabled","all":false,"stop":true,"clear":false,"serial":"<serial>","user":"<user>","packages":["<package>"]}}` | inspect | Чтение или отказ
@@ -65,59 +65,59 @@
 Приложения → план | `--call apply '{"to":"Uninstalled","all":true,"stop":false,"clear":true,"serial":"<serial>","user":"<user>","packages":["<package>"],"expectedDigest":"<preview.digest>"}'` | `{"name":"apply","arguments":{"to":"Uninstalled","all":true,"stop":false,"clear":true,"serial":"<serial>","user":"<user>","packages":["<package>"],"expectedDigest":"<preview.digest>"}}` | full | План → удаление → очистка
 Приложения → план | `--call apply '{"to":"Uninstalled","all":true,"stop":true,"clear":false,"serial":"<serial>","user":"<user>","packages":["<package>"],"expectedDigest":"<preview.digest>"}'` | `{"name":"apply","arguments":{"to":"Uninstalled","all":true,"stop":true,"clear":false,"serial":"<serial>","user":"<user>","packages":["<package>"],"expectedDigest":"<preview.digest>"}}` | full | План → удаление
 Приложения → план | `--call apply '{"to":"Uninstalled","all":true,"stop":true,"clear":true,"serial":"<serial>","user":"<user>","packages":["<package>"],"expectedDigest":"<preview.digest>"}'` | `{"name":"apply","arguments":{"to":"Uninstalled","all":true,"stop":true,"clear":true,"serial":"<serial>","user":"<user>","packages":["<package>"],"expectedDigest":"<preview.digest>"}}` | full | План → удаление → очистка
-Устройство и профиль | `--call reboot '{"serial":"<serial>"}'` | `{"name":"reboot","arguments":{"serial":"<serial>"}}` | full | По условиям действия
+Устройство и профиль | `--call reboot '{"serial":"<serial>"}'` | `{"name":"reboot","arguments":{"serial":"<serial>"}}` | full | Перед перезагрузкой
 Остановить | `--call cancel '{}'` | `{"name":"cancel","arguments":{}}` | inspect | Чтение или отказ
-Настройки | `--call settings '{"key":"en","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"en","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"light","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"light","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"manual","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"manual","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"all","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"all","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"disable","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"disable","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"force","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"force","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"wipe","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"wipe","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"expert","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"expert","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"auto","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"auto","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"legacyClear","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"legacyClear","value":"<value>"}}` | full | По условиям действия
-Настройки | `--call settings '{"key":"archive","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"archive","value":"<value>"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"apps"}'` | `{"name":"navigate","arguments":{"page":"apps"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"snapshots"}'` | `{"name":"navigate","arguments":{"page":"snapshots"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"history"}'` | `{"name":"navigate","arguments":{"page":"history"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"settings"}'` | `{"name":"navigate","arguments":{"page":"settings"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"about"}'` | `{"name":"navigate","arguments":{"page":"about"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"github"}'` | `{"name":"navigate","arguments":{"page":"github"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"store"}'` | `{"name":"navigate","arguments":{"page":"store"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"telegram"}'` | `{"name":"navigate","arguments":{"page":"telegram"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"mail"}'` | `{"name":"navigate","arguments":{"page":"mail"}}` | full | По условиям действия
-Разделы | `--call navigate '{"page":"center"}'` | `{"name":"navigate","arguments":{"page":"center"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"adb"}'` | `{"name":"files","arguments":{"action":"adb"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"path"}'` | `{"name":"files","arguments":{"action":"path"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"txt"}'` | `{"name":"files","arguments":{"action":"txt"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"export"}'` | `{"name":"files","arguments":{"action":"export"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"catalog"}'` | `{"name":"files","arguments":{"action":"catalog"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"report"}'` | `{"name":"files","arguments":{"action":"report"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"logs"}'` | `{"name":"files","arguments":{"action":"logs"}}` | full | По условиям действия
-Настройки | `--call files '{"action":"backups"}'` | `{"name":"files","arguments":{"action":"backups"}}` | full | По условиям действия
-Снимки | `--call snapshot '{"action":"save","serial":"<serial>"}'` | `{"name":"snapshot","arguments":{"action":"save","serial":"<serial>"}}` | full | По условиям действия
+Настройки | `--call settings '{"key":"en","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"en","value":"<value>"}}` | full | Без диалога
+Настройки | `--call settings '{"key":"light","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"light","value":"<value>"}}` | full | Без диалога
+Настройки | `--call settings '{"key":"manual","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"manual","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"all","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"all","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"disable","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"disable","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"force","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"force","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"wipe","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"wipe","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"expert","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"expert","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"auto","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"auto","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"legacyClear","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"legacyClear","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Настройки | `--call settings '{"key":"archive","value":"<value>"}'` | `{"name":"settings","arguments":{"key":"archive","value":"<value>"}}` | full | Изменение настройки или повышение доступа
+Разделы | `--call navigate '{"page":"apps"}'` | `{"name":"navigate","arguments":{"page":"apps"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"snapshots"}'` | `{"name":"navigate","arguments":{"page":"snapshots"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"history"}'` | `{"name":"navigate","arguments":{"page":"history"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"settings"}'` | `{"name":"navigate","arguments":{"page":"settings"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"about"}'` | `{"name":"navigate","arguments":{"page":"about"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"github"}'` | `{"name":"navigate","arguments":{"page":"github"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"store"}'` | `{"name":"navigate","arguments":{"page":"store"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"telegram"}'` | `{"name":"navigate","arguments":{"page":"telegram"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"mail"}'` | `{"name":"navigate","arguments":{"page":"mail"}}` | full | Без подтверждения плана
+Разделы | `--call navigate '{"page":"center"}'` | `{"name":"navigate","arguments":{"page":"center"}}` | full | Без подтверждения плана
+Настройки | `--call files '{"action":"adb"}'` | `{"name":"files","arguments":{"action":"adb"}}` | full | Выбор файла или открытие папки, inline без диалога
+Настройки | `--call files '{"action":"path"}'` | `{"name":"files","arguments":{"action":"path"}}` | full | Добавление ADB в PATH
+Настройки | `--call files '{"action":"txt"}'` | `{"name":"files","arguments":{"action":"txt"}}` | full | Выбор файла или открытие папки, inline без диалога
+Настройки | `--call files '{"action":"export"}'` | `{"name":"files","arguments":{"action":"export"}}` | full | Выбор файла или открытие папки, inline без диалога
+Настройки | `--call files '{"action":"catalog"}'` | `{"name":"files","arguments":{"action":"catalog"}}` | full | Выбор файла или открытие папки, inline без диалога
+Настройки | `--call files '{"action":"report"}'` | `{"name":"files","arguments":{"action":"report"}}` | full | Выбор файла или открытие папки, inline без диалога
+Настройки | `--call files '{"action":"logs"}'` | `{"name":"files","arguments":{"action":"logs"}}` | full | Выбор файла или открытие папки, inline без диалога
+Настройки | `--call files '{"action":"backups"}'` | `{"name":"files","arguments":{"action":"backups"}}` | full | Выбор файла или открытие папки, inline без диалога
+Снимки | `--call snapshot '{"action":"save","serial":"<serial>"}'` | `{"name":"snapshot","arguments":{"action":"save","serial":"<serial>"}}` | full | Без применения плана
 Снимки | `--call snapshot '{"action":"list","serial":"<serial>"}'` | `{"name":"snapshot","arguments":{"action":"list","serial":"<serial>"}}` | inspect | Чтение или отказ
-Снимки | `--call snapshot '{"action":"compare","serial":"<serial>"}'` | `{"name":"snapshot","arguments":{"action":"compare","serial":"<serial>"}}` | full | По условиям действия
-Снимки | `--call snapshot '{"action":"restore","serial":"<serial>"}'` | `{"name":"snapshot","arguments":{"action":"restore","serial":"<serial>"}}` | full | По условиям действия
-Журнал | `--call history '{}'` | `{"name":"history","arguments":{}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"check","channel":"stable"}'` | `{"name":"update","arguments":{"target":"check","channel":"stable"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"check","channel":"preview"}'` | `{"name":"update","arguments":{"target":"check","channel":"preview"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"check","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"check","channel":"rollback"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"install","channel":"stable"}'` | `{"name":"update","arguments":{"target":"install","channel":"stable"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"install","channel":"preview"}'` | `{"name":"update","arguments":{"target":"install","channel":"preview"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"install","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"install","channel":"rollback"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"UAD","channel":"stable"}'` | `{"name":"update","arguments":{"target":"UAD","channel":"stable"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"UAD","channel":"preview"}'` | `{"name":"update","arguments":{"target":"UAD","channel":"preview"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"UAD","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"UAD","channel":"rollback"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"NG","channel":"stable"}'` | `{"name":"update","arguments":{"target":"NG","channel":"stable"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"NG","channel":"preview"}'` | `{"name":"update","arguments":{"target":"NG","channel":"preview"}}` | full | По условиям действия
-О программе → обновления | `--call update '{"target":"NG","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"NG","channel":"rollback"}}` | full | По условиям действия
+Снимки | `--call snapshot '{"action":"compare","serial":"<serial>"}'` | `{"name":"snapshot","arguments":{"action":"compare","serial":"<serial>"}}` | full | Без применения плана
+Снимки | `--call snapshot '{"action":"restore","serial":"<serial>"}'` | `{"name":"snapshot","arguments":{"action":"restore","serial":"<serial>"}}` | full | План восстановления
+Журнал | `--call history '{}'` | `{"name":"history","arguments":{}}` | full | Без подтверждения плана
+О программе → обновления | `--call update '{"target":"check","channel":"stable"}'` | `{"name":"update","arguments":{"target":"check","channel":"stable"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"check","channel":"preview"}'` | `{"name":"update","arguments":{"target":"check","channel":"preview"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"check","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"check","channel":"rollback"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"install","channel":"stable"}'` | `{"name":"update","arguments":{"target":"install","channel":"stable"}}` | full | Перед установкой версии
+О программе → обновления | `--call update '{"target":"install","channel":"preview"}'` | `{"name":"update","arguments":{"target":"install","channel":"preview"}}` | full | Перед установкой версии
+О программе → обновления | `--call update '{"target":"install","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"install","channel":"rollback"}}` | full | Перед установкой версии
+О программе → обновления | `--call update '{"target":"UAD","channel":"stable"}'` | `{"name":"update","arguments":{"target":"UAD","channel":"stable"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"UAD","channel":"preview"}'` | `{"name":"update","arguments":{"target":"UAD","channel":"preview"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"UAD","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"UAD","channel":"rollback"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"NG","channel":"stable"}'` | `{"name":"update","arguments":{"target":"NG","channel":"stable"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"NG","channel":"preview"}'` | `{"name":"update","arguments":{"target":"NG","channel":"preview"}}` | full | Без установки приложения
+О программе → обновления | `--call update '{"target":"NG","channel":"rollback"}'` | `{"name":"update","arguments":{"target":"NG","channel":"rollback"}}` | full | Без установки приложения
 Центр → режим доступа | `--call policy '{}'` | `{"name":"policy","arguments":{}}` | inspect | Чтение или отказ
-Центр → режим доступа | `--call policy '{"mode":"read"}'` | `{"name":"policy","arguments":{"mode":"read"}}` | full | По условиям действия
-Центр → режим доступа | `--call policy '{"mode":"safe"}'` | `{"name":"policy","arguments":{"mode":"safe"}}` | full | По условиям действия
-Центр → режим доступа | `--call policy '{"mode":"advanced"}'` | `{"name":"policy","arguments":{"mode":"advanced"}}` | full | По условиям действия
-Центр → режим доступа | `--call policy '{"mode":"expert"}'` | `{"name":"policy","arguments":{"mode":"expert"}}` | full | По условиям действия
+Центр → режим доступа | `--call policy '{"mode":"read"}'` | `{"name":"policy","arguments":{"mode":"read"}}` | full | Без диалога
+Центр → режим доступа | `--call policy '{"mode":"safe"}'` | `{"name":"policy","arguments":{"mode":"safe"}}` | full | При переключении на запись, всё устройство
+Центр → режим доступа | `--call policy '{"mode":"advanced"}'` | `{"name":"policy","arguments":{"mode":"advanced"}}` | full | При переключении на запись, всё устройство
+Центр → режим доступа | `--call policy '{"mode":"expert"}'` | `{"name":"policy","arguments":{"mode":"expert"}}` | full | При переключении на запись, всё устройство
 Центр → анализ | `--call analyze_device '{"evidence":"all"}'` | `{"name":"analyze_device","arguments":{"evidence":"all"}}` | inspect | Чтение или отказ
 Центр → анализ | `--call analyze_device '{"evidence":"guard"}'` | `{"name":"analyze_device","arguments":{"evidence":"guard"}}` | inspect | Чтение или отказ
 Центр → анализ | `--call analyze_device '{"evidence":"editorial"}'` | `{"name":"analyze_device","arguments":{"evidence":"editorial"}}` | inspect | Чтение или отказ
@@ -126,69 +126,69 @@
 Центр → анализ | `--call explain_package '{"package":"<package>"}'` | `{"name":"explain_package","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
 Центр → анализ | `--call recommend '{}'` | `{"name":"recommend","arguments":{}}` | inspect | Чтение или отказ
 Центр → анализ | `--call compare_packages '{"serial":"<serial>","user":"<user>","packages":["<packages>"]}'` | `{"name":"compare_packages","arguments":{"serial":"<serial>","user":"<user>","packages":["<packages>"]}}` | inspect | Чтение или отказ
-Центр → анализ | `--call compare_devices '{"other":"<other>"}'` | `{"name":"compare_devices","arguments":{"other":"<other>"}}` | full | По условиям действия
+Центр → анализ | `--call compare_devices '{"other":"<other>"}'` | `{"name":"compare_devices","arguments":{"other":"<other>"}}` | full | Без подтверждения плана
 Центр → анализ | `--call permissions '{"package":"<package>"}'` | `{"name":"permissions","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
-Центр → диагностика | `--call performance '{"action":"record","serial":"<serial>"}'` | `{"name":"performance","arguments":{"action":"record","serial":"<serial>"}}` | full | По условиям действия
+Центр → диагностика | `--call performance '{"action":"record","serial":"<serial>"}'` | `{"name":"performance","arguments":{"action":"record","serial":"<serial>"}}` | full | Без подтверждения плана
 Центр → диагностика | `--call performance '{"action":"history","serial":"<serial>"}'` | `{"name":"performance","arguments":{"action":"history","serial":"<serial>"}}` | inspect | Чтение или отказ
 Центр → диагностика | `--call performance '{"action":"show","serial":"<serial>"}'` | `{"name":"performance","arguments":{"action":"show","serial":"<serial>"}}` | inspect | Чтение или отказ
 Центр → диагностика | `--call performance '{"action":"compare","serial":"<serial>"}'` | `{"name":"performance","arguments":{"action":"compare","serial":"<serial>"}}` | inspect | Чтение или отказ
 Центр → анализ | `--call storage '{}'` | `{"name":"storage","arguments":{}}` | inspect | Чтение или отказ
-Центр → APK | `--call backup_apk '{"packages":["<packages>"]}'` | `{"name":"backup_apk","arguments":{"packages":["<packages>"]}}` | full | По условиям действия
+Центр → APK | `--call backup_apk '{"packages":["<packages>"]}'` | `{"name":"backup_apk","arguments":{"packages":["<packages>"]}}` | full | Состав резервной копии
 Центр → восстановление | `--call restore_selected '{"action":"preview","serial":"<serial>","user":"<user>","packages":["<packages>"]}'` | `{"name":"restore_selected","arguments":{"action":"preview","serial":"<serial>","user":"<user>","packages":["<packages>"]}}` | inspect | Чтение или отказ
-Центр → восстановление | `--call restore_selected '{"action":"apply","serial":"<serial>","user":"<user>","packages":["<packages>"]}'` | `{"name":"restore_selected","arguments":{"action":"apply","serial":"<serial>","user":"<user>","packages":["<packages>"]}}` | full | По условиям действия
+Центр → восстановление | `--call restore_selected '{"action":"apply","serial":"<serial>","user":"<user>","packages":["<packages>"]}'` | `{"name":"restore_selected","arguments":{"action":"apply","serial":"<serial>","user":"<user>","packages":["<packages>"]}}` | full | План возврата и дополнительные опасные операции
 Центр → восстановление | `--call rollback '{"action":"list"}'` | `{"name":"rollback","arguments":{"action":"list"}}` | inspect | Чтение или отказ
 Центр → восстановление | `--call rollback '{"action":"preview"}'` | `{"name":"rollback","arguments":{"action":"preview"}}` | inspect | Чтение или отказ
-Центр → восстановление | `--call rollback '{"action":"apply"}'` | `{"name":"rollback","arguments":{"action":"apply"}}` | full | По условиям действия
-Центр → сценарии | `--call presets '{"action":"list"}'` | `{"name":"presets","arguments":{"action":"list"}}` | full | По условиям действия
-Центр → сценарии | `--call presets '{"action":"save"}'` | `{"name":"presets","arguments":{"action":"save"}}` | full | По условиям действия
-Центр → сценарии | `--call presets '{"action":"load"}'` | `{"name":"presets","arguments":{"action":"load"}}` | full | По условиям действия
-Центр → сценарии | `--call presets '{"action":"delete"}'` | `{"name":"presets","arguments":{"action":"delete"}}` | full | По условиям действия
+Центр → восстановление | `--call rollback '{"action":"apply"}'` | `{"name":"rollback","arguments":{"action":"apply"}}` | full | План возврата и дополнительные опасные операции
+Центр → сценарии | `--call presets '{"action":"list"}'` | `{"name":"presets","arguments":{"action":"list"}}` | full | Без диалога
+Центр → сценарии | `--call presets '{"action":"save"}'` | `{"name":"presets","arguments":{"action":"save"}}` | full | При замене
+Центр → сценарии | `--call presets '{"action":"load"}'` | `{"name":"presets","arguments":{"action":"load"}}` | full | Если профиль не подтверждён
+Центр → сценарии | `--call presets '{"action":"delete"}'` | `{"name":"presets","arguments":{"action":"delete"}}` | full | Перед удалением
 Центр → диагностика | `--call health_check '{}'` | `{"name":"health_check","arguments":{}}` | inspect | Чтение или отказ
-Настройки | `--call wireless '{"action":"discover"}'` | `{"name":"wireless","arguments":{"action":"discover"}}` | full | По условиям действия
-Настройки | `--call wireless '{"action":"connect"}'` | `{"name":"wireless","arguments":{"action":"connect"}}` | full | По условиям действия
-Настройки | `--call wireless '{"action":"disconnect"}'` | `{"name":"wireless","arguments":{"action":"disconnect"}}` | full | По условиям действия
-Настройки | `--call wireless '{"action":"pair"}'` | `{"name":"wireless","arguments":{"action":"pair"}}` | full | По условиям действия
-Настройки | `--call wireless '{"action":"list"}'` | `{"name":"wireless","arguments":{"action":"list"}}` | full | По условиям действия
-Настройки | `--call wireless '{"action":"forget"}'` | `{"name":"wireless","arguments":{"action":"forget"}}` | full | По условиям действия
+Настройки | `--call wireless '{"action":"discover"}'` | `{"name":"wireless","arguments":{"action":"discover"}}` | full | Без диалога
+Настройки | `--call wireless '{"action":"connect"}'` | `{"name":"wireless","arguments":{"action":"connect"}}` | full | Действие и адрес ADB
+Настройки | `--call wireless '{"action":"disconnect"}'` | `{"name":"wireless","arguments":{"action":"disconnect"}}` | full | Действие и адрес ADB
+Настройки | `--call wireless '{"action":"pair"}'` | `{"name":"wireless","arguments":{"action":"pair"}}` | full | Действие и адрес ADB
+Настройки | `--call wireless '{"action":"list"}'` | `{"name":"wireless","arguments":{"action":"list"}}` | full | Без диалога
+Настройки | `--call wireless '{"action":"forget"}'` | `{"name":"wireless","arguments":{"action":"forget"}}` | full | Действие и адрес ADB
 Снимки | `--call changes '{}'` | `{"name":"changes","arguments":{}}` | inspect | Чтение или отказ
 Снимки | `--call reactivation_history '{"serial":"<serial>"}'` | `{"name":"reactivation_history","arguments":{"serial":"<serial>"}}` | inspect | Чтение или отказ
 Снимки | `--call ota_report '{}'` | `{"name":"ota_report","arguments":{}}` | inspect | Чтение или отказ
-Приложения → список | `--call metadata '{"package":"<package>"}'` | `{"name":"metadata","arguments":{"package":"<package>"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"p","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"p"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"p","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"name"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"p","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"risk"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"p","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"s"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"p","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"cat"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"name","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"p"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"name","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"name"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"name","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"risk"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"name","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"s"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"name","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"cat"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"risk","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"p"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"risk","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"name"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"risk","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"risk"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"risk","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"s"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"risk","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"cat"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"s","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"p"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"s","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"name"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"s","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"risk"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"s","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"s"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"s","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"cat"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"cat","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"p"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"cat","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"name"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"cat","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"risk"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"cat","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"s"}}` | full | По условиям действия
-Приложения → список | `--call view '{"sort":"cat","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"cat"}}` | full | По условиям действия
+Приложения → список | `--call metadata '{"package":"<package>"}'` | `{"name":"metadata","arguments":{"package":"<package>"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"p","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"p"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"p","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"name"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"p","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"risk"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"p","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"s"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"p","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"p","secondary":"cat"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"name","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"p"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"name","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"name"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"name","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"risk"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"name","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"s"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"name","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"name","secondary":"cat"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"risk","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"p"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"risk","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"name"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"risk","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"risk"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"risk","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"s"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"risk","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"risk","secondary":"cat"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"s","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"p"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"s","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"name"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"s","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"risk"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"s","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"s"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"s","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"s","secondary":"cat"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"cat","secondary":"p"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"p"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"cat","secondary":"name"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"name"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"cat","secondary":"risk"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"risk"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"cat","secondary":"s"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"s"}}` | full | Без подтверждения плана
+Приложения → список | `--call view '{"sort":"cat","secondary":"cat"}'` | `{"name":"view","arguments":{"sort":"cat","secondary":"cat"}}` | full | Без подтверждения плана
 Приложения → список | `--call trash '{}'` | `{"name":"trash","arguments":{}}` | inspect | Чтение или отказ
-Центр → журнал MCP | `--call activity '{}'` | `{"name":"activity","arguments":{}}` | full | По условиям действия
+Центр → журнал MCP | `--call activity '{}'` | `{"name":"activity","arguments":{}}` | full | Без подтверждения плана
 Центр → база знаний | `--call knowledge_update '{"action":"status"}'` | `{"name":"knowledge_update","arguments":{"action":"status"}}` | inspect | Чтение или отказ
-Центр → база знаний | `--call knowledge_update '{"action":"check"}'` | `{"name":"knowledge_update","arguments":{"action":"check"}}` | full | По условиям действия
+Центр → база знаний | `--call knowledge_update '{"action":"check"}'` | `{"name":"knowledge_update","arguments":{"action":"check"}}` | full | Проверка без установки
 Центр → база знаний | `--call knowledge_update '{"action":"install"}'` | `{"name":"knowledge_update","arguments":{"action":"install"}}` | full | Редакция и изменения
 Центр → база знаний | `--call knowledge_update '{"action":"reset"}'` | `{"name":"knowledge_update","arguments":{"action":"reset"}}` | full | Редакция и изменения
 Центр → база знаний | `--call knowledge '{"evidence":"all"}'` | `{"name":"knowledge","arguments":{"evidence":"all"}}` | inspect | Чтение или отказ
 Центр → база знаний | `--call knowledge '{"evidence":"guard"}'` | `{"name":"knowledge","arguments":{"evidence":"guard"}}` | inspect | Чтение или отказ
 Центр → база знаний | `--call knowledge '{"evidence":"editorial"}'` | `{"name":"knowledge","arguments":{"evidence":"editorial"}}` | inspect | Чтение или отказ
-Центр → APK | `--call inspect_archive '{}'` | `{"name":"inspect_archive","arguments":{}}` | full | По условиям действия
+Центр → APK | `--call inspect_archive '{}'` | `{"name":"inspect_archive","arguments":{}}` | full | Выбор источника архива
 Центр → APK | `--call archive_transfer '{"action":"export","serial":"<serial>","user":"<user>","package":"<package>"}'` | `{"name":"archive_transfer","arguments":{"action":"export","serial":"<serial>","user":"<user>","package":"<package>"}}` | full | Выбор файла, локальный пароль
 Центр → APK | `--call archive_transfer '{"action":"import","serial":"<serial>","user":"<user>","package":"<package>"}'` | `{"name":"archive_transfer","arguments":{"action":"import","serial":"<serial>","user":"<user>","package":"<package>"}}` | full | Выбор файла, локальный пароль
 Центр → APK | `--call archive_versions '{"package":"<package>"}'` | `{"name":"archive_versions","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
@@ -224,43 +224,43 @@
 Центр → сценарии | `--call scenario '{}'` | `{"name":"scenario","arguments":{}}` | inspect | Чтение или отказ
 Центр → зависимости | `--call graph '{}'` | `{"name":"graph","arguments":{}}` | inspect | Чтение или отказ
 Центр → зависимости | `--call package_links '{}'` | `{"name":"package_links","arguments":{}}` | inspect | Чтение или отказ
-Центр → DEX | `--call jadx_setup '{}'` | `{"name":"jadx_setup","arguments":{}}` | full | По условиям действия
-Центр → DEX | `--call dex_engines_setup '{}'` | `{"name":"dex_engines_setup","arguments":{}}` | full | По условиям действия
-Центр → DEX | `--call decompile_dex '{"mode":"auto","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"auto","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call decompile_dex '{"mode":"simple","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"simple","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call decompile_dex '{"mode":"fallback","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"fallback","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call decompile_dex '{"mode":"quality","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"quality","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_classes '{"package":"<package>"}'` | `{"name":"dex_classes","arguments":{"package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_methods '{"package":"<package>"}'` | `{"name":"dex_methods","arguments":{"package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_compare '{"variant":"auto","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"auto","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_compare '{"variant":"restructure","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"restructure","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_compare '{"variant":"simple","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"simple","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_compare '{"variant":"fallback","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"fallback","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_references '{"package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_references","arguments":{"package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_sources '{"variant":"original","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"original","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_sources '{"variant":"best","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"best","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_sources '{"variant":"structured","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"structured","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_sources '{"variant":"simple","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"simple","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_sources '{"variant":"inference","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"inference","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_sources '{"variant":"fallback","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"fallback","package":"<package>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_quality_report '{"package":"<package>","run":"<run>"}'` | `{"name":"dex_quality_report","arguments":{"package":"<package>","run":"<run>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_search '{"variant":"original","package":"<package>","run":"<run>","query":"<query>"}'` | `{"name":"dex_search","arguments":{"variant":"original","package":"<package>","run":"<run>","query":"<query>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_search '{"variant":"best","package":"<package>","run":"<run>","query":"<query>"}'` | `{"name":"dex_search","arguments":{"variant":"best","package":"<package>","run":"<run>","query":"<query>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_export '{"variant":"original","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"original","package":"<package>","run":"<run>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_export '{"variant":"best","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"best","package":"<package>","run":"<run>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_export '{"variant":"all","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"all","package":"<package>","run":"<run>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_export '{"variant":"structured","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"structured","package":"<package>","run":"<run>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_export '{"variant":"simple","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"simple","package":"<package>","run":"<run>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_export '{"variant":"inference","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"inference","package":"<package>","run":"<run>"}}` | full | По условиям действия
-Центр → DEX | `--call dex_export '{"variant":"fallback","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"fallback","package":"<package>","run":"<run>"}}` | full | По условиям действия
+Центр → DEX | `--call jadx_setup '{}'` | `{"name":"jadx_setup","arguments":{}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_engines_setup '{}'` | `{"name":"dex_engines_setup","arguments":{}}` | full | Без подтверждения плана
+Центр → DEX | `--call decompile_dex '{"mode":"auto","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"auto","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call decompile_dex '{"mode":"simple","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"simple","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call decompile_dex '{"mode":"fallback","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"fallback","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call decompile_dex '{"mode":"quality","package":"<package>"}'` | `{"name":"decompile_dex","arguments":{"mode":"quality","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_classes '{"package":"<package>"}'` | `{"name":"dex_classes","arguments":{"package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_methods '{"package":"<package>"}'` | `{"name":"dex_methods","arguments":{"package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_compare '{"variant":"auto","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"auto","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_compare '{"variant":"restructure","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"restructure","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_compare '{"variant":"simple","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"simple","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_compare '{"variant":"fallback","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_compare","arguments":{"variant":"fallback","package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_references '{"package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}'` | `{"name":"dex_references","arguments":{"package":"<package>","run":"<run>","dex":"<dex>","descriptor":"<descriptor>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_sources '{"variant":"original","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"original","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_sources '{"variant":"best","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"best","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_sources '{"variant":"structured","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"structured","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_sources '{"variant":"simple","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"simple","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_sources '{"variant":"inference","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"inference","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_sources '{"variant":"fallback","package":"<package>"}'` | `{"name":"dex_sources","arguments":{"variant":"fallback","package":"<package>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_quality_report '{"package":"<package>","run":"<run>"}'` | `{"name":"dex_quality_report","arguments":{"package":"<package>","run":"<run>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_search '{"variant":"original","package":"<package>","run":"<run>","query":"<query>"}'` | `{"name":"dex_search","arguments":{"variant":"original","package":"<package>","run":"<run>","query":"<query>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_search '{"variant":"best","package":"<package>","run":"<run>","query":"<query>"}'` | `{"name":"dex_search","arguments":{"variant":"best","package":"<package>","run":"<run>","query":"<query>"}}` | full | Без подтверждения плана
+Центр → DEX | `--call dex_export '{"variant":"original","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"original","package":"<package>","run":"<run>"}}` | full | Путь сохранения
+Центр → DEX | `--call dex_export '{"variant":"best","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"best","package":"<package>","run":"<run>"}}` | full | Путь сохранения
+Центр → DEX | `--call dex_export '{"variant":"all","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"all","package":"<package>","run":"<run>"}}` | full | Путь сохранения
+Центр → DEX | `--call dex_export '{"variant":"structured","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"structured","package":"<package>","run":"<run>"}}` | full | Путь сохранения
+Центр → DEX | `--call dex_export '{"variant":"simple","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"simple","package":"<package>","run":"<run>"}}` | full | Путь сохранения
+Центр → DEX | `--call dex_export '{"variant":"inference","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"inference","package":"<package>","run":"<run>"}}` | full | Путь сохранения
+Центр → DEX | `--call dex_export '{"variant":"fallback","package":"<package>","run":"<run>"}'` | `{"name":"dex_export","arguments":{"variant":"fallback","package":"<package>","run":"<run>"}}` | full | Путь сохранения
 Центр → прошивка | `--call oem_catalog '{}'` | `{"name":"oem_catalog","arguments":{}}` | inspect | Чтение или отказ
 Центр → прошивка | `--call oem_profile '{}'` | `{"name":"oem_profile","arguments":{}}` | inspect | Чтение или отказ
 Центр → прошивка | `--call oem_audit '{}'` | `{"name":"oem_audit","arguments":{}}` | inspect | Чтение или отказ
 Центр → зависимости | `--call dependency_tree '{"package":"<package>"}'` | `{"name":"dependency_tree","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
 Центр → зависимости | `--call dependency_paths '{"package":"<package>"}'` | `{"name":"dependency_paths","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
 Центр → APK | `--call apk_manifest '{"package":"<package>"}'` | `{"name":"apk_manifest","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
-Центр → APK | `--call apk_certificates '{"package":"<package>"}'` | `{"name":"apk_certificates","arguments":{"package":"<package>"}}` | full | По условиям действия
-Центр → APK | `--call apk_resources '{"package":"<package>"}'` | `{"name":"apk_resources","arguments":{"package":"<package>"}}` | full | По условиям действия
+Центр → APK | `--call apk_certificates '{"package":"<package>"}'` | `{"name":"apk_certificates","arguments":{"package":"<package>"}}` | full | Без подтверждения плана
+Центр → APK | `--call apk_resources '{"package":"<package>"}'` | `{"name":"apk_resources","arguments":{"package":"<package>"}}` | full | Без подтверждения плана
 Центр → APK | `--call apk_components '{"package":"<package>"}'` | `{"name":"apk_components","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
 Центр → зависимости | `--call predict_impact '{"package":"<package>"}'` | `{"name":"predict_impact","arguments":{"package":"<package>"}}` | inspect | Чтение или отказ
 Центр → зависимости | `--call simulate_removal '{"packages":["<packages>"]}'` | `{"name":"simulate_removal","arguments":{"packages":["<packages>"]}}` | inspect | Чтение или отказ

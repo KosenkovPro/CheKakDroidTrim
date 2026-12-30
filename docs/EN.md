@@ -1,6 +1,8 @@
 # CheKakDroidTrim 2.0.1
 
-In 1.7.0, `--mcp` starts the window and its 60-second startup timer on the first permitted tool call or task request. Initialization, ping, tool discovery, resources, prompts and access denials run without a WebView or Android access. Use `--access reference` to keep the entire session desktop-free.
+In 2.0.1, select 2–10 packages, open the privacy report and preview background restrictions or rollback. For CLI and MCP use privacy_profile with preset background, package and additionalPackages. Pass the group digest from preview to apply, or from preview_rollback to rollback. Confirm the full list locally. After interruption check every package before retrying. [Action templates](ACTIONS-2.0.1.md)
+
+Since 1.7.0, `--mcp` starts the window and its 60-second startup timer on the first permitted tool call or task request. Initialization, ping, tool discovery, resources, prompts and access denials run without a WebView or Android access. Use `--access reference` to keep the entire session desktop-free.
 
 A desktop manager for Android system packages using ADB without root. Get a [release](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) for Windows x64 or ARM64, Linux x64 or ARM64, or macOS Intel or Apple Silicon. On Windows the portable executable still uses the local application data directory. Windows requires WebView2.
 

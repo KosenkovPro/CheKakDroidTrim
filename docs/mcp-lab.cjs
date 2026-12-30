@@ -336,7 +336,7 @@ async function verifyRecovery(target) {
 
 // In CI, a separate desktop client exercises the same visible controls as a
 // local reviewer. No approval messages, test hooks or changes to the app.
-async function reviewedCall(name, args, verified = {}, refuse = false) {
+async function reviewedCall(name, args, verified = {}, refuse = false, changeSecond = false) {
   if (!hostedInstall) return tool(name,args);
   const review = name === "apply" && (args.clear || args.to === "Uninstalled");
   const request = tool(name,args);
@@ -358,11 +358,18 @@ async function reviewedCall(name, args, verified = {}, refuse = false) {
       }[name];
       assert(expected && state.confirmationStage === expected, "Unexpected confirmation " + state.confirmationStage);
       guard();
+      if (changeSecond) {
+        assert.equal(process.env.TRIM_FIXTURE,"Api36-egg");
+        assert.equal(name,"privacy_profile");
+        assert.equal(args.action,"apply");
+        assert.deepEqual(args.additionalPackages,["com.android.dreams.basic"]);
+        adb("cmd","appops","set","--user","0","com.android.dreams.basic","RUN_ANY_IN_BACKGROUND","ignore");
+      }
       if (!refuse) {
         execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),name],
           {timeout:30000,input:JSON.stringify(verified),stdio:["pipe","inherit","inherit"]});
       }
-      if (review) {
+      if (review && !refuse) {
         const second = args.clear ? "clear" : "remove";
         for (let attempt=0; ; attempt++) {
           assert(attempt < 50 && !settled, "Second confirmation missing");
@@ -416,6 +423,8 @@ async function hostedRecovery() {
     const goal = {...target, all:false, stop:false, clear, to:clear ? "Disabled" : "Uninstalled"};
     const plan = await tool("preview",goal);
     assert.deepEqual(plan.applicable.map(g=>[g.package,g.user,g.to]), [[pkg,0,goal.to]]);
+    await reviewedCall("apply",{...goal,expectedDigest:plan.digest},{digest:plan.digest},true);
+    assert.equal(enabled(),initial);
     await reviewedCall("apply",{...goal,expectedDigest:plan.digest},{digest:plan.digest});
     assert.equal(enabled(),initial);
     console.log("PASS refused",clear ? "clear" : "remove");
@@ -440,6 +449,29 @@ async function hostedRecovery() {
     const grouped = {...privacy,additionalPackages:[second]};
     const proposal = await tool("privacy_profile",{...grouped,action:reverse?"preview_rollback":"preview"});
     assert.equal(proposal.plans.length,2);
+    if (!reverse) {
+      // Simulate an external AppOp change after preview. Only the first
+      // verified write belongs to this group and may be compensated.
+      try {
+        await assert.rejects(reviewedCall("privacy_profile",{...grouped,action:"apply",digest:proposal.digest},
+          proposal,false,true),error=>{
+            let value = JSON.parse(error.message);
+            if (typeof value === "string") value = JSON.parse(value);
+            assert.equal(value.failed,second);
+            assert.deepEqual(value.completed,[pkg]);
+            assert.deepEqual(value.restored,[pkg]);
+            assert.deepEqual(value.unresolved,[]);
+            return true;
+          });
+        guard();
+        assert.equal(mode(),"allow");
+        assert(adb("cmd","appops","get","--user","0",second,"RUN_ANY_IN_BACKGROUND").includes("ignore"));
+        console.log("PASS partial group reversed only the verified AppOp");
+      } finally {
+        guard();
+        adb("cmd","appops","set","--user","0",second,"RUN_ANY_IN_BACKGROUND","allow");
+      }
+    }
     const change = await reviewedCall("privacy_profile",{...grouped,
       action:reverse?"rollback":"apply",digest:proposal.digest},proposal);
     assert(change.verified && change.plans.every(p=>p.verified));
