@@ -6,7 +6,7 @@ gsettings set org.gnome.desktop.interface toolkit-accessibility true
 xdpyinfo | grep resolution
 openbox >/dev/null 2>&1 &
 log=$(mktemp)
-orca --replace --no-setup --debug-file="$log" &
+orca --replace --debug-file="$log" &
 pid=$!
 trap 'kill "$pid" || true' EXIT
 sleep 5
