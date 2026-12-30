@@ -1,0 +1,24 @@
+name: Screen reader
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/reader-2.0.1]
+permissions:
+  contents: read
+jobs:
+  reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y orca speech-dispatcher-espeak-ng xvfb xauth x11-xserver-utils openbox dbus-x11
+          npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund
+          export NODE_PATH="$PWD/target/tools/node_modules"
+          for dpi in 120 144 168 192 216 240; do
+            export TRIM_ORCA_SCALE=$(awk "BEGIN{print $dpi/96}")
+            xvfb-run -a -s "-screen 0 2400x1500x24 -dpi $dpi" dbus-run-session -- bash docs/orca.sh
+          done

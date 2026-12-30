@@ -1,9 +1,13 @@
 const { chromium } = require("playwright-core"),
   assert = require("node:assert");
 (async () => {
-  let b = await chromium.launch({ channel: "msedge" });
+  const scale = Number(process.env.TRIM_ORCA_SCALE);
+  let b = await chromium.launch(scale ? {
+    channel:"chrome", headless:false,
+    args:["--force-renderer-accessibility","--force-device-scale-factor="+scale],
+  } : { channel: "msedge" });
   try {
-    let page = await b.newPage({ viewport: { width: 1280, height: 720 } });
+    let page = await b.newPage(scale ? {viewport:null} : { viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.exposeFunction("readReference", ({ method, params }) => {
@@ -609,7 +613,8 @@ const { chromium } = require("playwright-core"),
     await page.goto(
       require("url").pathToFileURL(process.cwd() + "/ui/index.html").href,
     );
-    await page.waitForSelector(".item", { timeout: 4000 });
+    await page.waitForSelector(".item", { timeout: 10000 });
+    if(scale) return await require("./orca.cjs")(page,scale);
     assert.deepEqual(await page.evaluate(async () => {
       window.statusReplies = [];
       const request = (statusToken) => window.clientRequest({
