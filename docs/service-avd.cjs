@@ -30,7 +30,7 @@ async function invoke(rows) {
     let found;
     for(let i=0;i<15 && !found;i++) {
       await sleep(250);
-      found=adb("logcat","-d","-t","500","-s","TrimBinding:I").split(/\r?\n/).find(s=>s.includes(id+" "));
+      found=adb("logcat","-d","-s","TrimBinding:I").split(/\r?\n/).find(s=>s.includes(id+" "));
     }
     const actual=found?.split(id+" ")[1];
     assert.equal(actual,row.after[0]??(row.optional?"fallback":"missing"),JSON.stringify(row));
