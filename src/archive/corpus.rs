@@ -260,6 +260,8 @@ impl Transport for Sim {
                     "package:/data/fixture/base.apk\npackage:/data/fixture/en.apk\npackage:/data/fixture/fr.apk"
                 }
             }
+            "cat /proc/sys/kernel/random/boot_id" => "12345678-1234-1234-1234-123456789abc",
+            "getprop ro.boot.slot_suffix" => "_a",
             _=>panic!("Unexpected shell request {cmd}"),
         }.into())
     }

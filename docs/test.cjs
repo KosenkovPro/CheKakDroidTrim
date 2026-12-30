@@ -320,6 +320,13 @@ const { chromium } = require("playwright-core"),
             if (cmd === "files" && a.op === "auto")
               return "\ufefforg.example.app0002\norg.example.app0002\r\n";
             if (cmd === "files" && a.op === "snapshots") return ["saved.json"];
+            if (cmd === "files" && a.op === "saved" && window.otaFixture !== undefined) {
+              const [,id] = JSON.parse(a.value), profile = window.otaFixture;
+              const after = id === "b.json";
+              return {props:{"ro.build.fingerprint":"lab/test"},
+                meta:{profileGenerations:{[profile]:42},bootDigest:(id==="a.json"?"1":"2").repeat(64)},
+                users:[{id:profile,packages:[{name:"org.example.fixture",state:after?"Enabled":"Disabled"}]}]};
+            }
             if (cmd === "files" && a.op === "batches") return window.batchRows || [];
             if (cmd === "files" && a.op === "rollbackDigest") {
               const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a.value));
@@ -986,6 +993,19 @@ const { chromium } = require("playwright-core"),
     assert.match(await page.innerText("#centerReport"), /restore.sh, <unsafe>/);
     assert.equal(await page.locator("#centerReport unsafe").count(), 0);
     await page.click('[data-do="x:close"]');
+    await page.evaluate(() => { window.otaFixture = user.id; });
+    await page.fill("#zid","a.json");
+    await page.fill("#zother","b.json");
+    await page.selectOption("#ztransition","sdkImage");
+    await page.fill("#zrecovery","c.json");
+    await page.click('[data-do="x:ota_report"]');
+    await page.waitForFunction(() => report.includes('"restored"'), null, {timeout:5000});
+    const ota = await page.evaluate(() => {delete window.otaFixture; return JSON.parse(report);});
+    assert.equal(ota.transition.declared,"sdkImage");
+    assert.equal(ota.transition.bootChanged,true);
+    assert.equal(ota.recovery.restored[0].package,"org.example.fixture");
+    await page.click('[data-do="x:close"]');
+    console.log("PASS firmware form, three snapshots and recovery");
     await page.fill("#zsearch", "SYSTEMUI");
     await page.selectOption("#zevidence", "guard");
     await page.click('[data-do="x:knowledge"]');

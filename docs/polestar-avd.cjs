@@ -50,6 +50,27 @@ function cli(tool, args = {}) {
 }
 async function run() {
   check();
+  if (process.argv[2] === "--counters") {
+    const run = cli("performance", {
+      action: "record",
+      samples: 3,
+      intervalMs: 1000,
+    });
+    assert.equal(run.samples.length, 3);
+    for (const row of run.samples) {
+      console.log(api, row.metrics, row.missing, row.counterIssues);
+      assert(row.metrics.dataFreeMiB > 0);
+      assert(row.metrics.availableMiB > 0);
+      if (/present:\s*false/i.test(sh("dumpsys", "battery"))) {
+        assert.equal(row.batteryStatus, null);
+        for (const key of ["batteryPct", "batteryC"]) {
+          assert(row.missing.includes(key));
+          assert(!Object.hasOwn(row.metrics, key));
+        }
+      }
+    }
+    return;
+  }
   const user = Number(sh("am", "get-current-user"));
   assert([0, 10].includes(user));
   const options = ["--user", String(user)];
@@ -113,6 +134,7 @@ async function run() {
     const file = cli("snapshot", { action: "save" });
     const snap = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
     assert(Number.isInteger(snap.meta.profileGenerations[user]));
+    assert.equal(String(snap.meta.versions[user][pkg]), api);
     assert.match(snap.meta.bootDigest, /^[a-f0-9]{64}$/);
     return path.basename(file);
   }
@@ -120,6 +142,9 @@ async function run() {
     set(false);
     const id = save();
     check();
+    await pause(12000);
+    check();
+    state("-d");
     adb("reboot");
     await pause(9000);
     adb("wait-for-device");
@@ -132,8 +157,14 @@ async function run() {
       await pause(2000);
     }
     check();
-    state("-d");
-    set(true);
+    const disabled = sh("pm", "list", "packages", "-s", "-d", ...options, pkg);
+    if (disabled === "package:" + pkg) {
+      console.log("Controlled reactivation");
+      set(true);
+    } else {
+      state("-e");
+      console.log("Enabled on reboot");
+    }
     const other = save();
     set(false);
     const recovery = save();

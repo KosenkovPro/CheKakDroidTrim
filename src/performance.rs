@@ -177,6 +177,18 @@ fn boot(t: &mut impl Transport, s: &str) -> R<String> {
     }
     Ok(hash(id.as_bytes()))
 }
+fn battery_readings(raw: &str) -> &str {
+    // Automotive builds can report placeholder levels and temperatures without a battery.
+    if raw.lines().any(|line| {
+        line.trim()
+            .strip_prefix("present:")
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+    }) {
+        ""
+    } else {
+        raw
+    }
+}
 fn sample(
     t: &mut impl Transport,
     s: &str,
@@ -199,13 +211,14 @@ fn sample(
         field(&mem, "MemAvailable:").map(|v| v / 1024.),
     );
     let battery = shell(t, s, "dumpsys battery").unwrap_or_default();
-    let percent = field(&battery, "level:")
-        .zip(field(&battery, "scale:"))
+    let battery = battery_readings(&battery);
+    let percent = field(battery, "level:")
+        .zip(field(battery, "scale:"))
         .filter(|(l, n)| *n > 0. && *l >= 0. && l <= n)
         .map(|(l, n)| 100. * l / n);
     add("batteryPct", percent);
-    add("batteryC", field(&battery, "temperature:").map(|n| n / 10.));
-    let charging = field(&battery, "status:").map(|n| n as i64);
+    add("batteryC", field(battery, "temperature:").map(|n| n / 10.));
+    let charging = field(battery, "status:").map(|n| n as i64);
     let disk = shell(t, s, "df -k /data").unwrap_or_default();
     add(
         "dataFreeMiB",
@@ -515,6 +528,16 @@ mod tests {
         let jobs = "Registered 3 jobs:\n    Source: uid=u0a123 user=0 pkg=org.app\n    Source: uid=u10a123 user=10 pkg=org.app\n    Source: uid=u0a124 user=0 pkg=org.app.other";
         assert_eq!(app_jobs(jobs, &t), Some(1));
         assert_eq!(app_jobs(&jobs.replace("3 jobs", "4 jobs"), &t), None);
+    }
+    #[test]
+    fn automotive_without_battery_has_no_charge_or_temperature() {
+        let absent = "  present: false\n  level: 0\n  temperature: 250\n  status: 1";
+        for key in ["level:", "temperature:", "status:"] {
+            assert_eq!(field(battery_readings(absent), key), None);
+        }
+        for present in ["present: true\nlevel: 0", "level: 0"] {
+            assert_eq!(field(battery_readings(present), "level:"), Some(0.));
+        }
     }
     #[test]
     fn service_scope_rss_and_battery() {
