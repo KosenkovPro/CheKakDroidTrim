@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # No attached targets are allowed. The hosted runner creates exactly one VM.
 set -euo pipefail
+shopt -s inherit_errexit
 [[ "$RUNNER_ENVIRONMENT" = github-hosted && "$GITHUB_REPOSITORY" = KosenkovPro/CheKakDroidTrim ]]
 test -z "$(adb devices | tail -n +2 | tr -d '[:space:]')"
 export HOME="$(mktemp -d "$RUNNER_TEMP/cuttlefish.XXXXXXXX")"
@@ -47,7 +48,16 @@ ad shell pm list packages -s -u --show-versioncode --user 0 >before.txt
 ad shell pm disable-user --user 0 com.android.egg
 ad shell pm list packages -d --user 0 |grep -Fx package:com.android.egg
 call() {
-  timeout 120 xvfb-run -a dbus-run-session -- /usr/bin/CheKakDroidTrim --call "$1" "$2" --allow-tools "$1"
+  NO_AT_BRIDGE=1 GTK_A11Y=none timeout 120 xvfb-run -a dbus-run-session -- /usr/bin/CheKakDroidTrim --call "$1" "$2" --allow-tools "$1" >cli.txt || { head -c 300 cli.txt >&2; return 1; }
+  head -c 300 cli.txt >&2
+  python3 -c 'import json,sys
+s=open("cli.txt").read().strip()
+for i,line in enumerate(s.splitlines()):
+    try: result=json.JSONDecoder().raw_decode(chr(10).join(s.splitlines()[i:]))[0]
+    except ValueError: continue
+    if isinstance(result,(dict,str)):
+        print(json.dumps(result));sys.exit(0)
+sys.exit(1)'
 }
 save() {
   local file
