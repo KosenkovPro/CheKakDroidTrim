@@ -1,11 +1,13 @@
 // Same synthetic transport as test.cjs. No ADB connection, no approvals.
 const assert = require("node:assert/strict");
 module.exports = async function reader(page,scale) {
-  const wait = () => page.waitForTimeout(1400);
+  const wait = () => page.waitForTimeout(2300);
   await page.bringToFront();
   await wait();
   assert.equal(await page.evaluate(()=>devicePixelRatio),scale);
-  await page.focus("#query");
+  await page.keyboard.press("Tab");
+  await wait();
+  await page.click("#query");
   await wait();
   await page.click("[data-do=tab5]");
   await page.evaluate(()=>{

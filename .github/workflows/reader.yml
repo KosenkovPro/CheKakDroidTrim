@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y orca speech-dispatcher-espeak-ng xvfb xauth x11-utils x11-xserver-utils openbox dbus-x11
+          sudo apt-get install -y pulseaudio orca speech-dispatcher-espeak-ng xvfb xauth x11-utils x11-xserver-utils openbox dbus-x11
           npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund
           export NODE_PATH="$PWD/target/tools/node_modules"
           for dpi in 120 144 168 192 216 240; do
