@@ -1,6 +1,6 @@
 # CheKakDroidTrim · дорожная карта
 
-[Приёмка 2.0.1](ACCEPTANCE-2.0.1.md) · [Релиз 2.0.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.0.0) · [Приёмка 2.0.0](ACCEPTANCE-2.0.0.md) · [Подробный план следующих выпусков](PLAN-FINAL-2.md)
+[Стабильный выпуск 2.0.1](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.0.1) · [Приёмка 2.0.1](ACCEPTANCE-2.0.1.md) · [Релиз 2.0.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.0.0) · [Приёмка 2.0.0](ACCEPTANCE-2.0.0.md) · [Подробный план следующих выпусков](PLAN-FINAL-2.md)
 
 | Версия | Задачи |
 | --- | --- |
