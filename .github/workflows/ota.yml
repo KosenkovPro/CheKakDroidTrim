@@ -1,0 +1,32 @@
+name: Signed AOSP OTA
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/ota-2.2.0]
+permissions:
+  contents: read
+jobs:
+  ota:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disposable Cuttlefish host
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          df -h .
+          sudo modprobe vhost_vsock
+          sudo modprobe vhost_net
+          ls -l /dev/kvm /dev/vhost-vsock /dev/vhost-net
+          curl -fsSL https://us-apt.pkg.dev/doc/repo-signing-key.gpg | sudo tee /usr/share/keyrings/cf.asc >/dev/null
+          echo "deb [signed-by=/usr/share/keyrings/cf.asc] https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts android-cuttlefish main" | sudo tee /etc/apt/sources.list.d/cf.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cuttlefish-base=1.60.2 cuttlefish-user=1.60.2 libarchive-tools
+          sudo usermod -aG kvm,cvdnetwork,render "$USER"
+          sudo systemctl restart cuttlefish-host-resources
+      - name: Boot and update
+        run: |
+          sudo -u "$USER" env PATH="$ANDROID_HOME/platform-tools:$PATH" RUNNER_TEMP="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" bash docs/ota-ci.sh
