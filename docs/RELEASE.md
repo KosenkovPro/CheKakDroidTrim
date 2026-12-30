@@ -1,18 +1,20 @@
-# CheKakDroidTrim 2.0.1
+# CheKakDroidTrim 2.1.0
 
-[Изменения с 2.0.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.0.0...v2.0.1)
+[Изменения с 2.0.1](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.0.1...v2.1.0) · [Примеры UI, MCP и CLI](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v2.1.0/docs/MCP.md) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.1.0.md)
 
-- Ограничение фоновой работы и возврат для группы из 2–10 приложений. Выделите приложения и откройте отчёт о приватности. Перед подтверждением проверьте список, включая скрытые фильтром строки.
-- В MCP и CLI инструмент privacy_profile принимает additionalPackages. Для записи требуется digest предварительного плана и локальное подтверждение.
-- При сбое приложение пытается вернуть проверенные ограничения в обратном порядке. Отмена останавливает запись. При потере связи или неполном возврате проверьте состояние каждого пакета. Восстановление APK не восстанавливает удалённые данные.
-- Клавиатурный переход к содержимому, объявления состояния и перенос длинных команд в диалогах. Расширены проверки архивов и аварийного возврата.
+- В Центре можно узнать, какие поставщики службы останутся после исключения пакетов. Отчёт показывает альтернативы, циклы и потерю необязательной службы. В CLI и MCP используйте profile_dependencies с serviceQueries и exclude.
+- В сравнении методов DEX появились адреса Smali, переходы, цели switch, диапазоны перехвата исключений, вызовы и операции записи. Сопоставляйте их со структурой Java через dex_compare с engines=true.
+- Если JADX вернул заглушку, приложение показывает доступное восстановленное тело и сохраняет исходные результаты движков. В AndroidParagraphIntrinsics выделение объекта без вызова конструктора показано вставкой DEX.
+- На эмуляторе сверены прогнозы с привязкой к службам трёх тестовых APK. Для проблемной ветки конструктора сравнены эффекты и исключения на 18 входах.
 
-[266 шаблонов UI, CLI и MCP](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v2.0.1/docs/ACTIONS-2.0.1.md) · [Протокол приёмки](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.0.1.md)
+Прогноз отражает видимость ADB. Права конкретного клиента могут отличаться. Восстановленный листинг с DEX предназначен для чтения. Эквивалентность произвольного Java-кода не гарантируется.
 
-Проверены Android API 26–37 и сценарий с экранным диктором Orca в Linux при масштабах 125–250%. Испытания Android проводились только на эмуляторах. Проверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+Испытания Android только на эмуляторах. Проверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
 
 ## English
 
-Select 2–10 apps and preview background restrictions or rollback from the privacy report. MCP and CLI accept additionalPackages in privacy_profile. Group writes require the exact preview digest and local consent. If a restriction fails, verified changes are reversed where possible. Cancellation stops writes. Recheck uncertain outcomes before retrying. APK restoration cannot recover deleted data.
+Preview service providers, alternative implementations, cycles and optional losses in the analysis center or via profile_dependencies with serviceQueries and exclude. ADB visibility does not guarantee client access.
 
-Keyboard navigation, status announcements and dialog wrapping have been improved. Android testing used emulators only. Verify GitHub attestations and SHA256SUMS.txt. No Windows publisher signature, Apple Developer ID signature or notarization. MSIX is for testing.
+DEX comparisons now expose original offsets, control flow, handlers and effects. Enable engines in dex_compare to inspect Java syntax landmarks and recovered listings alongside raw engine output. Inline DEX preserves allocation without inventing a constructor call. This is a reading aid. Tests compared the isolated placeholder branch on 18 inputs.
+
+Android tests used emulators only. Verify SHA256SUMS.txt and GitHub attestations. No Windows publisher signature, Apple Developer ID signature or notarization. MSIX is for testing.
