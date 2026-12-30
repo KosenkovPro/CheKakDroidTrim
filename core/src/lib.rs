@@ -515,6 +515,7 @@ pub fn scan(t: &mut impl Transport, s: &str) -> R<Scan> {
 }
 
 pub mod actions;
+pub mod analysis;
 pub mod counters;
 pub mod data;
 pub mod dex;

@@ -2924,6 +2924,17 @@ function analysisPanel(data, raw) {
     if (data.next != null) html += action("next", T("Далее", "Next"));
     return html + detail;
   }
+  if (data?.mode === "dex_engines_status") {
+    return "<h3>"+T("Локальные файлы движков","Local engine files")+"</h3><p>"+
+      T("Проверены контрольные суммы. Для запуска требуется JDK 17+.","Checksums checked. Running engines requires JDK 17+.")+"</p>"+
+      data.files.map(f=>"<p>"+esc(f.name)+" · "+(f.valid?T("Совпадает","Matched"):T("Отсутствует или повреждён","Missing or invalid"))+"</p>").join("");
+  }
+  if (data?.mode === "build_compare") {
+    const state=row=>!row.left||!row.right?T("Нет пары","Missing counterpart"):row.equal?T("Совпадает","Matched"):T("Различается","Different");
+    const detail=(name,row)=>"<details><summary>"+esc(name)+" · "+state(row)+"</summary><p>"+esc(row.left||"—")+"<br>"+esc(row.right||"—")+"</p></details>";
+    return "<h3>"+esc(data.target)+"</h3><p>"+esc(data.commit)+" · "+esc(data.runs.join(" / "))+"</p>"+
+      detail(T("Исполняемый файл","Executable"),data.executable)+data.files.map(row=>detail(row.name,row)).join("");
+  }
   if (data?.mode === "oem_catalog") {
     return (
       "<h3>OEM · " +

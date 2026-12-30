@@ -137,7 +137,9 @@ async function matrix() {
   const snapshot = basename(local("snapshot", { serial, action: "save" }));
   const kit = local("recovery_kit", { ...batch, snapshot });
   assert.equal(kit.manifest.snapshot, snapshot);
+  const evidence = run=>JSON.stringify({format:1,run,commit:"1".repeat(40),target:"x86_64-pc-windows-msvc",executable:"1".repeat(64),files:{"CheKakDroidTrim_demo.msi":"2".repeat(64)}});
   const args = {
+    build_compare:{left:evidence("1"),right:evidence("2")},
     sync: { serial },
     profile: target,
     packages: { query: pkg },
@@ -189,7 +191,7 @@ async function matrix() {
     if (name === "privacy_profile") assert.equal(data.verified, false);
   }
   await session(inspect, async (tools, call, _rpc, cancelRead) => {
-    assert.equal(tools.length, 49);
+    assert.equal(tools.length, 51);
     for (const { name, inputSchema } of tools) {
       if (name === "cancel") continue;
       const request =
@@ -211,7 +213,7 @@ async function matrix() {
   });
   assert.deepEqual(failures, []);
   if (!process.argv.includes("--compare-cli")) return;
-  assert.equal(samples.size, 48);
+  assert.equal(samples.size, 50);
   const type = (x) => x === null ? "null" : Array.isArray(x) ? "array" : typeof x;
   const shape = (x) => type(x) === "object"
     ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, type(v)]))
@@ -280,7 +282,7 @@ async function main() {
     assert.equal((await rpc("prompts/list")).prompts.length, 5);
   });
   await session(inspect, async (tools, call) => {
-    assert.equal(tools.length, 49);
+    assert.equal(tools.length, 51);
     assert(
       tools
         .find((t) => t.name === "recovery_kit")

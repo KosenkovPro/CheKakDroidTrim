@@ -19,8 +19,12 @@ def main():
     assert cmd("adb", "devices").splitlines()[1:] == [SERIAL + "\tdevice"]
     for key, value in [("ro.kernel.qemu", "1"), ("ro.boot.qemu.avd_name", "Api36"), ("sys.boot_completed", "1")]:
         assert cmd("adb", "-s", SERIAL, "shell", "getprop", key) == value
-    setup = call("dex_engines_setup")
-    assert setup["installed"] and len(setup["artifacts"]) == 2
+    if os.environ.get("TRIM_OFFLINE") == "1":
+        # Do not call either installer, including when a dependency is absent.
+        print("Offline run with preinstalled engines", flush=True)
+    else:
+        setup = call("dex_engines_setup")
+        assert setup["installed"] and len(setup["artifacts"]) == 2
     base = dict(serial=SERIAL, user=0, package="com.android.egg")
     for fragment in ["SnapshotStateObserver$ObservedScopeMap;->recordInvalidation(",
                      "AndroidParagraphIntrinsics;-><init>(",
@@ -33,7 +37,7 @@ def main():
         view = call("dex_compare", dex=row["dex"], descriptor=row["descriptor"],
                     run=methods["run"], engines=True, **base)
         if os.environ.get("TRIM_AUDIT") == "1":
-            out = Path("target/effects-audit")
+            out = Path(os.environ.get("TRIM_AUDIT_DIR","target/effects-audit"))
             out.mkdir(exist_ok=True)
             (out/(fragment.split("->")[1].split("(")[0].replace("<init>", "constructor")+".json")).write_text(json.dumps(view),encoding="utf-8")
         alt = view["alternatives"]

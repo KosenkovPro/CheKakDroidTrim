@@ -1,11 +1,12 @@
 use super::*;
 use std::collections::BTreeSet;
+pub use trim_core::recovery_source::valid_kit_id;
 
 const SH: &str = include_str!("recovery/restore.sh");
 const PS: &str = include_str!("recovery/restore.ps1");
 const README: &str = include_str!("recovery/README.md");
 
-pub(super) use trim_core::recovery_source::{saved_generation, validate_source};
+pub(super) use trim_core::recovery_source::saved_generation;
 
 pub fn create(dir: &Path, serial: &str, user: u32, id: &str, packages: &[String]) -> R<Value> {
     kit(dir, serial, user, id, packages, None)
@@ -28,17 +29,6 @@ fn real_directory(path: &Path) -> R<()> {
         return Err("Invalid recovery directory".into());
     }
     Ok(())
-}
-
-pub fn valid_kit_id(kit_id: &str) -> bool {
-    let Some((time, suffix)) = kit_id.strip_prefix("kit-").and_then(|s| s.split_once('-')) else {
-        return false;
-    };
-    !time.is_empty()
-        && time.len() <= 20
-        && time.bytes().all(|b| b.is_ascii_digit())
-        && suffix.len() == 6
-        && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
 fn verify_files(root: &Path, kit_id: &str, contents: &[(&str, String)]) -> R<Value> {
@@ -97,12 +87,9 @@ pub fn kit(
     verify: Option<&str>,
 ) -> R<Value> {
     let v = load_snapshot(dir, serial, id)?;
-    let build = validate_source(&v, serial, user, packages)?;
-    let generation = saved_generation(&v, user)?;
-    let sdk = v["sdk"]
-        .as_u64()
-        .filter(|n| (1..=i32::MAX as u64).contains(n))
-        .ok_or("Snapshot lacks Android SDK")?;
+    let plan =
+        trim_core::recovery_source::kit_plan(&v, serial, user, id, packages, [SH, PS, README])?;
+    let info = plan.manifest;
     let root = dir.join("recovery");
     let mut files = json!({});
     let mut sums = String::new();
@@ -117,20 +104,9 @@ pub fn kit(
         files[name] = json!(digest);
         Ok(())
     };
-    for (name, template) in [("restore.sh", SH), ("restore.ps1", PS)] {
-        let text = template
-            .replace("\r\n", "\n")
-            .replace("@SERIAL@", serial)
-            .replace("@USER@", &user.to_string())
-            .replace("@GENERATION@", &generation.to_string())
-            .replace("@SDK@", &sdk.to_string())
-            .replace("@BUILD@", build)
-            .replace("@PACKAGES@", &packages.join(" "));
+    for (name, text) in plan.files {
         write(name, text)?;
     }
-    write("README.md", README.replace("\r\n", "\n"))?;
-    let info = json!({"format":1,"serial":serial,"profile":user,"profileGeneration":generation,"sdk":sdk,"snapshot":id,"fingerprint":build,"packages":packages,"target":"Enabled"});
-    write("manifest.json", info.to_string())?;
     contents.push(("SHA256SUMS", sums));
     if let Some(kit_id) = verify {
         let check = verify_files(&root, kit_id, &contents)?;

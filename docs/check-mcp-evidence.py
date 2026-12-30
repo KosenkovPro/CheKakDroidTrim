@@ -28,7 +28,7 @@ def check(calls, comparison, registry):
             raise ValueError(f"Unexpected comparison result: {line}")
         samples[channel][tool] += 1
     inspect = counts["matrix"]
-    if len(inspect) != 49 or inspect["cancel"] != 1 or any(n != 1 for n in inspect.values()):
+    if len(inspect) != 51 or inspect["cancel"] != 1 or any(n != 1 for n in inspect.values()):
         raise ValueError("Expected one matrix entry per inspect tool including cancel")
     if samples["inspect"] != inspect or samples["CLI"] != inspect - Counter(cancel=1):
         raise ValueError("Comparison does not match the inspect matrix")

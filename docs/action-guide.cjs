@@ -5,7 +5,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const inspect = new Set(fs.readFileSync(path.join(__dirname,"access-30fbccf.txt"),"utf8")
   .split(/\r?\n/).filter(s=>s.startsWith("PASS inspect ")).map(s=>s.split(" ")[2]));
+inspect.add("dex_engines_status");
+inspect.add("build_compare");
 const routes = {
+  "Центр → проверка сборок": "build_compare dex_engines_status",
   "Устройство и профиль": "status sync profile reboot",
   "Приложения → список": "packages select view details metadata trash",
   "Приложения → план": "preview apply",
@@ -65,9 +68,9 @@ function consent(n,a) {
     default: return "Без подтверждения плана";
   }
 }
-const lines=["# Сценарии UI, CLI и MCP для 2.0.1","",
+const lines=["# Сценарии UI, CLI и MCP для 2.3.0","",
   "Шаблоны параметров, а не команды для массового запуска. Замените поля в угловых скобках, укажите числовой user и дополните параметры конкретного действия по mcp-tools.json. Часть сочетаний предназначена для проверки отказов. Права процесса и режим доступа приложения проверяются отдельно. Для recovery_kit в inspect дополнительно требуется verifyKit.",
-  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.0.1.md).", "",
+  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.3.0.md).", "",
   "Раздел UI | CLI | MCP tools/call | Доступ процесса | Контроль",
   "--- | --- | --- | --- | ---"];
 for(const t of tools){

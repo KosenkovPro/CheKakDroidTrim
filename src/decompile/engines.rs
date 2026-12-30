@@ -76,6 +76,18 @@ fn classpath(root: &Path, jar: &Path) -> R<PathBuf> {
     Ok(std::env::join_paths(paths).map_err(err)?.into())
 }
 
+pub fn status(dir: &Path) -> Value {
+    let root = dir.join("engines");
+    let mut files = vec![json!({"name":JAR,"valid":checked(dir).is_ok()})];
+    for &(name, sha) in LIBS {
+        files.push(json!({"name":name,"valid":checked_file(&root,name,sha).is_ok()}));
+    }
+    for &(name, sha, _) in ENGINES {
+        files.push(json!({"name":name,"valid":checked_file(&root,name,sha).is_ok()}));
+    }
+    json!({"mode":"dex_engines_status","files":files,"verified":files.iter().all(|f| f["valid"]==true)})
+}
+
 pub async fn setup(dir: &Path) -> R<Value> {
     super::setup(dir).await?;
     let root = dir.join("engines");

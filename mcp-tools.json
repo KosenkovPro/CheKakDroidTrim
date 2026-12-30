@@ -1438,6 +1438,36 @@
     }
   },
   {
+    "name": "dex_engines_status",
+    "description": "Verify SHA-256 of local JADX, dex2jar, CFR and Vineflower files without installation, Java execution or network access. Does not test the JDK.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "build_compare",
+    "description": "Compare two JSON strings from build-evidence.py for distinct runs of one target and commit. Report executable and container differences separately. No provenance verification.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "type": "string"
+        },
+        "right": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "left",
+        "right"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "dex_engines_setup",
     "description": "Install SHA-256 pinned JADX plus dex2jar, CFR and Vineflower from GitHub for local method comparisons. Requires a full JDK 17+.",
     "inputSchema": {

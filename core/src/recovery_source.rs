@@ -92,6 +92,78 @@ pub fn validate_source<'a>(
     Ok(build)
 }
 
+pub fn valid_kit_id(kit_id: &str) -> bool {
+    let Some((time, suffix)) = kit_id.strip_prefix("kit-").and_then(|s| s.split_once('-')) else {
+        return false;
+    };
+    !time.is_empty()
+        && time.len() <= 20
+        && time.bytes().all(|b| b.is_ascii_digit())
+        && suffix.len() == 6
+        && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+pub struct KitPlan {
+    pub manifest: Value,
+    pub files: Vec<(&'static str, String)>,
+}
+pub fn kit_plan(
+    v: &Value,
+    serial: &str,
+    user: u32,
+    id: &str,
+    packages: &[String],
+    [sh, ps, readme]: [&str; 3],
+) -> R<KitPlan> {
+    let mut files = Vec::new();
+    let build = validate_source(v, serial, user, packages)?;
+    let generation = saved_generation(v, user)?;
+    let sdk = v["sdk"]
+        .as_u64()
+        .filter(|n| (1..=i32::MAX as u64).contains(n))
+        .ok_or("Snapshot lacks Android SDK")?;
+    for (name, template) in [("restore.sh", sh), ("restore.ps1", ps)] {
+        let text = template
+            .replace("\r\n", "\n")
+            .replace("@SERIAL@", serial)
+            .replace("@USER@", &user.to_string())
+            .replace("@GENERATION@", &generation.to_string())
+            .replace("@SDK@", &sdk.to_string())
+            .replace("@BUILD@", build)
+            .replace("@PACKAGES@", &packages.join(" "));
+        files.push((name, text));
+    }
+    files.push(("README.md", readme.replace("\r\n", "\n")));
+    let info = json!({"format":1,"serial":serial,"profile":user,"profileGeneration":generation,"sdk":sdk,"snapshot":id,"fingerprint":build,"packages":packages,"target":"Enabled"});
+    files.push(("manifest.json", info.to_string()));
+    Ok(KitPlan {
+        manifest: info,
+        files,
+    })
+}
+#[test]
+fn plan_requires_sdk_and_valid_identity() {
+    assert!(valid_kit_id("kit-123-123456"));
+    assert!(!valid_kit_id("../kit-1-123456"));
+    assert!(!valid_kit_id("kit-1-a"));
+    let mut v = json!({"device_id":"emulator-5584","props":{"ro.build.fingerprint":"lab/test"},"users":[{"id":0,"issues":[],"packages":[{"name":"org.demo","state":"Enabled"}]}]});
+    let run = |s: &Value| {
+        kit_plan(
+            s,
+            "emulator-5584",
+            0,
+            "a.json",
+            &["org.demo".into()],
+            ["@SERIAL@ @USER@ @PACKAGES@", "@SDK@", "a\r\n"],
+        )
+    };
+    assert!(run(&v).is_err());
+    v["sdk"] = json!(36);
+    let kit = run(&v).unwrap();
+    assert_eq!(kit.files[0].1, "emulator-5584 0 org.demo");
+    assert_eq!(kit.files[2].1, "a\n");
+    assert_eq!(kit.files[3].1, kit.manifest.to_string());
+}
 #[cfg(test)]
 mod tests {
     use super::*;

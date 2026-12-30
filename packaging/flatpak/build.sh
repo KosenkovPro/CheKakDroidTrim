@@ -18,6 +18,10 @@ bash "$(dirname "$0")/stage.sh" "$deb" "$work/app/files"
 desktop-file-validate "$work/app/files/share/applications/$id.desktop"
 flatpak build-finish --command=CheKakDroidTrim --share=network --share=ipc \
   --socket=wayland --socket=fallback-x11 --device=dri "$work/app"
-flatpak build-export "$work/repo" "$work/app" stable
+stamp=()
+if [[ -n ${SOURCE_DATE_EPOCH:-} ]] && grep -q -- '--timestamp' <<<"$(flatpak build-export --help)"; then
+    stamp=("--timestamp=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)")
+fi
+flatpak build-export "${stamp[@]}" "$work/repo" "$work/app" stable
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo "$work/repo" "$bundle" "$id" stable
 test -s "$bundle"

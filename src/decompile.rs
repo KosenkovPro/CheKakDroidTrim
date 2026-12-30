@@ -1,5 +1,6 @@
 //! Only DEX streams with generated names reach the pinned local Java process.
 use super::*;
+use trim_core::analysis::{MethodRequest, method_request};
 pub mod engines;
 pub mod library;
 use std::io::{Read, Seek, SeekFrom};
@@ -222,63 +223,8 @@ fn execute(mut command: Command, log: &Path) -> R<std::process::ExitStatus> {
     Ok(status)
 }
 
-#[derive(serde::Deserialize, serde::Serialize, Default)]
-#[serde(default, deny_unknown_fields)]
-struct MethodRequest {
-    mode: String,
-    query: String,
-    owner: String,
-    descriptor: String,
-    engines: bool,
-    variant: String,
-    dex: u32,
-    offset: u32,
-    run: String,
-}
 fn method_pin(serial: &str, user: u32, package: &str, files: &Value) -> String {
     hash(json!([serial, user, package, files]).to_string().as_bytes())
-}
-
-fn method_request(request: &str, pin: &str, count: usize) -> R<MethodRequest> {
-    let mut q: MethodRequest = serde_json::from_str(request).map_err(err)?;
-    if !matches!(
-        q.mode.as_str(),
-        "dex_classes" | "dex_methods" | "dex_compare" | "dex_references"
-    ) || q.dex as usize >= count
-        || q.offset > 100_000_000
-        || q.query.len() > 4096
-        || q.descriptor.len() > 65536
-        || q.owner.len() > 65536
-    {
-        return Err("Invalid DEX selection".into());
-    }
-    if q.mode == "dex_compare" {
-        if q.variant.is_empty() {
-            q.variant = "auto".into();
-        }
-        if !matches!(
-            q.variant.as_str(),
-            "auto" | "simple" | "restructure" | "fallback"
-        ) {
-            return Err("Unknown JADX variant".into());
-        }
-    } else if !q.variant.is_empty() || q.engines {
-        return Err("Unexpected variant".into());
-    }
-    let selected = matches!(q.mode.as_str(), "dex_compare" | "dex_references");
-    if selected && q.descriptor.is_empty() {
-        return Err("Missing method descriptor".into());
-    }
-    if (selected
-        || !q.descriptor.is_empty()
-        || !q.run.is_empty()
-        || q.offset != 0
-        || !q.owner.is_empty())
-        && q.run != pin
-    {
-        return Err("Missing or stale APK fingerprint".into());
-    }
-    Ok(q)
 }
 
 pub(crate) enum Reader {
@@ -440,52 +386,8 @@ fn method_view(
     Ok(out)
 }
 
-#[test]
-fn method_pin_and_bounds() {
-    assert!(method_request(r#"{"mode":"dex_methods"}"#, "a", 1).is_ok());
-    for r in [
-        r#"{"mode":"dex_compare","descriptor":"x"}"#,
-        r#"{"mode":"dex_classes","offset":1}"#,
-        r#"{"mode":"dex_methods","run":"old"}"#,
-        r#"{"mode":"dex_references","run":"a"}"#,
-        r#"{"mode":"dex_methods","dex":1}"#,
-        r#"{"mode":"dex_methods","engines":true}"#,
-        r#"{"mode":"dex_compare","run":"a","descriptor":"t","variant":"invalid"}"#,
-        r#"{"mode":"dex_methods","descriptor":"t"}"#,
-        r#"{"mode":"dex_methods","offset":-1}"#,
-        r#"{"mode":"dex_methods","path":".."}"#,
-    ] {
-        assert!(method_request(r, "a", 1).is_err());
-    }
-}
-
 fn markers(path: &Path) -> R<(usize, usize, Vec<Value>)> {
-    let mut points = Vec::new();
-    let mut line_number = 0;
-    let mut offset = 0;
-    use std::io::BufRead;
-    let mut errors = 0;
-    let mut stubs = 0;
-    let mut reader = std::io::BufReader::new(fs::File::open(path).map_err(err)?);
-    let mut buf = Vec::new();
-    while reader.read_until(b'\n', &mut buf).map_err(err)? != 0 {
-        let line = String::from_utf8_lossy(&buf);
-        line_number += 1;
-        for (marker, count, kind) in [
-            ("JADX ERROR:", &mut errors, "error"),
-            ("Method not decompiled:", &mut stubs, "stub"),
-        ] {
-            for (at, _) in line.match_indices(marker) {
-                *count += 1;
-                if points.len() < 64 {
-                    points.push(json!({"line":line_number,"offset":offset+at,"kind":kind,"message":line[at+marker.len()..].trim().chars().take(180).collect::<String>()}));
-                }
-            }
-        }
-        offset += buf.len();
-        buf.clear();
-    }
-    Ok((errors, stubs, points))
+    trim_core::analysis::markers(std::io::BufReader::new(fs::File::open(path).map_err(err)?))
 }
 // Keep only bounded, serialized responses. The APK fingerprint is recomputed before lookup.
 #[derive(Default)]

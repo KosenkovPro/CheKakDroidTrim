@@ -137,6 +137,8 @@ const { chromium } = require("playwright-core"),
               window.driftJobs.push(a.job);
               throw "Android profile was replaced";
             }
+            if (cmd === "update" && a.kind === "dex_engines_status")
+              return {mode:a.kind,verified:false,files:[{name:"fixture.jar",valid:false}]};
             if (cmd === "update" && a.kind === "app") {
               if (a.install) {
                 window.installerRequest = a;
@@ -993,6 +995,23 @@ const { chromium } = require("playwright-core"),
     assert.match(await page.innerText("#centerReport"), /restore.sh, <unsafe>/);
     assert.equal(await page.locator("#centerReport unsafe").count(), 0);
     await page.click('[data-do="x:close"]');
+    const buildReport={format:1,commit:"1".repeat(40),target:"x86_64-unknown-linux-gnu",
+      executable:"a".repeat(64),files:{"CheKakDroidTrim_2.3.0_amd64.deb":"2".repeat(64)}};
+    const left=JSON.stringify({...buildReport,run:"1"}),right=JSON.stringify({...buildReport,run:"2",
+      files:{"CheKakDroidTrim_2.3.0_amd64.deb":"3".repeat(64)}});
+    await page.fill("#zleft",left);
+    await page.fill("#zright",right);
+    await page.click('[data-do="x:build_compare"]');
+    await page.waitForFunction(()=>report.includes('"build_compare"'),null,{timeout:5000});
+    const comparison=await page.evaluate(()=>JSON.parse(report));
+    assert.equal(comparison.executable.equal,true);
+    assert.equal(comparison.files[0].equal,false);
+    await page.click('[data-do="x:close"]');
+    await page.click('[data-do="x:dex_engines_status"]');
+    await page.waitForFunction(()=>report.includes('"dex_engines_status"'),null,{timeout:5000});
+    assert.match(await page.innerText("#centerReport"),/fixture.jar/);
+    await page.click('[data-do="x:close"]');
+    console.log("PASS build comparison and offline engine checks");
     await page.evaluate(() => { window.otaFixture = user.id; });
     await page.fill("#zid","a.json");
     await page.fill("#zother","b.json");

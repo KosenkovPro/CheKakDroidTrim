@@ -1,4 +1,6 @@
-# CheKakDroidTrim 2.2.0
+# CheKakDroidTrim 2.3.0
+
+In 2.3.0, open Build and engine checks. Paste two single-target JSON reports from the Desktop release job summaries. The build_compare tool takes these JSON strings in left and right. Compare distinct run IDs for one commit and target. File equality does not authenticate the publisher. Use dex_engines_status to verify installed JARs without downloads or starting Java. Both tools support inspect via CLI and MCP.
 
 In 2.2.0, the firmware comparison distinguishes build, boot and slot changes. Set transition to unknown, sdkImage or ota to record the operator's description. The comparison does not install firmware or prove how a build changed. With two snapshots, set recovery to a third snapshot ID or current to recheck changed states. Use ota_report in MCP and CLI. OEM detection now includes Polestar.
 
@@ -40,7 +42,7 @@ Windows publisher signing and Apple notarization are unavailable. Verify SHA256S
 
 ## Highlights in 1.7
 
-82 MCP tools, 23 task-enabled operations, dependency maps, impact previews, emergency recovery kits, encrypted versioned APK backups, reversible privacy controls, performance comparisons and DEX method views. On Windows, the app can rebuild a failed WebView2 window up to twice before it accepts commands. For other tools and tasks routed through the WebView, the app waits up to 30 seconds for receipt. Unaccepted calls expire with WebView delivery timeout (-32001, CLI exit 5) and cannot start later. Accepted work and confirmation dialogs have no delivery deadline. For status alone, the desktop bridge returns JSON-RPC error -32001 after 30 seconds without a response. CLI status exits with code 5 on that timeout. Late replies are discarded. A device change is never replayed automatically.
+84 MCP tools, 23 task-enabled operations, dependency maps, impact previews, emergency recovery kits, encrypted versioned APK backups, reversible privacy controls, performance comparisons and DEX method views. On Windows, the app can rebuild a failed WebView2 window up to twice before it accepts commands. For other tools and tasks routed through the WebView, the app waits up to 30 seconds for receipt. Unaccepted calls expire with WebView delivery timeout (-32001, CLI exit 5) and cannot start later. Accepted work and confirmation dialogs have no delivery deadline. For status alone, the desktop bridge returns JSON-RPC error -32001 after 30 seconds without a response. CLI status exits with code 5 on that timeout. Late replies are discarded. A device change is never replayed automatically.
 
 ## Version 1.5
 
@@ -366,7 +368,7 @@ Use package-review or privacy-review with package, compare-apps with package and
 Use a separate process configuration for each client. Open Center → MCP client permissions to inspect current access and validate args for the next launch. Existing clients retain full mode unless configured otherwise. No external configuration is changed.
 
 - `--access reference` serves bundled resources and prompts without the desktop, sync, ADB or tools.
-- `--access inspect` exposes 49 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
+- `--access inspect` exposes 51 analysis and preview tools. It permits reading connected device data, notes and local reports. Normal logs, sync history, profile preferences and UI navigation still apply. It excludes device changes, note edits, policy changes, acknowledgement and scenario selection. Multi-action tools advertise only permitted operations.
 - `--access full` retains all tools, device policies and local confirmation requirements.
   The `settings` tool accepts optional `serial` and `user` constraints. Changing expert mode requires an explicit serial and local approval. Access applies to the whole device. Setting `expert=false` in expert mode requests safe access. In other modes it leaves access unchanged. A replaced Android profile invalidates pending approval. Sync again before retrying.
   Once the current operation finishes, you can revoke write access with `policy` and mode `read` for the selected serial even if the device is offline or the inventory is stale. Revocation does not refresh the inventory. Run `sync` before making further changes.

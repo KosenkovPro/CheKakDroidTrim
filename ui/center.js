@@ -99,6 +99,8 @@ const methodTools = [
 const libraryTools = ["dex_export", "dex_search", "dex_quality_report"];
 const toolsExtra = new Set([
   ...libraryTools,
+  "dex_engines_status",
+  "build_compare",
   "jadx_setup",
   "dex_engines_setup",
   "decompile_dex",
@@ -282,6 +284,9 @@ async function extra(name, a = {}) {
     });
   }
   if (name === "oem_catalog") return run("OemCatalog", { sample: a.sample });
+  if (name === "dex_engines_status")
+    return invoke("update",{kind:name,install:""});
+  if (name === "build_compare") return compareBuilds(a.left,a.right);
   if (name === "dex_engines_setup")
     return invoke("update", { kind: "dex_engines", install: "" });
   if (name === "jadx_setup")
@@ -1398,6 +1403,14 @@ function center(card) {
           T("Справка", "Reference"),
           b("oem_catalog", T("Каталог OEM", "OEM catalog")),
         )) +
+    card(T("Проверка сборок и движков", "Build and engine checks"),
+      "<p>"+T("Вставьте два отчёта JSON для одной платформы и одного коммита. Сравнение не проверяет происхождение файлов.",
+              "Paste two JSON reports for one target and commit. Comparison does not verify provenance.")+"</p>"+
+      ["left","right"].map((key,i)=>{
+        const title=i?T("Второй отчёт","Second report"):T("Первый отчёт","First report");
+        return '<textarea id="z'+key+'" rows="2" style="width:100%" maxlength="12000" placeholder="'+title+'" aria-label="'+title+'"></textarea>';
+      }).join("")+row(b("build_compare",T("Сравнить сборки","Compare builds")),
+        b("dex_engines_status",T("Проверить файлы DEX-движков","Verify DEX engine files")))) +
     card(T("Симуляция OEM без устройства", "Offline OEM simulation"),
       "<p>" + T("Введите только свойства из каталога, по одному ключ=значение на строку. Не вставляйте полный дамп.",
         "Enter only catalog properties, one key=value per line. Do not paste a full dump.") +
@@ -1714,6 +1727,7 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "build_compare") { a.left=field("left"); a.right=field("right"); }
   if (name === "ota_report") {
     a.transition=field("transition")||"unknown";
     if(field("recovery").trim()) a.recovery=field("recovery").trim();
@@ -2171,4 +2185,32 @@ async function exploreAction(action, arg) {
   const panel = $("#depExplorer");
   panel?.focus({ preventScroll: true });
   panel?.scrollIntoView({ block: "start" });
+}
+
+function compareBuilds(left,right) {
+  function parse(raw) {
+    const invalid=T("Неверный отчёт сборки","Invalid build report");
+    if (typeof raw!=="string" || raw.length>12000) throw invalid;
+    let v;
+    try {v=JSON.parse(raw);} catch {throw invalid;}
+    const valid=(s,re)=>typeof s==="string" && re.test(s);
+    const digest=s=>valid(s,/^[a-f0-9]{64}$/);
+    if(v?.format!==1 || !valid(v.commit,/^[a-f0-9]{40}$/) ||
+       !valid(v.run,/^[1-9][0-9]{0,20}$/) ||
+       !valid(v.target,/^(x86_64|aarch64)-(apple-darwin|pc-windows-msvc|unknown-linux-gnu)$/) ||
+       !digest(v.executable) || !v.files || typeof v.files!=="object" || Array.isArray(v.files) ||
+       !Object.keys(v.files).length || Object.keys(v.files).length>32 ||
+       Object.entries(v.files).some(([name,sha])=>!/^CheKakDroidTrim_[a-zA-Z0-9._-]{1,160}$/.test(name)||!digest(sha)))
+      throw invalid;
+    return v;
+  }
+  const a=parse(left),b=parse(right);
+  if(a.commit!==b.commit || a.target!==b.target || a.run===b.run)
+    throw T("Нужны разные запуски одной цели и коммита","Use different runs of one target and commit");
+  const files=[...new Set([...Object.keys(a.files),...Object.keys(b.files)])].sort().map(name=>({
+    name, left:a.files[name]??null,right:b.files[name]??null,equal:a.files[name]===b.files[name],
+    kind:name.endsWith(".cdx.json")?"sbom":name.endsWith("-portable.exe")?"executable":"container"
+  }));
+  return {mode:"build_compare",target:a.target,commit:a.commit,runs:[a.run,b.run],
+    executable:{left:a.executable,right:b.executable,equal:a.executable===b.executable},files};
 }

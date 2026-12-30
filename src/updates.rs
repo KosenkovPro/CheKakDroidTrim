@@ -42,6 +42,9 @@ pub async fn update(
     client_id: Option<Value>,
 ) -> R<Value> {
     let dir = root(&app)?;
+    if kind == "dex_engines_status" {
+        return Ok(decompile::engines::status(&dir));
+    }
     if kind == "dex_engines" {
         return decompile::engines::setup(&dir).await;
     }

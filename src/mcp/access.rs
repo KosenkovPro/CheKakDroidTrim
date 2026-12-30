@@ -13,6 +13,8 @@ fn inspect(tool: &mut Value) -> bool {
     };
     let (remove, actions): (&str, &[&str]) = match name {
         "status"
+        | "build_compare"
+        | "dex_engines_status"
         | "sync"
         | "profile"
         | "packages"

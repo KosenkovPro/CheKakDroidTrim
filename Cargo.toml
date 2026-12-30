@@ -1,11 +1,14 @@
 [workspace]
-members= ["core"]
+members= ["core","vendor/i18n-embed-fl"]
+default-members = [".","core"]
+[patch.crates-io]
+i18n-embed-fl = { path = "vendor/i18n-embed-fl" }
 [package]
 name="CheKakDroidTrim"
 authors= ["Kosenkov Ivan <support@chekak.store>"]
 description="Manage Android system packages over ADB without root"
 edition="2024"
-version="2.2.0"
+version="2.3.0"
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
 [dependencies]
