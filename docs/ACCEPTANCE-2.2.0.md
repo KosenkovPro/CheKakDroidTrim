@@ -2,6 +2,12 @@
 
 [План](PLAN-FINAL-2.md) · [Интерфейс и команды](MCP.md) · [Изменения](RELEASE.md)
 
+## Стабильный выпуск
+
+[Версия 2.2.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.2.0) опубликована 30 декабря 2026 года. [Выпускная проверка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52723883660) прошла для Windows, Linux и macOS на x64 и ARM64, включая переходы с 2.1.0 и возврат. Тег указывает на 177cb748d4b4c785574caf8ae3716a749bab4f46. После публикации проверены SHA256SUMS.txt и аттестации GitHub для 27 из 27 файлов. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+
+Обновлены манифесты WinGet, Scoop и Homebrew в репозитории. Локальная проверка winget validate прошла. Заявки во внешние каталоги не отправлялись.
+
 ## Полный пакет OTA
 
 [Проверка на GitHub](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52716138537) · [Сценарий](ota-ci.sh) · [Целевая сборка AOSP](https://ci.android.com/builds/submitted/17174557/aosp_cf_x86_64_only_phone-userdebug/latest)
