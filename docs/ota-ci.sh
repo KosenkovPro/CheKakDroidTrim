@@ -15,9 +15,10 @@ unzip -p "$zip" META-INF/com/android/metadata | tee metadata
 grep -qx 'ota-type=AB' metadata
 grep -qx 'post-build-incremental=17174557' metadata
 df -h .
-trap 'tail -20 cuttlefish/instances/cvd-1/logs/launcher.log || true' ERR
-bin/launch_cvd --daemon --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --cpus=2 --memory_mb=3072
+trap 'grep -iE "failed|error|denied|exited|panic" cuttlefish/instances/cvd-1/logs/launcher.log | head -40 | cut -c1-300 || true; adb devices' ERR
+bin/launch_cvd --daemon --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --enable_sandbox=false --cpus=2 --memory_mb=3072
 serial=0.0.0.0:6520
+adb connect "$serial"
 ad() { adb -s "$serial" "$@"; }
 boot() {
   for i in {1..120}; do
