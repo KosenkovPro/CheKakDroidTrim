@@ -1931,6 +1931,47 @@ const { chromium } = require("playwright-core"),
       });
       render();
     });
+    const savedPrivacy = await page.evaluate(() => {
+      const previous = {selection:[...selected],report};
+      selected = new Set(["org.example.app0002","org.example.app0004"]);
+      render();
+      return previous;
+    });
+    await page.click('[data-do="x:privacy_profile:preview:group"]');
+    await page.waitForSelector("#privacyGroupHeading");
+    const viaUI = await page.evaluate(()=>JSON.parse(report));
+    const viaMCP = await page.evaluate(()=>mcpTool("privacy_profile",{
+      serial,user:10,package:"org.example.app0002",additionalPackages:["org.example.app0004"],
+      preset:"background",action:"preview",
+    }));
+    assert.deepEqual(viaMCP,viaUI);
+    assert.deepEqual(viaUI.plans.map(p=>p.package),["org.example.app0002","org.example.app0004"]);
+    const cdpScale = await page.context().newCDPSession(page);
+    for(const scale of [1.25,1.5,1.75,2,2.25,2.5]){
+      await cdpScale.send("Emulation.setDeviceMetricsOverride",{
+        width:Math.floor(1280/scale),height:Math.floor(720/scale),deviceScaleFactor:scale,mobile:false,
+      });
+      await page.click('[data-do="x:privacy_profile:apply:group"]');
+      const modal = page.locator("dialog[open]");
+      await modal.waitFor();
+      assert((await modal.innerText()).includes(viaUI.digest));
+      assert.equal(await page.evaluate(()=>devicePixelRatio),scale);
+      assert(await page.evaluate(()=>document.activeElement.dataset.do==="no"));
+      const button = await modal.locator('[data-do="no"]').boundingBox();
+      assert(button && button.y>=0 && button.y+button.height<=Math.floor(720/scale)+1);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(()=>!busy);
+      assert.equal(await page.evaluate(()=>window.privacyWrite),undefined);
+    }
+    await cdpScale.send("Emulation.clearDeviceMetricsOverride");
+    await cdpScale.detach();
+    await page.setViewportSize({width:1280,height:720});
+    await page.evaluate(saved=>{
+      selected = new Set(saved.selection);
+      report = saved.report;
+      render();
+    },savedPrivacy);
+    console.log("PASS UI/MCP group preview, keyboard refusal and six emulated display scales");
     await page.click('[data-do="x:privacy_profile:preview:background"]');
     await page.click('[data-do="x:privacy_profile:apply:background"]');
     await page.click("dialog [data-do=no]");

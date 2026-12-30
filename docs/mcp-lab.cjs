@@ -373,6 +373,17 @@ async function reviewedCall(name, args, verified = {}, refuse = false) {
         }
         console.log("Observed second confirmation", second);
       }
+      if (review && verified.fixture && !refuse) {
+        guard();
+        assert.equal(process.env.TRIM_FIXTURE,"Api36-egg");
+        assert.deepEqual(args.packages,["com.android.egg"]);
+        assert.equal(args.user,0);
+        assert.equal(args.all,false);
+        const stage = args.clear ? "clear" : "remove";
+        execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),"fixture-"+stage],
+          {timeout:30000,input:JSON.stringify({user:0,package:pkg}),stdio:["pipe","inherit","inherit"]});
+        return await request;
+      }
       if (review || refuse) {
         assert((await tool("cancel")).stopRequested);
         await assert.rejects(request, /cancelled/);
@@ -423,6 +434,21 @@ async function hostedRecovery() {
   const restored = await reviewedCall("privacy_profile",rollback,reverse);
   assert(restored.verified && mode()==="allow");
   console.log("PASS background profile, rollback cancellation and confirmed restore");
+  const second = "com.android.dreams.basic";
+  assert.equal(adb("pm","list","packages","-e","--user","0",second),"package:"+second);
+  for (const reverse of [false,true]) {
+    const grouped = {...privacy,additionalPackages:[second]};
+    const proposal = await tool("privacy_profile",{...grouped,action:reverse?"preview_rollback":"preview"});
+    assert.equal(proposal.plans.length,2);
+    const change = await reviewedCall("privacy_profile",{...grouped,
+      action:reverse?"rollback":"apply",digest:proposal.digest},proposal);
+    assert(change.verified && change.plans.every(p=>p.verified));
+    for (const id of [pkg,second]) {
+      const state = adb("cmd","appops","get","--user","0",id,"RUN_ANY_IN_BACKGROUND");
+      assert(state.includes(reverse?"allow":"ignore"));
+    }
+    console.log("PASS confirmed group AppOps",reverse?"rollback":"apply");
+  }
   const guarded = await reviewedCall("safe_apply",{...target,to:"Disabled"});
   assert(guarded.applied && guarded.kit.manifest.snapshot === guarded.snapshot);
   assert.equal(enabled(),"3");
@@ -519,7 +545,19 @@ async function verifyInstallConsent() {
   assert.match(adb("pm", "list", "packages", "-s", "--user", "0", pkg),
     /^package:com\.android\.egg$/);
   try {
-    assert.equal(adb("pm", "uninstall", "-k", "--user", "0", pkg), "Success");
+    if (hostedInstall) {
+      for (const [to,clear] of [["Disabled",true],["Enabled",false],["Uninstalled",false]]) {
+        guard();
+        const goal = {serial,user:0,packages:[pkg],all:false,stop:false,clear,to};
+        const plan = await tool("preview",goal);
+        assert.deepEqual(plan.applicable.map(g=>[g.package,g.user,g.to]), [[pkg,0,to]]);
+        const result = await reviewedCall("apply",{...goal,expectedDigest:plan.digest},
+          to==="Enabled" ? {digest:plan.digest,to} : {digest:plan.digest,fixture:true});
+        assert.equal(result.counts.verified,1);
+        assert.deepEqual(hashes(10),original);
+        console.log("PASS fixture",to,clear);
+      }
+    } else assert.equal(adb("pm", "uninstall", "-k", "--user", "0", pkg), "Success");
     assert(absent());
     await tool("sync", { serial });
     const request = tool("install_apk", args)

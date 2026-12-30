@@ -901,3 +901,27 @@ main {
 #knowledgeResults article {
   padding-block: 0.5rem;
 }
+
+#announcements, .skipMain:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skipMain:focus {
+  position: fixed;
+  inset: 4px auto auto 4px;
+  z-index: 20;
+  padding: 12px;
+  background: var(--side);
+  color: var(--ink);
+  outline: 2px solid currentColor;
+}
+#confirmText { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+  button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+}

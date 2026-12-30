@@ -760,6 +760,26 @@ async function extra(name, a = {}) {
         !["preview", "apply", "preview_rollback", "rollback"].includes(a.action)
       )
         throw "Invalid privacy target";
+      if (a.additionalPackages !== undefined) {
+        const scan = d, generation = profileGeneration(d, profile);
+        return privacyGroup(a, {
+          resolve: p => resolve(p).p,
+          check: () => {
+            if (stop || stale || scan !== d || a.serial !== serial || profile !== user?.id ||
+                generation !== profileGeneration(d, profile)) throw "cancelled";
+          },
+          run: (request, digest) => run("PrivacyProfile", {request, digest}),
+          hash: value => file("rollbackDigest", value),
+          confirm: group => confirmPlan([
+            serial + " · #" + profile + " · " + group.plans[0].policy,
+            group.rollback
+              ? T("Вернуть фоновую работу выбранным приложениям?", "Restore background work for these apps?")
+              : T("Ограничить фоновую работу? Уведомления могут задерживаться. При сбое приложение попробует вернуть проверенные изменения в обратном порядке. Отмена останавливает запись.", "Restrict background work? Notifications may be delayed. On failure, verified changes will be restored in reverse order where possible. Cancellation stops writes."),
+            ...group.plans.map(p => p.package + " · " + p.from + " → " + p.to + "\n" + p.command),
+            "SHA-256 · " + group.digest,
+          ].join("\n"), undefined, group.rollback ? "privacyRollback" : "privacyApply"),
+        });
+      }
       const request = {
         package: resolve(a.package).p,
         user: profile,
@@ -1947,7 +1967,22 @@ async function centerAction(k) {
     }
   }
   await task(async () => {
-    if (name === "privacy_profile") {
+    if (name === "privacy_profile" && k.split(":")[3] === "group") {
+      const prev = JSON.parse(report);
+      const packages = [...selected];
+      if (packages.length < 2 || packages.length > 10 || prev.profile !== a.user)
+        throw T("Выберите от 2 до 10 приложений", "Select 2–10 apps");
+      a.package = packages[0];
+      a.additionalPackages = packages.slice(1);
+      a.preset = "background";
+      if (action === "apply" || action === "rollback") {
+        if (prev.mode !== "privacy_group" || prev.verified || prev.serial !== serial ||
+            prev.rollback !== (action === "rollback") ||
+            JSON.stringify(packages) !== JSON.stringify(prev.plans.map(p => p.package)))
+          throw T("Повторите предпросмотр группы", "Preview the group again");
+        a.digest = prev.digest;
+      }
+    } else if (name === "privacy_profile") {
       const prev = JSON.parse(report);
       if (
         !["privacy_report", "privacy_profile"].includes(prev.mode) ||

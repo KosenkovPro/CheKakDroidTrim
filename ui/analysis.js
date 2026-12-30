@@ -217,6 +217,13 @@ function privacyControls(data) {
       "Review the plan first. Changes require advanced access.",
     ) +
     "</p>" +
+    '<h4>' + T("Фоновая работа выбранных приложений", "Background work for selected apps") +
+    " · " + selected.size + " / 10</h4>" +
+    T("Выберите 2–10 приложений в списке, включая скрытые фильтром.", "Select 2–10 apps. Filtered-out selections are included.") +
+    '<div class="row">' +
+    btn("x:privacy_profile:preview:group",T("План группы","Preview group"),"outline","",busy || stale || selected.size < 2 || selected.size > 10) +
+    btn("x:privacy_profile:preview_rollback:group",T("Возврат группы","Preview group rollback"),"outline","",busy || stale || selected.size < 2 || selected.size > 10) +
+    "</div>" +
     Object.entries(options)
       .map(
         ([preset, label]) =>
@@ -1173,6 +1180,25 @@ function analysisPanel(data, raw) {
     return performancePanel(data) + detail;
   if (data?.mode === "privacy_report")
     return privacyPanel(data) + privacyControls(data) + detail;
+  if (data?.mode === "privacy_group_error") {
+    return '<section role="alert"><h3>' + T("Группа прервана","Group interrupted") +
+      "</h3><p>" + esc(data.failed) + " · " + esc(data.reason) + "</p><p>" +
+      (data.uncertain ? T("Результат последней команды неизвестен. Сначала проверьте состояние.", "Last command outcome unknown. Check state before retrying.") : "") +
+      "</p><p>" + T("Выполнено", "Completed") + " · " + esc(data.completed.join(", ") || "—") +
+      "</p><p>" + T("Возвращено", "Restored") + " · " + esc(data.restored.join(", ") || "—") +
+      "</p><p>" + T("Не удалось вернуть", "Unresolved") + " · " +
+      esc(data.unresolved.map(x=>x.package+" ("+x.reason+")").join(", ") || "—") + "</p></section>" + detail;
+  }
+  if (data?.mode === "privacy_group") {
+    return '<h3 tabindex="-1" id="privacyGroupHeading">' +
+      (data.verified ? T("Группа проверена","Group verified") : T("План группы","Group preview")) +
+      " · #" + esc(data.profile) + "</h3><ol>" +
+      data.plans.map(p=>"<li>"+esc(p.package)+" · "+esc(p.from)+" → "+esc(p.to)+"</li>").join("") +
+      "</ol><p>SHA-256 · <code>"+esc(data.digest)+"</code></p>" +
+      (!data.verified ? btn("x:privacy_profile:"+(data.rollback?"rollback":"apply")+":group",
+        data.rollback?T("Вернуть доступ группе","Restore group access"):T("Ограничить группу","Restrict group"),"warn","",busy || stale)
+        : !data.rollback ? btn("x:privacy_profile:preview_rollback:group",T("Возврат группы","Preview group rollback"),"outline","",busy || stale) : "") + detail;
+  }
   if (data?.mode === "privacy_profile") {
     return (
       "<h3>" +

@@ -60,11 +60,27 @@ if [[ ${1:-} == install-apk ]]; then
   export TRIM_FULL_TEST="$serial" TRIM_HOSTED_INSTALL=1
   export TRIM_COVERAGE_EXE=/usr/bin/CheKakDroidTrim
   export GTK_MODULES=atk-bridge NO_AT_BRIDGE=0 LIBGL_ALWAYS_SOFTWARE=1
-  timeout 300 xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- bash -ec '
+  # Place one synthetic file only on this newly created SDK emulator.
+  test "$(adb -s "$serial" shell getprop ro.debuggable)" = 1
+  adb -s "$serial" root
+  adb -s "$serial" wait-for-device
+  adb -s "$serial" shell 'test -d /data/user/0/com.android.egg && echo trim-fixture > /data/user/0/com.android.egg/trim-acceptance'
+  test "$(adb -s "$serial" shell cat /data/user/0/com.android.egg/trim-acceptance)" = trim-fixture
+  adb -s "$serial" unroot
+  adb -s "$serial" wait-for-device
+  test "$(adb -s "$serial" shell id -u)" = 2000
+  export TRIM_FIXTURE=Api36-egg
+  timeout 480 xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- bash -ec '
     gsettings set org.gnome.desktop.interface toolkit-accessibility true
     /usr/bin/python3 -I -c "import pyatspi; pyatspi.Registry.getDesktop(0)"
     node docs/mcp-lab.cjs --install-only
   '
+  adb -s "$serial" root
+  adb -s "$serial" wait-for-device
+  test "$(adb -s "$serial" shell id -u)" = 0
+  adb -s "$serial" shell 'test -d /data/user/0/com.android.egg && test ! -e /data/user/0/com.android.egg/trim-acceptance'
+  echo "PASS test data absent after clear, removal and APK restore"
+
 else
   cargo test --locked -p trim-core --test avd -- --ignored --nocapture
 fi

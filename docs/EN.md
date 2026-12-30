@@ -1,4 +1,4 @@
-# CheKakDroidTrim 2.0.0
+# CheKakDroidTrim 2.0.1
 
 In 1.7.0, `--mcp` starts the window and its 60-second startup timer on the first permitted tool call or task request. Initialization, ping, tool discovery, resources, prompts and access denials run without a WebView or Android access. Use `--access reference` to keep the entire session desktop-free.
 

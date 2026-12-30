@@ -106,6 +106,12 @@ def review(pid, operation, report):
         assert report == {}
         required = ["MCP", "emulator-5584", "12"]
         labels = ("Подтвердить", "Confirm")
+    elif operation in ("fixture-clear", "fixture-remove"):
+        assert report == {"user": 0, "package": "com.android.egg"}
+        assert os.environ["GITHUB_REPOSITORY"] == "KosenkovPro/CheKakDroidTrim"
+        assert os.environ["TRIM_FIXTURE"] == "Api36-egg"
+        required.append("#0 com.android.egg")
+        labels = ("Стереть данные", "Erase data") if operation == "fixture-clear" else ("Удалить", "Remove")
     elif operation == "apply":
         assert re.fullmatch(r"[a-f0-9]{64}", report["digest"])
         required.append(report["digest"])
@@ -115,8 +121,14 @@ def review(pid, operation, report):
             required.append(f"pm {command} --user 0 com.android.egg")
             labels = ("Применить", "Apply")
         else:
-            # Never accept clear or remove.
+            # First step only. The disposable fixture has its own second-stage check.
             labels = ("Далее", "Next")
+    elif operation == "privacy_profile" and report.get("mode") == "privacy_group":
+        assert report["profile"] == 0 and report["preset"] == "background"
+        assert [p["package"] for p in report["plans"]] == ["com.android.egg", "com.android.dreams.basic"]
+        assert re.fullmatch(r"[a-f0-9]{64}", report["digest"])
+        required.extend([report["digest"], "com.android.dreams.basic", "RUN_ANY_IN_BACKGROUND"])
+        labels = ("Подтвердить", "Confirm")
     elif operation == "privacy_profile":
         assert report["package"] == "com.android.egg" and report["profile"] == 0
         assert report["preset"] == "background" and report["setting"] == "RUN_ANY_IN_BACKGROUND"
@@ -170,6 +182,8 @@ def review(pid, operation, report):
                 text = " ".join(" ".join(texts).split())
                 assert all(field in text for field in required), "Unexpected dialog contents"
                 assert len(actions) == 1
+                if operation.startswith("fixture-"):
+                    assert set(re.findall(r"#\d+ [\w.]+", text)) == {"#0 com.android.egg"}
                 if operation == "archive_transfer":
                     assert len(passwords) == (2 if exporting else 1)
                     # Keep this one-time lab secret out of the MCP stream and logs.

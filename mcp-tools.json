@@ -1247,7 +1247,7 @@
   },
   {
     "name": "privacy_profile",
-    "description": "Preview or apply one privacy restriction for an enabled system package. Use preview_rollback or rollback to restore a saved restriction. Writes require advanced or expert access and local confirmation. Optional digest pins a preview.",
+    "description": "Preview or apply a restriction for one enabled system package. For background only, add 1–9 additionalPackages. Group writes require the exact preview digest. Failed groups attempt reverse restoration of verified restrictions unless cancelled. Use preview_rollback or rollback to restore a saved restriction. Writes require advanced or expert access and local confirmation. Optional digest pins a preview.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1259,6 +1259,13 @@
         },
         "package": {
           "type": "string"
+        },
+        "additionalPackages": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "maxItems": 9,
+          "uniqueItems": true
         },
         "preset": {
           "type": "string",

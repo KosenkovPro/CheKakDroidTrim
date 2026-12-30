@@ -157,6 +157,11 @@ async function task(fn) {
           "Android lacks space for installation. Free up device storage and verify the archive again.",
         )
       : String(e);
+    if (typeof e === "string" && e.startsWith('{"mode":"privacy_group_error"')) {
+      report = e;
+      tab = 5;
+      phase = T("Группа прервана. Проверьте отчёт.", "Group interrupted. Review the report.");
+    }
     toast(phase);
     if (mcpActive !== null) throw e;
   } finally {
@@ -386,7 +391,7 @@ function importTxt(data) {
 }
 const exportedSelection = () => [...selected].join("\r\n");
 function diagnosticReport() {
-  return shareableDiagnostics("2.0.0", adb, d, events, serial);
+  return shareableDiagnostics("2.0.1", adb, d, events, serial);
 }
 function render() {
   let v = opts().view || {};
@@ -410,6 +415,8 @@ function render() {
   );
   document.body.classList.toggle("light", !!pref.light);
   document.documentElement.lang = pref.en ? "en" : "ru";
+  $(".skipMain").textContent = T("К содержимому", "Skip to content");
+  $("main").setAttribute("aria-busy", String(busy));
   const nav = $("nav");
   nav.setAttribute("aria-label", T("Разделы", "Sections"));
   nav.innerHTML =
@@ -433,12 +440,15 @@ function render() {
       )
       .join("") +
     btn("store", "CheKakStore ↗", "accent push") +
-    btn("version", "v2.0.0", "muted") +
+    btn("version", "v2.0.1", "muted") +
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
   const current = nav.querySelector(".on");
   current.setAttribute("aria-current", "page");
+  const live = $("#announcements");
+  const message = busy ? phase : current.textContent.trim();
+  if (live.textContent !== message) live.textContent = message;
   $("main").setAttribute("aria-label", current.textContent.trim());
   $("header").innerHTML =
     select(
@@ -984,7 +994,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 2.0.0",
+    "CheKakDroidTrim · 2.0.1",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }
@@ -1797,6 +1807,8 @@ async function start() {
       : e.goal.package + " · " + JSON.stringify(e.result);
     taskProgress(phase);
     if ($("#phase")) $("#phase").textContent = phase;
+    if (busy && $("#announcements").textContent !== phase)
+      $("#announcements").textContent = phase;
   });
 
   const first = task(sync);
