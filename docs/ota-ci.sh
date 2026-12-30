@@ -46,6 +46,18 @@ ad shell pm list users
 ad shell pm list packages -s -u --show-versioncode --user 0 >before.txt
 ad shell pm disable-user --user 0 com.android.egg
 ad shell pm list packages -d --user 0 |grep -Fx package:com.android.egg
+call() {
+  timeout 120 xvfb-run -a dbus-run-session -- /usr/bin/CheKakDroidTrim --call "$1" "$2" --allow-tools "$1"
+}
+save() {
+  local file
+  file=$(call snapshot "$(jq -nc --arg serial "$serial" '{serial:$serial,action:"save"}')" | jq -er .)
+  test -s "$file"
+  jq -e '.meta.bootDigest and .meta.bootSlot and .meta.profileGenerations["0"] == 0' "$file" >&2
+  basename "$file"
+}
+adb devices
+first=$(save)
 ad shell df -h /data
 unzip -p "$zip" payload.bin >payload.bin
 ad push payload.bin /data/ota_package/update.bin
@@ -74,4 +86,12 @@ wc -l before.txt after.txt versions.diff
 ad shell pm list packages -d --user 0 |grep -Fx package:com.android.egg
 ad shell pm enable --user 0 com.android.egg
 ad shell pm list packages -e --user 0 |grep -Fx package:com.android.egg
+second=$(save)
+ad shell pm disable-user --user 0 com.android.egg
+third=$(save)
+args=$(jq -nc --arg serial "$serial" --arg id "$first" --arg other "$second" --arg recovery "$third" '{serial:$serial,id:$id,other:$other,recovery:$recovery,user:0,transition:"ota"}')
+call ota_report "$args" >report.json
+jq '{transition,profileIdentity,firmwareChanged,reactivated,recovery}' report.json
+jq -e '.transition.bootChanged and .transition.slotChanged and .firmwareChanged and (.transition.verified==false) and .profileIdentity=="matched" and any(.reactivated[]; .package=="com.android.egg") and any(.recovery.restored[]; .package=="com.android.egg")' report.json
+ad shell pm enable --user 0 com.android.egg
 echo PASS signed OTA 17087704 to 17174557
