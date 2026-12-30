@@ -37,6 +37,7 @@
         }
       },
       "nsis": {
+        "installerHooks": "packaging/windows/deterministic.nsh",
         "languages": [
           "Russian",
           "English"

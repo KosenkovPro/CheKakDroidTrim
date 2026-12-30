@@ -1,6 +1,6 @@
 [workspace]
-members= ["core","vendor/i18n-embed-fl"]
-default-members = [".","core"]
+members= ["core", "vendor/i18n-embed-fl"]
+default-members = [".", "core"]
 [patch.crates-io]
 i18n-embed-fl = { path = "vendor/i18n-embed-fl" }
 [package]
