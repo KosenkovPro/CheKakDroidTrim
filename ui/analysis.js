@@ -1837,6 +1837,34 @@ function analysisPanel(data, raw) {
         "</p>";
     if (data.mode === "dex_compare") {
       const alt = data.alternatives;
+      const body = data.reconstruction;
+      if (body?.source) html += "<h4>"+T("Восстановленное тело","Recovered body")+" · "+esc(body.engine)+"</h4><p>"+
+        (body.format==="javaWithDex"?T("Вставка DEX сохраняет выделение без вызова конструктора. Это не компилируемый Java.",
+          "Inline DEX preserves allocation without a constructor call. This is not compilable Java. "):"")+
+        T(" Эквивалентность не доказана."," Equivalence unverified.")+"</p>"+reportText("DEX",body.source);
+      if (data.effects?.complete) {
+        const pc = n=>"@"+n.toString(16);
+        const marks = alt?.[body?.engine]?.landmarks;
+        if (marks) {
+          const events = data.effects.events;
+          const rows = [
+            [T("Условия и switch","Conditions and switches"),"branches",events.filter(e=>e.next!=null && e.kind==="branch").length],
+            [T("Обработчики","Handlers"),"catches",data.effects.handlers.length],
+            [T("Вызовы","Calls"),"calls",events.filter(e=>e.kind==="call").length],
+            [T("Записи полей и массивов","Field and array stores"),"explicitStores",events.filter(e=>e.kind==="write").length],
+            ["throw","throws",events.filter(e=>e.op==="throw").length],
+            ["monitor-enter","locks",events.filter(e=>e.op==="monitor-enter").length]
+          ];
+          html += "<p>"+T("DEX / дерево Java. Счётчики относятся к разным представлениям. Проверяйте расхождения по адресам.",
+            "DEX / Java syntax tree. Counts refer to different representations. Inspect differences at DEX offsets.")+"</p><ul>"+
+            rows.map(([label,key,n])=>"<li>"+label+" · "+n+" / "+esc(String(marks[key]||0))+"</li>").join("")+"</ul>";
+        }
+        const text = data.effects.handlers.map(h=>pc(h.start)+" … "+pc(h.end)+" (exclusive) "+h.type+" → "+pc(h.target))
+          .concat(data.effects.events.map(e=>[pc(e.pc),e.op,e.reference,e.target!=null?"→ "+pc(e.target):"",
+            e.next!=null?" / "+pc(e.next):"",e.cases?JSON.stringify(e.cases):""].filter(Boolean).join(" "))).join("\n");
+        html += "<details><summary>"+T("Переходы, исключения и эффекты","Branches, handlers and effects")+
+          " · "+data.effects.events.length+"</summary>"+reportText("DEX PC",text)+"</details>";
+      } else if(data.effects) html+="<p>"+T("Превышен лимит анализа DEX","DEX analysis limit reached")+"</p>";
       if (data.review) {
         const k = data.review.preferred;
         const source = k === "jadx" ? data.java : k === "smali" ? data.smali : alt?.[k]?.source;
@@ -1922,6 +1950,7 @@ function analysisPanel(data, raw) {
           ? " · " + T("Регистры", "Registers") + " " + data.registers
           : " · " + T("Без тела", "No code")) +
         "</p>" +
+        (body?.source ? "<details><summary>"+T("Исходный вывод JADX","Raw JADX output")+"</summary>" : "") +
         "<h4>JADX · " +
         esc(data.variant) +
         " · " +
@@ -1931,7 +1960,7 @@ function analysisPanel(data, raw) {
         esc(data.quality) +
         '</h4><pre tabindex="0" role="region" aria-label="JADX">' +
         esc(data.java || T("Нет точного соответствия", "No exact match")) +
-        "</pre>" +
+        "</pre>" + (body?.source ? "</details>" : "") +
         second +
         (data.allocationThrows || []).map((s) =>
           "<p><b>" + T("Выделение без вызова конструктора", "Allocation without a constructor call") +
@@ -2019,6 +2048,17 @@ function analysisPanel(data, raw) {
       nav +
       detail
     );
+  }
+  if (data?.mode === "service_impact") {
+    const labels = {inactive:T("Потребитель исключён","Consumer excluded"), unavailable:T("Поставщик не найден","Unavailable"),
+      optionalLoss:T("Недоступна необязательная служба","Optional service lost"),lost:T("Нет оставшихся поставщиков","No provider left"),
+      alternative:T("Есть альтернатива","Alternative available"), unchanged:T("Без изменений","Unchanged")};
+    return "<h3>"+T("Прогноз служб","Service preview")+" · #"+esc(String(data.profile))+"</h3><p>"+
+      T("Видимость для ADB. Права и привязка потребителя не проверены. Изменений нет.",
+        "ADB visibility only. Client permissions and binding unverified. No changes made.")+"</p>"+
+      data.rows.map(r=>"<h4>"+esc(r.consumer)+" · "+esc(r.action)+"</h4><p>"+labels[r.status]+" · "+
+        esc(r.before.join(", ")||"—")+" → "+esc(r.after.join(", ")||"—")+
+        (r.cycleBefore?" · "+(r.cycleAfter?T("Цикл","Cycle"):T("Цикл разорван","Cycle broken")):"")+"</p>").join("")+detail;
   }
   if (data?.mode === "profile_dependencies") {
     const list = (name, rows, render) =>

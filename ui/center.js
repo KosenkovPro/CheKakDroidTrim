@@ -626,6 +626,11 @@ async function extra(name, a = {}) {
     }
     case "profile_dependencies": {
       if (user.issues.length || user.cached) throw "Incomplete profile";
+      if (a.serviceQueries !== undefined || a.exclude !== undefined) {
+        if (a.packages !== undefined) throw "Choose service queries or APK inspection";
+        return serviceForecast(profile,a.serviceQueries,a.exclude ?? [],
+          actions=>run("ServiceCandidates",{user:profile,actions}));
+      }
       const packages = a.action === "selected" ? ids : a.packages;
       if (packages) {
         if (!packages.length || new Set(packages).size !== packages.length)
@@ -1605,6 +1610,10 @@ function center(card) {
         ),
       ),
     ) +
+    (d && user ? pane(T("Прогноз служб без отключения", "Service availability preview"),
+      input("serviceQueries", T("Пакет действие [optional] · разделитель ;", "Package action [optional] · separate with ;")),
+      input("serviceExclude", T("Исключить пакеты через запятую", "Exclude packages, comma separated")),
+      b("profile_dependencies:services",T("Проверить службы","Check services"))) : "") +
     pane(
       T("База знаний", "Knowledge base"),
       knowledgeFilter(),
@@ -1695,6 +1704,10 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "profile_dependencies" && action === "services") {
+    a.serviceQueries = field("serviceQueries").split(";").map(v=>v.trim()).filter(Boolean);
+    a.exclude = field("serviceExclude").split(",").map(v=>v.trim()).filter(Boolean);
+  }
   if (name === "oem_catalog" && action === "simulate") {
     a.sample = field("oemSample").trim();
     if (!a.sample) throw T("Введите свойства OEM", "Enter OEM properties");

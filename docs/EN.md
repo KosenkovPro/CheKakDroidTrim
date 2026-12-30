@@ -1,4 +1,6 @@
-# CheKakDroidTrim 2.0.1
+# CheKakDroidTrim 2.1.0
+
+In 2.1.0, use the service availability preview in the analysis center or profile_dependencies with serviceQueries and exclude. Enter one consumer package and intent action per query, optionally followed by optional. This simulates exclusion using ADB visibility without changing packages. The DEX comparison now maps branches, handlers and effects to Smali offsets. With engines enabled it can show a recovered listing alongside raw output. Inline DEX is not executable Java. [Examples](MCP.md)
 
 In 2.0.1, select 2–10 packages, open the privacy report and preview background restrictions or rollback. For CLI and MCP use privacy_profile with preset background, package and additionalPackages. Pass the group digest from preview to apply, or from preview_rollback to rollback. Confirm the full list locally. After interruption check every package before retrying. [Action templates](ACTIONS-2.0.1.md)
 

@@ -6,17 +6,17 @@ repo=KosenkovPro/CheKakDroidTrim
 cpu=$(dpkg --print-architecture)
 [[ $cpu == "$1" && ! -e /usr/bin/CheKakDroidTrim ]]
 work=$(mktemp -d)
-baseline=1.7.0
-next=2.0.0
-if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=2.0.0; next=2.0.1; fi
+baseline=2.0.0
+next=2.0.1
+if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=2.0.1; next=2.1.0; fi
 for version in "$baseline" "$next"; do
     case "$version" in
-        1.7.0) commit=3713bf4378440edcea1da22a3c83b0c1b0dee3e7 ;;
         2.0.0) commit=2b724b354da1a9a5a26a9ea22ba2ff2bc81baf73 ;;
+        2.0.1) commit=c238645aad7a3aef3872bd79d5004e626c5a7b96 ;;
     esac
     for suffix in "$cpu.deb" "$cpu.AppImage" "$(uname -m).rpm" "$cpu.flatpak"; do
         name="CheKakDroidTrim_${version}_$suffix"
-        if [[ "$version" == 2.0.1 ]]; then
+        if [[ "$version" == 2.1.0 ]]; then
             cp "$TRIM_CANDIDATE/$name" "$work/$name"
         else
             gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"

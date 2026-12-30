@@ -267,6 +267,10 @@ const { chromium } = require("playwright-core"),
                   { variant: 0, name: "<img src=bad>.apk", split: "", sha256: "123abc" },
                 ],
               };
+            if (cmd === "run" && a.job.kind === "ServiceCandidates") {
+              if (a.job.user !== 10 || a.job.actions.join()!=="lab.SHARED") throw "Unexpected query";
+              return {"lab.SHARED":["lab.one/.A","lab.two/.B"]};
+            }
             if (cmd === "run" && a.job.kind === "ProfileLinks") {
               const [from, to] = a.job.packages;
               return {
@@ -1236,6 +1240,19 @@ const { chromium } = require("playwright-core"),
     assert(health.includes("активные, отключённые"));
     assert(health.includes("При повторном чтении списки согласованы."));
     assert(health.includes("При повторном чтении остались расхождения."));
+    const savedServiceState = await page.evaluate(()=>({tab,report}));
+    await page.evaluate(()=>{tab=5;report="";render();});
+    await page.fill("#zserviceQueries","lab.client lab.SHARED");
+    await page.fill("#zserviceExclude","lab.one");
+    await page.click('[data-do="x:profile_dependencies:services"]');
+    await page.waitForFunction(()=>!busy && report.includes("service_impact"),null,{timeout:5000});
+    const service=await page.evaluate(async()=>[JSON.parse(report),await mcpTool("profile_dependencies",{
+      user:10,serviceQueries:["lab.client lab.SHARED"],exclude:["lab.one"]})]);
+    assert.deepEqual(service[0],service[1]);
+    assert.equal(service[0].rows[0].status,"alternative");
+    assert((await page.innerText("main")).includes("Есть альтернатива"));
+    await page.evaluate(v=>{tab=v.tab;report=v.report;render();},savedServiceState);
+    console.log("PASS UI/MCP service alternatives");
     const profilePanel = await page.evaluate(async () => {
       const v = await mcpTool("profile_dependencies", {
         user: 10,
@@ -1669,6 +1686,9 @@ const { chromium } = require("playwright-core"),
         {
           ...x,
           mode: "dex_compare",
+          reconstruction:{engine:"vineflowerRetry",format:"javaWithDex",source:"@69a <script>"},
+          effects:{complete:true,events:[{pc:1690,op:"new-instance",reference:"<bad>",kind:"allocation"}],
+            handlers:[{start:0,end:1,target:2,type:"<script>"}]},
           allocationThrows: [{allocationPc:1690,allocationRegister:0,type:"<script>",throwPc:1692,throwRegister:43,throwValue:"null"}],
           alternatives: {
             versions: { cfr: "0.152", vineflower: "1.12.0" },
@@ -1696,6 +1716,7 @@ const { chromium } = require("playwright-core"),
         compare.includes("x:dex_compare:engines"),
         multi.includes("CFR 0.152") && multi.includes("Vineflower 1.12.0"),
         !/<bad>|<script>/.test(multi) &&
+          multi.includes("@69a new-instance") && multi.includes("@69a &#60;script&#62;") &&
           multi.includes("DroidTrimPseudo.allocateWithoutConstructor") &&
           multi.includes("ASTORE 1") &&
           multi.includes("0x69c  throw v43  // throw null") &&

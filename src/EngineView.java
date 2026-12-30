@@ -261,10 +261,39 @@ class EngineView {
                     return verified;
                 }
             }
+            if (parsed!=null && errors==0 && !stub && declarations==1)
+                out.put("landmarks",landmarks(parsed));
             out.put("stubMarker",stub);
             out.put("status",errors>0?"syntaxError":declarations!=1?"unmapped":stub?"stub":"parsed");
         }
         return out;
+    }
+
+    // Structural landmarks for review. Compiler lowering, inlining and
+    // finally blocks can change counts even when the behavior is identical.
+    static Map<String,Integer> landmarks(CompilationUnitTree unit) {
+        var counts = new TreeMap<String,Integer>();
+        new TreeScanner<Void,Void>() {
+            @Override public Void scan(com.sun.source.tree.Tree tree, Void unused) {
+                if (tree == null) return null;
+                String label = switch (tree.getKind()) {
+                    case IF, CONDITIONAL_EXPRESSION, SWITCH, SWITCH_EXPRESSION,
+                         WHILE_LOOP, DO_WHILE_LOOP, FOR_LOOP, ENHANCED_FOR_LOOP -> "branches";
+                    case THROW -> "throws";
+                    case CATCH -> "catches";
+                    case SYNCHRONIZED -> "locks";
+                    case METHOD_INVOCATION -> "calls";
+                    case ASSIGNMENT -> switch (((com.sun.source.tree.AssignmentTree)tree).getVariable().getKind()) {
+                        case ARRAY_ACCESS, MEMBER_SELECT -> "explicitStores";
+                        default -> null;
+                    };
+                    default -> null;
+                };
+                if (label != null) counts.merge(label,1,Integer::sum);
+                return super.scan(tree,unused);
+            }
+        }.scan(unit,null);
+        return counts;
     }
 
     // Only operate on the verified display copy. The result is never executed.

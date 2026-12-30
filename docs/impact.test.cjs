@@ -192,3 +192,19 @@ test("enabling or removing an inactive provider is not a new loss", () => {
   }
   assert.deepEqual(run(v).cascade.consumers, []);
 });
+
+test("service forecast separates optional loss, fallback and cycle recovery",async()=>{
+  const {serviceForecast}=require("../ui/impact.js");
+  const queries=["client sole","client sole optional","client shared","alpha reverse"];
+  const lookup=async actions=>{
+    assert.deepEqual(actions,["sole","shared","reverse"]);
+    return {sole:["alpha/A"],shared:["beta/B","alpha/A","alpha/A2"],reverse:["client/R"]};
+  };
+  const lost=await serviceForecast(10,queries,["alpha"],lookup);
+  assert.deepEqual(lost.rows.map(r=>r.status),["lost","optionalLoss","alternative","inactive"]);
+  assert(lost.rows.every(r=>r.cycleBefore && !r.cycleAfter));
+  const live=await serviceForecast(10,queries,[],lookup);
+  assert(live.rows.every(r=>r.cycleAfter && r.status==="unchanged"));
+  await assert.rejects(serviceForecast(10,["client bad;cmd"],[],lookup));
+  await assert.rejects(serviceForecast(10,queries,[],async()=>({})));
+});

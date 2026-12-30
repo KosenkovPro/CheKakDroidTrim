@@ -1,5 +1,17 @@
 # Локальный MCP
 
+## Службы и DEX в 2.1.0
+
+В Центре откройте «Прогноз служб без отключения». Введите строки через точку с запятой. Каждая строка задаёт пакет потребителя, действие Intent и необязательное слово optional. Во втором поле перечислите через запятую пакеты, которые нужно исключить из прогноза. Например, на тестовом AVD из service-avd.cjs выполните команду PowerShell
+
+```powershell
+.\CheKakDroidTrim.exe --call profile_dependencies '{"serial":"emulator-5584","user":0,"serviceQueries":["lab.trim.client lab.trim.SHARED","lab.trim.client lab.trim.SOLE optional","lab.trim.alpha lab.trim.BACK"],"exclude":["lab.trim.alpha"]}' --access inspect
+```
+
+В MCP передайте этот JSON как arguments инструмента profile_dependencies. Можно передать до 32 запросов и 64 исключений. Не совмещайте serviceQueries с packages. Поля before и after содержат имена пакетов, components содержит найденные компоненты. cycleBefore и cycleAfter отмечают циклы на заданных рёбрах. Статус optionalLoss означает потерю необязательной службы, alternative означает наличие другой реализации, lost означает отсутствие замены. Прогноз использует видимость PackageManager для ADB shell. Он не меняет Android, не проверяет разрешения клиента и не запускает сторонние службы.
+
+В сравнении метода DEX откройте «Переходы, исключения и эффекты». CLI и MCP возвращают эти данные в dex_compare.effects. Адреса в JSON указаны в десятичных кодовых единицах DEX, в листинге #@ и @ используют шестнадцатеричную запись. Границы обработчиков задаются полуинтервалами [start, end). При complete=false карта недоступна. Для сравнения с деревом Java установите dex_engines_setup и запросите dex_compare с engines=true, dex, descriptor и run из dex_methods. При заглушке JADX поле reconstruction содержит доступный вариант, исходные данные сохранены. Формат javaWithDex сохраняет инструкцию выделения без вымышленного вызова конструктора. Это листинг для чтения. Счётчики landmarks не доказывают эквивалентность.
+
 ## Группы фоновых ограничений 2.0.1
 
 UI — выделить 2–10 пакетов и открыть отчёт о приватности → План группы. Учитываются выделенные строки, скрытые фильтром. Для MCP вызывайте tools/call с именем privacy_profile и следующими arguments. Для CLI используйте тот же объект после `--call privacy_profile`.

@@ -182,6 +182,67 @@ class MethodView {
         return sites;
     }
 
+    // Code unit addresses are relative to the original DEX, never JVM offsets.
+    static Map<String,Object> effects(MethodImplementation impl) {
+        var code = new LinkedHashMap<Integer,Instruction>();
+        int pc = 0, budget = 1000000;
+        for (var ins : impl.getInstructions()) {
+            if (code.size() >= 32768) return Map.of("complete",false);
+            code.put(pc, ins);
+            pc += ins.getCodeUnits();
+        }
+        var events = new ArrayList<Object>();
+        var handlers = new ArrayList<Object>();
+        for (var block : impl.getTryBlocks()) {
+            int start = block.getStartCodeAddress();
+            for (var h : block.getExceptionHandlers()) {
+                String type = Objects.toString(h.getExceptionType(),"*");
+                if ((budget -= 96 + type.length()) < 0) return Map.of("complete",false);
+                handlers.add(Map.of("start",start,"end",start+block.getCodeUnitCount(),
+                    "type",type,"target",h.getHandlerCodeAddress()));
+            }
+        }
+        for (var entry : code.entrySet()) {
+            pc = entry.getKey();
+            var ins = entry.getValue();
+            String op = ins.getOpcode().name;
+            String kind = ins instanceof OffsetInstruction ? "branch" :
+                op.startsWith("invoke-") ? "call" :
+                op.startsWith("iput") || op.startsWith("sput") || op.startsWith("aput") ? "write" :
+                op.startsWith("monitor-") ? "monitor" :
+                op.startsWith("new-") || op.startsWith("filled-new-array") ? "allocation" :
+                op.equals("throw") || op.startsWith("return") ? "exit" : null;
+            if (kind == null) continue;
+            var row = new LinkedHashMap<String,Object>();
+            row.put("pc",pc);
+            row.put("op",op);
+            row.put("kind",kind);
+            if (ins instanceof OffsetInstruction branch) {
+                int target = pc + branch.getCodeOffset();
+                if (op.equals("fill-array-data")) row.put("kind","dataWrite");
+                row.put("target",target);
+                if (ins.getOpcode().canContinue()) row.put("next",pc+ins.getCodeUnits());
+                if (op.endsWith("-switch")) {
+                    if (!(code.get(target) instanceof SwitchPayload payload)) return Map.of("complete",false);
+                    var cases = new TreeMap<Integer,Integer>();
+                    for (var item : payload.getSwitchElements()) {
+                        if ((budget -= 32)<0) return Map.of("complete",false);
+                        cases.put(item.getKey(),pc+item.getOffset());
+                    }
+                    row.put("cases",cases);
+                }
+            }
+            if (ins instanceof ReferenceInstruction ref) {
+                String name = fmt.getReference(ref.getReference());
+                if ((budget -= name.length())<0) return Map.of("complete",false);
+                row.put("reference",name);
+            }
+            if ((budget -= 128)<0) return Map.of("complete",false);
+            events.add(row);
+        }
+        return Map.of("complete",true,"events",events,"handlers",handlers);
+    }
+
     void scan(int dex) throws Exception {
         File file = new File("code" + dex + ".dex");
         DexBackedDexFile data;
@@ -244,13 +305,20 @@ class MethodView {
                     result.put("body", impl != null);
                     result.put("instructions", instructions);
                     result.put("codeUnits", units);
-                    var cd = new ClassDefinition(new BaksmaliOptions(), c);
+                    var options = new BaksmaliOptions();
+                    options.codeOffsets = true;
+                    if (impl != null) result.put("effects",effects(impl));
+                    var cd = new ClassDefinition(options, c);
                     var text = new StringWriter();
                     var writer = new BaksmaliWriter(text);
                     if (impl == null) MethodDefinition.writeEmptyMethodTo(writer, m, cd);
                     else new MethodDefinition(cd, m, impl).writeTo(writer);
                     writer.flush();
-                    putText("smali", text.toString());
+                    String smali = text.toString();
+                    if (smali.length() > 120000 && smali.length() <= 512000) {
+                        result.put("smali",smali);
+                        result.put("smaliTruncated",false);
+                    } else putText("smali",smali);
                     javaView(file, m);
                     return;
                 }

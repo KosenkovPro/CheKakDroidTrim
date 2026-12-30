@@ -325,6 +325,77 @@ pub(crate) fn run_helper(
     .map_err(err)
 }
 
+// Keep the raw engines intact. A DEX allocation without <init> has no
+// equivalent Java new expression. Preserve that boundary in the listing.
+fn reconstruct(view: &Value) -> Value {
+    let engines = &view["alternatives"];
+    if engines["descriptor"] != view["descriptor"] || !engines["descriptor"].is_string() {
+        return Value::Null;
+    }
+    for key in ["vineflower", "cfr", "vineflowerRetry"] {
+        let v = &engines[key];
+        if v["declarations"] != 1
+            || v["syntaxErrors"] != 0
+            || v["stubMarker"] != false
+            || v["truncated"] != false
+            || v["catchOrderRestored"] == true
+        {
+            continue;
+        }
+        let Some(source) = v["source"].as_str().filter(|s| !s.trim().is_empty()) else {
+            continue;
+        };
+        if v["status"] == "parsed" {
+            return json!({"engine":key,"format":"javaCandidate","source":source,"verified":false});
+        }
+        let Some([site]) = view["allocationThrows"].as_array().map(Vec::as_slice) else {
+            continue;
+        };
+        let Some([item]) = v["uninitializedAllocations"].as_array().map(Vec::as_slice) else {
+            continue;
+        };
+        if key != "vineflowerRetry"
+            || v["status"] != "pseudocode"
+            || view["allocationScanLimited"] != false
+            || site["throwValue"] != "null"
+            || site["type"] != format!("L{};", item["type"].as_str().unwrap_or(""))
+            || source
+                .matches("DroidTrimPseudo.allocateWithoutConstructor(")
+                .count()
+                != 1
+        {
+            continue;
+        }
+        let Some((start, end)) = source.split_once("DroidTrimPseudo.allocateWithoutConstructor(")
+        else {
+            continue;
+        };
+        let Some((_, tail)) = end.split_once(");") else {
+            continue;
+        };
+        let Some(rest) = tail.trim_start().strip_prefix("throw null;") else {
+            continue;
+        };
+        let Some((prior, line)) = start.rsplit_once('\n') else {
+            continue;
+        };
+        if !line.ends_with(" = ") {
+            continue;
+        }
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let body = format!(
+            "{prior}\n{indent}dex {{\n{indent}  @{:x} new-instance v{}, {}\n{indent}  @{:x} throw v{} // null\n{indent}}}{rest}",
+            site["allocationPc"].as_u64().unwrap_or_default(),
+            site["allocationRegister"],
+            site["type"].as_str().unwrap_or(""),
+            site["throwPc"].as_u64().unwrap_or_default(),
+            site["throwRegister"]
+        );
+        return json!({"engine":key,"format":"javaWithDex","source":body,"verified":false});
+    }
+    Value::Null
+}
+
 fn method_view(
     input: &Path,
     jar: &Path,
@@ -361,6 +432,9 @@ fn method_view(
     if out["mode"] == "dex_compare" {
         let review = trim_core::method_review::review(&out);
         out["review"] = review;
+        if out["quality"] == "stub" && out["effects"]["complete"] == true {
+            out["reconstruction"] = reconstruct(&out);
+        }
     }
     out["run"] = json!(pin);
     Ok(out)

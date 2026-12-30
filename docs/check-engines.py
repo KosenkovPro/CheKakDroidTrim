@@ -1,6 +1,7 @@
 """Exercise optional method engines against the Api36 com.android.egg quality corpus."""
 import json
 import os
+from pathlib import Path
 import subprocess
 
 SERIAL = "emulator-5584"
@@ -31,6 +32,10 @@ def main():
         row = selected[0]
         view = call("dex_compare", dex=row["dex"], descriptor=row["descriptor"],
                     run=methods["run"], engines=True, **base)
+        if os.environ.get("TRIM_AUDIT") == "1":
+            out = Path("target/effects-audit")
+            out.mkdir(exist_ok=True)
+            (out/(fragment.split("->")[1].split("(")[0].replace("<init>", "constructor")+".json")).write_text(json.dumps(view),encoding="utf-8")
         alt = view["alternatives"]
         assert view["smali"] and view["body"]
         assert alt.get("descriptor") == row["descriptor"], alt.get("conversionFailure") or alt.get("failure")

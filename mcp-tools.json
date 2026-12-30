@@ -2239,7 +2239,7 @@
   {
     "name": "profile_dependencies",
     "execution": { "taskSupport": "optional" },
-    "description": "Read base/split APK manifests and cross-package DEX type matches. Optional packages restrict inspection. Omitting packages reads all system APKs of the profile and may take several minutes.",
+    "description": "Read base/split APK manifests and cross-package DEX type matches. Alternatively supply serviceQueries as 'consumer.package action [optional]' lines and exclude as simulated disabled packages. Read-only shell resolution, not a binding guarantee. Optional packages restrict inspection. Omitting packages reads all system APKs of the profile and may take several minutes.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2249,6 +2249,8 @@
         "user": {
           "type": "integer"
         },
+        "serviceQueries": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } },
         "packages": {
           "type": "array",
           "items": {

@@ -1,8 +1,10 @@
 # CheKakDroidTrim
 
-Управление системными пакетами Android через ADB без root. Версия 2.0.1 для Windows и Linux (x64 и ARM64) и macOS (Intel и Apple Silicon). Разработчик — Косенков Иван.
+Управление системными пакетами Android через ADB без root. Версия 2.1.0 для Windows и Linux (x64 и ARM64) и macOS (Intel и Apple Silicon). Разработчик — Косенков Иван.
 
 [English](docs/EN.md) · [Скачать](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) · [82 инструмента MCP и CLI](docs/MCP.md) · [План развития](docs/ROADMAP-2.md)
+
+В 2.1.0 можно проверить, останется ли поставщик службы после отключения пакета, и посмотреть карту переходов, исключений и побочных эффектов DEX. [Примеры для интерфейса, MCP и CLI](docs/MCP.md).
 
 ![Список приложений на тестовых данных](docs/dark.png)
 

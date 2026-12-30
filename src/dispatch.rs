@@ -60,6 +60,10 @@ pub(super) enum Job {
     Sources {
         browse: decompile::Browse,
     },
+    ServiceCandidates {
+        user: u32,
+        actions: Vec<String>,
+    },
     ProfileLinks {
         user: u32,
         packages: Option<Vec<String>>,
@@ -392,6 +396,51 @@ pub(super) fn run(
             unreachable!()
         }
         Job::OemAudit => Ok(oem::audit(t, &d)),
+        Job::ServiceCandidates { user, actions } => {
+            if !d
+                .users
+                .iter()
+                .any(|u| u.id == Some(user) && u.issues.is_empty())
+                || actions.is_empty()
+                || actions.len() > 32
+                || actions.iter().any(|a| !valid(a))
+            {
+                return Err("Invalid service actions or incomplete profile".into());
+            }
+            let mut rows = std::collections::BTreeMap::new();
+            for action in actions {
+                if stopped() {
+                    return Err("cancelled".into());
+                }
+                let text = shell(
+                    t,
+                    s,
+                    &format!("cmd package query-services --components --user {user} -a {action}"),
+                )?;
+                let mut components = std::collections::BTreeSet::new();
+                if text.trim() != "No services found" {
+                    for line in text.lines().map(str::trim).filter(|v| !v.is_empty()) {
+                        let (pkg, class) =
+                            line.split_once('/').ok_or("Unexpected service result")?;
+                        if !valid(pkg)
+                            || class.is_empty()
+                            || !class
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"._$".contains(&b))
+                            || components.len() >= 512
+                        {
+                            return Err("Invalid or oversized service result".into());
+                        }
+                        components.insert(line.to_owned());
+                    }
+                    if components.is_empty() {
+                        return Err("Empty service response".into());
+                    }
+                }
+                rows.insert(action, components);
+            }
+            Ok(json!(rows))
+        }
         Job::ProfileLinks { user, packages } => {
             profile_links::read(t, &d, dir, user, packages, |i, n, p| {
                 event(

@@ -401,3 +401,45 @@ function profileEvidence(live) {
 }
 if (typeof module !== "undefined")
   module.exports.profileEvidence = profileEvidence;
+
+// An intent resolved for the shell can still be denied to the client.
+async function serviceForecast(profile, queries, exclude, lookup) {
+  const valid = value => typeof value==="string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/.test(value);
+  if (!Array.isArray(queries) || !queries.length || queries.length>32 ||
+      !Array.isArray(exclude) || exclude.length>64 || !exclude.every(valid))
+    throw Error("Expected 1–32 service queries and up to 64 package IDs");
+  const parsed = queries.map(line=>{
+    const [consumer,action,flag,...rest] = line.trim().split(/\s+/);
+    if (!valid(consumer) || !valid(action) || (flag && flag!=="optional") || rest.length)
+      throw Error("consumer.package action [optional]");
+    return {consumer,action,optional:!!flag};
+  });
+  const resolved = await lookup([...new Set(parsed.map(q=>q.action))]);
+  const removed = new Set(exclude);
+  const rows = parsed.map(q=>{
+    const components = resolved[q.action];
+    if (!Array.isArray(components)) throw Error("Incomplete service results");
+    const before = [...new Set(components.map(c=>c.split("/")[0]))].sort();
+    const after = before.filter(p=>!removed.has(p));
+    const status = removed.has(q.consumer) ? "inactive" : !before.length ? "unavailable" :
+      !after.length ? q.optional ? "optionalLoss" : "lost" :
+      after.length < before.length ? "alternative" : "unchanged";
+    return {...q,components,before,after,status};
+  });
+  function cyclic(row,field) {
+    const seen = new Set(), queue = [...row[field]];
+    for (const id of queue) {
+      if (id===row.consumer) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const other of rows) if(other.consumer===id) queue.push(...other[field]);
+    }
+    return false;
+  }
+  for(const row of rows) {
+    row.cycleBefore = cyclic(row,"before");
+    row.cycleAfter = row.status!=="inactive" && cyclic(row,"after");
+  }
+  return {mode:"service_impact",profile,readOnly:true,scope:"shellResolution",exclude:[...removed],rows};
+}
+if(typeof module!=="undefined") module.exports.serviceForecast = serviceForecast;
