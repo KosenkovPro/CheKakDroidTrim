@@ -67,3 +67,7 @@ External references ship with the application separately from catalog updates. O
 | `com.motorola.launcher3` | [GitHub](https://github.com/Genymobile/scrcpy/issues/6659) |
 | `com.oneplus.launcher` | [GitHub](https://github.com/reiryuki/OPlus-Launcher-34-Magisk-Module/blob/main/customize.sh) |
 | `com.bbk.launcher2` | [GitHub](https://github.com/sakumuc/vivo-theme-pack-for-funtouch-os/blob/main/BlueArchiveTheme.itz/com.bbk.launcher2) |
+
+Проверка 30.12.2026. Сверены названия и описания последствий на русском и английском у всех 44 карточек. В README Deskly и скрипте OnePlus идентификаторы найдены в тексте, у Vivo — в имени файла темы, у Motorola — в тексте пользовательского отчёта. Эти упоминания не повышают уровень доверия к карточке. Для каждого профиля проверяйте фактический домашний экран и возможность возврата.
+
+Сверенные версии файлов — [Deskly](https://github.com/Cobylinweiqi/Deskly/blob/abac47aa686613998bbe8e87d83b83afeabf37b9/README.md), [OnePlus](https://github.com/reiryuki/OPlus-Launcher-34-Magisk-Module/blob/d628243dd8ba46b1d9857012f04d6da6b5da9271/customize.sh), [Vivo](https://github.com/sakumuc/vivo-theme-pack-for-funtouch-os/blob/148142d613f2b728f24641112c74a64c6cbb4e8d/BlueArchiveTheme.itz/com.bbk.launcher2).
