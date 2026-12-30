@@ -82,3 +82,20 @@ test("incomplete versions are not new packages, replaced profiles have no compar
   assert.equal(compare().compatibility.affected, null);
   assert.equal(compare().versionChanges, null);
 });
+test("boot, slot and recovery need separate evidence",()=>{
+  const a=build("before",0), b=build("after",0), c=build("after",0);
+  const old={pkg:"Disabled"}, next={pkg:"Enabled"};
+  const report=()=>ui.otaComparison(a,b,0,old,next,[],"sdkImage");
+  assert.equal(report().transition.bootChanged,null);
+  a.meta.bootDigest="1".repeat(64);b.meta.bootDigest="2".repeat(64);
+  a.meta.bootSlot="_a";b.meta.bootSlot="_b";
+  assert.equal(report().transition.bootChanged,true);
+  assert.equal(report().transition.slotChanged,true);
+  assert.equal(report().transition.verified,false);
+  assert.equal(ui.recoveryEvidence(report(),b,c,old).status,"restored");
+  assert.equal(ui.recoveryEvidence(report(),b,c,next).status,"partial");
+  assert.equal(ui.recoveryEvidence(report(),b,c,{}).status,"partial");
+  c.meta.profileGenerations[0]=42;
+  assert.equal(ui.recoveryEvidence(report(),b,c,old).status,"unverified");
+  assert.throws(()=>ui.otaComparison(a,b,0,old,next,[],"invalid"));
+});

@@ -1,4 +1,6 @@
-# CheKakDroidTrim 2.1.0
+# CheKakDroidTrim 2.2.0
+
+In 2.2.0, the firmware comparison distinguishes build, boot and slot changes. Set transition to unknown, sdkImage or ota to record the operator's description. The comparison does not install firmware or prove how a build changed. With two snapshots, set recovery to a third snapshot ID or current to recheck changed states. Use ota_report in MCP and CLI. OEM detection now includes Polestar.
 
 In 2.1.0, use the service availability preview in the analysis center or profile_dependencies with serviceQueries and exclude. Enter one consumer package and intent action per query, optionally followed by optional. This simulates exclusion using ADB visibility without changing packages. The DEX comparison now maps branches, handlers and effects to Smali offsets. With engines enabled it can show a recovered listing alongside raw output. Inline DEX is not executable Java. [Examples](MCP.md)
 
@@ -141,7 +143,7 @@ A parsed result means javac parsed one declaration or initializer without syntax
 
 ## OEM catalog and evidence · 2.0 development
 
-Open **OEM catalog** in the tools center, call `oem_catalog` with `{}` over MCP or run `CheKakDroidTrim --call oem_catalog "{}"`. The local catalog lists 36 families, brand aliases, firmware properties, package prefix hints and eight identity keys in priority order. A prefix alone cannot establish a critical role.
+Open **OEM catalog** in the tools center, call `oem_catalog` with `{}` over MCP or run `CheKakDroidTrim --call oem_catalog "{}"`. The local catalog lists 37 families, brand aliases, firmware properties, package prefix hints and eight identity keys in priority order. A prefix alone cannot establish a critical role.
 
 After sync, compare `oem_profile` with `oem_audit`. Both expose signals, missing and unreadable keys, recognized families and a basis. A single recognized source gives `single`. Agreement gives `consistent`. For `conflict`, inspect every signal before relying on the first match in family. A fallback based on scanned firmware properties gives `firmwareProperty`. Otherwise the result is `unknown`. These rules identify likely brands. [Emulator simulations](OEM-MATRIX.md) do not certify retail firmware.
 

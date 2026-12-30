@@ -994,9 +994,17 @@ async function extra(name, a = {}) {
         snapshotRows(old),
         a.other ? snapshotRows(next) : user.rows,
         community,
+        a.transition,
       );
-      if (name === "ota_report")
+      if (name === "ota_report") {
+        if(a.recovery!==undefined) {
+          if(!a.other || !a.recovery || a.recovery===id || a.recovery===a.other) throw "Choose before, after and recovery snapshots";
+          const live = a.recovery==="current";
+          const last = live ? d : await saved(a.recovery);
+          result.recovery = {id:a.recovery,...recoveryEvidence(result,next,last,live?user.rows:snapshotRows(last))};
+        }
         return { ...result, id, other: a.other || null };
+      }
       const {
         versions,
         versionChanges,
@@ -1541,6 +1549,8 @@ function center(card) {
           input("id", T("Снимок или последний", "Snapshot or latest")),
           input("other", T("Второй или текущее", "Second or current")),
           b("changes", T("Изменения", "Changes")),
+          select("ztransition",[["unknown",T("Способ не указан","Method unknown")],["sdkImage",T("Замена образа SDK","SDK image replacement")],["ota","OTA"]],"unknown",T("Заявленный способ","Declared method")),
+          input("recovery",T("Снимок возврата или current","Recovery snapshot or current")),
           b("ota_report", T("Прошивка и OTA", "Firmware and OTA")),
           select(
             "zdevice",
@@ -1704,6 +1714,10 @@ async function centerAction(k) {
     query: field("search"),
     name: field("name"),
   };
+  if (name === "ota_report") {
+    a.transition=field("transition")||"unknown";
+    if(field("recovery").trim()) a.recovery=field("recovery").trim();
+  }
   if (name === "profile_dependencies" && action === "services") {
     a.serviceQueries = field("serviceQueries").split(";").map(v=>v.trim()).filter(Boolean);
     a.exclude = field("serviceExclude").split(",").map(v=>v.trim()).filter(Boolean);

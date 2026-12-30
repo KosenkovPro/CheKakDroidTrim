@@ -928,7 +928,7 @@
   },
   {
     "name": "ota_report",
-    "description": "Read-only firmware, package reactivation and compatibility evidence. Compare snapshot id (latest by default) to other (current scan by default) for the selected profile. versionChanges groups version code differences by direction and package presence. Does not infer OTA causality.",
+    "description": "Read-only firmware, package reactivation and compatibility evidence. Compare snapshot id (latest by default) to other (current scan by default) for the selected profile. versionChanges groups version code differences by direction and package presence. Optional transition labels the reported method only. With other set, recovery accepts a third snapshot ID or current. Reports boot and slot changes, profile identity and restored states. Does not infer OTA causality.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -941,6 +941,8 @@
         "id": {
           "type": "string"
         },
+        "transition": {"type":"string","enum":["unknown","sdkImage","ota"]},
+        "recovery": {"type":"string"},
         "other": {
           "type": "string"
         }

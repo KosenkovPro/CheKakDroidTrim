@@ -22,7 +22,8 @@ function guard() {
 }
 
 async function main(matrix) {
-  guard();
+  if (matrix?.session && matrix.emulatorGuard) matrix.emulatorGuard();
+  else guard();
   const proc = spawn(
     exe,
     [

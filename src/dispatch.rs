@@ -845,6 +845,8 @@ mod tests {
                     self.writes.push(cmd);
                     "Success"
                 }
+                "cat /proc/sys/kernel/random/boot_id" => "12345678-1234-1234-1234-123456789abc",
+                "getprop ro.boot.slot_suffix" => "_a",
                 _ => panic!("Unexpected shell command: {cmd}"),
             };
             Ok(response.into())

@@ -29,7 +29,7 @@ if (run("adb", "devices").splitlines()[1:] != [serial + "\tdevice"] or
     raise SystemExit("Expected only the disposable AVD")
 
 catalog = call("oem_catalog")
-assert len({r["family"] for r in catalog["families"]}) == catalog["count"] == 36
+assert len({r["family"] for r in catalog["families"]}) == catalog["count"] == 37
 keys = catalog["identityKeys"]
 assert len(set(keys)) == 8
 values = {k: prop(k).split("/")[0].strip() for k in keys}

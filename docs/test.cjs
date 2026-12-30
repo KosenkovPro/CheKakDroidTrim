@@ -1449,7 +1449,11 @@ const { chromium } = require("playwright-core"),
       for (const en of [true,false]) {
         pref.en = en;
         for (const mode of ["ota_report","changes"]) {
-          const html = otaPanel({...changesByCode,mode});
+          const html = otaPanel({...changesByCode,mode,
+            transition:{declared:"sdkImage",bootChanged:true,slotChanged:null},
+            recovery:{status:"restored",id:"<bad>",restored:[{package:"<bad>",before:"Disabled",after:"Enabled",current:"Disabled"}]}});
+          if(mode==="ota_report" && (!html.includes(en?"SDK image replacement":"Замена образа SDK") ||
+             !html.includes(en?"States restored":"Состояния восстановлены"))) throw Error("missing firmware evidence");
           if (html.includes("<bad>") || !html.includes(en?"Higher version code":"Код версии выше") ||
               !html.includes(en?"Lower version code":"Код версии ниже"))
             throw Error("invalid version comparison output");

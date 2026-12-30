@@ -123,7 +123,28 @@ fn inventory_meta(t: &mut impl Transport, d: &Scan, dir: &Path) -> Value {
         }
     }
     let generations = identity::generations(t, &d.serial).ok();
-    json!({"versions":versions,"ratings":ratings,"firmware":firmware::read(t,d),"profileGenerations":generations})
+    // Keep only an equality marker. An unreadable boot UUID is not a reboot.
+    let boot = shell(t, &d.serial, "cat /proc/sys/kernel/random/boot_id")
+        .ok()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| {
+            s.len() == 36
+                && s.bytes().enumerate().all(|(i, b)| {
+                    if matches!(i, 8 | 13 | 18 | 23) {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_hexdigit()
+                    }
+                })
+                && s.bytes().any(|b| b != b'0' && b != b'-')
+        })
+        .map(|s| hash(s.as_bytes()));
+    let slot = shell(t, &d.serial, "getprop ro.boot.slot_suffix")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| matches!(s.as_str(), "_a" | "_b"));
+    json!({"versions":versions,"ratings":ratings,"firmware":firmware::read(t,d),"profileGenerations":generations,
+        "bootDigest":boot,"bootSlot":slot})
 }
 fn backup(dir: &Path, d: &Scan, meta: Value) -> R<String> {
     let p = dir.join("backups").join(hash(d.serial.as_bytes()));

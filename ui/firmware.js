@@ -121,7 +121,36 @@ function classifyVersions(versions, before, after) {
   return groups;
 }
 
-function otaComparison(old, next, profile, before, after, records) {
+function bootEvidence(a,b) {
+  function changed(key,pattern) {
+    const x=a.meta?.[key], y=b.meta?.[key];
+    return typeof x==="string" && typeof y==="string" && pattern.test(x) && pattern.test(y) ? x!==y : null;
+  }
+  return {bootChanged:changed("bootDigest",/^[0-9a-f]{64}$/),
+    slotChanged:changed("bootSlot",/^_[ab]$/)};
+}
+
+function recoveryEvidence(report, next, last, states) {
+  const profile = report.profile;
+  const unknown = reason=>({status:"unverified",reason,restored:null,outstanding:null});
+  if (report.profileIdentity!=="matched" || !sameProfile(next,last,profile)) return unknown("profile");
+  if (report.notices.includes("order") || (last.utc_ms!=null && next.utc_ms>last.utc_ms)) return unknown("order");
+  const current = buildInfo(last);
+  if (report.notices.includes("identity") || !current.fingerprint || current.fingerprint!==report.target.fingerprint)
+    return unknown("identity");
+  const restored=[],outstanding=[];
+  for(const entry of report.changes) {
+    const pkg=entry.package;
+    const state=Object.hasOwn(states,pkg) ? states[pkg] : null;
+    const verified=["Enabled","Disabled","Uninstalled"].includes(entry.before) && entry.before===state;
+    (verified?restored:outstanding).push({...entry,current:state});
+  }
+  return {status:outstanding.length?"partial":restored.length?"restored":"unchanged",restored,outstanding,
+    ...bootEvidence(next,last)};
+}
+
+function otaComparison(old, next, profile, before, after, records, transition="unknown") {
+  if(!["unknown","sdkImage","ota"].includes(transition)) throw "Unknown firmware transition";
   const source = buildInfo(old),
     target = buildInfo(next);
   const fields = (build) => ({
@@ -189,6 +218,7 @@ function otaComparison(old, next, profile, before, after, records) {
   ].map((x) => x.package));
   return {
     mode: "ota_report",
+    transition:{declared:transition,verified:false,...bootEvidence(old,next)},
     profile,
     profileIdentity,
     sourceGeneration,
@@ -366,6 +396,17 @@ function otaPanel(data) {
     " · " +
     data.profile +
     "</h3>" +
+    (data.transition ? "<p>"+T("Указанный способ","Declared method")+" · "+
+      ({sdkImage:T("Замена образа SDK","SDK image replacement"),ota:"OTA",unknown:T("Не указан","Unknown")})[data.transition.declared]+
+      " · "+T("не подтверждён снимками","not verified by snapshots")+"</p>"+
+      [["bootChanged",T("Загрузка","Boot")],["slotChanged",T("Слот","Slot")]].map(([key,title])=>
+        "<p>"+title+" · "+(data.transition[key]==null?T("Нет данных","Unknown"):data.transition[key]?T("Смена","Changed"):T("Без изменений","Unchanged"))+"</p>").join(""):"")+
+    (data.recovery ? "<h4>"+T("Проверка возврата состояний","State recovery check")+"</h4><p>"+
+      ({unverified:T("Не подтверждено","Unverified"),partial:T("Есть расхождения","Outstanding differences"),
+        restored:T("Состояния восстановлены","States restored"),unchanged:T("Изменений не было","No changes")})[data.recovery.status]+
+      " · "+esc(data.recovery.reason||data.recovery.id)+"</p>"+
+      [data.recovery.restored,data.recovery.outstanding].map(rows=>(rows||[]).map(r=>"<p>"+esc(r.package)+" · "+
+        [r.before,r.after,r.current].map(s=>esc(s??"—")).join(" → ")+"</p>").join("")).join(""):"")+
     (data.firmwareChanged === null
       ? ""
       : "<p>" +

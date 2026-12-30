@@ -1607,7 +1607,7 @@ async function main() {
   const oemOnly = process.argv.includes("--oem-only");
   if (oemOnly || !process.argv.some((x) => x.endsWith("-only"))) {
     const catalog = await tool("oem_catalog");
-    assert.equal(catalog.count, 36);
+    assert.equal(catalog.count, 37);
     assert.equal(catalog.identityKeys.length, 8);
     if (oemOnly) {
       const audit = await tool("oem_audit");

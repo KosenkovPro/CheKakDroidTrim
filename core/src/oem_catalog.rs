@@ -112,6 +112,7 @@ const FAMILIES: &[Family] = &[
         ["com.zte.", "cn.nubia."]
     ),
     family!("Sharp", ["sharp"], [], ["jp.co.sharp.", "com.sharp."]),
+    family!("Polestar", ["polestar"], [], ["com.polestar."]),
     family!("Google", ["google"], [], ["com.google."]),
     family!(
         "HMD",
