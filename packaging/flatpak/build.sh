@@ -23,5 +23,11 @@ if [[ -n ${SOURCE_DATE_EPOCH:-} ]] && grep -q -- '--timestamp' <<<"$(flatpak bui
     stamp=("--timestamp=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)")
 fi
 flatpak build-export "${stamp[@]}" "$work/repo" "$work/app" stable
-flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo "$work/repo" "$bundle" "$id" stable
+# OSTree commit time and static delta creation time are independent.
+clock=()
+if [[ -n ${SOURCE_DATE_EPOCH:-} ]]; then
+    export TZ=UTC FAKETIME_DONT_FAKE_MONOTONIC=1
+    clock=(faketime -f "$(date -u -d "@$SOURCE_DATE_EPOCH" '+%Y-%m-%d %H:%M:%S')")
+fi
+"${clock[@]}" flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo "$work/repo" "$bundle" "$id" stable
 test -s "$bundle"
