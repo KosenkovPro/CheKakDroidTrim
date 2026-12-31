@@ -5,14 +5,14 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
     throw 'Only run on the disposable Windows runner for this repository'
 }
 $versions = [ordered]@{
-    '2.2.0' = '177cb748d4b4c785574caf8ae3716a749bab4f46'
     '2.3.0' = '992d9aca31ad8f681c4f1b33fb460b3b8f4e17a4'
+    '2.4.0' = '2dd710665d0c86aabad71bd391ce33917b8088d2'
 }
-$sequence = '2.2.0','2.3.0','2.2.0'
+$sequence = '2.3.0','2.4.0','2.3.0'
 if ($env:TRIM_CANDIDATE) {
-    $versions.Remove('2.2.0')
-    $versions['2.4.0'] = $env:GITHUB_SHA
-    $sequence = '2.3.0','2.4.0','2.3.0'
+    $versions.Remove('2.3.0')
+    $versions['2.5.0'] = $env:GITHUB_SHA
+    $sequence = '2.4.0','2.5.0','2.4.0'
 }
 $repo = $env:GITHUB_REPOSITORY
 $dest = Join-Path $env:RUNNER_TEMP 'trim-msi-transition'
@@ -27,7 +27,7 @@ foreach ($version in $versions.Keys) {
     foreach ($suffix in $suffixes) {
         $name = "CheKakDroidTrim_${version}_${Architecture}$suffix"
         $path = Join-Path $dest $name
-        if ($version -eq '2.4.0') {
+        if ($version -eq '2.5.0') {
             Copy-Item -LiteralPath (Join-Path $env:TRIM_CANDIDATE $name) -Destination $path
             continue
         }

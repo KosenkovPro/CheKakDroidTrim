@@ -11,7 +11,7 @@ main({names:["dex_compare","dex_methods"],async session({rpc}){
       descriptor:cli.descriptor,run:cli.run,engines:true}});
     assert(!r.isError,r.content[0].text.slice(0,200));
     const v=JSON.parse(r.content[0].text);
-    for(const key of ["descriptor","dex","effects","jadxRetry","smali","allocationThrows","controlFlow","run"])
+    for(const key of ["descriptor","dex","parameterBindings","parameterBase","effects","jadxRetry","smali","allocationThrows","controlFlow","run"])
       assert.deepEqual(v[key],cli[key],key);
     assert(v.reconstruction?.source && !v.reconstruction.verified);
     assert.equal(v.reconstruction.format,cli.reconstruction.format);

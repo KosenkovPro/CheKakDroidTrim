@@ -1859,6 +1859,20 @@ function analysisPanel(data, raw) {
             "DEX / Java syntax tree. Counts refer to different representations. Inspect differences at DEX offsets.")+"</p><ul>"+
             rows.map(([label,key,n])=>"<li>"+label+" · "+n+" / "+esc(String(marks[key]||0))+"</li>").join("")+"</ul>";
         }
+        if (data.effects.events.some(e=>e.expression)) {
+          const bindings = (data.parameterBindings || []).map(p=>"v"+p.register+" = "+p.name+" · "+p.type);
+          const listing = data.effects.events.map(e=>{
+            const branch = e.cases ? Object.entries(e.cases).map(([k,v])=>k+" → "+pc(v)).join(", ") :
+              e.kind==="branch" && e.target!=null ? "→ "+pc(e.target) : "";
+            return [pc(e.pc),e.expression || e.op,branch,
+              e.next!=null && e.kind==="branch" ? (e.cases?"default ":"else ")+pc(e.next) : "",
+              e.resultPc!=null ? "["+pc(e.resultPc)+" "+e.resultOp+"]" : ""].filter(Boolean).join(" ");
+          }).join("\n");
+          html += "<details><summary>"+T("Псевдокод по регистрам DEX","DEX register pseudocode")+
+            "</summary><p>"+T("Только события. v — физические регистры, включая слова широких аргументов. Для ссылок 0 означает null.",
+            "Events only. v denotes physical registers including wide argument words. For references 0 means null.")+
+            "</p>"+reportText("DEX",[...bindings,listing].join("\n"))+"</details>";
+        }
         const text = data.effects.handlers.map(h=>pc(h.start)+" … "+pc(h.end)+" (exclusive) "+h.type+" → "+pc(h.target))
           .concat(data.effects.events.map(e=>[pc(e.pc),e.op,e.reference,e.target!=null?"→ "+pc(e.target):"",
             e.next!=null?" / "+pc(e.next):"",e.cases?JSON.stringify(e.cases):""].filter(Boolean).join(" "))).join("\n");

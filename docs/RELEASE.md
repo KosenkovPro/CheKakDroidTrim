@@ -1,16 +1,15 @@
-# CheKakDroidTrim 2.4.0
+# CheKakDroidTrim 2.5.0
 
-[Изменения с 2.3.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.3.0...v2.4.0) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.4.0.md)
+[Изменения с 2.4.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.4.0...v2.5.0) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.5.0.md)
 
-- При заглушке JADX в режиме auto приложение повторяет разбор того же метода в FALLBACK. Исходная диагностика сохраняется. Псевдокод следует сверять со Smali.
-- Каталог OEM дополнен профилями Volvo, Renault, Ford, Amazon, XREAL и PICO. Совпадение имени производителя служит подсказкой. Привилегии пакетов определяются отдельно.
-- Изменения доступны в UI, MCP и CLI через dex_compare, oem_catalog и oem_audit.
-- Стабилизированы идентификаторы и даты MSI, изменена упаковка образов macOS.
+- В сравнении методов появился псевдокод по регистрам DEX. Видны привязки this и параметров, условия, аргументы вызовов, записи полей и массивов, а также регистры результатов. Данные берутся из байткода и доступны при ошибках декомпиляторов. Для проверки полного потока инструкций используйте Smali.
+- CLI и MCP возвращают те же данные через dex_compare. Дополнительные движки для этой функции не требуются.
+- Расширены испытания изоляции профилей и восстановления пакетов после перезагрузки на эмуляторах Polestar API 28 и 29.
 
 Испытания Android только на эмуляторах. Проверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
 
 ## English
 
-JADX auto retries stub methods in FALLBACK mode alongside the original diagnostics. Treat this as pseudocode and compare it with Smali. Six new OEM profiles are available through the UI, MCP and CLI. Updated MSI and macOS packaging for reproducibility.
+DEX comparison now maps parameters to physical registers, shows branch conditions and call operands, and links results to move-result instructions. The UI, MCP and CLI expose the same event data. This is a partial listing for comparison with Smali. Polestar emulator checks now cover profile isolation across a reboot.
 
 Android tests used emulators only. Verify SHA256SUMS.txt and GitHub attestations. No Windows publisher signature, Apple Developer ID signature or notarization. MSIX is for testing.

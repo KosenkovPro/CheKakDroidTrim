@@ -84,7 +84,17 @@ async function run() {
     sh("pm", on ? "enable" : "disable-user", ...options, pkg);
     state(on ? "-e" : "-d");
   };
-  state("-e");
+  // Check isolation of the driver profile across mutations and a cold boot.
+  assert.equal(user, 10);
+  const ownerState = () => {
+    const list = flag => sh("pm","list","packages","-s",flag,"--user","0",pkg);
+    if (list("-e") === "package:"+pkg) return "Enabled";
+    if (list("-d") === "package:"+pkg) return "Disabled";
+    throw Error("HTML viewer missing from the owner profile");
+  };
+  const initialOwner = ownerState();
+  const initiallyDisabled = sh("pm","list","packages","-s","-d",...options,pkg)==="package:"+pkg;
+  state(initiallyDisabled ? "-d" : "-e");
   const apk = "target/service-fixtures/client.apk";
   if (!sh("pm", "list", "packages", "-u", ...options, "lab.trim.client"))
     assert.match(adb("install", ...options, apk), /Success/);
@@ -130,17 +140,24 @@ async function run() {
   );
   assert.equal(audit.family, "Polestar");
   assert(audit.profiles.some((p) => p.user === user && p.complete));
-  function save() {
+  function save(expected) {
+    assert.equal(ownerState(), initialOwner);
     const file = cli("snapshot", { action: "save" });
     const snap = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
-    assert(Number.isInteger(snap.meta.profileGenerations[user]));
+    for (const [id, value] of [[0, initialOwner],[user,expected]]) {
+      const row = snap.users.find(p=>p.id===id).packages.find(p=>p.name===pkg);
+      assert.equal(row.state,value);
+      assert(Number.isInteger(snap.meta.profileGenerations[id]));
+    }
+    console.log("PASS snapshot", api, initialOwner, expected);
     assert.equal(String(snap.meta.versions[user][pkg]), api);
     assert.match(snap.meta.bootDigest, /^[a-f0-9]{64}$/);
     return path.basename(file);
   }
   try {
+    if (initiallyDisabled) set(true);
     set(false);
-    const id = save();
+    const id = save("Disabled");
     check();
     await pause(12000);
     check();
@@ -165,9 +182,9 @@ async function run() {
       state("-e");
       console.log("Enabled on reboot");
     }
-    const other = save();
+    const other = save("Enabled");
     set(false);
-    const recovery = save();
+    const recovery = save("Disabled");
     const args = { id, other, recovery, user, transition: "unknown" };
     const report = cli("ota_report", args);
     assert.equal(report.transition.bootChanged, true);
@@ -190,17 +207,21 @@ async function run() {
           assert(!reply.isError, reply.content[0].text.slice(0, 200));
           const result = JSON.parse(reply.content[0].text);
           if (expected) assert.deepEqual(result, expected);
-          else assert.equal(result.family, audit.family);
+          else {
+            assert.equal(result.family, audit.family);
+            assert.deepEqual(result.profiles.map(p=>[p.user,p.complete]),audit.profiles.map(p=>[p.user,p.complete]));
+          }
         }
       },
     });
     console.log("PASS MCP CLI", report.transition, report.recovery.status);
   } finally {
-    set(true);
+    set(!initiallyDisabled);
     // Let PackageManager persist the final package state before a cold stop.
     await pause(12000);
     check();
-    state("-e");
+    state(initiallyDisabled ? "-d" : "-e");
+    assert.equal(ownerState(),initialOwner);
   }
 }
 run().catch((e) => {

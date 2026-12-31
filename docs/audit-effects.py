@@ -35,10 +35,28 @@ def audit(v):
     rows=v["effects"]["events"]
     assert [r["pc"] for r in rows]==list(selected)
     addresses=list(instructions)
+    def register(token):
+        return int(token[1:]) + (v["parameterBase"] if token.startswith("p") else 0)
+    bindings = v["parameterBindings"]
+    assert v["parameterBase"] + sum(2 if p["type"] in ("D","J") else 1 for p in bindings) == v["registers"]
+    if " static " not in v["smali"].splitlines()[0]:
+        assert bindings[0]["name"]=="this"
     for r in rows:
         pc=r["pc"]
         line=selected[pc]
         assert line.split()[0]==r["op"],line
+        operands=line.split(";",1)[0].split(":",1)[0].split(" L",1)[0]
+        words=[register(x) for x in re.findall(r"\b[vp]\d+\b",operands)]
+        if " .. " in operands:
+            words=list(range(words[0],words[1]+1))
+        assert words==r["registerWords"],(r,line)
+        assert r["expression"]
+        if "resultPc" in r:
+            assert addresses[addresses.index(pc)+1]==r["resultPc"]
+            op,dst=instructions[r["resultPc"]].split()
+            assert r["resultOp"]==op and op.startswith("move-result")
+            assert register(dst)==r["resultRegister"]
+            assert r["expression"].startswith(f"v{register(dst)} = ")
         if "reference" in r:
             assert r["reference"] in line,(r,line)
         if "target" in r:

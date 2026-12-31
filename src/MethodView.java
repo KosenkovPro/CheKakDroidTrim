@@ -182,6 +182,53 @@ class MethodView {
         return sites;
     }
 
+    // Register words are in encoded order, including both halves of wide arguments.
+    static List<Integer> operands(Instruction ins) {
+        if (ins instanceof RegisterRangeInstruction r) {
+            var words = new ArrayList<Integer>();
+            for (int i=0; i<r.getRegisterCount(); i++) words.add(r.getStartRegister()+i);
+            return words;
+        }
+        if (ins instanceof FiveRegisterInstruction r)
+            return List.of(r.getRegisterC(),r.getRegisterD(),r.getRegisterE(),
+                r.getRegisterF(),r.getRegisterG()).subList(0,r.getRegisterCount());
+        if (ins instanceof ThreeRegisterInstruction r)
+            return List.of(r.getRegisterA(),r.getRegisterB(),r.getRegisterC());
+        if (ins instanceof TwoRegisterInstruction r)
+            return List.of(r.getRegisterA(),r.getRegisterB());
+        if (ins instanceof OneRegisterInstruction r) return List.of(r.getRegisterA());
+        return List.of();
+    }
+
+    static String expression(String op, List<Integer> words, String ref, Integer result) {
+        var regs = words.stream().map(i -> "v"+i).toList();
+        String a = regs.isEmpty() ? "" : regs.get(0);
+        String b = regs.size()<2 ? "" : regs.get(1);
+        if (op.startsWith("if-")) {
+            String cmp = switch(op.substring(3,5)) {
+                case "eq" -> "==";
+                case "ne" -> "!=";
+                case "gt" -> ">";
+                case "ge" -> ">=";
+                case "lt" -> "<";
+                case "le" -> "<=";
+                default -> throw new IllegalArgumentException(op);
+            };
+            // Equality with the zero word also tests null for object registers.
+            return "if ("+a+" "+cmp+" "+(b.isEmpty() ? "0" : b)+")";
+        }
+        if (op.startsWith("invoke-") || op.startsWith("filled-new-array"))
+            return (result==null ? "" : "v"+result+" = ")+ref+"("+String.join(", ",regs)+")";
+        if (op.startsWith("iput")) return b+"."+ref+" = "+a;
+        if (op.startsWith("sput")) return ref+" = "+a;
+        if (op.startsWith("aput")) return b+"["+regs.get(2)+"] = "+a;
+        if (op.equals("new-instance")) return a+" = allocate("+ref+")";
+        if (op.equals("new-array")) return a+" = allocateArray("+ref+", "+b+")";
+        if (op.endsWith("-switch")) return "switch ("+a+")";
+        if (op.startsWith("return")) return a.isEmpty() ? "return" : "return "+a;
+        return (op+" "+a).trim();
+    }
+
     // Code unit addresses are relative to the original DEX, never JVM offsets.
     static Map<String,Object> effects(MethodImplementation impl) {
         var code = new LinkedHashMap<Integer,Instruction>();
@@ -237,7 +284,21 @@ class MethodView {
                 if ((budget -= name.length())<0) return Map.of("complete",false);
                 row.put("reference",name);
             }
-            if ((budget -= 128)<0) return Map.of("complete",false);
+            var words = operands(ins);
+            Integer resultReg = null;
+            int after = pc+ins.getCodeUnits();
+            if ((kind.equals("call") || op.startsWith("filled-new-array"))
+                    && code.get(after) instanceof OneRegisterInstruction move
+                    && move.getOpcode().name.startsWith("move-result")) {
+                resultReg = move.getRegisterA();
+                row.put("resultPc",after);
+                row.put("resultRegister",resultReg);
+                row.put("resultOp",move.getOpcode().name);
+            }
+            String text = expression(op,words,Objects.toString(row.get("reference"),op),resultReg);
+            if ((budget -= 240+words.size()*8+text.length())<0) return Map.of("complete",false);
+            row.put("registerWords",words);
+            row.put("expression",text);
             events.add(row);
         }
         return Map.of("complete",true,"events",events,"handlers",handlers);
@@ -307,7 +368,24 @@ class MethodView {
                     result.put("codeUnits", units);
                     var options = new BaksmaliOptions();
                     options.codeOffsets = true;
-                    if (impl != null) result.put("effects",effects(impl));
+                    if (impl != null) {
+                        result.put("effects",effects(impl));
+                        int parameter = impl.getRegisterCount();
+                        var types = m.getParameterTypes();
+                        for (var type : types) parameter -= Set.of("J","D").contains(type.toString()) ? 2 : 1;
+                        boolean instance = (m.getAccessFlags() & 8)==0;
+                        if (instance) parameter--;
+                        if (parameter < 0) throw new IOException("Invalid DEX parameter frame");
+                        result.put("parameterBase",parameter);
+                        var bindings = new ArrayList<Object>();
+                        if (instance) bindings.add(Map.of("register",parameter++,"type",m.getDefiningClass(),"name","this"));
+                        for (int i=0;i<types.size();i++) {
+                            var type = types.get(i).toString();
+                            bindings.add(Map.of("register",parameter,"type",type,"name","arg"+i));
+                            parameter += Set.of("J","D").contains(type) ? 2 : 1;
+                        }
+                        result.put("parameterBindings",bindings);
+                    }
                     var cd = new ClassDefinition(options, c);
                     var text = new StringWriter();
                     var writer = new BaksmaliWriter(text);
