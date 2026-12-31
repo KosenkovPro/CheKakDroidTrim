@@ -1,5 +1,18 @@
 # Локальный MCP
 
+## Виды и фильтры в 2.7.0
+
+В полной сессии MCP вызовите navigate с аргументом page. В CLI используйте тот же объект JSON, например в PowerShell.
+
+    .\CheKakDroidTrim.exe --call navigate '{"page":"recommendations"}'
+    .\CheKakDroidTrim.exe --call packages '{"risk":"@review","limit":25}'
+    .\CheKakDroidTrim.exe --call settings '{"key":"autoLanguage","value":true}'
+
+- apps_simple, apps_advanced и apps_expert сохраняют вид интерфейса. status возвращает settings.interfaceMode и отдельное поле policy. Для изменения прав используется policy с подтверждением.
+- all_apps, recommendations, disabled и removed сбрасывают текст поиска, категорию, состояние и оценку, сохраняют избранное и выбор пакетов. В ответе есть total и counts. В той же сессии MCP вызовите packages для чтения списка. Отдельные запуски CLI не сохраняют фильтры. Передайте packages поле risk со значением @review или state со значением Disabled либо Uninstalled.
+- details возвращает assessment с ролью, зависимостями и признаками риска. Для действий укажите профиль, пакет и целевое состояние Disabled, Uninstalled или Enabled в preview и apply. Просмотрите план до подтверждения. Для возврата из архива используйте archive_versions, verify_apk и install_apk.
+- settings с ключом en и логическим значением true или false фиксирует английский или русский. autoLanguage со значением true возвращает автоматический выбор. В status видны settings.language и фактический settings.en.
+
 ## Источники операндов DEX в 2.6.0
 
 В UI откройте «Псевдокод по регистрам DEX». CLI и MCP возвращают те же связи через dex_compare. В effects.events[].inputs указываются register, writePc и origin. Адрес writePc соответствует последней записи в слово регистра. При копировании origin.pc может указывать на более раннюю инструкцию. Для move-result поле origin.producerPc указывает на вызов или создание массива. Для числовой константы origin.bits содержит беззнаковую шестнадцатеричную запись битов без префикса, включая все значащие биты long и double.

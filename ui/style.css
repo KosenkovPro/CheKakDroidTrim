@@ -925,3 +925,54 @@ main {
     outline-offset: -3px;
   }
 }
+
+.modeChoice, .guide, .quick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.modeChoice { color: var(--muted); }
+.guide {
+  background: var(--tint);
+  border: 1px solid var(--line);
+  padding: 12px 16px;
+  border-radius: 14px;
+  justify-content: space-between;
+}
+.guide strong { font-size: 18px; }
+.guide p { margin: 4px 0 0; color: var(--muted); }
+.quick { margin: 12px 0; }
+.quick button {
+  flex: 1 1 auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  justify-content: center;
+  padding: 9px;
+}
+.quick b { color: var(--blue); }
+.quick button:is([aria-pressed=true],:hover) {
+  background: var(--tint);
+  border-color: var(--blue);
+}
+.reviewNote { margin-bottom: 10px; }
+.appCard { overflow-wrap: anywhere; line-height: 1.5; }
+.appCard h2 { margin: 6px 0; }
+.appCard small { color: var(--blue); }
+.appCard button { margin: 3px 0; }
+body[data-layout=simple] .list > .row small,
+body[data-layout=simple] .tools [data-do=uad],
+body[data-layout=simple] footer :is([data-do=txt],[data-do=export]) { display: none; }
+body[data-layout=simple] footer [data-do=batchDisabled] { margin-left: auto; }
+body[data-layout=simple] #scroll { min-height: 150px; }
+body[data-layout=simple] #query { min-width: min(260px,100%); }
+@media (max-width: 760px) {
+  .quick button { flex-basis: 45%; white-space: normal; }
+  .guide { padding: 10px; }
+}
+
+body[data-layout=simple] nav { padding: 8px 14px; gap: 4px; }
+body[data-layout=simple] nav button { padding-inline: 8px; }
+body[data-layout=simple] .list > .tools { margin: 0 0 4px; }
+body[data-layout=simple] .list > .row { margin-bottom: 4px; }
+body[data-layout=simple] aside .row button { flex: 1 1 auto; padding-inline: 6px; justify-content: center; }

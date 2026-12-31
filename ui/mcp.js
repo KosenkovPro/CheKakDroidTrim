@@ -55,6 +55,9 @@ const overview = () => ({
     light: !!pref.light,
     manual: !!pref.manual,
     ...opts(),
+    interfaceMode: layout(),
+    autoLanguage: !!pref.autoLanguage,
+    language: pref.autoLanguage ? "auto" : pref.en ? "en" : "ru",
   },
   selected: [...selected],
   focus,
@@ -172,6 +175,7 @@ async function mcpTool(name, a) {
       return {
         cursor: listCursor(),
         details: rows.find((x) => x.p === focus),
+        assessment: focus ? assess(rows.find((x) => x.p === focus)) : undefined,
         note: localStorage["note:" + focus],
         flags:
           a.inspect && focus && user.id !== null && !stale
@@ -224,7 +228,7 @@ async function mcpTool(name, a) {
       }));
     }
     case "settings": {
-      const global = ["en", "light", "manual"].includes(a.key);
+      const global = ["autoLanguage", "en", "light", "manual"].includes(a.key);
       if (!global && (!serial || !d || !user || stale)) throw "Sync first";
       if (a.key === "expert") {
         if (!a.value && access() !== "expert") return { serial, mode: access() };
@@ -234,18 +238,34 @@ async function mcpTool(name, a) {
         );
       }
       if (
-        !["en", "light"].includes(a.key) &&
+        !["autoLanguage", "en", "light"].includes(a.key) &&
         !(await confirmPlan(
           settingConfirmation(a.key, a.value),
         ))
       )
         throw "cancelled";
-      if (global) pref[a.key] = a.value;
+      if (a.key === "autoLanguage" || a.key === "en")
+        appearance("language", a.key === "autoLanguage" && a.value ? "auto" :
+          (a.key === "en" ? a.value : pref.en) ? "en" : "ru");
+      else if (global) pref[a.key] = a.value;
       else opts()[a.key] = a.value;
       save();
       break;
     }
     case "navigate": {
+      if (quickPages.includes(a.page)) {
+        if (stale) throw "Sync first";
+        quickFilter(a.page);
+        render();
+        const quickCountsCache = quickCounts();
+        return { ...overview(), total: filtered.length,
+          counts: Object.fromEntries(quickPages.map((key,i) => [key, quickCountsCache[i]])) };
+      }
+      if (layouts.some(mode => a.page === "apps_" + mode)) {
+        appearance("interfaceMode", a.page.slice(5));
+        tab = 0;
+        break;
+      }
       let i = [
         "apps",
         "snapshots",

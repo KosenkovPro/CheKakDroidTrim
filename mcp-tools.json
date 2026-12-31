@@ -255,7 +255,7 @@
   },
   {
     "name": "settings",
-    "description": "Change one setting. Optional serial and user bind the request to the current device and profile. Changing expert mode requires an explicit serial. Setting expert=false outside expert mode leaves access unchanged. Sensitive changes require desktop confirmation.",
+    "description": "Change one setting. en selects English (true) or Russian (false). autoLanguage=true follows the system locale with English fallback. Optional serial and user bind the request to the current device and profile. Changing expert mode requires an explicit serial. Setting expert=false outside expert mode leaves access unchanged. Sensitive changes require desktop confirmation.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -266,6 +266,7 @@
           "enum": [
             "en",
             "light",
+            "autoLanguage",
             "manual",
             "all",
             "disable",
@@ -290,7 +291,7 @@
   },
   {
     "name": "navigate",
-    "description": "Show a section or open a fixed external link",
+    "description": "Show a section or open a fixed external link. apps_simple, apps_advanced and apps_expert persist the display mode without changing permissions. all_apps, recommendations, disabled and removed return filtered totals and counts.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -306,6 +307,13 @@
             "store",
             "telegram",
             "mail",
+            "apps_simple",
+            "apps_advanced",
+            "apps_expert",
+            "all_apps",
+            "recommendations",
+            "disabled",
+            "removed",
             "center"
           ]
         }

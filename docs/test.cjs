@@ -7,7 +7,7 @@ const { chromium } = require("playwright-core"),
     args:["--force-renderer-accessibility","--force-device-scale-factor="+scale],
   } : { channel: "msedge" });
   try {
-    let page = await b.newPage(scale ? {viewport:null} : { viewport: { width: 1280, height: 720 } });
+    let page = await b.newPage(scale ? {viewport:null,locale:"ru-RU"} : {locale:"ru-RU", viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.exposeFunction("readReference", ({ method, params }) => {
@@ -627,6 +627,44 @@ const { chromium } = require("playwright-core"),
       require("url").pathToFileURL(process.cwd() + "/ui/index.html").href,
     );
     await page.waitForSelector(".item", { timeout: 10000 });
+    assert.equal(await page.inputValue("#interfaceMode"), "simple");
+    assert.equal(await page.inputValue("#language"), "auto");
+    assert.equal(await page.getAttribute("html","lang"), "ru");
+    const initialPolicy = await page.evaluate(() => access());
+    for (const name of ["recommendations","removed","disabled","all_apps"]) {
+      await page.click('[data-do="quick:'+name+'"]');
+      assert(await page.evaluate(name => filtered.every(r =>
+        name === "all_apps" || (name === "recommendations" ? assess(r).review :
+          r.s === (name === "disabled" ? "Disabled":"Uninstalled"))),name));
+    }
+    await page.click(".item b");
+    for (const state of ["Disabled","Uninstalled","Enabled"])
+      assert(await page.isDisabled('[data-do="single'+state+'"]'));
+    await page.evaluate(() => {
+      Object.defineProperty(navigator,"language",{configurable:true,value:"zh-CN"});
+      setLanguage("auto");
+      render();
+    });
+    assert.equal(await page.getAttribute("html","lang"),"en");
+    await page.evaluate(() => { delete navigator.language; });
+    await page.selectOption("#language","en");
+    assert.equal(await page.getAttribute("html","lang"), "en");
+    await page.selectOption("#language","auto");
+    const layoutSize = page.viewportSize();
+    if (layoutSize) {
+      for (const width of [400, 900, 1280]) {
+        await page.setViewportSize({width,height:720});
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+          document.querySelector("#scroll").clientHeight >= 145),String(width));
+      }
+      await page.setViewportSize(layoutSize);
+    }
+    await page.click('[data-do="showAdvanced"]');
+    await page.click('[data-do="showExpert"]');
+    assert.equal(await page.inputValue("#interfaceMode"), "expert");
+    assert.equal(await page.evaluate(() => access()),initialPolicy);
+    await page.click('aside [data-do="close"]');
+    console.log("PASS simple layout, language, filters and policy isolation");
     if(scale) return await require("./orca.cjs")(page,scale);
     assert.deepEqual(await page.evaluate(async () => {
       window.statusReplies = [];
@@ -2319,7 +2357,7 @@ const { chromium } = require("playwright-core"),
     await page.screenshot({ path: "docs/dark.png" });
     await page.click("[data-do=tab3]");
     await page.click("#light");
-    await page.click("#en");
+    await page.selectOption("#language","en");
     await page.click("[data-do=tab0]");
     await page.setViewportSize({ width: 853, height: 480 });
     await page.screenshot({ path: "docs/light.png" });

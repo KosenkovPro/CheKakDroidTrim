@@ -2,7 +2,7 @@ name: Windows update handoff
 on:
   workflow_dispatch:
   push:
-    branches: [codex/release-2.6.0]
+    branches: [codex/release-2.7.0]
     paths:
       - .github/workflows/update-handoff.yml
       - packaging/windows/update-handoff.*
@@ -33,10 +33,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'CheKakDroidTrim_2.5.0_x64-portable.exe'
-          gh release download v2.5.0 -R $env:GITHUB_REPOSITORY -p $file -D $env:RUNNER_TEMP
+          $file = 'CheKakDroidTrim_2.6.0_x64-portable.exe'
+          gh release download v2.6.0 -R $env:GITHUB_REPOSITORY -p $file -D $env:RUNNER_TEMP
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh attestation verify "$env:RUNNER_TEMP/$file" --repo $env:GITHUB_REPOSITORY --source-ref refs/heads/main --source-digest e0ba7837cddc833fd2ef5ea89563844ecc533d66 --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
+          gh attestation verify "$env:RUNNER_TEMP/$file" --repo $env:GITHUB_REPOSITORY --source-ref refs/heads/main --source-digest 06bca6ec6d5ad6a422a43c91393d753749d83692 --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
       - name: Exercise local confirmation, MCP reply, NSIS launch and installation
         run: |
           npm install --prefix target/tools playwright-core@1.66.1 --no-audit --no-fund --ignore-scripts

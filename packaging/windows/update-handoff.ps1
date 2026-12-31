@@ -7,21 +7,21 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
 }
 $homeDir = Join-Path $env:LOCALAPPDATA 'store.chekak.droidtrim'
 $installed = Join-Path $env:LOCALAPPDATA 'CheKakDroidTrim/CheKakDroidTrim.exe'
-$reference = Join-Path $env:RUNNER_TEMP 'CheKakDroidTrim_2.5.0_x64-portable.exe'
+$reference = Join-Path $env:RUNNER_TEMP 'CheKakDroidTrim_2.6.0_x64-portable.exe'
 if ((Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $installed)) { throw 'Expected a fresh runner' }
-if ((Get-FileHash $reference).Hash -ne 'd9ac85bc333bba5fcfeb0b72c44e7818e1422d3859de0f31700d2a1020484ce2') { throw 'Unexpected reference' }
-$initial = (Resolve-Path 'target/release/bundle/nsis/CheKakDroidTrim_2.6.0_x64-setup.exe').Path
+if ((Get-FileHash $reference).Hash -ne 'd32a8d6bd681b7d327edf657dd0d88a3ad24422a536c5b28c0d8cf8d4398455a') { throw 'Unexpected reference' }
+$initial = (Resolve-Path 'target/release/bundle/nsis/CheKakDroidTrim_2.7.0_x64-setup.exe').Path
 $proc = Start-Process -FilePath $initial -ArgumentList '/S /NS' -WindowStyle Hidden -PassThru
 if (!$proc.WaitForExit(180000) -or $proc.ExitCode -ne 0) { throw 'Baseline installation failed' }
 $baseline = (Get-FileHash -LiteralPath $installed).Hash
 node docs/check-nsis.cjs $installed 'target/release/CheKakDroidTrim.exe'
 if ($LASTEXITCODE) { throw 'Baseline mismatch' }
-Write-Output 'PASS baseline v2.6.0 installed'
+Write-Output 'PASS baseline v2.7.0 installed'
 node packaging/windows/update-handoff.cjs
 if ($LASTEXITCODE) { throw 'WebView2 handoff failed' }
 $ownerId = [int](Get-Content -LiteralPath "$env:RUNNER_TEMP/trim-app.pid" -Raw)
-$name = 'CheKakDroidTrim_2.5.0_x64-setup.exe'
-$sha = '6252c7b30ab208d4484eeb776d40f5cb4818d4c9a26f8c850dcc142d249d6118'
+$name = 'CheKakDroidTrim_2.6.0_x64-setup.exe'
+$sha = '63cb58854a6f08f8f6149262bb05c24a56020257d6f469f4a876ef4dee840c41'
 $stage = @(Get-ChildItem -LiteralPath $homeDir -Directory -Filter 'release-*')
 if ($stage.Count -ne 1) { throw 'Expected one staged installer' }
 $setup = Join-Path $stage[0].FullName $name

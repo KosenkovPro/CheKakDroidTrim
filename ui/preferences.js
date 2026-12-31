@@ -31,6 +31,8 @@ function openPreferences(storage) {
     Array.isArray(v) && v.every((item) => typeof item === "string");
   const sort = (v) => ["p", "name", "risk", "s", "cat"].includes(v);
   check(pref, "en", flag);
+  check(pref, "autoLanguage", flag);
+  check(pref, "interfaceMode", v => ["simple","advanced","expert"].includes(v));
   check(pref, "light", flag);
   check(pref, "manual", flag, true);
   check(pref, "endpoints", strings);

@@ -4,6 +4,104 @@ const $ = (q) => document.querySelector(q),
 const file = (op, value = "") => invoke("files", { op, value });
 const preferences = openPreferences(() => localStorage);
 const { pref, save } = preferences;
+// Display preferences never grant a device policy or change the profile scope.
+const layouts = ["simple", "advanced", "expert"];
+const layout = () => layouts.includes(pref.interfaceMode) ? pref.interfaceMode : "simple";
+const simple = () => layout() === "simple";
+function setLanguage(language) {
+  pref.autoLanguage = language === "auto";
+  let locale = "";
+  try { locale = globalThis.navigator?.language || ""; } catch {}
+  pref.en = pref.autoLanguage ? !/^ru(?:[-_]|$)/i.test(locale) : language === "en";
+}
+if (pref.autoLanguage || typeof pref.en !== "boolean") setLanguage("auto");
+function appearance(id, value) {
+  if (id === "interfaceMode") {
+    if (!layouts.includes(value)) throw "Invalid interface mode";
+    pref.interfaceMode = value;
+  } else {
+    if (!["ru","en","auto"].includes(value)) throw "Invalid language";
+    setLanguage(value);
+    refresh();
+  }
+  save();
+}
+function viewSelectors() {
+  const view = T("Вид", "View");
+  return '<label class="modeChoice">'+view+
+    select("interfaceMode", [["simple",T("Простой","Simple")],["advanced",T("Расширенный","Advanced")],
+      ["expert",T("Экспертный","Expert")]],layout(),view)+'</label>'+
+    select("language",[["auto",T("Авто · RU","Auto · EN")],["ru","Русский"],["en","English"]],
+      pref.autoLanguage ? "auto" : pref.en ? "en" : "ru",T("Язык","Language"));
+}
+function quickFilter(page) {
+  if (!d || !user) throw "Sync first";
+  reset();
+  if (page === "recommendations") risk = "@review";
+  if (page === "disabled") state = "Disabled";
+  if (page === "removed") state = "Uninstalled";
+  tab = 0;
+  focus = "";
+}
+const quickPages = ["all_apps","recommendations","disabled","removed"];
+function quickCounts() {
+  const visible = rows.filter(matchesFavorites);
+  const counts = [visible.length,0,0,0];
+  for (const r of visible) {
+    if (r.s === "Disabled") counts[2]++;
+    if (r.s === "Uninstalled") counts[3]++;
+    if (r.s === "Enabled" && r.risk === "Recommended" && assess(r).review) counts[1]++;
+  }
+  return counts;
+}
+function simpleDashboard() {
+  const chosen = category || (risk && state) ? -1 : risk === "@review" ? 1 : risk ? -1 :
+    state === "Disabled" ? 2 : state === "Uninstalled" ? 3 : state ? -1 : 0;
+  const labels = [T("Все","All"),T("Найти лишнее","Find apps to review"),T("Отключённые","Disabled"),T("Удалённые","Removed")];
+  const counts = quickCounts();
+  const accessText = {
+    read:T("Только просмотр. Чтобы отключать приложения, разрешите изменения.","Viewing only. Allow changes to disable apps."),
+    safe:T("Можно отключать и возвращать приложения. Для удаления нужен расширенный доступ.","Disable or restore apps. Removal requires advanced access."),
+    advanced:T("Удаление действует для выбранных профилей. Возможна потеря данных.","Removal affects selected profiles. App data may be lost."),
+    expert:T("Экспертный доступ включён. Проверьте профиль и последствия.","Expert access is active. Check the profile and impact.")
+  };
+  const next=access()==="read"?"safe":access()==="safe"?"advanced":null;
+  return '<section class="guide"><div><strong>'+T("Очистка телефона","Phone cleanup")+'</strong><p>'+
+    accessText[access()]+(opts().view?.favorites ? T(' Только избранные.',' Favorites only.') : '')+(opts().all ? ' <b class="warn">'+T("Выбраны все профили","All profiles selected")+'</b>' : '')+
+    '</p></div>'+(next ? btn("x:policy:"+next,next==="safe"?T("Отключение и возврат","Allow disable and restore"):
+    T("Разрешить удаление","Allow removal"),"outline","",busy||stale||user.cached||user.id===null) :
+    btn("x:policy:read",T("Только чтение","Read only"),"outline","",busy))+'</section>'+
+    '<div class="quick">'+labels.map((label,i)=>'<button data-do="quick:'+quickPages[i]+'" aria-pressed="'+(i===chosen)+'">'+
+      label+' <b>'+counts[i]+'</b></button>').join("")+'</div>'+
+    (chosen===1?'<small class="reviewNote">'+T("По каталогу и известным зависимостям. Проверьте назначение перед отключением.",
+    "Based on catalog and known dependencies. Check each app before disabling.")+'</small>':"");
+}
+function rating(r) {
+  if (packageRole(r.p)) return T("Защищено","Protected");
+  if (r.unsafe) return T("Высокий риск","High risk");
+  if (r.risk==="Recommended" && assess(r).review) return T("К проверке","Review");
+  return r.risk==="Unlisted"?T("Нет оценки","Unrated"):T("Проверить","Check impact");
+}
+function simpleCard(r) {
+  const info=assess(r), desc=r.a.find(x=>x.description)?.description;
+  const summary=typeof desc==="string"?desc:desc?.[pref.en?"en":"ru"] || desc?.en;
+  const reason=r.s==="Uninstalled"?T("Попробуйте «Вернуть». Если система не сохранила пакет, проверьте архив APK.","Try Restore. If the package is missing, check your APK archive."):
+    info.role?T("Системная роль защищена от удаления.","Protected system role."):
+    r.unsafe?T("Есть ограничения. Проверьте зависимости.","Restricted. Check dependencies."):
+    r.s==="Disabled"?T("Приложение уже отключено. Чтобы снова включить его, выберите «Вернуть».","Already disabled. Choose Restore to enable it again."):
+    T("Сначала попробуйте отключение. APK не содержит личных данных приложения.","Try disabling first. APK backups exclude app data.");
+  return btn("close",T("Закрыть","Close"),"push")+
+    '<div class="appCard"><small>'+esc(stateName(r.s))+' · '+esc(rating(r))+'</small><h2>'+esc(r.name||r.p)+'</h2>'+
+    (r.name?'<code>'+esc(r.p)+'</code>':"")+'<p>'+esc(summary||T("Описание отсутствует","No description available"))+'</p>'+
+    (info.impact?'<p>'+esc(info.impact)+'</p>':"")+
+    (info.linked.length?'<p class="warn">'+T("Зависят от него","Depends on this app")+' · '+esc(info.linked.join(", "))+'</p>':"")+
+    '<p class="warn">'+reason+'</p><div class="row">'+buttons([r],"single")+'</div>'+
+    btn("x:metadata",T("Загрузить значок и имя","Load icon and name"),"outline","",busy||stale)+
+    btn("x:predict_impact",T("Последствия удаления","Removal impact"),"outline","",busy||stale)+
+    (r.s==="Uninstalled"?btn("x:archive_versions",T("Архив APK","APK archive"),"outline","",busy||stale):"")+
+    btn("showAdvanced",T("Подробнее о пакете","Package details"),"accent")+'</div>';
+}
+
 function preferencesNotice() {
   if (preferences.state === "memory")
     return T("Настройки действуют только до закрытия приложения. Не удалось сохранить изменения. Проверьте локальное хранилище.",
@@ -391,9 +489,10 @@ function importTxt(data) {
 }
 const exportedSelection = () => [...selected].join("\r\n");
 function diagnosticReport() {
-  return shareableDiagnostics("2.0.1", adb, d, events, serial);
+  return shareableDiagnostics("2.7.0", adb, d, events, serial);
 }
 function render() {
+  document.body.dataset.layout = layout();
   let v = opts().view || {};
   for (let key of ["compact", "hideRisk", "hideCategory"])
     document.body.classList.toggle(key, !!v[key]);
@@ -439,8 +538,9 @@ function render() {
         ),
       )
       .join("") +
-    btn("store", "CheKakStore ↗", "accent push") +
-    btn("version", "v2.0.1", "muted") +
+    viewSelectors() +
+    (simple() ? "" : btn("store", "CheKakStore ↗", "accent push")) +
+    btn("version", "v2.7.0", simple() ? "muted push" : "muted") +
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -503,7 +603,7 @@ function render() {
               "Включите отладку по USB. Проверьте кабель передачи данных, драйвер и путь к ADB в настройках.",
               "Enable USB debugging. Check the data cable, driver and ADB path in Settings.",
             );
-    m.innerHTML = `<div class="empty">${icon("phone")}<h1>${busy ? T("Поиск устройства…", "Looking for devices…") : esc(status() || T("Подключите устройство", "Connect a device"))}</h1><p>${msg}</p><div class="row">${btn("wait", T("Ждать подключения", "Wait for connection"), "primary grow", "", busy) + btn("tab3", T("Настройки", "Settings"), "outline grow")}</div></div>`;
+    m.innerHTML = `<div class="empty">${icon("phone")}<h1>${busy ? T("Поиск устройства…", "Looking for devices…") : esc(status() || T("Подключите устройство", "Connect a device"))}</h1><p>${msg}</p>${simple() && !busy ? "<p>"+T("1. Включите отладку по USB в параметрах разработчика.<br>2. Подключите телефон кабелем для передачи данных.<br>3. Разблокируйте экран и разрешите отладку для этого компьютера.","1. Enable USB debugging in Developer options.<br>2. Connect your phone using a data cable.<br>3. Unlock the screen and authorize this computer.")+"</p>" : ""}<div class="row">${btn("wait", T("Ждать подключения", "Wait for connection"), "primary grow", "", busy) + btn("tab3", T("Настройки", "Settings"), "outline grow")}</div></div>`;
   } else table();
   footer();
 }
@@ -528,7 +628,17 @@ function can(r, to) {
     )
   );
 }
-function buttons(a, prefix) {
+function buttons(a, prefix, hidden = 0) {
+  if (simple()) return [
+    ["Disabled", T("Отключить", "Disable")],
+    ["Uninstalled", T("Удалить", "Remove")],
+    ["Enabled", T("Вернуть", "Restore")],
+  ].map(([to,label]) => {
+    const allowed = !(to === "Uninstalled" && access() === "safe") &&
+      !hidden && a.length && a.every(r => can(r,to) &&
+        !(r.s === "Uninstalled" && to === "Disabled"));
+    return btn(prefix + to,label,to === "Disabled" ? "primary" : "outline","",busy || !allowed);
+  }).join("");
   return [
     [
       opts().disable ? "Disabled" : "Uninstalled",
@@ -575,7 +685,7 @@ function footer() {
           ) +
           btn("txt", T("Импорт TXT", "Import TXT"), "push") +
           btn("export", T("Экспорт", "Export"), "", "", !a.length) +
-          buttons(a, "batch"));
+          buttons(a, "batch", hidden));
   $("footer").insertAdjacentHTML(
     "beforeend",
     btn("sessionTasks", T("Задачи", "Tasks"), "accent"),
@@ -607,10 +717,10 @@ function table() {
       .sort()
       .map((v) => [v, k === "s" ? stateName(v) : v]);
   $("main").innerHTML =
-    `<div class="work"><div class="list"><div class="tools"><input type="search" class="grow" id="query" aria-label="${T("Поиск по ID или имени", "Find ID or name")}" placeholder="${T("Поиск по ID или имени", "Find ID or name")}" value="${esc(query)}">
+    `<div class="work"><div class="list">${simple()?simpleDashboard():""}<div class="tools"><input type="search" class="grow" id="query" aria-label="${T("Поиск по ID или имени", "Find ID or name")}" placeholder="${T("Поиск по ID или имени", "Find ID or name")}" value="${esc(query)}">
 ${select("state", [["", T("Состояние", "State")], ...values("s")], state)}
 ${select("category", [["", T("Категория", "Category")], ...values("cat")], category)}
-${select("risk", [["", T("Оценка", "Rating")], ...values("risk"), ...(!rows.some((r) => r.risk === "Recommended") ? [["Recommended", "Recommended"]] : [])], risk)}
+${select("risk", [["", T("Оценка", "Rating")], ["@review",T("К проверке","Review")], ...values("risk"), ...(!rows.some((r) => r.risk === "Recommended") ? [["Recommended", "Recommended"]] : [])], risk)}
 ${btn("uad", T("Как в UAD", "UAD filter"), "outline") + btn("reset", T("Сброс", "Reset"), "accent")}</div>
 <div class="row"><strong id="count" role="status"></strong><small>${T("С описанием", "Described")} ${rows.filter((r) => r.a.some((x) => x.description)).length} · ${T("Без каталога", "Unlisted")} ${rows.filter((r) => !r.a.length).length}</small><small class="push" title="${T("Все / установлены / активны / отключены", "Known / installed / enabled / disabled")}">${user.counts.join(" / ")}</small>${btn("retry", T("Перечитать профиль", "Retry profile"), "accent", "", busy || user.id === null)}</div>
 ${restrictions()}${user.work ? T("⚠ Рабочий профиль", "⚠ Work profile") : ""}${user.issues.length ? '<p class="warn">' + esc(user.issues.join(" · ")) + "</p>" : ""}
@@ -633,13 +743,14 @@ ${restrictions()}${user.work ? T("⚠ Рабочий профиль", "⚠ Work 
   paint();
   details();
 }
+function matchesFavorites(r) { return !opts().view?.favorites || opts().view.star?.includes(r.p); }
 function filter() {
   filtered = rows.filter(
     (r) =>
       (!state || r.s === state) &&
       (!category || r.cat === category) &&
-      (!risk || r.risk === risk) &&
-      (!opts().view?.favorites || opts().view.star?.includes(r.p)) &&
+      (!risk || (risk === "@review" ? assess(r).review : r.risk === risk)) &&
+      matchesFavorites(r) &&
       (r.p + " " + r.name + " " + (query ? JSON.stringify(r.a) : ""))
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -690,7 +801,7 @@ function paint() {
         .slice(first, end)
         .map(
           (r, i) =>
-            `<div role="option" aria-selected="${selected.has(r.p)}" aria-posinset="${first + i + 1}" aria-setsize="${filtered.length}" aria-label="${esc([r.name, r.p, stateName(r.s), r.cat, r.risk].filter(Boolean).join(" · "))}" id="pkg${first + i}" data-i="${first + i}" class="grid item ${cursor === first + i ? "cursor" : ""} ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input tabindex="-1" aria-hidden="true" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${cachedMedia(r.p)?.icon ? '<img class="apk" src="' + esc(cachedMedia(r.p).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(r.risk)}</span></div>`,
+            `<div role="option" aria-selected="${selected.has(r.p)}" aria-posinset="${first + i + 1}" aria-setsize="${filtered.length}" aria-label="${esc([r.name, r.p, stateName(r.s), r.cat, r.risk].filter(Boolean).join(" · "))}" id="pkg${first + i}" data-i="${first + i}" class="grid item ${cursor === first + i ? "cursor" : ""} ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input tabindex="-1" aria-hidden="true" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${cachedMedia(r.p)?.icon ? '<img class="apk" src="' + esc(cachedMedia(r.p).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(simple() ? rating(r) : r.risk)}</span></div>`,
         )
         .join("")
     : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
@@ -703,6 +814,7 @@ function details() {
   el.hidden = !r;
   el.setAttribute("aria-label", focus);
   if (!r) return;
+  if (simple()) { el.innerHTML = simpleCard(r); return; }
   el.innerHTML =
     btn("close", T("Закрыть", "Close"), "push") +
     btn(
@@ -730,6 +842,7 @@ function details() {
     "</p>" +
     knowledgeNote(r.p) +
     '<div class="row">' +
+    (layout() === "advanced" ? btn("showExpert",T("Инструменты APK и DEX", "APK and DEX tools"),"accent") :
     btn("x:decompile_dex", T("DEX → Java", "DEX → Java"), "accent") +
     btn(
       "x:decompile_dex:quality",
@@ -737,7 +850,7 @@ function details() {
       "outline",
     ) +
     btn("x:dex_classes", T("Классы DEX", "DEX classes"), "outline") +
-    btn("x:dex_sources", T("Исходники", "Sources"), "outline") +
+    btn("x:dex_sources", T("Исходники", "Sources"), "outline")) +
     btn("x:apk_certificates", T("Подписи APK", "APK signatures"), "outline") +
     btn("x:apk_resources", T("Ресурсы APK", "APK resources"), "outline") +
     btn("x:apk_manifest", T("Манифест", "Manifest"), "outline") +
@@ -874,7 +987,6 @@ function page() {
         T("Интерфейс", "Interface"),
         (preferences.state ? '<p role="alert" class="warn">' + esc(preferencesNotice()) + '</p>' : "") +
         box("light", T("Светлая тема", "Light theme"), pref.light) +
-          box("en", "English", pref.en) +
           box(
             "manual",
             T("Отключить самообновление", "Disable self-update"),
@@ -994,7 +1106,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 2.0.1",
+    "CheKakDroidTrim · 2.7.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }
@@ -1416,6 +1528,18 @@ async function installRelease(channel, expectedDigest) {
   }
 }
 async function action(k) {
+  if (["showAdvanced","showExpert"].includes(k)) {
+    appearance("interfaceMode",k === "showExpert" ? "expert" : "advanced");
+    render();
+    $("aside button")?.focus();
+    return;
+  }
+  if (quickPages.some(page => k === "quick:"+page)) {
+    quickFilter(k.slice(6));
+    render();
+    $("#query")?.focus();
+    return;
+  }
   if (k === "sessionTasks") return showSessionTasks();
   if (k === "sessionClose") return $("#sessionDialog").close();
   if (k.startsWith("sessionCancel:")) {
@@ -1701,7 +1825,13 @@ document.onchange = (e) => {
   if (id === "zperfBefore")
     return action("x:performance:history").then(() => $("#zperfBefore")?.focus()).catch(toast);
   if (!id || id.startsWith("z") || ["query", "note"].includes(id)) return;
-  if (id === "en") $("#toast").hidden = true;
+  if (["interfaceMode", "language"].includes(id)) {
+    $("#toast").hidden = true;
+    appearance(id, value);
+    render();
+    $("#" + id).focus();
+    return;
+  }
   if (id === "device") {
     changeDevice(value);
     return task(sync);

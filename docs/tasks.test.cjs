@@ -149,6 +149,18 @@ test("direct MCP handlers route every declared choice and respect local refusals
     toolsExtra: new Set(),
     access: () => "read",
     opts: () => options,
+    layouts: ["simple","advanced","expert"],
+    layout: () => env.pref.interfaceMode || "simple",
+    quickPages: ["all_apps","recommendations","disabled","removed"],
+    quickCounts: () => [2,0,0,0],
+    quickFilter: record("filter"),
+    appearance(id,value) {
+      if (id === "interfaceMode") env.pref.interfaceMode = value;
+      else {
+        env.pref.autoLanguage = value === "auto";
+        env.pref.en = value === "en";
+      }
+    },
     $: () => ({ open: false }),
     assess: () => ({}),
     bulkEligible: (row) => !row.unsafe,
@@ -226,7 +238,7 @@ test("direct MCP handlers route every declared choice and respect local refusals
       await result;
       assert.equal(calls[0][1], "policy");
       assert.equal(calls[0][2].mode, "expert");
-    } else if (["en", "light"].includes(key)) {
+    } else if (["en", "light", "autoLanguage"].includes(key)) {
       assert.equal((await result).settings[key], true);
     } else {
       await assert.rejects(result, /cancelled/);
@@ -249,7 +261,15 @@ test("direct MCP handlers route every declared choice and respect local refusals
   env.stale = false;
   const tabs = ["apps", "snapshots", "history", "settings", "about", "center"];
   for (const page of choices("navigate", "page")) {
-    await call("navigate", { page });
+    const result = await call("navigate", { page });
+    if (page.startsWith("apps_")) {
+      assert.equal(result.settings.interfaceMode, page.slice(5));
+      continue;
+    }
+    if (env.quickPages.includes(page)) {
+      assert.deepEqual(calls, [["filter",page]]);
+      continue;
+    }
     assert.deepEqual(calls, [
       ["action", tabs.includes(page) ? "tab" + tabs.indexOf(page) : page],
     ]);

@@ -1478,7 +1478,7 @@ mod tool_contracts {
                 }
             }
         }
-        assert_eq!(choices, 136);
+        assert_eq!(choices, 144);
         assert_eq!(inspect_allowed, 29);
     }
 }
