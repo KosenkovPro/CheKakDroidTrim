@@ -1,6 +1,6 @@
 # CheKakDroidTrim · дорожная карта
 
-[Стабильный выпуск 2.3.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.3.0) · [Приёмка 2.3.0](ACCEPTANCE-2.3.0.md) · [Релиз 2.2.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.2.0) · [Приёмка 2.2.0](ACCEPTANCE-2.2.0.md) · [Релиз 2.1.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.1.0) · [Приёмка 2.1.0](ACCEPTANCE-2.1.0.md) · [Релиз 2.0.1](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.0.1) · [Приёмка 2.0.1](ACCEPTANCE-2.0.1.md) · [Релиз 2.0.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.0.0) · [Приёмка 2.0.0](ACCEPTANCE-2.0.0.md) · [Подробный план следующих выпусков](PLAN-FINAL-2.md)
+[Стабильный выпуск 2.4.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.4.0) · [Приёмка 2.4.0](ACCEPTANCE-2.4.0.md) · [Релиз 2.3.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.3.0) · [Приёмка 2.3.0](ACCEPTANCE-2.3.0.md) · [Релиз 2.2.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.2.0) · [Приёмка 2.2.0](ACCEPTANCE-2.2.0.md) · [Релиз 2.1.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.1.0) · [Приёмка 2.1.0](ACCEPTANCE-2.1.0.md) · [Релиз 2.0.1](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.0.1) · [Приёмка 2.0.1](ACCEPTANCE-2.0.1.md) · [Релиз 2.0.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.0.0) · [Приёмка 2.0.0](ACCEPTANCE-2.0.0.md) · [Подробный план следующих выпусков](PLAN-FINAL-2.md)
 
 | Версия | Задачи |
 | --- | --- |
@@ -8,6 +8,7 @@
 | 2.1.0 | [Прогноз служб, проверка Binder и сверка четырёх методов со Smali](ACCEPTANCE-2.1.0.md) |
 | 2.2.0 | [Polestar API 28 и 29, установка A/B OTA на Cuttlefish, контроль перезагрузки и восстановления](ACCEPTANCE-2.2.0.md) |
 | 2.3.0 | [Разделение компонентов, локальная проверка движков и сравнение сборок](ACCEPTANCE-2.3.0.md) |
+| 2.4.0 | [Повторный разбор DEX, 43 профиля OEM и воспроизводимость MSI и DMG](ACCEPTANCE-2.4.0.md) |
 
 ## История подготовки 2.0.0
 
