@@ -2,6 +2,13 @@
 
 [Интерфейсы](MCP.md) · [Изменения](RELEASE.md)
 
+## Стабильный выпуск
+
+[Версия 2.7.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.7.0) выпущена из bf5a8d595fb865c28e5a946a5b5dad6d79b6d257. Все 27 файлов совпали по SHA-256 с [обеими сборками](BUILD-COMPARE-2.7.0.json). Аттестации GitHub проверены после скачивания. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+
+- [Приёмка кандидата](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53017391979) и [выпуск](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53023551775) прошли на Windows, Linux и macOS для x64 и ARM64, включая переход с 2.6.0 и возврат. Повторно запущены зависшее задание Windows ARM64 и оставшееся без исполнителя задание macOS ARM64.
+- [Эмуляторы Android API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53017391972) и [откат обновления Windows](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53017391860) прошли проверку. Локально прошли 203 теста Rust, 41 помечен как пропускаемый, и 56 тестов JavaScript. На Api36 проверено сохранение настроек между запусками CLI.
+
 ## Простой вид
 
 - [Сценарий Edge](test.cjs) на 5 000 синтетических строк проверяет первый запуск на русской локали, автоматический переход на английский для zh-CN, выбор языка вручную, четыре фильтра, карточку и недоступность трёх действий в режиме чтения. Ширина окна 400, 900 и 1280 пикселей. После перехода к инструментам DEX права не изменились.
