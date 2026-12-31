@@ -44,6 +44,10 @@ def main():
         assert view["smali"] and view["body"]
         assert alt.get("descriptor") == row["descriptor"], alt.get("conversionFailure") or alt.get("failure")
         assert view["quality"] == "stub"
+        retry = view["jadxRetry"]
+        print("FALLBACK", retry["quality"], len(retry.get("java", "")), flush=True)
+        assert not retry["verified"] and retry["variant"] == "fallback"
+        assert retry["java"] and retry["quality"] != "stub"
         assert view["review"]["preferred"] in ("cfr","vineflower","smali"),view["review"]
         assert view["review"]["verified"] is False
         assert view["controlFlow"]["calls"] > 0

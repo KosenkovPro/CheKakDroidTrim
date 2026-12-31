@@ -144,6 +144,17 @@ const FAMILIES: &[Family] = &[
     family!("Honeywell", ["honeywell"], [], ["com.honeywell."]),
     family!("Zebra", ["zebra"], [], ["com.zebra.", "com.symbol."]),
     family!("Datalogic", ["datalogic"], [], ["com.datalogic."]),
+    family!("Volvo", ["volvo", "volvo cars"], [], ["com.volvocars."]),
+    family!("Renault", ["renault"], [], ["com.renault."]),
+    family!("Ford", ["ford"], [], ["com.ford."]),
+    family!("Amazon", ["amazon"], [], ["com.amazon."]),
+    family!(
+        "XREAL",
+        ["xreal", "nreal"],
+        [],
+        ["com.xreal.", "com.nreal."]
+    ),
+    family!("PICO", ["pico", "pico interactive"], [], ["com.picovr."]),
     family!("Crosscall", ["crosscall"], [], ["com.crosscall."]),
 ];
 pub fn component(p: &str) -> Option<&'static str> {

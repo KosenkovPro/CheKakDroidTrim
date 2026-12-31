@@ -320,6 +320,16 @@ class MethodView {
                         result.put("smaliTruncated",false);
                     } else putText("smali",smali);
                     javaView(file, m);
+                    // Preserve the original diagnostics. FALLBACK uses unstructured
+                    // branches, so its output is for review, never verified Java.
+                    if ("auto".equals(q.variant) && "stub".equals(result.get("quality"))) {
+                        var retry = new MethodView(new Request(q.mode, q.query, q.owner,
+                            q.descriptor, "fallback", q.dex, q.offset));
+                        retry.javaView(file, m);
+                        retry.result.put("variant", "fallback");
+                        retry.result.put("verified", false);
+                        result.put("jadxRetry", retry.result);
+                    }
                     return;
                 }
             }

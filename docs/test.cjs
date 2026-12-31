@@ -1729,6 +1729,7 @@ const { chromium } = require("playwright-core"),
         {
           ...x,
           mode: "dex_compare",
+          jadxRetry:{quality:"inconsistent",java:"retry <script>",verified:false},
           reconstruction:{engine:"vineflowerRetry",format:"javaWithDex",source:"@69a <script>"},
           effects:{complete:true,events:[{pc:1690,op:"new-instance",reference:"<bad>",kind:"allocation"}],
             handlers:[{start:0,end:1,target:2,type:"<script>"}]},
@@ -1757,7 +1758,7 @@ const { chromium } = require("playwright-core"),
       );
       return [
         compare.includes("x:dex_compare:engines"),
-        multi.includes("CFR 0.152") && multi.includes("Vineflower 1.12.0"),
+        multi.includes("JADX FALLBACK") && multi.includes("retry &#60;script&#62;") && multi.includes("CFR 0.152") && multi.includes("Vineflower 1.12.0"),
         !/<bad>|<script>/.test(multi) &&
           multi.includes("@69a new-instance") && multi.includes("@69a &#60;script&#62;") &&
           multi.includes("DroidTrimPseudo.allocateWithoutConstructor") &&

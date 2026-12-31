@@ -1,8 +1,10 @@
 # CheKakDroidTrim
 
-Управление системными пакетами Android через ADB без root. Версия 2.3.0 для Windows и Linux (x64 и ARM64) и macOS (Intel и Apple Silicon). Разработчик — Косенков Иван.
+Управление системными пакетами Android через ADB без root. Версия 2.4.0 для Windows и Linux (x64 и ARM64) и macOS (Intel и Apple Silicon). Разработчик — Косенков Иван.
 
 [English](docs/EN.md) · [Скачать](https://github.com/KosenkovPro/CheKakDroidTrim/releases/latest) · [84 инструмента MCP и CLI](docs/MCP.md) · [План развития](docs/ROADMAP-2.md)
+
+В 2.4.0 при заглушке JADX в режиме auto сравнение DEX повторяет разбор в FALLBACK и показывает оба результата. Каталог OEM дополнен шестью семействами. Через MCP и CLI доступны те же отчёты dex_compare и oem_catalog.
 
 В 2.3.0 откройте «Проверка сборок и движков» в Центре. Сравните контрольные суммы исполняемых файлов и пакетов из двух запусков GitHub Actions или проверьте установленные DEX-движки без загрузки файлов. Те же функции доступны в MCP и CLI через build_compare и dex_engines_status.
 

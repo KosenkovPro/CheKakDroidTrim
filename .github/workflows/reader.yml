@@ -2,7 +2,7 @@ name: Screen reader
 on:
   workflow_dispatch:
   push:
-    branches: [codex/reader-2.3.0]
+    branches: [codex/reader-2.4.0]
 permissions:
   contents: read
 jobs:

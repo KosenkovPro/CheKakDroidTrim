@@ -25,7 +25,7 @@ async function run(){
   send({method:"notifications/initialized"});
   const catalog=await call({});
   const {identityKeys:keys,families}=catalog;
-  assert(families.length>=35);
+  assert(families.length>=41);
   let single=0,conflicts=0;
   for (const [i,f] of families.entries()){
     for(const key of keys){

@@ -1960,6 +1960,12 @@ function analysisPanel(data, raw) {
         esc(data.quality) +
         '</h4><pre tabindex="0" role="region" aria-label="JADX">' +
         esc(data.java || T("Нет точного соответствия", "No exact match")) +
+        (data.jadxRetry ? '</pre><h4>JADX FALLBACK · ' +
+          esc(data.jadxRetry.quality) + ' · ' +
+          T("Псевдокод для сверки со Smali", "Pseudocode for comparison with Smali") +
+          (data.jadxRetry.javaTruncated ? T(" · сокращено", " · truncated") : "") +
+          '</h4><pre tabindex="0" role="region" aria-label="JADX FALLBACK">' +
+          esc(data.jadxRetry.java || data.jadxRetry.failure || "—") : "") +
         "</pre>" + (body?.source ? "</details>" : "") +
         second +
         (data.allocationThrows || []).map((s) =>
