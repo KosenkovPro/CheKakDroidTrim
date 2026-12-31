@@ -2,6 +2,12 @@
 
 [Описание интерфейсов](MCP.md) · [Изменения](RELEASE.md)
 
+## Стабильный выпуск
+
+[Версия 2.5.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.5.0) опубликована 31 декабря 2026 года. Для Windows, Linux и macOS на x64 и ARM64 прошли установка, переход с 2.4.0 и возврат. Для всех 27 скачанных файлов проверены SHA256SUMS.txt, совпадение с выпускной сборкой и аттестации GitHub для e0ba7837cddc833fd2ef5ea89563844ecc533d66. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+
+В репозитории обновлены WinGet, Scoop и Homebrew. Проверка winget validate прошла. Заявки во внешние каталоги не отправлялись.
+
 ## Декомпиляция на Api36
 
 [CLI](check-engines.py) и [MCP](effects-mcp.cjs) запускались на изолированном Android API 36 с установленными движками. Вызовы dex_compare для com.android.egg совпали по параметрам, событиям, листингу Smali, повторному разбору JADX и контрольным точкам реконструкции. [Проверка по Smali](audit-effects.py) сравнила адреса, номера регистров, последовательности move-result, переходы и обработчики. Типы привязок сверены с дескрипторами методов. Для long и double проверен шаг в два регистра.
@@ -24,4 +30,10 @@ Text--4IGK_g | 21 | 199 | 32 | 84 | 5
 
 [Проверка образов Google](google-oem-avd.cjs) выполнялась на новых одноразовых AVD TrimGoogle26, TrimGoogle36 и TrimGoogle37 с портом 5584. Для запуска укажите TRIM_GOOGLE_API и TRIM_COVERAGE_EXE. На всех трёх образах CLI и MCP совпали по семейству Google, сигналам и профилям. Проверено совпадение oem_catalog по свойствам и oem_audit на запущенном эмуляторе. Размер страницы на API 36 равен 4096 байтам, на API 37 равен 16384 байтам. На API 26 в образе отсутствует getconf. После исправления обработки перевода строки и вывода необязательного размера страницы сценарий прошёл повторно.
 
-[Матрица Android API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52937703393) прошла на 12 эмуляторах. [Windows и WebView2](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52937703437) прошли проверку передачи управления и отката. Физические устройства не использовались.
+[Матрица Android API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52942144429) прошла на 12 эмуляторах. [Windows и WebView2](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52942148458) прошли проверку передачи управления и отката. Физические устройства не использовались.
+
+## Сборки
+
+[Кандидат](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52942130175) и [выпускной запуск](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/52948142435) использовали e0ba7837cddc833fd2ef5ea89563844ecc533d66. В [отчётах двух запусков](BUILD-COMPARE-2.5.0.json) совпали SHA-256 всех шести исполняемых файлов до упаковки и 27 файлов распространения. CLI и MCP дали одинаковые результаты build_compare для каждой пары. Оба запуска допускают кэш зависимостей Rust.
+
+После отмены двух заданий macos-26 в очереди GitHub сборку macOS ARM64 перенесли на macos-15. Проверка перехода Windows ARM64 у кандидата превысила лимит 20 минут. При повторном запуске на другом исполнителе она прошла. В выпускном запуске эта проверка прошла с первой попытки.
