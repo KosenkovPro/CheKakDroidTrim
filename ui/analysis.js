@@ -1864,13 +1864,23 @@ function analysisPanel(data, raw) {
           const listing = data.effects.events.map(e=>{
             const branch = e.cases ? Object.entries(e.cases).map(([k,v])=>k+" → "+pc(v)).join(", ") :
               e.kind==="branch" && e.target!=null ? "→ "+pc(e.target) : "";
+            const sources=(e.inputs || []).map(({register,writePc,origin:o})=>{
+              const path=writePc===o.pc ? "" : pc(writePc)+" ← ";
+              const source=o.producerPc!=null ? " ← "+pc(o.producerPc) :
+                o.bits!=null ? " 0x"+o.bits : "";
+              return "v"+register+" ← "+path+pc(o.pc)+" "+o.op+source;
+            });
             return [pc(e.pc),e.expression || e.op,branch,
               e.next!=null && e.kind==="branch" ? (e.cases?"default ":"else ")+pc(e.next) : "",
-              e.resultPc!=null ? "["+pc(e.resultPc)+" "+e.resultOp+"]" : ""].filter(Boolean).join(" ");
+              e.resultPc!=null ? "["+pc(e.resultPc)+" "+e.resultOp+"]" : ""].filter(Boolean).join(" ")+
+              (sources.length ? "\n    "+sources.join(" · ") : "");
           }).join("\n");
           html += "<details><summary>"+T("Псевдокод по регистрам DEX","DEX register pseudocode")+
             "</summary><p>"+T("Только события. v — физические регистры, включая слова широких аргументов. Для ссылок 0 означает null.",
             "Events only. v denotes physical registers including wide argument words. For references 0 means null.")+
+            "</p><p>"+T("Стрелки влево ведут к записи и источнику внутри блока. Константы показаны как биты.",
+              "Left arrows trace writes and sources within a block. Constants are shown as bits.")+
+            (data.effects.inputTraceLimited ? T(" Достигнут лимит трассировки."," Trace limit reached.") : "")+
             "</p>"+reportText("DEX",[...bindings,listing].join("\n"))+"</details>";
         }
         const text = data.effects.handlers.map(h=>pc(h.start)+" … "+pc(h.end)+" (exclusive) "+h.type+" → "+pc(h.target))

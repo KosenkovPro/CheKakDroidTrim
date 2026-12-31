@@ -29,6 +29,7 @@ main({names:["oem_catalog","oem_audit"], emulatorGuard:guard, async session({rpc
   const sample=keys.map(k=>[k,prop(k)]).filter(([,v])=>v).map(x=>x.join("=")).join("\n");
   const {simulation}=await check("oem_catalog",{sample});
   const live=await check("oem_audit",{serial});
+  require("./check-oem-state.cjs")(live,guard,(...args)=>adb("shell",...args));
   assert.equal(live.family,simulation.family);
   assert.equal(live.conflict,false);
   assert(live.profiles.some(p=>p.user===0 && p.complete));

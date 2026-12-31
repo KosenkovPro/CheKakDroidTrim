@@ -229,6 +229,67 @@ class MethodView {
         return (op+" "+a).trim();
     }
 
+    // A definition never crosses a branch destination, handler or basic block end.
+    // Immutable origins survive source overwrites after a register copy.
+    record Origin(int pc, String op, String bits, Integer producerPc) {}
+    record Definition(int pc, Origin origin) {}
+
+    static boolean traceInputs(Map<Integer,Instruction> code,
+            List<Map<String,Object>> events, Set<Integer> entries) {
+        var defs = new HashMap<Integer,Definition>();
+        int index=0, remaining=4096;
+        Integer producer=null;
+        for (var entry:code.entrySet()) {
+            int pc=entry.getKey();
+            var ins=entry.getValue();
+            var opcode=ins.getOpcode();
+            String op=opcode.name;
+            if (entries.contains(pc)) {
+                defs.clear();
+                producer=null;
+            }
+            if (index<events.size() && (int)events.get(index).get("pc")==pc) {
+                var row=events.get(index++);
+                var inputs=new ArrayList<Object>();
+                // new-array reads its size before overwriting its destination.
+                var words=operands(ins);
+                for (int i=opcode.setsRegister()?1:0; i<words.size(); i++) {
+                    int reg=words.get(i);
+                    var def=defs.get(reg);
+                    if (def==null) continue;
+                    if (--remaining<0) return false;
+                    inputs.add(Map.of("register",reg,"writePc",def.pc(),"origin",def.origin()));
+                }
+                if (!inputs.isEmpty()) row.put("inputs",inputs);
+            }
+            if (opcode.setsRegister() && ins instanceof OneRegisterInstruction write) {
+                String bits=null;
+                if (op.startsWith("const") && ins instanceof WideLiteralInstruction literal)
+                    bits=opcode.setsWideRegister()
+                        ? Long.toHexString(literal.getWideLiteral())
+                        : Integer.toHexString((int)literal.getWideLiteral());
+                var origin=new Origin(pc,op,bits,op.startsWith("move-result")?producer:null);
+                // Read both words before updating either for overlapping move-wide.
+                Definition low=null, high=null;
+                if (op.startsWith("move") && ins instanceof TwoRegisterInstruction move) {
+                    low=defs.get(move.getRegisterB());
+                    high=defs.get(move.getRegisterB()+1);
+                }
+                int dst=write.getRegisterA();
+                defs.put(dst,new Definition(pc,low==null?origin:low.origin()));
+                if (opcode.setsWideRegister())
+                    defs.put(dst+1,new Definition(pc,high==null?origin:high.origin()));
+            }
+            producer=op.startsWith("invoke-") || op.startsWith("filled-new-array") ? pc : null;
+            if (!opcode.canContinue() || ins instanceof PayloadInstruction ||
+                    (ins instanceof OffsetInstruction && opcode!=Opcode.FILL_ARRAY_DATA)) {
+                defs.clear();
+                producer=null;
+            }
+        }
+        return true;
+    }
+
     // Code unit addresses are relative to the original DEX, never JVM offsets.
     static Map<String,Object> effects(MethodImplementation impl) {
         var code = new LinkedHashMap<Integer,Instruction>();
@@ -238,13 +299,15 @@ class MethodView {
             code.put(pc, ins);
             pc += ins.getCodeUnits();
         }
-        var events = new ArrayList<Object>();
+        var events = new ArrayList<Map<String,Object>>();
+        var entries = new HashSet<Integer>();
         var handlers = new ArrayList<Object>();
         for (var block : impl.getTryBlocks()) {
             int start = block.getStartCodeAddress();
             for (var h : block.getExceptionHandlers()) {
                 String type = Objects.toString(h.getExceptionType(),"*");
                 if ((budget -= 96 + type.length()) < 0) return Map.of("complete",false);
+                entries.add(h.getHandlerCodeAddress());
                 handlers.add(Map.of("start",start,"end",start+block.getCodeUnitCount(),
                     "type",type,"target",h.getHandlerCodeAddress()));
             }
@@ -267,6 +330,7 @@ class MethodView {
             if (ins instanceof OffsetInstruction branch) {
                 int target = pc + branch.getCodeOffset();
                 if (op.equals("fill-array-data")) row.put("kind","dataWrite");
+                if (!op.equals("fill-array-data") && !op.endsWith("-switch")) entries.add(target);
                 row.put("target",target);
                 if (ins.getOpcode().canContinue()) row.put("next",pc+ins.getCodeUnits());
                 if (op.endsWith("-switch")) {
@@ -274,6 +338,7 @@ class MethodView {
                     var cases = new TreeMap<Integer,Integer>();
                     for (var item : payload.getSwitchElements()) {
                         if ((budget -= 32)<0) return Map.of("complete",false);
+                        entries.add(pc+item.getOffset());
                         cases.put(item.getKey(),pc+item.getOffset());
                     }
                     row.put("cases",cases);
@@ -301,7 +366,8 @@ class MethodView {
             row.put("expression",text);
             events.add(row);
         }
-        return Map.of("complete",true,"events",events,"handlers",handlers);
+        boolean traced=traceInputs(code,events,entries);
+        return Map.of("complete",true,"events",events,"handlers",handlers,"inputTraceLimited",!traced);
     }
 
     void scan(int dex) throws Exception {

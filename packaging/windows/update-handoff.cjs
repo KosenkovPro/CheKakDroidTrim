@@ -7,18 +7,18 @@ const { once } = require("node:events");
 const { createInterface } = require("node:readline");
 
 const expected = {
-  tag: "v2.4.0",
+  tag: "v2.5.0",
   channel: "rollback",
-  commit: "2dd710665d0c86aabad71bd391ce33917b8088d2",
-  name: "CheKakDroidTrim_2.4.0_x64-setup.exe",
-  sha256: "c29b83963e4117eec344ad0f1e826c904b03a0ee54a2e201264aea4a4391af2a",
-  size: 4315803,
+  commit: "e0ba7837cddc833fd2ef5ea89563844ecc533d66",
+  name: "CheKakDroidTrim_2.5.0_x64-setup.exe",
+  sha256: "6252c7b30ab208d4484eeb776d40f5cb4818d4c9a26f8c850dcc142d249d6118",
+  size: 4317607,
 };
 function validate(plan) {
   for (const [k, v] of Object.entries(expected)) assert.equal(plan[k], v, k);
   assert.equal(
     plan.url,
-    "https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v2.4.0/" +
+    "https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v2.5.0/" +
       expected.name,
   );
   assert.match(plan.digest, /^[0-9a-f]{64}$/);

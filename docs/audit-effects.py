@@ -75,6 +75,40 @@ def audit(v):
                 key=base+i if base is not None else int(case.split()[0],0)
                 cases[str(key)]=int(case.rsplit("_",1)[1],16)
             assert cases==r["cases"],(cases,r)
+    assert not v["effects"]["inputTraceLimited"]
+    entries={h["target"] for h in handlers}
+    for r in rows:
+        if r["op"].startswith(("if-","goto")):
+            entries.add(r["target"])
+        entries.update(r.get("cases",{}).values())
+    links=constants=results=copies=0
+    for r in rows:
+        for item in r.get("inputs",[]):
+            links+=1
+            origin=item["origin"]
+            src,write,pc=origin["pc"],item["writePc"],r["pc"]
+            assert src<=write<pc and item["register"] in r["registerWords"]
+            assert not any(src<target<=pc for target in entries)
+            assert not any(src<=addr<pc and text.startswith(("goto","if-","return","throw","packed-switch","sparse-switch")) for addr,text in selected.items())
+            assert instructions[src].split()[0]==origin["op"]
+            dest=instructions[write].split()[1].rstrip(",")
+            first=register(dest)
+            assert first==item["register"] or item["register"]==first+1 and "wide" in instructions[write]
+            if src!=write:
+                assert instructions[write].startswith("move")
+                copies+=1
+            if "producerPc" in origin:
+                producer=origin["producerPc"]
+                assert addresses[addresses.index(src)-1]==producer
+                assert instructions[producer].startswith(("invoke-","filled-new-array"))
+                results+=1
+            if "bits" in origin:
+                literal=instructions[src].split(",")[1].strip().split()[0].rstrip("LtTsS")
+                width=64 if "wide" in origin["op"] else 32
+                assert int(literal,0)%(1<<width)==int(origin["bits"],16)
+                constants+=1
+    assert links and constants and results
+    print("Origins",links,"constants",constants,"results",results,"copies",copies)
     body=v["reconstruction"]
     assert body["verified"] is False and "Method not decompiled:" not in body["source"]
     print("PASS",v["descriptor"].split("->")[1].split("(")[0],len(rows),"events,",len(handlers),"handlers",body["format"])

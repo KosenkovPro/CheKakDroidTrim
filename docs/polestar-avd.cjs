@@ -138,6 +138,7 @@ async function run() {
     audit.family,
     audit.profiles.map((p) => [p.user, p.complete]),
   );
+  require("./check-oem-state.cjs")(audit,check,sh);
   assert.equal(audit.family, "Polestar");
   assert(audit.profiles.some((p) => p.user === user && p.complete));
   function save(expected) {
@@ -208,6 +209,7 @@ async function run() {
           const result = JSON.parse(reply.content[0].text);
           if (expected) assert.deepEqual(result, expected);
           else {
+            require("./check-oem-state.cjs")(result,check,sh);
             assert.equal(result.family, audit.family);
             assert.deepEqual(result.profiles.map(p=>[p.user,p.complete]),audit.profiles.map(p=>[p.user,p.complete]));
           }
