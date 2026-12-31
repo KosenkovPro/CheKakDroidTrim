@@ -93,7 +93,10 @@ def audit(v):
             assert instructions[src].split()[0]==origin["op"]
             dest=instructions[write].split()[1].rstrip(",")
             first=register(dest)
-            assert first==item["register"] or item["register"]==first+1 and "wide" in instructions[write]
+            op=instructions[write].split()[0].split("/")[0]
+            # Arithmetic and conversion opcodes encode width in the result type.
+            wide="wide" in op or (op.endswith(("-long","-double")) and not op.startswith("cmp"))
+            assert first==item["register"] or (wide and item["register"]==first+1), (item,op)
             if src!=write:
                 assert instructions[write].startswith("move")
                 copies+=1
