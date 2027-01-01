@@ -2,7 +2,13 @@
 
 [Интерфейсы](MCP.md) · [Изменения](RELEASE.md)
 
+[Стабильная версия 2.10.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.10.0) выпущена из 322cb5e5bb64202016c07728d574f77f1987e42e. У всех 27 скачанных файлов проверены аттестации GitHub и совпадение SHA-256 с [обеими сборками](BUILD-COMPARE-2.10.0.json). Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+
+[Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53085933041) и [выпуск](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53092434685) прошли на Windows, Linux и macOS для x64 и ARM64, включая переход с 2.9.0 и возврат. Задание Linux x64 повторено после тайм-аута установки зависимостей Fedora. Прошли проверки на [эмуляторах API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53085933056) и [откат обновления Windows](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53085933042). Локально прошли 203 теста Rust и 62 теста JavaScript. 41 тест Rust пропущен по умолчанию.
+
 ## Рекомендации
+
+На Api36 из 249 пакетов 5 отнесены к review, 20 к keep, 82 к check, 137 к unknown и 5 к inactive. Без внешнего каталога предложено проверить заставки, мини-игру, просмотр HTML, очередь печати и выбор живых обоев. Оценки, рекомендации и карточка пакета совпали в CLI и MCP. На образе найден 41 пакет из 72 записей встроенной базы. Состояния сверены с PackageManager. Проверены профили 0 и 10.
 
 - [Модульные проверки](advice.test.cjs) охватывают исключения, локальные правила, смену профиля, обе формы записи зависимостей и выбор языка описания.
 - [Edge](test.cjs) проверяет неполное чтение ролей и исключение поставщика по объявлению клиента в каталоге из 5 000 тестовых строк.
