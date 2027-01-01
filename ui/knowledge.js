@@ -78,6 +78,11 @@ function loadKnowledge(data) {
     knowledgeIndex.set(id, [ru.name, en.name, ru.impact, en.impact]);
   }
 }
+function adviceSource(id) {
+  const entry = knowledgeCatalog.entries.find(item=>item.package===id);
+  return {version:knowledgeCatalog.version,updated:entry.updated,
+    evidence:entry.evidence,source:entry.source};
+}
 function localInfo(id) {
   return knowledgeIndex.get(id) || [];
 }

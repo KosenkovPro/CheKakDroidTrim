@@ -66,6 +66,7 @@
           "type": "string"
         },
         "risk": {
+          "description": "Catalog rating or advice group @review, @keep, @unknown, @check, @inactive",
           "type": "string"
         },
         "offset": {
@@ -500,7 +501,7 @@
   },
   {
     "name": "assess_risk",
-    "description": "Risk report for packages",
+    "description": "Package advice with decision, reasons, dependencies, description and knowledge source. Read-only.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -567,7 +568,7 @@
   },
   {
     "name": "recommend",
-    "description": "Conservative candidates for review only",
+    "description": "Review candidates with localized descriptions, reasons and provenance. Excludes incomplete role scans, dependencies and unknowns. No changes.",
     "inputSchema": {
       "type": "object",
       "properties": {

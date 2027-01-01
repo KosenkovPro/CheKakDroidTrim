@@ -994,3 +994,15 @@ nav select, .guide button, .appCard button, #actions button, .quick button {
 }
 .modeChoice { min-width: 0; }
 body:not(:lang(ru)):not(:lang(en)) .grid.item > span { overflow: hidden; text-overflow: ellipsis; }
+
+.advice {
+  padding: 12px;
+  margin: 12px 0;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.advice strong { color: var(--blue); }
+.advice p { margin: 6px 0; white-space: pre-line; }
+.advice small { display: block; color: var(--muted); }

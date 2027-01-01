@@ -631,6 +631,31 @@ const { chromium } = require("playwright-core"),
     assert.equal(await page.inputValue("#language"), "auto");
     assert.equal(await page.getAttribute("html","lang"), "ru");
     const initialPolicy = await page.evaluate(() => access());
+    const adviceCheck = await page.evaluate(async () => {
+      const client="org.example.app0002", provider="org.example.app0001";
+      const partial=await mcpTool("recommend",{});
+      const missing=await mcpTool("details",{package:provider});
+      const previous=d.roleIssues[user.id];
+      d.roleIssues[user.id]=[];
+      const catalog=cats.find(c=>c.data[client]);
+      const old=catalog.data[client];
+      catalog.data[client]={...old,dependencies:[provider]};
+      refresh();
+      const risk=(await mcpTool("assess_risk",{packages:[provider]}))[0];
+      const list=await mcpTool("packages",{risk:"@keep"});
+      const review=await mcpTool("recommend",{});
+      catalog.data[client]=old;
+      d.roleIssues[user.id]=previous;
+      focus="";
+      reset();
+      refresh();
+      render();
+      return [partial.length,missing.assessment.reasons.includes("incomplete"),
+        risk.decision,risk.linked,list.items[0]?.p,review.length,review[0].description.text];
+    });
+    assert.deepEqual(adviceCheck.slice(0,6),[0,true,"keep",["org.example.app0002"],"org.example.app0001",3332]);
+    assert.match(adviceCheck[6],/Synthetic test data/);
+    console.log("PASS incomplete roles, reverse dependency exclusion and recommendation evidence");
     for (const name of ["recommendations","removed","disabled","all_apps"]) {
       await page.click('[data-do="quick:'+name+'"]');
       assert(await page.evaluate(name => filtered.every(r =>
@@ -2378,9 +2403,11 @@ const { chromium } = require("playwright-core"),
     assert.match(await page.textContent("#referenceText"), /org\.a.*org\.b/);
     await page.click('[data-do="x:close"]');
     await page.screenshot({ path: "docs/center.png" });
+    await page.evaluate(()=> { d.roleIssues[user.id]=[]; });
     await page.click('[data-do="x:recommend"]');
     await page.waitForSelector(".reportList");
     await page.locator(".reportList button").first().click();
+    await page.evaluate(()=> { d.roleIssues[user.id]=["example <role>"]; });
     assert.equal(await page.locator(".item").count(), 1);
     await page.click("[data-do=reset]");
     await page.click("[data-do=uad]");

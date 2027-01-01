@@ -1150,7 +1150,14 @@ const translations = {
     "Trial disable": "试停用 → 检查 → 移除",
     "No apps found": "没有应用",
     "Access": "接入",
-    "Status": "状态"
+    "Status": "状态",
+    "Keep installed": "建议保留",
+    "Insufficient evidence": "信息不足",
+    "Inactive": "未启用",
+    "Catalogs disagree": "目录评估不一致",
+    "Vendor package": "厂商软件包",
+    "Catalog suggestion. Try disabling before removal.": "目录建议。移除前请先尝试停用。",
+    "Check whether you use this feature": "请确认是否需要此功能"
   },
   "es": {
     "Background work": "Trabajo de fondo",
@@ -2301,7 +2308,14 @@ const translations = {
     "Trial disable": "Desactivación de prueba",
     "No apps found": "No se encuentran apps",
     "Access": "Acceso",
-    "Status": "Estatuto"
+    "Status": "Estatuto",
+    "Keep installed": "Conservar",
+    "Insufficient evidence": "Faltan datos",
+    "Inactive": "Inactiva",
+    "Catalogs disagree": "Los catálogos discrepan",
+    "Vendor package": "Paquete del fabricante",
+    "Catalog suggestion. Try disabling before removal.": "Sugerencia del catálogo. Prueba a desactivar antes de eliminar.",
+    "Check whether you use this feature": "Comprueba si usas esta función"
   },
   "de": {
     "Background work": "Hintergrundarbeit",
@@ -3452,7 +3466,14 @@ const translations = {
     "Trial disable": "Testweise deaktivieren",
     "No apps found": "Keine Apps gefunden",
     "Access": "Zugang",
-    "Status": "Status"
+    "Status": "Status",
+    "Keep installed": "Behalten",
+    "Insufficient evidence": "Zu wenig Daten",
+    "Inactive": "Inaktiv",
+    "Catalogs disagree": "Widersprüchliche Kataloge",
+    "Vendor package": "Herstellerpaket",
+    "Catalog suggestion. Try disabling before removal.": "Katalogvorschlag. Vor dem Entfernen testweise deaktivieren.",
+    "Check whether you use this feature": "Prüfe, ob du diese Funktion nutzt"
   },
   "fr": {
     "Background work": "Travail de fond",
@@ -4603,7 +4624,14 @@ const translations = {
     "Trial disable": "Désactivation temporaire",
     "No apps found": "Aucune application n'a été trouvée",
     "Access": "Accès",
-    "Status": "Le statut"
+    "Status": "Le statut",
+    "Keep installed": "À conserver",
+    "Insufficient evidence": "Données insuffisantes",
+    "Inactive": "Inactive",
+    "Catalogs disagree": "Les catalogues divergent",
+    "Vendor package": "Paquet du fabricant",
+    "Catalog suggestion. Try disabling before removal.": "Suggestion du catalogue. Essayez de désactiver avant de supprimer.",
+    "Check whether you use this feature": "Vérifiez si vous utilisez cette fonction"
   },
   "pt": {
     "Background work": "Trabalho de fundo",
@@ -5754,7 +5782,14 @@ const translations = {
     "Trial disable": "Desativação de teste",
     "No apps found": "Nenhum aplicativo encontrado",
     "Access": "Acesso",
-    "Status": "Estatuto"
+    "Status": "Estatuto",
+    "Keep installed": "Manter",
+    "Insufficient evidence": "Dados insuficientes",
+    "Inactive": "Inativo",
+    "Catalogs disagree": "Catálogos divergentes",
+    "Vendor package": "Pacote do fabricante",
+    "Catalog suggestion. Try disabling before removal.": "Sugestão do catálogo. Tente desativar antes de remover.",
+    "Check whether you use this feature": "Verifique se usa este recurso"
   },
   "it": {
     "Background work": "Lavoro di sfondo",
@@ -6905,7 +6940,14 @@ const translations = {
     "Trial disable": "Disattivazione di prova",
     "No apps found": "Nessuna app trovata",
     "Access": "accesso",
-    "Status": "Statuto"
+    "Status": "Statuto",
+    "Keep installed": "Mantieni",
+    "Insufficient evidence": "Dati insufficienti",
+    "Inactive": "Inattiva",
+    "Catalogs disagree": "Cataloghi discordanti",
+    "Vendor package": "Pacchetto del produttore",
+    "Catalog suggestion. Try disabling before removal.": "Suggerimento del catalogo. Prova a disattivare prima di rimuovere.",
+    "Check whether you use this feature": "Verifica se usi questa funzione"
   },
   "ja": {
     "Background work": "背景作業",
@@ -8056,7 +8098,14 @@ const translations = {
     "Trial disable": "無効化テスト",
     "No apps found": "アプリが見つかりません。",
     "Access": "アクセス",
-    "Status": "状態"
+    "Status": "状態",
+    "Keep installed": "維持を推奨",
+    "Insufficient evidence": "情報不足",
+    "Inactive": "無効",
+    "Catalogs disagree": "カタログの評価が不一致",
+    "Vendor package": "メーカーのパッケージ",
+    "Catalog suggestion. Try disabling before removal.": "カタログの提案です。削除前に無効化を試してください。",
+    "Check whether you use this feature": "この機能を使うか確認してください"
   },
   "ko": {
     "Background work": "배경 작업",
@@ -9207,7 +9256,14 @@ const translations = {
     "Trial disable": "사용 중지 테스트",
     "No apps found": "앱 찾을 수 없음",
     "Access": "접근",
-    "Status": "상태"
+    "Status": "상태",
+    "Keep installed": "유지 권장",
+    "Insufficient evidence": "정보 부족",
+    "Inactive": "비활성",
+    "Catalogs disagree": "카탈로그 평가 불일치",
+    "Vendor package": "제조사 패키지",
+    "Catalog suggestion. Try disabling before removal.": "카탈로그 제안입니다. 삭제 전에 사용 중지를 시도하세요.",
+    "Check whether you use this feature": "이 기능을 사용하는지 확인하세요"
   },
   "tr": {
     "Background work": "arka plan çalışmaları",
@@ -10358,7 +10414,14 @@ const translations = {
     "Trial disable": "Deneme amaçlı devre dışı bırakma",
     "No apps found": "Hiçbir app bulunamadı",
     "Access": "erişim",
-    "Status": "Durum"
+    "Status": "Durum",
+    "Keep installed": "Yüklü tut",
+    "Insufficient evidence": "Yetersiz bilgi",
+    "Inactive": "Etkin değil",
+    "Catalogs disagree": "Kataloglar çelişiyor",
+    "Vendor package": "Üretici paketi",
+    "Catalog suggestion. Try disabling before removal.": "Katalog önerisi. Kaldırmadan önce devre dışı bırakmayı deneyin.",
+    "Check whether you use this feature": "Bu özelliği kullanıp kullanmadığınızı kontrol edin"
   },
   "pl": {
     "Background work": "Praca na tle",
@@ -11509,7 +11572,14 @@ const translations = {
     "Trial disable": "Próbne wyłączenie",
     "No apps found": "Nie znaleziono aplikacji",
     "Access": "Dostęp",
-    "Status": "Status"
+    "Status": "Status",
+    "Keep installed": "Zachowaj",
+    "Insufficient evidence": "Za mało danych",
+    "Inactive": "Nieaktywne",
+    "Catalogs disagree": "Sprzeczne oceny katalogów",
+    "Vendor package": "Pakiet producenta",
+    "Catalog suggestion. Try disabling before removal.": "Sugestia katalogu. Przed usunięciem spróbuj wyłączyć.",
+    "Check whether you use this feature": "Sprawdź, czy używasz tej funkcji"
   },
   "zh-Hant": {
     "Background work": "背景工作",
@@ -12660,6 +12730,13 @@ const translations = {
     "Trial disable": "試停用 → 檢查 → 移除",
     "No apps found": "沒有應用",
     "Access": "接入",
-    "Status": "狀態"
+    "Status": "狀態",
+    "Keep installed": "建議保留",
+    "Insufficient evidence": "資訊不足",
+    "Inactive": "未啟用",
+    "Catalogs disagree": "目錄評估不一致",
+    "Vendor package": "廠商套件",
+    "Catalog suggestion. Try disabling before removal.": "目錄建議。移除前請先嘗試停用。",
+    "Check whether you use this feature": "請確認是否需要此功能"
   }
 };

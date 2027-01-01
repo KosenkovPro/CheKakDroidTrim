@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.12.29.1",
+  "version": "2027.01.01.1",
   "sources": {
     "original": "https://github.com/KosenkovPro/CheKakDroidTrim/blob/0f2938bbecf1b1ccd1386c09c1d8c8369d7902b2/ui/center.js",
     "project": "knowledge/catalog.json",
@@ -622,6 +622,398 @@
       "updated": "2026-12-29",
       "source": "project",
       "evidence": "guard"
+    },
+    {
+      "package": "com.android.documentsui",
+      "ru": {
+        "name": "Выбор файлов Android",
+        "impact": "Системный выбор файлов и папок. Приложения могут потерять возможность открывать и сохранять документы."
+      },
+      "en": {
+        "name": "Android file picker",
+        "impact": "System file and folder picker. Apps may lose the ability to open and save documents."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.providers.downloads",
+      "ru": {
+        "name": "Диспетчер загрузок",
+        "impact": "Выполняет фоновые загрузки. Отключение может нарушить скачивание файлов и обновлений."
+      },
+      "en": {
+        "name": "Download manager",
+        "impact": "Handles background downloads. Disabling may interrupt file downloads and updates."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.providers.contacts",
+      "ru": {
+        "name": "Хранилище контактов",
+        "impact": "Предоставляет приложениям контакты и журнал вызовов. Отключение может скрыть записи в телефоне."
+      },
+      "en": {
+        "name": "Contacts storage",
+        "impact": "Provides contact and call records. Disabling may hide entries in the dialer."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.providers.calendar",
+      "ru": {
+        "name": "Хранилище календаря",
+        "impact": "Предоставляет события приложениям календаря. Без него могут пропасть напоминания и синхронизация."
+      },
+      "en": {
+        "name": "Calendar storage",
+        "impact": "Shares events with calendar apps. Reminders and synchronization may stop."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.externalstorage",
+      "ru": {
+        "name": "Доступ к накопителям",
+        "impact": "Показывает локальные накопители в системном диалоге выбора файлов. Не отключайте для очистки памяти."
+      },
+      "en": {
+        "name": "External storage provider",
+        "impact": "Exposes storage volumes in the file picker. Disabling it is not a storage cleanup method."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.keychain",
+      "ru": {
+        "name": "Хранилище сертификатов",
+        "impact": "Обеспечивает доступ к клиентским сертификатам. Может требоваться для корпоративного Wi-Fi и VPN."
+      },
+      "en": {
+        "name": "KeyChain",
+        "impact": "Provides access to client certificates. Enterprise Wi-Fi and VPN connections may depend on it."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.printspooler",
+      "ru": {
+        "name": "Очередь печати",
+        "impact": "Управляет заданиями печати. Оставьте, если печатаете или сохраняете документы в PDF через меню печати."
+      },
+      "en": {
+        "name": "Print spooler",
+        "impact": "Manages print jobs. Keep it if you print or save PDFs through the print dialog."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.dreams.basic",
+      "ru": {
+        "name": "Заставки Android",
+        "impact": "Показывает встроенные заставки во время зарядки. Проверьте выбранную заставку перед отключением."
+      },
+      "en": {
+        "name": "Android screensavers",
+        "impact": "Displays built-in screensavers while charging. Check the selected screensaver before disabling."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.deskclock",
+      "ru": {
+        "name": "Часы Android",
+        "impact": "Будильники, таймеры и секундомер. Сначала перенесите будильники в другое приложение и проверьте сигнал."
+      },
+      "en": {
+        "name": "Android Clock",
+        "impact": "Alarms, timers and stopwatch. Move alarms to another app and test them first."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.wallpaper.livepicker",
+      "ru": {
+        "name": "Выбор живых обоев",
+        "impact": "Выбирает анимированные обои. Установите статичные обои перед отключением."
+      },
+      "en": {
+        "name": "Live wallpaper picker",
+        "impact": "Selects live wallpapers. Switch to a static wallpaper before disabling."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.htmlviewer",
+      "ru": {
+        "name": "Просмотр HTML",
+        "impact": "Открывает локальные HTML-файлы. Убедитесь, что другое приложение может их показать."
+      },
+      "en": {
+        "name": "HTML viewer",
+        "impact": "Opens local HTML files. Verify another viewer can open them."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.traceur",
+      "ru": {
+        "name": "Трассировка системы",
+        "impact": "Записывает трассировки для диагностики производительности. Оставьте, если используете системную трассировку."
+      },
+      "en": {
+        "name": "System tracing",
+        "impact": "Records performance traces. Keep if you use system tracing for diagnostics."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.stk",
+      "ru": {
+        "name": "Меню SIM-карты",
+        "impact": "Предоставляет меню услуг оператора. Проверьте, нужны ли вам команды SIM-карты."
+      },
+      "en": {
+        "name": "SIM Toolkit",
+        "impact": "Provides carrier service menus. Check whether you use SIM commands."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.android.vpndialogs",
+      "ru": {
+        "name": "Системные диалоги VPN",
+        "impact": "Показывает системные запросы на подключение VPN. Без них настройка соединения может не завершиться."
+      },
+      "en": {
+        "name": "VPN dialogs",
+        "impact": "Displays system VPN approval dialogs. VPN setup may fail without it."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.webview",
+      "ru": {
+        "name": "Android System WebView",
+        "impact": "Встраивает веб-страницы в приложения. Проверьте активный провайдер WebView перед любыми изменениями."
+      },
+      "en": {
+        "name": "Android System WebView",
+        "impact": "Renders web content inside apps. Check the active WebView provider before changing it."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.apps.maps",
+      "ru": {
+        "name": "Google Карты",
+        "impact": "Карты и навигация. Проверьте открытие адресов в другой программе и сохраните нужные маршруты."
+      },
+      "en": {
+        "name": "Google Maps",
+        "impact": "Maps and navigation. Test address links in a replacement and save important routes."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.apps.photos",
+      "ru": {
+        "name": "Google Фото",
+        "impact": "Галерея и резервное копирование фотографий. До удаления проверьте локальные файлы и статус копирования."
+      },
+      "en": {
+        "name": "Google Photos",
+        "impact": "Gallery and photo backup. Check local files and backup status before removal."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.gm",
+      "ru": {
+        "name": "Gmail",
+        "impact": "Почтовый клиент. Проверьте несинхронизированные письма, черновики и уведомления на другом клиенте."
+      },
+      "en": {
+        "name": "Gmail",
+        "impact": "Email client. Check unsynced mail, drafts and notifications in another client."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.apps.docs",
+      "ru": {
+        "name": "Google Диск",
+        "impact": "Облачные файлы и доступ к ним из других приложений. Проверьте загрузки и автономные копии."
+      },
+      "en": {
+        "name": "Google Drive",
+        "impact": "Cloud storage and file access for other apps. Check pending uploads and offline copies."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.apps.messaging",
+      "ru": {
+        "name": "Google Сообщения",
+        "impact": "Сообщения SMS и RCS. Назначьте и проверьте другую программу для SMS до отключения."
+      },
+      "en": {
+        "name": "Google Messages",
+        "impact": "SMS and RCS messaging. Set and test another default SMS app before disabling."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.dialer",
+      "ru": {
+        "name": "Телефон Google",
+        "impact": "Вызовы и журнал звонков. Проверьте назначение приложения телефона и работу замены."
+      },
+      "en": {
+        "name": "Phone by Google",
+        "impact": "Phone calls and history. Check the active dialer role and test a replacement."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.deskclock",
+      "ru": {
+        "name": "Часы Google",
+        "impact": "Будильники и таймеры. Перенесите расписание и проверьте новый будильник до отключения."
+      },
+      "en": {
+        "name": "Google Clock",
+        "impact": "Alarms and timers. Transfer schedules and test another alarm before disabling."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.googlequicksearchbox",
+      "ru": {
+        "name": "Приложение Google",
+        "impact": "Поиск, виджеты и голосовые функции. Проверьте помощника и поиск на главном экране."
+      },
+      "en": {
+        "name": "Google app",
+        "impact": "Search, widgets and voice features. Check your assistant and home screen search."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.apps.youtube.music",
+      "ru": {
+        "name": "YouTube Music",
+        "impact": "Воспроизведение музыки. Загруженные для автономного прослушивания записи могут стать недоступны."
+      },
+      "en": {
+        "name": "YouTube Music",
+        "impact": "Music playback. Offline downloads may become unavailable."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.samsung.android.app.notes",
+      "ru": {
+        "name": "Samsung Notes",
+        "impact": "Создание заметок. Проверьте синхронизацию и экспортируйте локальные записи до удаления."
+      },
+      "en": {
+        "name": "Samsung Notes",
+        "impact": "Note taking. Check synchronization and export local notes before removal."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.samsung.android.app.sbrowser",
+      "ru": {
+        "name": "Samsung Интернет",
+        "impact": "Браузер Samsung. Экспортируйте закладки и выберите другой браузер по умолчанию."
+      },
+      "en": {
+        "name": "Samsung Internet",
+        "impact": "Samsung browser. Export bookmarks and choose another default browser."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.miui.gallery",
+      "ru": {
+        "name": "Галерея Xiaomi",
+        "impact": "Просмотр фото и видео. Проверьте доступ к скрытым альбомам и локальным файлам в другой галерее."
+      },
+      "en": {
+        "name": "Xiaomi Gallery",
+        "impact": "Photo and video viewer. Check hidden albums and local files in another gallery."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.huawei.photos",
+      "ru": {
+        "name": "Галерея Huawei",
+        "impact": "Управление фото и видео. Проверьте облачные альбомы и доступ к оригиналам перед удалением."
+      },
+      "en": {
+        "name": "Huawei Gallery",
+        "impact": "Photo and video management. Check cloud albums and access to originals before removal."
+      },
+      "updated": "2027-01-01",
+      "source": "project",
+      "evidence": "editorial"
     }
   ]
 }

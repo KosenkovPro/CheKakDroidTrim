@@ -2,7 +2,7 @@ name: Android emulator matrix
 on:
   workflow_dispatch:
   push:
-    branches: [codex/release-2.9.0]
+    branches: [codex/release-2.10.0]
     paths: [.github/workflows/android.yml, docs/avd-ci.sh, core/tests/avd.rs, core/src/actions.rs, tauri.conf.json]
 concurrency:
   group: android-matrix-${{ github.ref }}

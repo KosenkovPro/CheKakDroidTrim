@@ -159,6 +159,7 @@ async function mcpTool(name, a) {
           .slice(a.offset || 0, (a.offset || 0) + Math.min(a.limit ?? 100, 500))
           .map(({ a, ...r }) => ({
             ...r,
+            decision: assess({...r,a}).decision,
             bulkEligible: bulkEligible(r),
             selected: selected.has(r.p),
           })),

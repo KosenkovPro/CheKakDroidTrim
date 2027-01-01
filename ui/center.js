@@ -25,9 +25,7 @@ function assess(r) {
 }
 function assessProfile(r, profile) {
   const role = packageRole(r.p, profile);
-  const linked = [...new Set(r.a.flatMap((x) => x.neededBy || []))].filter(
-    (p) => profile.rows[p] === "Enabled",
-  );
+  const linked = enabledConsumers(r.p,cats,profile);
   const impact = localInfo(r.p)[pref.en ? 3 : 2];
   const vendor = d?.oem?.prefixes?.some((prefix) => r.p.startsWith(prefix));
   const flags = [
@@ -46,9 +44,16 @@ function assessProfile(r, profile) {
     linked,
     impact,
     flags,
-    review: flags.length === 0 && r.s === "Enabled",
+    ...advise(r,{role,linked,impact,vendor,
+      complete: !stale && !profile.cached && !profile.issues?.length &&
+        d.roleIssues?.[profile.id]?.length === 0 && Number.isInteger(profile.id) &&
+        profileGeneration(d,profile.id)!==null,
+      description: packageDescription(r.a,pref.locale) ||
+        (impact ? {text:impact,language:pref.en?"en":"ru",source:"knowledge"} : null)}),
+    name: r.name,
+    knowledge: impact ? adviceSource(r.p) : null,
     sources: r.a.map((x) => [x.source, x.removal]),
-    confidence: role ? "system" : r.a.length ? "catalog" : "unknown",
+    confidence: role ? "system" : impact ? "knowledge" : r.a.length ? "catalog" : "unknown",
   };
 }
 function diff(a, b) {
@@ -549,7 +554,8 @@ async function extra(name, a = {}) {
     case "assess_risk":
       return (ids.length ? ids.map(resolve) : rows).map(assess);
     case "recommend":
-      return rows.map(assess).filter((x) => x.review);
+      return rows.map(assess).filter((x) => x.review)
+        .sort((a,b)=>b.sources.length-a.sources.length || a.package.localeCompare(b.package));
     case "trash":
       return rows
         .filter((r) => ["Disabled", "Uninstalled"].includes(r.s))
@@ -1355,12 +1361,16 @@ function resultView(data = JSON.parse(report)) {
           "<small>" +
           esc(
             [
+              x.decision && adviceLabel(x.decision),
+              x.name,
               x.before && stateName(x.before),
               x.after && "→ " + stateName(x.after),
               x.state && stateName(x.state),
               x.rating,
               x.role,
               x.impact,
+              x.decision && x.reasons.map(adviceLabel).join(" · "),
+              x.description?.text !== x.impact && x.description?.text?.slice(0,180),
             ]
               .filter(Boolean)
               .join(" · "),
