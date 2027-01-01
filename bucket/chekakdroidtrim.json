@@ -1,15 +1,15 @@
 {
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "Manage Android system apps through ADB with local MCP support",
   "homepage": "https://kosenkovpro.github.io/CheKakDroidTrim/",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v2.8.0/CheKakDroidTrim_2.8.0_x64-portable.exe#/CheKakDroidTrim.exe",
-      "hash": "7773c3154baa25d7be89f8222dc256f983d32afe412f629a24b52f3f79c0fc36"
+      "url": "https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v2.9.0/CheKakDroidTrim_2.9.0_x64-portable.exe#/CheKakDroidTrim.exe",
+      "hash": "19400778fd961a885cf561c98693fc255a867c9a9ded2e81c67b636c0da0a8dc"
     },
     "arm64": {
-      "url": "https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v2.8.0/CheKakDroidTrim_2.8.0_arm64-portable.exe#/CheKakDroidTrim.exe",
-      "hash": "ddb239131a34b3b58838b7225fc210e347d2913c8e7af27c46eac18106ed1804"
+      "url": "https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v2.9.0/CheKakDroidTrim_2.9.0_arm64-portable.exe#/CheKakDroidTrim.exe",
+      "hash": "93d61c0967e88f5d6c4fb3fe264df6735e084734e8ac673d7a6af31d2d88637d"
     }
   },
   "bin": "CheKakDroidTrim.exe",

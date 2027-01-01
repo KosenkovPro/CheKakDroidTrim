@@ -2,6 +2,10 @@
 
 [Интерфейсы](MCP.md) · [Изменения](RELEASE.md)
 
+[Стабильная версия 2.9.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.9.0) выпущена из 40126fc2f9d3f9027b9f1f072da858977063ff25. У всех 27 скачанных файлов проверены аттестации GitHub и совпадение SHA-256 с [обеими сборками](BUILD-COMPARE-2.9.0.json). Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+
+[Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53077317488) и [выпуск](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53079472382) прошли на Windows, Linux и macOS для x64 и ARM64, включая переход с 2.8.0 и возврат. Прошли проверки на [эмуляторах API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53077317413) и [откат обновления Windows](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53077317517). Физические устройства не использовались. Локально прошли 203 теста Rust и 59 тестов JavaScript. 41 тест Rust пропущен по умолчанию.
+
 ## Локализация
 
 - [Словари и выбор языка](i18n.test.cjs) проверяют набор ключей, уникальность основных команд, разметку и соответствие интерфейса схеме MCP и CLI. Автоматический выбор проверен для китайских регионов и явной письменности, неизвестных и некорректных локалей.
