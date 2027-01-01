@@ -1114,6 +1114,24 @@
     }
   },
   {
+    "name": "privacy_registry",
+    "description": "Search the offline privacy registry. For synchronized profile matches pass both serial and user. Results are historical, never a verdict on this build. Filters: kind (static, observed, report, limited, declared, related, unknown), topic (vpn, clients, restriction, inventory), language (ru, en, zh).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "serial": {"type":"string"},
+        "user": {"type":"integer"},
+        "package": {"type":"string"},
+        "query": {"type":"string"},
+        "kind": {"type":"string"},
+        "topic": {"type":"string"},
+        "language": {"type":"string"}
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "knowledge",
     "description": "Search bundled RU/EN names and impacts. Set detailed=true for dated sources. Evidence guard means a source-code rule, never a firmware test.",
     "inputSchema": {

@@ -1,0 +1,876 @@
+{
+  "schema": 1,
+  "version": "2.11.0",
+  "sources": {
+    "rks": {
+      "author": "RKS Global",
+      "url": "https://rks.global/files/research/russian_apps_search_for_vpn_ru.pdf"
+    },
+    "policy": {
+      "author": "RuStore",
+      "url": "https://www.rustore.ru/help/legal/privacy-policy-users"
+    }
+  },
+  "publishers": {
+    "1": {
+      "name": "АО «ТБанк»",
+      "url": "https://www.rustore.ru/catalog/app/com.idamob.tinkoff.android"
+    },
+    "2": {
+      "name": "ООО «Маркетплейс»",
+      "url": "https://www.rustore.ru/catalog/developer/f5e9cb86"
+    },
+    "3": {
+      "name": "VK",
+      "url": "https://www.rustore.ru/catalog/developer/df91b73f"
+    },
+    "5": {
+      "name": "ПАО Сбербанк",
+      "url": "https://www.rustore.ru/catalog/app/ru.sberbankmobile"
+    },
+    "6": {
+      "name": "ООО «Яндекс»",
+      "url": "https://www.rustore.ru/catalog/developer/c184ae7c"
+    },
+    "8": {
+      "name": "ВТБ",
+      "url": "https://www.rustore.ru/catalog/app/ru.vtb24.mobilebanking.android"
+    },
+    "9": {
+      "name": "ООО «РУФОРМ»",
+      "url": "https://www.rustore.ru/catalog/app/ru.rutube.app"
+    },
+    "10": {
+      "name": "АО «Альфа-Банк»",
+      "url": "https://www.rustore.ru/catalog/app/ru.alfabank.mobile.android"
+    },
+    "11": {
+      "name": "ПАО МТС",
+      "url": "https://www.rustore.ru/catalog/developer/94c9fae3"
+    },
+    "12": {
+      "name": "ООО «Интернет Решения»",
+      "url": "https://www.rustore.ru/catalog/developer/d91661ae"
+    },
+    "13": {
+      "name": "ООО «Вайлдберриз»",
+      "url": "https://www.rustore.ru/catalog/developer/7a17e879"
+    },
+    "14": {
+      "name": "ООО «Умное пространство»",
+      "url": "https://www.rustore.ru/catalog/app/ru.sbcs.store"
+    },
+    "16": {
+      "name": "ООО «Много приложений»",
+      "url": "https://www.rustore.ru/help/legal/terms-of-use"
+    },
+    "20": {
+      "name": "ООО «ДубльГИС»",
+      "url": "https://www.rustore.ru/catalog/developer/d32f20ae"
+    },
+    "21": {
+      "name": "Минцифры России",
+      "url": "https://www.rustore.ru/catalog/app/ru.rostel"
+    },
+    "24": {
+      "name": "ООО «КЕХ еКоммерц»",
+      "url": "https://www.rustore.ru/catalog/app/com.avito.android"
+    },
+    "25": {
+      "name": "MAX",
+      "url": "https://www.rustore.ru/catalog/app/ru.oneme.app"
+    },
+    "26": {
+      "name": "МегаФон",
+      "url": "https://www.rustore.ru/catalog/app/ru.megafon.mlk"
+    },
+    "30": {
+      "name": "АО «НСПК»",
+      "url": "https://www.rustore.ru/catalog/app/ru.nspk.mirpay"
+    }
+  },
+  "findings": {
+    "initial": {
+      "kind": "static",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 7,
+      "date": "2026-04-10",
+      "ru": "В первом обзоре отмечены признаки проверки VPN.",
+      "en": "The initial review reported VPN detection code.",
+      "zh": "初次审查发现 VPN 检测代码。"
+    },
+    "initialNone": {
+      "kind": "limited",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 8,
+      "date": "2026-04-10",
+      "ru": "В первом обзоре проверку VPN не выявили.",
+      "en": "The initial review did not identify VPN detection.",
+      "zh": "初次审查未发现 VPN 检测。"
+    },
+    "clientsOld": {
+      "kind": "static",
+      "topic": "clients",
+      "source": "rks",
+      "page": 8,
+      "date": "2026-04-10",
+      "ru": "В первом обзоре отмечен поиск VPN-клиентов. В обновлённом перечне семи приложений этот продукт не указан.",
+      "en": "The first review reported VPN app discovery. The follow-up list of seven omits this product.",
+      "zh": "初次审查报告了 VPN 客户端查询。该产品未列入后续的七款应用名单。"
+    },
+    "vpn": {
+      "kind": "report",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 30,
+      "date": "2026-04-16",
+      "ru": "Авторы сообщают об определении VPN во всей выборке. Индивидуальный сетевой запрос здесь не подтверждён.",
+      "en": "The authors report VPN detection across the sample. This does not verify a specific network request.",
+      "zh": "研究者报告所有样本都能检测 VPN，未据此确认单个网络请求。"
+    },
+    "clients": {
+      "kind": "static",
+      "topic": "clients",
+      "source": "rks",
+      "page": 31,
+      "date": "2026-04-16",
+      "ru": "По данным отчёта, запрос VpnService через queryIntentServices ищет видимые VPN-клиенты. Это не доказывает их использование или отправку списка.",
+      "en": "The report describes a queryIntentServices lookup for visible VpnService handlers. It does not establish VPN use or list transmission.",
+      "zh": "报告指出通过 queryIntentServices 查询可见的 VpnService。无法据此证明使用了 VPN 或上传了列表。"
+    },
+    "bank": {
+      "kind": "static",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 6,
+      "date": "2026-04-10",
+      "ru": "В модели данных найден признак isVpnConnected.",
+      "en": "The data model includes isVpnConnected.",
+      "zh": "数据模型包含 isVpnConnected。"
+    },
+    "vtb": {
+      "kind": "static",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 7,
+      "date": "2026-04-10",
+      "ru": "В NetworkSettingsDto найдено поле is_vpn_on.",
+      "en": "NetworkSettingsDto includes is_vpn_on.",
+      "zh": "NetworkSettingsDto 包含 is_vpn_on。"
+    },
+    "sber": {
+      "kind": "static",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 32,
+      "date": "2026-04-16",
+      "ru": "В Kaspersky SDK найдены 11 состояний VPN-клиента.",
+      "en": "Kaspersky SDK defines 11 VPN client states.",
+      "zh": "Kaspersky SDK 定义了 11 种 VPN 客户端状态。"
+    },
+    "passport": {
+      "kind": "static",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 31,
+      "date": "2026-04-16",
+      "ru": "В Passport SDK описана проверка checkvpn с координатами, регионом SIM и ID устройства. Отправка в вашей версии не проверялась.",
+      "en": "The report describes a Passport SDK checkvpn request with location, SIM region and device ID. Transmission on your build is unverified.",
+      "zh": "报告描述 Passport SDK 的 checkvpn 请求涉及位置、SIM 区域和设备 ID。未验证当前版本是否发送。"
+    },
+    "heuristic": {
+      "kind": "static",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 32,
+      "date": "2026-04-16",
+      "ru": "Оценка вероятности VPN по сетевым интерфейсам, прокси и MTU.",
+      "en": "VPN inference from network interfaces, proxy settings and MTU.",
+      "zh": "根据网络接口、代理和 MTU 推断 VPN 状态。"
+    },
+    "max": {
+      "kind": "static",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 33,
+      "date": "2026-04-16",
+      "ru": "Описаны проверка сетевых интерфейсов, сравнение внешних IP и возможные каналы передачи признака VPN.",
+      "en": "The report describes interface checks, external IP comparison and potential channels for the VPN flag.",
+      "zh": "报告描述网络接口检查、外部 IP 比较和潜在的 VPN 标志传输渠道。"
+    },
+    "gis": {
+      "kind": "observed",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 32,
+      "date": "2026-04-16",
+      "ru": "Журнал показал TRANSPORT_VPN и четыре обращения к серверу проверки за 15 секунд. Содержимое запросов не установлено.",
+      "en": "Logs showed TRANSPORT_VPN and four calls to a detection endpoint in 15 seconds. Payload unknown.",
+      "zh": "日志显示 TRANSPORT_VPN，15 秒内调用检测端点四次。请求内容未知。"
+    },
+    "food": {
+      "kind": "observed",
+      "topic": "restriction",
+      "source": "rks",
+      "page": 32,
+      "date": "2026-04-16",
+      "ru": "При активном VPN в тесте получен отказ и ограничен доступ.",
+      "en": "Access was denied with VPN active during the test.",
+      "zh": "测试期间启用 VPN 后访问受限。"
+    },
+    "go": {
+      "kind": "observed",
+      "topic": "vpn",
+      "source": "rks",
+      "page": 32,
+      "date": "2026-04-16",
+      "ru": "В журнале события AppMetrica отмечено isVpn=true. Это не запись сетевого трафика.",
+      "en": "An AppMetrica event logged isVpn=true. This was not a packet capture.",
+      "zh": "AppMetrica 事件日志包含 isVpn=true，并非网络抓包。"
+    },
+    "inventory": {
+      "kind": "declared",
+      "topic": "inventory",
+      "source": "policy",
+      "page": null,
+      "date": null,
+      "ru": "Политика перечисляет ID и версии установленных приложений, вход и время использования.",
+      "en": "The policy lists installed app identifiers, versions, launches and usage time.",
+      "zh": "隐私政策列出已安装应用的标识符、版本、启动及使用时间。"
+    }
+  },
+  "apps": [
+    {
+      "package": "com.idamob.tinkoff.android",
+      "name": "Т-Банк",
+      "publisher": 1,
+      "rank": 1,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "bank"
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.megamarket.marketplace",
+      "name": "Мегамаркет",
+      "publisher": 2,
+      "rank": 2,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "clients"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.vkontakte.android",
+      "name": "ВКонтакте",
+      "publisher": 3,
+      "rank": 3,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.ok.android",
+      "name": "Одноклассники",
+      "publisher": 3,
+      "rank": 4,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "clients"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.sberbankmobile",
+      "name": "СберБанк Онлайн",
+      "publisher": 5,
+      "rank": 5,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "sber"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.yandex.browser",
+      "name": "Яндекс Браузер",
+      "publisher": 6,
+      "rank": 6,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "passport"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.yandex.yandexmaps",
+      "name": "Яндекс Карты",
+      "publisher": 6,
+      "rank": 7,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "passport"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.vtb24.mobilebanking.android",
+      "name": "ВТБ Онлайн",
+      "publisher": 8,
+      "rank": 8,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 7
+        },
+        {
+          "finding": "vtb"
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.rutube.app",
+      "name": "RUTUBE",
+      "publisher": 9,
+      "rank": 9,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.alfabank.mobile.android",
+      "name": "Альфа-Банк",
+      "publisher": 10,
+      "rank": 10,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.mts.mymts",
+      "name": "Мой МТС",
+      "publisher": 11,
+      "rank": 11,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "clients"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.ozon.app.android",
+      "name": "Ozon",
+      "publisher": 12,
+      "rank": 12,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "clients"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.wildberries.ru",
+      "name": "Wildberries",
+      "publisher": 13,
+      "rank": 13,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "clients"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.sbcs.store",
+      "name": "Самокат",
+      "publisher": 14,
+      "rank": 14,
+      "history": [
+        {
+          "finding": "clientsOld",
+          "page": 8
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.kinopoisk",
+      "name": "Кинопоиск",
+      "publisher": 6,
+      "rank": 15,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "passport"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.vk.store",
+      "name": "RuStore",
+      "publisher": 16,
+      "rank": 16,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "clients"
+        },
+        {
+          "finding": "inventory"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.yandex.music",
+      "name": "Яндекс Музыка",
+      "publisher": 6,
+      "rank": 17,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "passport"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.uma.musicvk",
+      "name": "VK Музыка",
+      "publisher": 3,
+      "rank": 18,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.vk.vkvideo",
+      "name": "VK Видео",
+      "publisher": 3,
+      "rank": 19,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.dublgis.dgismobile",
+      "name": "2ГИС",
+      "publisher": 20,
+      "rank": 20,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 8
+        },
+        {
+          "finding": "clients"
+        },
+        {
+          "finding": "gis"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.rostel",
+      "name": "Госуслуги",
+      "publisher": 21,
+      "rank": 21,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 8
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.zen.android",
+      "name": "Дзен",
+      "publisher": 3,
+      "rank": 22,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 9
+        },
+        {
+          "finding": "heuristic"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.foodfox.client",
+      "name": "Яндекс Еда",
+      "publisher": 6,
+      "rank": 23,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 9
+        },
+        {
+          "finding": "passport"
+        },
+        {
+          "finding": "food"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.avito.android",
+      "name": "Авито",
+      "publisher": 24,
+      "rank": 24,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 9
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.oneme.app",
+      "name": "MAX",
+      "publisher": 25,
+      "rank": 25,
+      "history": [
+        {
+          "finding": "initial",
+          "page": 9
+        },
+        {
+          "finding": "max"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.megafon.mlk",
+      "name": "МегаФон",
+      "publisher": 26,
+      "rank": 26,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 9
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.beru.android",
+      "name": "Яндекс Маркет",
+      "publisher": 6,
+      "rank": 27,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 9
+        },
+        {
+          "finding": "passport"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.mail.mailapp",
+      "name": "Почта Mail.ru",
+      "publisher": 3,
+      "rank": 28,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 9
+        },
+        {
+          "finding": "heuristic"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.yandex.taxi",
+      "name": "Яндекс Go",
+      "publisher": 6,
+      "rank": 29,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 9
+        },
+        {
+          "finding": "passport"
+        },
+        {
+          "finding": "go"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.nspk.mirpay",
+      "name": "Mir Pay",
+      "publisher": 30,
+      "rank": 30,
+      "history": [
+        {
+          "finding": "initialNone",
+          "page": 9
+        },
+        {
+          "finding": "vpn"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "ru.mail.cloud",
+      "name": "Облако Mail",
+      "publisher": 3,
+      "history": []
+    },
+    {
+      "package": "com.yandex.aliceapp",
+      "name": "Алиса AI",
+      "publisher": 6,
+      "history": []
+    },
+    {
+      "package": "com.yandex.bank",
+      "name": "Яндекс Пэй",
+      "publisher": 6,
+      "history": []
+    },
+    {
+      "package": "ru.mts.smarthome",
+      "name": "МТС Умный дом",
+      "publisher": 11,
+      "history": []
+    },
+    {
+      "package": "ru.ozon.seller_app",
+      "name": "Ozon Seller",
+      "publisher": 12,
+      "history": []
+    },
+    {
+      "package": "travel.ozon.mobile",
+      "name": "Ozon Travel",
+      "publisher": 12,
+      "history": []
+    },
+    {
+      "package": "ru.ozon.hire",
+      "name": "Ozon Job",
+      "publisher": 12,
+      "history": []
+    },
+    {
+      "package": "ru.wb.courier",
+      "name": "WB Курьер",
+      "publisher": 13,
+      "history": []
+    },
+    {
+      "package": "ru.wildberries.team",
+      "name": "WB Job",
+      "publisher": 13,
+      "history": []
+    },
+    {
+      "package": "otello.dgis.ru",
+      "name": "Отелло",
+      "publisher": 20,
+      "history": []
+    },
+    {
+      "package": "ru.dublgis.dgismobile4preview",
+      "name": "2ГИС beta",
+      "publisher": 20,
+      "history": []
+    },
+    {
+      "package": "ru.dublgis.delo",
+      "name": "2ГИС для бизнеса",
+      "publisher": 20,
+      "history": []
+    }
+  ]
+}

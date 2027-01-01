@@ -1,0 +1,116 @@
+"use strict";
+let privacyRegistry;
+const regLang = () => pref.locale?.startsWith("zh") ? "zh" : pref.locale==="ru" ? "ru":"en";
+const regText = (ru,en,zh) => ({ru,en,zh})[regLang()];
+const regTitle = () => regText("Приватность","Privacy","隐私");
+const regLabels = {
+  static:["Признаки в коде","Code evidence","代码迹象"],
+  observed:["Наблюдалось в тесте","Observed in test","测试中已观察"],
+  declared:["Заявлено издателем","Publisher disclosure","发布者声明"],
+  limited:["Не выявлено в первом обзоре","Not found in first review","初次未发现"],
+  report:["Вывод по выборке","Sample-wide finding","样本总体结论"],
+  related:["Общий издатель","Same publisher","同一发布者"],
+  unknown:["Нет данных","No evidence","暂无数据"],
+  clients:["Поиск VPN-клиентов","VPN app discovery","查询 VPN 客户端"],
+  vpn:["Определение VPN","VPN detection","检测 VPN"],
+  inventory:["Установленные приложения","Installed apps","已安装应用"],
+  restriction:["Ограничение доступа","Restricted access","限制访问"],
+};
+const regKinds = ["static","observed","declared","limited","report","related","unknown"];
+const regTopics = ["clients","vpn","inventory","restriction"];
+const regLabel = id => regText(...regLabels[id]);
+function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
+  const language=a.language ?? regLang();
+  if (!["ru","en","zh"].includes(language) ||
+      (a.kind!==undefined && !regKinds.includes(a.kind)) ||
+      (a.topic!==undefined && !regTopics.includes(a.topic))) throw Error("Invalid registry filter");
+  const inventory = a.serial!==undefined || a.user!==undefined;
+  if (inventory && (!a.serial || !Number.isInteger(a.user) || stale || scan?.serial!==a.serial ||
+      profile?.id!==a.user || profile.cached || profile.issues.length)) throw Error("Sync profile first");
+  const byId=new Map(db.apps.map(x=>[x.package,x]));
+  const keys=inventory ? Object.keys(profile.rows).filter(k=>["Enabled","Disabled"].includes(profile.rows[k])) : [...byId.keys()];
+  const items=[], counts={studied:0,related:0,unknown:0};
+  const q=(a.query??"").trim().toLowerCase();
+  for(const id of keys.sort()) {
+    const app=byId.get(id);
+    const publisher=app ? db.publishers[app.publisher] : null;
+    const status=!app?"unknown":app.history.length?"studied":"related";
+    counts[status]++;
+    if(a.package!==undefined && id!==a.package) continue;
+    if(![id,app?.name,publisher?.name].some(x=>x?.toLowerCase().includes(q))) continue;
+    const history=(app?.history||[]).map(h=>{
+      const f=db.findings[h.finding], source=db.sources[f.source];
+      return {id:h.finding,kind:f.kind,topic:f.topic,date:f.date,text:f[language],
+              ...source,page:h.page??f.page};
+    });
+    if((a.kind||a.topic) && !(status===a.kind&&!a.topic) &&
+      !history.some(h=>(!a.kind||h.kind===a.kind)&&(!a.topic||h.topic===a.topic)))continue;
+    const siblings=app?db.apps.filter(x=>x.publisher===app.publisher&&x!==app)
+      .map(x=>({package:x.package,name:x.name,studied:!!x.history.length})):[];
+    items.push({package:id,name:app?.name??id,publisher,status,history,siblings,
+      reviewedVersion:app?.reviewedVersion??null,apkSha256:app?.apkSha256??null,
+      signerSha256:app?.signerSha256??null,buildVerified:false,
+      ...(inventory?{state:profile.rows[id],versionCode:scan.meta.versions?.[a.user]?.[id]??null}:{})});
+  }
+  return {version:db.version,language,scope:inventory?"profile":"catalog",
+    ...(inventory?{serial:a.serial,user:a.user}:{}),counts,total:keys.length,matched:items.length,items};
+}
+function registryLink(id) {
+  const app=privacyRegistry?.apps.find(x=>x.package===id);
+  return app?btn("registryCard",regTitle()+" · "+(app.history.length?app.name:regLabel("related")),"outline"):"";
+}
+function showRegistry(id) {
+  const dialog=$("dialog"), body=dialog.querySelector("section");
+  if(busy||dialog.open||dialog.onclose||!privacyRegistry)return;
+  const canScan=d && !stale && Number.isInteger(user?.id) && !user.cached && !user.issues.length;
+  const all=regText("Весь реестр","All records","全部记录");
+  const local=regText("На устройстве","On device","设备上");
+  const search=regText("Приложение, пакет или издатель","App, package or publisher","应用、包名或发布者");
+  const filter=(key,label,values)=>select(key,[["",label],...values.map(v=>[v,regLabel(v)])],"",label);
+  dialog.classList.add("registry");
+  body.setAttribute("aria-label",regTitle());
+  body.innerHTML='<h2>'+regTitle()+' · '+esc(privacyRegistry.version)+'</h2><p>'+
+    regText("Сравнение по ID пакета выполняется локально. Версия и подпись не проверены. Общий издатель не доказывает сбор данных.",
+    "Package IDs are compared locally. Build and signer are unverified. A shared publisher does not establish collection.",
+    "仅在本地匹配包名。未验证版本和签名。同一发布者并不证明收集数据。")+
+    '</p><div class="row">'+select("regScope",canScan?[["all",all],["device",local+" #"+user.id]]:[["all",all]],canScan&&!id?"device":"all",regTitle())+
+    '<input type="search" class="grow" id="regQuery" aria-label="'+search+'" placeholder="'+search+'" value="'+esc(id)+'">'+
+    filter("regKind",regText("Все источники","All evidence","全部证据"),regKinds)+
+    filter("regTopic",regText("Все темы","All topics","全部主题"),regTopics)+'</div><p id="regCounts" role="status"></p><div id="regList"></div>';
+  $("#actions").innerHTML=btn("no",regText("Закрыть","Close","关闭"),"outline");
+  const source=(url,label)=>'<button type="button" class="outline" data-source="'+esc(url)+'" title="'+esc(url)+'">'+esc(label)+' ↗</button>';
+  function refresh(){
+    const a={query:$("#regQuery").value,kind:$("#regKind").value||undefined,topic:$("#regTopic").value||undefined};
+    if($("#regScope").value==="device")Object.assign(a,{serial,user:user?.id});
+    let result;
+    try{result=registrySearch(a)}catch(e){dialog.close();toast(String(e));return}
+    const {counts,items}=result;
+    $("#regCounts").textContent=result.matched+" / "+result.total+" · "+regText("Изучены","Studied","已研究")+" "+counts.studied+
+      " · "+regLabel("related")+" "+counts.related+" · "+regLabel("unknown")+" "+counts.unknown;
+    $("#regList").innerHTML=items.sort((a,b)=>Number(!a.publisher)-Number(!b.publisher)||b.history.length-a.history.length)
+      .map(x=>'<details '+(items.length===1?"open":"")+'><summary><strong>'+esc(x.name)+'</strong> · '+
+        esc(x.history.length?[...new Set(x.history.map(h=>regLabel(h.topic)))].join(" · "):regLabel(x.status))+
+        '</summary><code>'+esc(x.package)+'</code> '+esc(x.versionCode??"")+' '+(x.state?stateName(x.state):"")+
+        (x.publisher?'<p>'+source(x.publisher.url,x.publisher.name)+'</p>':"")+
+        x.history.map(h=>'<article><b>'+regLabel(h.kind)+'</b> · '+regLabel(h.topic)+' · '+(h.date||"")+
+          '<p>'+esc(h.text)+'</p>'+source(h.url,h.author+(h.page?" · "+regText("стр.","p.","页")+h.page:""))+'</article>').join("")+
+        (x.siblings.length?'<h4>'+regText("Тот же издатель","Same publisher","同一发布者")+'</h4>'+x.siblings.map(s=>
+          '<button class="outline" data-peer="'+esc(s.package)+'">'+esc(s.name)+" · "+(s.studied?regText("Исследование","Study","研究"):regLabel("related"))+'</button>').join(""):"")+
+        '</details>').join("");
+  }
+  body.oninput=refresh;
+  body.onclick=e=>{
+    const button=e.target.closest("button");if(!button)return;
+    if(button.dataset.source)file("registry_source",button.dataset.source).catch(e=>toast(String(e)));
+    if(button.dataset.peer){
+      $("#regQuery").value=button.dataset.peer;
+      $("#regScope").value="all";$("#regKind").value=$("#regTopic").value="";
+      refresh();body.scrollTop=0;
+    }
+  };
+  dialog.onclose=()=>{
+    body.oninput=body.onclick=dialog.onclose=null;
+    dialog.classList.remove("registry");body.innerHTML="";
+  };
+  dialog.showModal();refresh();$("#regQuery")?.focus();
+}

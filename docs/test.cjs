@@ -102,7 +102,7 @@ const { chromium } = require("playwright-core"),
             : ["status", "knowledge"],
       };
     });
-    await page.addInitScript((knowledge) => {
+    await page.addInitScript(({knowledge,registry}) => {
       const rows = {},
         data = {};
       for (let i = 0; i < 5000; i++) {
@@ -569,7 +569,7 @@ const { chromium } = require("playwright-core"),
             }
             if (cmd === "files")
               return {
-                knowledge,
+                knowledge,registry,
                 path: "adb",
                 cats: [{ data, format: "NG", rejected: [] }],
               };
@@ -622,7 +622,7 @@ const { chromium } = require("playwright-core"),
           },
         },
       };
-    }, require("../knowledge/catalog.json"));
+    }, {knowledge:require("../knowledge/catalog.json"),registry:require("../knowledge/privacy.json")});
     await page.goto(
       require("url").pathToFileURL(process.cwd() + "/ui/index.html").href,
     );
@@ -630,6 +630,17 @@ const { chromium } = require("playwright-core"),
     assert.equal(await page.inputValue("#interfaceMode"), "simple");
     assert.equal(await page.inputValue("#language"), "auto");
     assert.equal(await page.getAttribute("html","lang"), "ru");
+    await page.click('[data-do="registry"]');
+    await page.selectOption("#regScope","all");
+    await page.fill("#regQuery","Ozon Seller");
+    assert.equal(await page.locator("#regList details").count(),1);
+    await page.click('[data-peer="ru.ozon.app.android"]');
+    assert.match(await page.innerText("#regList"),/queryIntentServices/);
+    await page.fill("#regQuery","");
+    await page.selectOption("#regKind","observed");
+    assert.equal(await page.locator("#regList details").count(),3);
+    await page.click('dialog.registry [data-do="no"]');
+    await page.waitForSelector("dialog.registry",{state:"detached"});
     const initialPolicy = await page.evaluate(() => access());
     const adviceCheck = await page.evaluate(async () => {
       const client="org.example.app0002", provider="org.example.app0001";

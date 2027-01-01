@@ -32,6 +32,7 @@ fn inspect(tool: &mut Value) -> bool {
         | "changes"
         | "ota_report"
         | "trash"
+        | "privacy_registry"
         | "knowledge"
         | "archive_versions"
         | "verify_apk"

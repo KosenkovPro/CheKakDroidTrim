@@ -164,6 +164,7 @@ const toolsExtra = new Set([
   "view",
   "trash",
   "activity",
+  "privacy_registry",
   "knowledge",
   "knowledge_update",
 ]);
@@ -355,6 +356,7 @@ async function extra(name, a = {}) {
   if (name === "jadx_setup")
     return invoke("update", { kind: "jadx", install: "" });
   if (name === "activity") return activity.map(row=>({...row}));
+  if (name === "privacy_registry") return registrySearch(a);
   if (name === "knowledge") return searchKnowledge(a);
   if (name === "knowledge_update") return updateKnowledge(a);
   if (name === "wireless") {

@@ -92,7 +92,7 @@ function simpleCard(r) {
   const info=assess(r);
   return btn("close",T("Закрыть","Close"),"push")+
     '<div class="appCard"><small>'+esc(stateName(r.s))+' · '+esc(rating(r))+'</small><h2>'+esc(r.name||r.p)+'</h2>'+
-    (r.name?'<code>'+esc(r.p)+'</code>':"")+advicePanel(info)+
+    (r.name?'<code>'+esc(r.p)+'</code>':"")+advicePanel(info)+registryLink(r.p)+
     (r.s==="Uninstalled"?'<p>'+T("Попробуйте «Вернуть». Если система не сохранила пакет, проверьте архив APK.","Try Restore. If the package is missing, check your APK archive.")+'</p>':
      r.s==="Disabled"?'<p>'+T("Приложение уже отключено. Чтобы снова включить его, выберите «Вернуть».","Already disabled. Choose Restore to enable it again.")+'</p>':"")+
     '<div class="row">'+buttons([r],"single")+'</div>'+
@@ -498,7 +498,7 @@ function importTxt(data) {
 }
 const exportedSelection = () => [...selected].join("\r\n");
 function diagnosticReport() {
-  return shareableDiagnostics("2.10.0", adb, d, events, serial);
+  return shareableDiagnostics("2.11.0", adb, d, events, serial);
 }
 function render() {
   document.body.dataset.layout = layout();
@@ -547,9 +547,10 @@ function render() {
         ),
       )
       .join("") +
+    btn("registry",regTitle(),"outline","",busy) +
     viewSelectors() +
     (simple() ? "" : btn("store", "CheKakStore ↗", "accent push")) +
-    btn("version", "v2.10.0", simple() ? "muted push" : "muted") +
+    btn("version", "v2.11.0", simple() ? "muted push" : "muted") +
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -851,7 +852,7 @@ function details() {
     "<p>" +
     esc(assess(r).flags.join(" · ")) +
     "</p>" +
-    advicePanel(assess(r)) +
+    advicePanel(assess(r)) + registryLink(r.p) +
     knowledgeNote(r.p) +
     '<div class="row">' +
     (layout() === "advanced" ? btn("showExpert",T("Инструменты APK и DEX", "APK and DEX tools"),"accent") :
@@ -1118,7 +1119,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 2.10.0",
+    "CheKakDroidTrim · 2.11.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }
@@ -1552,6 +1553,7 @@ async function action(k) {
     $("#query")?.focus();
     return;
   }
+  if (k === "registry" || k === "registryCard") return showRegistry(k === "registryCard" ? focus : "");
   if (k === "sessionTasks") return showSessionTasks();
   if (k === "sessionClose") return $("#sessionDialog").close();
   if (k.startsWith("sessionCancel:")) {
@@ -1850,7 +1852,7 @@ document.onchange = (e) => {
   if (id === "zrefPrompt") return referenceAction("choose").catch(toast);
   if (id === "zperfBefore")
     return action("x:performance:history").then(() => $("#zperfBefore")?.focus()).catch(toast);
-  if (!id || id.startsWith("z") || ["query", "note"].includes(id)) return;
+  if (!id || id.startsWith("reg") || id.startsWith("z") || ["query", "note"].includes(id)) return;
   if (["interfaceMode", "language"].includes(id)) {
     $("#toast").hidden = true;
     appearance(id, value);
@@ -1900,6 +1902,7 @@ async function start() {
   adb = init.path;
   cats = init.cats;
   loadKnowledge(init.knowledge);
+  privacyRegistry = init.registry;
   await window.__TAURI__.event.listen(
     "safe-confirm",
     async ({ payload: v }) => {

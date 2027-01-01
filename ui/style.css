@@ -1006,3 +1006,12 @@ body:not(:lang(ru)):not(:lang(en)) .grid.item > span { overflow: hidden; text-ov
 .advice strong { color: var(--blue); }
 .advice p { margin: 6px 0; white-space: pre-line; }
 .advice small { display: block; color: var(--muted); }
+dialog.registry { width: min(940px,95vw); }
+.registry .row { flex-wrap: wrap; gap: 8px; }
+.registry h2 { margin: 0; }
+.registry details { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
+.registry summary { cursor: pointer; color: var(--muted); }
+.registry summary strong { color: var(--ink); }
+.registry article { padding: 12px; margin: 10px 0; border-left: 3px solid var(--blue); background: var(--bg); }
+.registry article b { color: var(--blue); }
+.registry button { margin: 3px; white-space: normal; }

@@ -331,6 +331,10 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
     .await
     .map_err(err)?
 }
+fn privacy_registry() -> R<Value> {
+    serde_json::from_str(include_str!("../knowledge/privacy.json")).map_err(err)
+}
+
 fn file_action(
     dir: PathBuf,
     op: String,
@@ -343,7 +347,20 @@ fn file_action(
             let v = fs::read_to_string(dir.join("adb.txt")).unwrap_or_default();
             *ADB.lock().unwrap() = v;
             let knowledge = knowledge::active(&dir)?.0;
-            return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge}));
+            let registry = privacy_registry()?;
+            return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge,"registry":registry}));
+        }
+        "registry_source" => {
+            let registry = privacy_registry()?;
+            let allowed = ["sources", "publishers"].iter().any(|key| {
+                registry[*key].as_object().is_some_and(|entries| {
+                    entries.values().any(|entry| entry["url"] == value)
+                })
+            });
+            if !allowed || !value.starts_with("https://") {
+                return Err("Unknown registry source".into());
+            }
+            open::that(value).map_err(err)?;
         }
         "adb" | "reset" => {
             let _guard = BUSY.try_lock().map_err(|_| "busy")?;
