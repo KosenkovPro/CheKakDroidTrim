@@ -1,9 +1,9 @@
 cask "chekakdroidtrim" do
   arch arm: "aarch64", intel: "x64"
 
-  version "2.12.0"
-  sha256 arm:   "897fe3783f97c3daecf5b5c25d7c3818e69e068603369709d0592c5f600405c3",
-         intel: "892604f33c5c6290ba2c94459b25075b6b3137c327e452302bd687f99baae89d"
+  version "2.13.0"
+  sha256 arm:   "1dbfbc8f47e808378723f14b6311fb390f7740d8dd5e46010964c51627f6d77b",
+         intel: "51b282f4bc6c1e3b46a2b33aae96a1b101625e462658cec14c8c948c3c51da58"
 
   url "https://github.com/KosenkovPro/CheKakDroidTrim/releases/download/v#{version}/CheKakDroidTrim_#{version}_#{arch}.dmg"
   name "CheKakDroidTrim"

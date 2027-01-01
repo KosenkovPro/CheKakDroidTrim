@@ -14,3 +14,11 @@
 ## Ограничения
 
 Проверены показания Android для контролируемых действий. Внешние приложения из исследований реестра не проверялись. Объём трафика не показывает получателей или содержание сообщений. AppOps не регистрирует все вызовы Android. Показания этого стенда не устанавливают факта сбора списка приложений или проверки VPN. Поддержка счётчиков зависит от прошивки.
+
+## Приёмка и публикация на GitHub
+
+Коммит [6ff2dbb](https://github.com/KosenkovPro/CheKakDroidTrim/commit/6ff2dbbc1c828a506746e5c668f0181bf8a84f5f) прошёл [матрицу эмуляторов Android API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53181636886), [проверку обновления Windows](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53181636879) и [проверку сборок и переходов между версиями](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53181637054) на Windows, Linux и macOS для x64 и ARM64. Перед повторной приёмкой исправлен эталонный размер установщика Windows 2.12.0 и увеличен тайм-аут запуска вспомогательной команды PowerShell. Лимит завершения приложения после потери WebView2 не менялся.
+
+Из того же коммита выполнена [релизная сборка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53184463445). [Проверка обновления и отката опубликованных пакетов](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53184463379) прошла. Задания macOS ARM64 повторялись после нехватки исполнителей GitHub, проверка перехода Windows ARM64 прошла повторно после тайм-аута.
+
+Из [стабильного релиза](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.13.0) скачаны 27 файлов и SHA256SUMS.txt. У всех 27 совпали SHA-256 со списком, контрольными суммами GitHub и [обеими сборками](BUILD-COMPARE-2.13.0.json). Для каждого проверена аттестация GitHub по коммиту, ветке main и release.yml. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
