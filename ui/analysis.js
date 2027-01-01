@@ -2217,6 +2217,8 @@ function analysisPanel(data, raw) {
       esc(data.snapshot) +
       "</code></p>" +
       kitPanel(data.kit) +
+      (data.mode==="safe_apply" && data.kit?.manifest && data.applied ?
+        btn("wizardRestore",T("Вернуть приложения по снимку","Restore apps from snapshot"),"outline","",busy||stale) : "") +
       (data.error ? '<p class="warn">' + esc(data.error) + "</p>" : "") +
       (data.steps || [])
         .map(

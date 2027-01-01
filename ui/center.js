@@ -251,6 +251,64 @@ async function transferArchive(a) {
     },
   });
 }
+function startWizard(packages, recovery, to = "Uninstalled") {
+  const request = recovery
+    ? { serial: recovery.serial, user: recovery.profile, packages, snapshot: recovery.snapshot }
+    : { serial, user: user.id, packages, to, wizard:true };
+  return task(async () => {
+    const result = await extra(recovery ? "emergency_restore" : "safe_apply", request);
+    report = JSON.stringify(result,null,2);
+    tab = 5;
+  });
+}
+
+function removalPlan(packages,to,profile) {
+  const items = packages.map(id => {
+    const row = rows.find(r=>r.p===id);
+    return { ...assess(row), name: row.name, unsafe: row.unsafe };
+  });
+  const blocked = items.filter(x=>x.role || x.unsafe || x.linked.length ||
+    x.state !== "Enabled").map(x=>x.package);
+  return { mode:"removal_preview", serial, profile, generation:profileGeneration(d,profile),
+    to, items, blocked, policy:access(), required:to==="Disabled"?"safe":"advanced",
+    steps:["target","risk","backup","disable","health",
+      ...(to==="Uninstalled"?["confirmRemoval","remove","health"]:[]),"result"],
+    backup:["snapshot","recovery_kit","apk"], includesAppData:false };
+}
+
+async function reviewRemoval(plan) {
+  const remove = plan.to === "Uninstalled";
+  const target = plan.serial+" · "+model()+" · #"+plan.profile;
+  const pages = [
+    [T("Проверьте профиль и приложения","Check profile and apps"),target,
+      T("Только этот профиль. Приложений","Only this profile. Apps")+" · "+plan.items.length,
+      remove ? T("Пробное отключение → проверка → удаление","Trial disable → check → remove") :
+        T("Отключение без удаления","Disable without removal"),
+      ...plan.items.map(x=>[x.name,x.package].filter(Boolean).join(" · "))],
+    [T("Что может перестать работать","What could stop working"),target,
+      T("Каталог не гарантирует безопасность. Проверьте каждое приложение.","Ratings cannot guarantee safety. Check every app."),
+      ...plan.items.map(x=>[x.package,x.rating,x.impact,
+        x.role && T("Защищено","Protected")+" · "+x.role,
+        x.linked.length && T("Зависят","Required by")+" · "+x.linked.join(", "),
+        x.flags.join(", ")].filter(Boolean).join(" — ")),
+      plan.blocked.length ? T("Мастер останавливает операцию. Исключите эти пакеты","Wizard stopped. Exclude these packages")+" · "+plan.blocked.join(", ") : ""],
+    [T("Копия и пробное отключение","Backup and trial disable"),target+" → "+plan.to,...plan.items.map(x=>x.package),
+      (plan.policy==="read" || (remove && plan.policy==="safe")) ?
+        T("Следующим шагом подтвердите изменение прав для устройства. Права сохранятся после завершения.","Next, confirm a device-wide permission change. The policy persists after completion.") : "",
+      T("Сначала проверим Android, сохраним снимок, APK и комплект восстановления на компьютере. Затем отключим приложения и проверим систему.","Check Android, save a snapshot, APKs and recovery kit on this computer, then disable apps and check system health."),
+      T("Локальные APK не зашифрованы. Личные данные не копируются. При сбое попробуем вернуть приложения.","Local APKs are unencrypted. App data is excluded. Rollback will be attempted on failure."),
+      remove ? T("Удаление может стереть данные. Для него потребуется отдельное подтверждение.","Removal may erase data and requires separate confirmation.") : ""],
+  ];
+  for (let i=0;i<pages.length;) {
+    const blocked = i===1 && plan.blocked.length;
+    const answer = await confirmPlan(pages[i].filter(Boolean).join("\n\n"),
+      blocked ? T("Закрыть","Close") : i===2 ? T("Сохранить и отключить","Back up and disable") :
+      T("Далее","Next"),["wizardTarget","wizardRisk","wizardBackup"][i],i>0);
+    if (!answer || (blocked && answer!=="back")) throw "cancelled";
+    i += answer==="back" ? -1 : 1;
+  }
+}
+
 async function extra(name, a = {}) {
   if (name === "inspect_archive")
     return invoke("run", {
@@ -536,7 +594,6 @@ async function extra(name, a = {}) {
         user.issues.length
       )
         throw "Explicit live target required";
-      if (access() === "read") throw "Read only";
       if (!ids.length || new Set(ids).size !== ids.length)
         throw "Select distinct packages";
       const packages = ids.map((id) => resolve(id).p);
@@ -545,6 +602,18 @@ async function extra(name, a = {}) {
         : a.to || (a.action === "remove" ? "Uninstalled" : "Disabled");
       const snapshot = restore ? a.snapshot : null;
       if (restore && !snapshot) throw "Safe snapshot ID required";
+      const guided = !restore && (a.preview || a.wizard);
+      if (guided) {
+        const plan = removalPlan(packages,to,profile);
+        if (a.preview) return plan;
+        if (mcpActive !== null && (access()==="read" || (to==="Uninstalled" && access()==="safe")))
+          throw "Set device policy first";
+        planContext([profile]);
+        await reviewRemoval(plan);
+        if (access()==="read" || (to==="Uninstalled" && access()==="safe"))
+          await extra("policy",{serial,mode:plan.required});
+      }
+      if (access() === "read") throw "Read only";
       if (!restore && ids.some((id) => user.rows[id] !== "Enabled"))
         throw "Select enabled packages";
       if (to === "Uninstalled" && !["advanced", "expert"].includes(access()))
@@ -559,7 +628,7 @@ async function extra(name, a = {}) {
             "Сохранить снимок, аварийный комплект и APK, затем отключить выбранные пакеты? При сбое приложение попытается вернуть пакеты и исходный режим включения. Удаление требует второго подтверждения.",
             "Save a snapshot, recovery kit and APKs, then disable these packages? On failure the app will attempt rollback including the original enabled setting. Removal needs a second confirmation.",
           );
-      if (
+      if (!guided &&
         !(await confirmPlan(
           [
             serial + " · #" + profile + " → " + to,
@@ -574,6 +643,10 @@ async function extra(name, a = {}) {
         ))
       )
         throw "cancelled";
+      if (guided) {
+        phase = T("Снимок и APK → отключение → проверка Android","Snapshot and APKs → disable → check Android");
+        footer();
+      }
       stale = true;
       try {
         return await run("Guarded", {
@@ -1677,6 +1750,8 @@ function center(card) {
   );
 }
 async function centerAction(k) {
+  if (["x:safe_apply:disable","x:safe_apply:remove"].includes(k))
+    return startWizard([...selected],null,k.endsWith(":remove")?"Uninstalled":"Disabled");
   const [, name, action] = k.split(":"),
     field = (x) => $("#z" + x)?.value || "";
   if (name === "clientAccess") return clientAccessAction(action);

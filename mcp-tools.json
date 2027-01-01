@@ -2175,10 +2175,12 @@
   },
   {
     "name": "safe_apply",
-    "description": "Verify health and APK backups, trial disable and optionally remove enabled system packages. Requires local confirmation. Partial changes trigger attempted rollback. Allow several minutes.",
+    "description": "preview=true returns the single-profile wizard plan without changes. wizard=true opens interactive review before local approval. Verify health and APK backups, trial disable and optionally remove enabled system packages. Requires local confirmation. Partial changes trigger attempted rollback. Allow several minutes.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "preview": { "type": "boolean" },
+        "wizard": { "type": "boolean" },
         "serial": {
           "type": "string"
         },

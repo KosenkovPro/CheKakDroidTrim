@@ -171,7 +171,7 @@ function toast(s) {
   clearTimeout(timer);
   timer = setTimeout(() => (el.hidden = true), 7500);
 }
-function confirmPlan(text, ok = T("Подтвердить", "Confirm"), stage = "confirm") {
+function confirmPlan(text, ok = T("Подтвердить", "Confirm"), stage = "confirm", back = false) {
   const m = $("dialog"),
     owner = mcpActive,
     device = serial,
@@ -197,7 +197,15 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm"), stage = 
   details.tabIndex = 0;
   details.setAttribute("aria-label", T("План действия", "Action plan"));
   $("#actions").innerHTML =
-    btn("no", T("Отмена", "Cancel"), "outline") + btn("yes", ok, "primary");
+    btn("no", T("Отмена", "Cancel"), "outline") + (back ? btn("wizardBack",T("Назад","Back"),"outline") : "") + btn("yes", ok, "primary");
+  if (stage.startsWith("wizard") || stage === "guardedRemove") {
+    const title = document.createElement("h3");
+    title.className = "wizardTitle";
+    title.textContent = T("Безопасное удаление","Safe removal") + " · " +
+      ({wizardTarget:"1",wizardRisk:"2",wizardBackup:"3",guardedRemove:"4"})[stage] +
+      (stage === "guardedRemove" ? " / 4" : "");
+    details.prepend(title);
+  }
   m.returnValue = "";
   m.setAttribute("aria-label", T("Подтверждение действия", "Confirm action"));
   m.setAttribute("aria-describedby", "confirmText");
@@ -220,7 +228,7 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm"), stage = 
         return;
       }
       const accepted =
-        m.returnValue === "yes" &&
+        (m.returnValue === "yes" || (back && m.returnValue === "wizardBack")) &&
         owner === mcpActive &&
         device === serial &&
         scan === d &&
@@ -228,7 +236,7 @@ function confirmPlan(text, ok = T("Подтвердить", "Confirm"), stage = 
         operation === op &&
         !(busy && stop);
       if (owner !== null && !accepted) reject("cancelled");
-      else resolve(accepted);
+      else resolve(accepted && m.returnValue === "wizardBack" ? "back" : accepted);
     };
   });
 }
@@ -489,7 +497,7 @@ function importTxt(data) {
 }
 const exportedSelection = () => [...selected].join("\r\n");
 function diagnosticReport() {
-  return shareableDiagnostics("2.7.0", adb, d, events, serial);
+  return shareableDiagnostics("2.8.0", adb, d, events, serial);
 }
 function render() {
   document.body.dataset.layout = layout();
@@ -540,7 +548,7 @@ function render() {
       .join("") +
     viewSelectors() +
     (simple() ? "" : btn("store", "CheKakStore ↗", "accent push")) +
-    btn("version", "v2.7.0", simple() ? "muted push" : "muted") +
+    btn("version", "v2.8.0", simple() ? "muted push" : "muted") +
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -629,7 +637,9 @@ function can(r, to) {
   );
 }
 function buttons(a, prefix, hidden = 0) {
-  if (simple()) return [
+  const guide = btn(prefix+"Wizard",T("Мастер удаления","Removal wizard"),"outline","",
+    busy || stale || hidden || !a.length || user?.cached || user?.issues.length || a.some(r=>r.s!=="Enabled"));
+  if (simple()) return guide + [
     ["Disabled", T("Отключить", "Disable")],
     ["Uninstalled", T("Удалить", "Remove")],
     ["Enabled", T("Вернуть", "Restore")],
@@ -639,7 +649,7 @@ function buttons(a, prefix, hidden = 0) {
         !(r.s === "Uninstalled" && to === "Disabled"));
     return btn(prefix + to,label,to === "Disabled" ? "primary" : "outline","",busy || !allowed);
   }).join("");
-  return [
+  return guide + [
     [
       opts().disable ? "Disabled" : "Uninstalled",
       opts().disable ? T("Отключить", "Disable") : T("Удалить", "Remove"),
@@ -1106,7 +1116,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 2.7.0",
+    "CheKakDroidTrim · 2.8.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }
@@ -1554,7 +1564,7 @@ async function action(k) {
   }
   if (k.startsWith("sessionResult:")) return showSessionTasks(k.split(":")[1]);
   if (k.startsWith("x:")) return busy ? undefined : centerAction(k);
-  if (["yes", "no"].includes(k)) return $("dialog").close(k);
+  if (["yes", "no", "wizardBack"].includes(k)) return $("dialog").close(k);
   if (k === "cancel") {
     stop = true;
     if (activeSessionTask)
@@ -1641,6 +1651,20 @@ async function action(k) {
       }
     });
   if (k === "snapshot") return task(restore);
+  if (["singleWizard","batchWizard"].includes(k) ||
+      (simple() && ["singleUninstalled","batchUninstalled","singleDisabled","batchDisabled"].includes(k))) {
+    const ids = k.startsWith("single") ? [focus] : [...selected];
+    if (k.startsWith("batch") && ids.some(id => !filtered.some(r=>r.p===id))) throw "Hidden selection";
+    if (k.endsWith("Wizard") || ids.every(id=>user.rows[id]==="Enabled"))
+      return startWizard(ids,null,k.endsWith("Disabled")?"Disabled":"Uninstalled");
+  }
+  if (k === "wizardRestore") {
+    const {kit} = JSON.parse(report);
+    const target = kit.manifest;
+    if (target.serial !== serial || target.profile !== user?.id ||
+        target.profileGeneration !== profileGeneration(d,user.id)) throw "Profile mismatch";
+    return startWizard(target.packages,target);
+  }
   if (k.startsWith("single") || k.startsWith("batch")) {
     const single = k.startsWith("single"),
       to = k.slice(single ? 6 : 5);

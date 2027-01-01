@@ -351,6 +351,23 @@ async function reviewedCall(name, args, verified = {}, refuse = false, changeSec
       }
       const state = await call("tools/call",{name:"status",arguments:{}});
       if (!state.awaitingConfirmation) continue;
+      if (name === "safe_apply" && args.wizard) {
+        assert(["Disabled","Uninstalled"].includes(args.to));
+        assert.deepEqual(args.packages,["com.android.egg"]);
+        assert.equal(args.user,0);
+        for (const stage of ["wizardTarget","wizardRisk","wizardBackup",...(args.to==="Uninstalled"?["guardedRemove"]:[])]) {
+          for (let attempt=0; ; attempt++) {
+            assert(attempt<800 && !settled,stage);
+            const info = await call("tools/call",{name:"status",arguments:{}});
+            if (info.confirmationStage === stage && info.awaitingConfirmation) break;
+            await new Promise(resolve=>setTimeout(resolve,150));
+          }
+          guard();
+          execFileSync("/usr/bin/python3",["-I","docs/ci-install-dialog.py",String(app.pid),stage],
+            {timeout:30000,input:JSON.stringify({to:args.to}),stdio:["pipe","inherit","inherit"]});
+        }
+        return await request;
+      }
       const expected = {
         backup_apk:"confirm", install_apk:"installApk", safe_apply:"guardedApply",
         emergency_restore:"emergencyRestore", reboot:"confirm", apply:review ? "review" : "apply", archive_transfer:"confirm",
@@ -481,7 +498,15 @@ async function hostedRecovery() {
     }
     console.log("PASS confirmed group AppOps",reverse?"rollback":"apply");
   }
-  const guarded = await reviewedCall("safe_apply",{...target,to:"Disabled"});
+  const preview = await tool("safe_apply",{...target,to:"Disabled",preview:true});
+  assert.deepEqual(preview.blocked,[]);
+  assert.equal(preview.includesAppData,false);
+  const refused = await reviewedCall("safe_apply",{...target,to:"Uninstalled",wizard:true});
+  assert.equal(refused.applied,false);
+  assert(refused.recovery.verified);
+  assert.equal(enabled(),initial);
+  console.log("PASS removal wizard refusal at final step and verified rollback");
+  const guarded = await reviewedCall("safe_apply",{...target,to:"Disabled",wizard:true});
   assert(guarded.applied && guarded.kit.manifest.snapshot === guarded.snapshot);
   assert.equal(enabled(),"3");
   const restore = {...target,snapshot:guarded.snapshot};

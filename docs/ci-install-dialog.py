@@ -136,6 +136,16 @@ def review(pid, operation, report):
         mode = "allow" if report["rollback"] else "ignore"
         required.extend([f"cmd appops set --user 0 com.android.egg RUN_ANY_IN_BACKGROUND {mode}", report["digest"]])
         labels = ("Подтвердить", "Confirm")
+    elif operation == "guardedRemove":
+        assert report == {"to":"Uninstalled"} and os.environ["TRIM_FIXTURE"] == "Api36-egg"
+        labels = ("Отмена", "Cancel")
+    elif operation in ("wizardTarget", "wizardRisk", "wizardBackup"):
+        assert report["to"] in ("Disabled","Uninstalled") and os.environ["TRIM_FIXTURE"] == "Api36-egg"
+        if operation == "wizardBackup":
+            required.extend(["#0 → " + report["to"], "APK"])
+            labels = ("Сохранить и отключить", "Back up and disable")
+        else:
+            labels = ("Далее", "Next")
     elif operation == "safe_apply":
         assert report == {}
         required.append("#0 → Disabled")

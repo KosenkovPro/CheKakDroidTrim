@@ -1,16 +1,16 @@
-# CheKakDroidTrim 2.7.0
+# CheKakDroidTrim 2.8.0
 
-[Изменения с 2.6.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.6.0...v2.7.0) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.7.0.md)
+[Изменения с 2.7.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.7.0...v2.8.0) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.8.0.md)
 
-- Простой вид открывается по умолчанию. Выберите «Найти лишнее», чтобы проверить кандидатов на отключение, или откройте отключённые и удалённые приложения. Счётчики относятся к текущему профилю с учётом фильтра избранного.
-- В карточке видны назначение, известные зависимости и действия «Отключить», «Удалить», «Вернуть». Для групповых действий в простом виде весь выбор должен быть видимым и подходить для операции. Удаление может привести к потере данных.
-- Меню «Вид» переключает простой, расширенный и экспертный интерфейсы без изменения разрешений. Для языка доступны русский, английский и автоматический выбор по языку WebView. Для остальных локалей используется английский.
-- Новые варианты navigate и settings доступны в MCP и CLI. В details добавлена оценка пакета.
+- Откройте карточку активного приложения или выделите несколько активных пакетов и нажмите «Мастер удаления». Проверьте устройство, профиль и список. На следующем шаге видны риски и зависимости. До начала операции можно вернуться назад.
+- Мастер блокирует изменение защищённых пакетов, пакетов с высокой оценкой риска и известных активных зависимостей. Это дополнительная проверка, гарантий безопасности для конкретной прошивки нет.
+- Перед пробным отключением приложение проверяет Android, сохраняет снимок, APK и комплект восстановления. Для удаления после проверки требуется отдельное подтверждение. Отказ запускает попытку возврата. В отчёте доступно восстановление по снимку. Личные данные не копируются и могут быть потеряны.
+- В MCP и CLI используйте safe_apply с preview=true для просмотра или wizard=true для пошагового запуска. Существующие вызовы без этих параметров совместимы с предыдущей версией.
 
 Испытания Android только на эмуляторах. Проверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
 
 ## English
 
-Simple view opens by default. Review suggestions, disabled apps and removed apps in the active profile. App cards show known dependencies and separate Disable, Remove and Restore buttons. Review suggestions are not a guarantee of safety. Removal can delete app data. Switch between Simple, Advanced and Expert without changing device permissions. Choose Russian, English or automatic language detection with English fallback. MCP and CLI expose the same choices via navigate and settings, plus package assessment in details.
+The removal wizard reviews one profile, checks known risks and dependencies, backs up APKs and a snapshot, then tries disabling and checks Android health. Removal requires a separate approval. Declining it triggers an attempted rollback. The result links to snapshot recovery. App data is excluded and can be lost. In MCP and CLI use safe_apply with preview=true for a plan or wizard=true for guided execution.
 
 Android tests used emulators only. Verify SHA256SUMS.txt and GitHub attestations. No Windows publisher signature, Apple Developer ID signature or notarization. MSIX is for testing.

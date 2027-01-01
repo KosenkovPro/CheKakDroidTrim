@@ -637,6 +637,19 @@ const { chromium } = require("playwright-core"),
         name === "all_apps" || (name === "recommendations" ? assess(r).review :
           r.s === (name === "disabled" ? "Disabled":"Uninstalled"))),name));
     }
+    await page.click(".item:nth-child(2) b");
+    await page.click('[data-do="singleWizard"]');
+    for (const [step,button] of [
+      ["wizardTarget","yes"],["wizardRisk","wizardBack"],["wizardTarget","yes"],
+      ["wizardRisk","yes"],["wizardBackup","no"]
+    ]) {
+      await page.waitForFunction(stage => document.querySelector("dialog").confirmStage === stage,step,{timeout:5000});
+      assert.match(await page.innerText("#confirmText"), /org.example.app0001/);
+      await page.click('dialog [data-do="'+button+'"]');
+    }
+    await page.waitForFunction(()=>!busy);
+    assert.equal(await page.evaluate(()=>access()),initialPolicy);
+    console.log("PASS removal wizard target, risk, back and cancellation before changes");
     await page.click(".item b");
     for (const state of ["Disabled","Uninstalled","Enabled"])
       assert(await page.isDisabled('[data-do="single'+state+'"]'));
