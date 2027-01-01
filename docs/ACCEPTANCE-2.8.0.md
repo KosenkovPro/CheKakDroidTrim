@@ -2,6 +2,12 @@
 
 [Интерфейсы](MCP.md) · [Изменения](RELEASE.md)
 
+[Стабильная версия 2.8.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.8.0) выпущена из b78063d1671b3080f1ce5d66e3a866f6a54fa5da. У всех 27 скачанных файлов проверены аттестации GitHub и совпадение SHA-256 с [обеими сборками](BUILD-COMPARE-2.8.0.json). Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+
+[Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53071665864) и [выпуск](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53073851698) прошли на Windows, Linux и macOS для x64 и ARM64, включая переход с 2.7.0 и возврат. Прошли проверки на [эмуляторах API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53071665895) и [откат обновления Windows](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53071665875). Локально прошли 203 теста Rust и 56 тестов JavaScript. 41 тест Rust пропущен по умолчанию.
+
+## Сценарии мастера
+
 - [Edge](test.cjs) проверяет выбор активного приложения, просмотр рисков, возврат к цели и отмену перед резервированием. Политика остаётся в режиме чтения.
 - [Эмулятор Api36](wizard-lab.cjs) проверяет совпадение предпросмотров CLI и MCP для отключения и удаления com.android.egg в профиле 0 без разрешения на запись.
 - [Установленное приложение](mcp-lab.cjs) и [проверка диалогов](ci-install-dialog.py) на одноразовом Api36 охватывают отказ на финальном шаге с проверкой отката, подтверждённое отключение, комплект восстановления, перезагрузку и возврат по снимку.

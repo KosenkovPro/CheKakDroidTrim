@@ -1,0 +1,180 @@
+{
+  "arch": [
+    "7964ae7b4b2c5d73cd038dc2e9518bce6e2539f9111eef73f776751ccdf93f59",
+    "7964ae7b4b2c5d73cd038dc2e9518bce6e2539f9111eef73f776751ccdf93f59"
+  ],
+  "pairs": [
+    [
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "5cc62a19c26bad9c1bc1e2ed3dc1777d88804fd2f5db20774834a297b5439e6e",
+        "files": {
+          "CheKakDroidTrim_2.8.0_aarch64-apple-darwin.cdx.json": "c26fe66967706a49cb19dd6c4c1cbbb0b7f0a219bdd907f406ac0243fb9b42bb",
+          "CheKakDroidTrim_2.8.0_aarch64.dmg": "ea0c0ab627a209e3e2153ff2ed91e560ffdba67ff44d735fd11454e5ca2ddcfb"
+        },
+        "format": 1,
+        "run": "53071665864",
+        "target": "aarch64-apple-darwin"
+      },
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "5cc62a19c26bad9c1bc1e2ed3dc1777d88804fd2f5db20774834a297b5439e6e",
+        "files": {
+          "CheKakDroidTrim_2.8.0_aarch64-apple-darwin.cdx.json": "c26fe66967706a49cb19dd6c4c1cbbb0b7f0a219bdd907f406ac0243fb9b42bb",
+          "CheKakDroidTrim_2.8.0_aarch64.dmg": "ea0c0ab627a209e3e2153ff2ed91e560ffdba67ff44d735fd11454e5ca2ddcfb"
+        },
+        "format": 1,
+        "run": "53073851698",
+        "target": "aarch64-apple-darwin"
+      }
+    ],
+    [
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "ddb239131a34b3b58838b7225fc210e347d2913c8e7af27c46eac18106ed1804",
+        "files": {
+          "CheKakDroidTrim_2.8.0_aarch64-pc-windows-msvc.cdx.json": "a7d0948f308e441afd7b7730643e13a2770b5445836c95747a3edf6c9d6fe129",
+          "CheKakDroidTrim_2.8.0_arm64-portable.exe": "ddb239131a34b3b58838b7225fc210e347d2913c8e7af27c46eac18106ed1804",
+          "CheKakDroidTrim_2.8.0_arm64-setup.exe": "9151dd27af04f6b5df826aba113ba9939a2c295c08509748e912dcebe8630295",
+          "CheKakDroidTrim_2.8.0_arm64-unsigned.msix": "c1304049ff7bda3a1f2741c5adbc13efcbe46c0cc8d9a796914cfd12b1a1e24c",
+          "CheKakDroidTrim_2.8.0_arm64_en-US.msi": "2dab4f7ef264bd9613ab756527917bf269dd0d9b91663a67f8b4c7036937fd4c",
+          "CheKakDroidTrim_2.8.0_arm64_ru-RU.msi": "824406bf1b90ab59b750bac20c56f3a14d309882a0174ced8ac72270c12fcced"
+        },
+        "format": 1,
+        "run": "53071665864",
+        "target": "aarch64-pc-windows-msvc"
+      },
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "ddb239131a34b3b58838b7225fc210e347d2913c8e7af27c46eac18106ed1804",
+        "files": {
+          "CheKakDroidTrim_2.8.0_aarch64-pc-windows-msvc.cdx.json": "a7d0948f308e441afd7b7730643e13a2770b5445836c95747a3edf6c9d6fe129",
+          "CheKakDroidTrim_2.8.0_arm64-portable.exe": "ddb239131a34b3b58838b7225fc210e347d2913c8e7af27c46eac18106ed1804",
+          "CheKakDroidTrim_2.8.0_arm64-setup.exe": "9151dd27af04f6b5df826aba113ba9939a2c295c08509748e912dcebe8630295",
+          "CheKakDroidTrim_2.8.0_arm64-unsigned.msix": "c1304049ff7bda3a1f2741c5adbc13efcbe46c0cc8d9a796914cfd12b1a1e24c",
+          "CheKakDroidTrim_2.8.0_arm64_en-US.msi": "2dab4f7ef264bd9613ab756527917bf269dd0d9b91663a67f8b4c7036937fd4c",
+          "CheKakDroidTrim_2.8.0_arm64_ru-RU.msi": "824406bf1b90ab59b750bac20c56f3a14d309882a0174ced8ac72270c12fcced"
+        },
+        "format": 1,
+        "run": "53073851698",
+        "target": "aarch64-pc-windows-msvc"
+      }
+    ],
+    [
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "292ed422aad37a88e650fae84a17924ea9b97b82525cf590cfe636811fc890cf",
+        "files": {
+          "CheKakDroidTrim_2.8.0_aarch64-unknown-linux-gnu.cdx.json": "fc3bcac501b450099e2ba20d9632809ee7d56ce3412849cf4e55bb263d2c1cf2",
+          "CheKakDroidTrim_2.8.0_aarch64.rpm": "1c04db0e7fcca8423bf92ebe6c6b0c943e8f8c1091cf2d8b5df4cc85d50184d2",
+          "CheKakDroidTrim_2.8.0_arm64.AppImage": "ad80720028dbddc5beda5edd4dd4b4fbd8226217ccd5d8141345867e789c9c65",
+          "CheKakDroidTrim_2.8.0_arm64.deb": "336d819abe1c840900fc63097ec168513eaa295c66486eeadbe12cee96784a5c",
+          "CheKakDroidTrim_2.8.0_arm64.flatpak": "97b1ffc71957500756e829447df6f01d5df21491c50572f57287ef066fdd308a"
+        },
+        "format": 1,
+        "run": "53071665864",
+        "target": "aarch64-unknown-linux-gnu"
+      },
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "292ed422aad37a88e650fae84a17924ea9b97b82525cf590cfe636811fc890cf",
+        "files": {
+          "CheKakDroidTrim_2.8.0_aarch64-unknown-linux-gnu.cdx.json": "fc3bcac501b450099e2ba20d9632809ee7d56ce3412849cf4e55bb263d2c1cf2",
+          "CheKakDroidTrim_2.8.0_aarch64.rpm": "1c04db0e7fcca8423bf92ebe6c6b0c943e8f8c1091cf2d8b5df4cc85d50184d2",
+          "CheKakDroidTrim_2.8.0_arm64.AppImage": "ad80720028dbddc5beda5edd4dd4b4fbd8226217ccd5d8141345867e789c9c65",
+          "CheKakDroidTrim_2.8.0_arm64.deb": "336d819abe1c840900fc63097ec168513eaa295c66486eeadbe12cee96784a5c",
+          "CheKakDroidTrim_2.8.0_arm64.flatpak": "97b1ffc71957500756e829447df6f01d5df21491c50572f57287ef066fdd308a"
+        },
+        "format": 1,
+        "run": "53073851698",
+        "target": "aarch64-unknown-linux-gnu"
+      }
+    ],
+    [
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "2e854f01f4944d160f2d6d1abd95b5022c63e73408ecd636ff364838f53b9954",
+        "files": {
+          "CheKakDroidTrim_2.8.0_x64.dmg": "957734ab6e81cde88b5ae740756661db01270b62bae704d50e36baaabe8ab1f8",
+          "CheKakDroidTrim_2.8.0_x86_64-apple-darwin.cdx.json": "a9d35f24ee093f550870fd1e53d0a02ffbb1138564b8e23a6d5db360d6179c74"
+        },
+        "format": 1,
+        "run": "53071665864",
+        "target": "x86_64-apple-darwin"
+      },
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "2e854f01f4944d160f2d6d1abd95b5022c63e73408ecd636ff364838f53b9954",
+        "files": {
+          "CheKakDroidTrim_2.8.0_x64.dmg": "957734ab6e81cde88b5ae740756661db01270b62bae704d50e36baaabe8ab1f8",
+          "CheKakDroidTrim_2.8.0_x86_64-apple-darwin.cdx.json": "a9d35f24ee093f550870fd1e53d0a02ffbb1138564b8e23a6d5db360d6179c74"
+        },
+        "format": 1,
+        "run": "53073851698",
+        "target": "x86_64-apple-darwin"
+      }
+    ],
+    [
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "7773c3154baa25d7be89f8222dc256f983d32afe412f629a24b52f3f79c0fc36",
+        "files": {
+          "CheKakDroidTrim_2.8.0_x64-portable.exe": "7773c3154baa25d7be89f8222dc256f983d32afe412f629a24b52f3f79c0fc36",
+          "CheKakDroidTrim_2.8.0_x64-setup.exe": "fe13fde29cb3c33e89b583eefd62fab1884592aa523499a423ec9aac106aa1cc",
+          "CheKakDroidTrim_2.8.0_x64-unsigned.msix": "4caecdd824789b0761f3322ff01dd8d5bd2f450b20ea43309ab4d80d138e42af",
+          "CheKakDroidTrim_2.8.0_x64_en-US.msi": "dc72d52f717b57404ee776326a902a07b0e7fa0d25b023f3f089b8c3583af352",
+          "CheKakDroidTrim_2.8.0_x64_ru-RU.msi": "412bdac527d15318d7a3d38eb1c9178881234c3afdf29202edeebc672b995ce1",
+          "CheKakDroidTrim_2.8.0_x86_64-pc-windows-msvc.cdx.json": "1175282ac9aa1406b56518a761633c52395674a001bbf75182587edbb321ec7c"
+        },
+        "format": 1,
+        "run": "53071665864",
+        "target": "x86_64-pc-windows-msvc"
+      },
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "7773c3154baa25d7be89f8222dc256f983d32afe412f629a24b52f3f79c0fc36",
+        "files": {
+          "CheKakDroidTrim_2.8.0_x64-portable.exe": "7773c3154baa25d7be89f8222dc256f983d32afe412f629a24b52f3f79c0fc36",
+          "CheKakDroidTrim_2.8.0_x64-setup.exe": "fe13fde29cb3c33e89b583eefd62fab1884592aa523499a423ec9aac106aa1cc",
+          "CheKakDroidTrim_2.8.0_x64-unsigned.msix": "4caecdd824789b0761f3322ff01dd8d5bd2f450b20ea43309ab4d80d138e42af",
+          "CheKakDroidTrim_2.8.0_x64_en-US.msi": "dc72d52f717b57404ee776326a902a07b0e7fa0d25b023f3f089b8c3583af352",
+          "CheKakDroidTrim_2.8.0_x64_ru-RU.msi": "412bdac527d15318d7a3d38eb1c9178881234c3afdf29202edeebc672b995ce1",
+          "CheKakDroidTrim_2.8.0_x86_64-pc-windows-msvc.cdx.json": "1175282ac9aa1406b56518a761633c52395674a001bbf75182587edbb321ec7c"
+        },
+        "format": 1,
+        "run": "53073851698",
+        "target": "x86_64-pc-windows-msvc"
+      }
+    ],
+    [
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "c219e315aa72312a7f2a824ff61142a877a1b38aeb63fb3dca829c6264f69394",
+        "files": {
+          "CheKakDroidTrim_2.8.0_amd64.AppImage": "765f637130ccc5da54289243e7336140573d896346a299240f2bc447ce94aad3",
+          "CheKakDroidTrim_2.8.0_amd64.deb": "60be2504ef40a8e96cc9c4e92c59dedc5d0f1e9962899a9124508ad2b3397cb3",
+          "CheKakDroidTrim_2.8.0_amd64.flatpak": "bae3610ca4127c0b019754af6fb56405b6e814d1a3c51f1e23320e0d3de68d9b",
+          "CheKakDroidTrim_2.8.0_x86_64-unknown-linux-gnu.cdx.json": "29b6c2c565d712cc12a26c180b95eb4dd448eca4f792cb7517f20f76219cdbd1",
+          "CheKakDroidTrim_2.8.0_x86_64.rpm": "9bb7e9738e520e96a8c3f51c095e7955e017d8b8d6a2abb0ae7c574a8ed57bd1"
+        },
+        "format": 1,
+        "run": "53071665864",
+        "target": "x86_64-unknown-linux-gnu"
+      },
+      {
+        "commit": "b78063d1671b3080f1ce5d66e3a866f6a54fa5da",
+        "executable": "c219e315aa72312a7f2a824ff61142a877a1b38aeb63fb3dca829c6264f69394",
+        "files": {
+          "CheKakDroidTrim_2.8.0_amd64.AppImage": "765f637130ccc5da54289243e7336140573d896346a299240f2bc447ce94aad3",
+          "CheKakDroidTrim_2.8.0_amd64.deb": "60be2504ef40a8e96cc9c4e92c59dedc5d0f1e9962899a9124508ad2b3397cb3",
+          "CheKakDroidTrim_2.8.0_amd64.flatpak": "bae3610ca4127c0b019754af6fb56405b6e814d1a3c51f1e23320e0d3de68d9b",
+          "CheKakDroidTrim_2.8.0_x86_64-unknown-linux-gnu.cdx.json": "29b6c2c565d712cc12a26c180b95eb4dd448eca4f792cb7517f20f76219cdbd1",
+          "CheKakDroidTrim_2.8.0_x86_64.rpm": "9bb7e9738e520e96a8c3f51c095e7955e017d8b8d6a2abb0ae7c574a8ed57bd1"
+        },
+        "format": 1,
+        "run": "53073851698",
+        "target": "x86_64-unknown-linux-gnu"
+      }
+    ]
+  ]
+}
