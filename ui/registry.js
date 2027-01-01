@@ -59,10 +59,28 @@ function registryLink(id) {
   const app=privacyRegistry?.apps.find(x=>x.package===id);
   return app?btn("registryCard",regTitle()+" · "+(app.history.length?app.name:regLabel("related")),"outline"):"";
 }
-function showRegistry(id) {
+async function registryInventory(a) {
+  const scan=d, profile=user, generation=profileGeneration(scan,a.user);
+  if(stale||!a.serial||a.serial!==serial||scan?.serial!==serial||profile?.id!==a.user||
+     !Number.isInteger(a.user)||profile.cached||generation===null) throw Error("Sync profile first");
+  const result=await run("RegistryInventory",{user:a.user,generation,versions:scan.sdk>=28});
+  if(stale||scan!==d||profile!==user||serial!==a.serial) throw Error("Profile changed");
+  return {scan:{serial,meta:{versions:{[a.user]:result.versions}}},
+          profile:{id:a.user,issues:[],rows:result.rows}};
+}
+async function registryReport(a) {
+  if(a.serial===undefined && a.user===undefined)return registrySearch(a);
+  const local=await registryInventory(a);
+  return registrySearch(a,privacyRegistry,local.scan,local.profile);
+}
+async function showRegistry(id) {
   const dialog=$("dialog"), body=dialog.querySelector("section");
   if(busy||dialog.open||dialog.onclose||!privacyRegistry)return;
-  const canScan=d && !stale && Number.isInteger(user?.id) && !user.cached && !user.issues.length;
+  const selected={serial,user:user?.id};
+  const canRead=d && !stale && Number.isInteger(user?.id) && !user.cached;
+  const snapshot=canRead ? await task(()=>registryInventory(selected)) : null;
+  if(dialog.open||dialog.onclose||busy)return;
+  const canScan=!!snapshot;
   const all=regText("Весь реестр","All records","全部记录");
   const local=regText("На устройстве","On device","设备上");
   const search=regText("Приложение, пакет или издатель","App, package or publisher","应用、包名或发布者");
@@ -84,9 +102,9 @@ function showRegistry(id) {
   function refresh(){
     const a={query:$("#regQuery").value,kind:$("#regKind").value||undefined,topic:$("#regTopic").value||undefined};
     if(selectedPackage)a.package=selectedPackage;
-    if($("#regScope").value==="device")Object.assign(a,{serial,user:user?.id});
+    if($("#regScope").value==="device")Object.assign(a,selected);
     let result;
-    try{result=registrySearch(a)}catch(e){dialog.close();toast(String(e));return}
+    try{result=registrySearch(a,privacyRegistry,snapshot?.scan,snapshot?.profile)}catch(e){dialog.close();toast(String(e));return}
     const {counts,items}=result;
     $("#regCounts").textContent=result.matched+" / "+result.total+" · "+regText("Изучены","Studied","已研究")+" "+counts.studied+
       " · "+regLabel("related")+" "+counts.related+" · "+regLabel("unknown")+" "+counts.unknown;

@@ -573,6 +573,8 @@ const { chromium } = require("playwright-core"),
                 path: "adb",
                 cats: [{ data, format: "NG", rejected: [] }],
               };
+            if (cmd === "run" && a.job.kind === "RegistryInventory")
+              return {rows:{"ru.ozon.app.android":"Enabled","ru.ozon.seller_app":"Disabled"},versions:{}};
             if (cmd === "run" && a.job.kind === "Scan" && a.serial === "TEST-B")
               return {
                 serial: "TEST-B", sdk: 35, props: { "ro.product.model": "<script>bad</script>" },
@@ -631,6 +633,8 @@ const { chromium } = require("playwright-core"),
     assert.equal(await page.inputValue("#language"), "auto");
     assert.equal(await page.getAttribute("html","lang"), "ru");
     await page.click('[data-do="registry"]');
+    assert.equal(await page.inputValue("#regScope"),"device");
+    assert.equal(await page.locator("#regList details").count(),2);
     await page.selectOption("#regScope","all");
     await page.fill("#regQuery","Ozon Seller");
     assert.equal(await page.locator("#regList details").count(),1);

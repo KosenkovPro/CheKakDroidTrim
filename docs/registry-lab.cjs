@@ -10,7 +10,13 @@ async function run(){
       const r=await rpc("tools/call",{name,arguments:args});
       assert(!r.isError,r.content[0].text.slice(0,200));
       const data=JSON.parse(r.content[0].text);
-      if(args.serial)assert(data.total>50 && data.items.every(x=>!x.buildVerified));
+      if(args.serial){
+        const pm=execFileSync("adb",["-s",serial,"shell","pm","list","packages","--show-versioncode","--user","0"],{encoding:"utf8"});
+        const versions=new Map([...pm.matchAll(/package:(\S+) versionCode:(\d+)/g)].map(([,id,v])=>[id,v]));
+        assert(data.total>50 && data.items.every(x=>!x.buildVerified));
+        assert.equal(data.total,versions.size);
+        for(const row of data.items)assert.equal(row.versionCode,versions.get(row.package),row.package);
+      }
       else assert.equal(data.total,42);
       calls.push([args,data]);
     }

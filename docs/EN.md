@@ -1,4 +1,8 @@
-# CheKakDroidTrim 2.3.0
+# CheKakDroidTrim 2.11.0
+
+Open Privacy to compare installed apps locally with [CheKakPrivacyRegistry](https://github.com/KosenkovPro/CheKakPrivacyRegistry/releases/tag/v2.11.0). Search by package, product or publisher. Expand a record for dated evidence and sources. A shared publisher does not establish behavior. The registry does not verify installed binaries or change removal advice. Use the privacy_registry MCP tool or run `CheKakDroidTrim --call privacy_registry '{"language":"en","topic":"clients"}' --access inspect`. Include serial and user for a connected profile. The inventory includes installed third-party apps and is returned to the calling client.
+
+## Earlier features
 
 In 2.3.0, open Build and engine checks. Paste two single-target JSON reports from the Desktop release job summaries. The build_compare tool takes these JSON strings in left and right. Compare distinct run IDs for one commit and target. File equality does not authenticate the publisher. Use dex_engines_status to verify installed JARs without downloads or starting Java. Both tools support inspect via CLI and MCP.
 
