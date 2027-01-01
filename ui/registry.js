@@ -107,20 +107,20 @@ async function showRegistry(id) {
   report.id="regReport";
   body.append(content,report);
   const closeButton=$("#actions").innerHTML;
-  async function analyze(pkg){
+  async function analyze(pkg,seconds){
     content.hidden=true;
-    report.innerHTML='<p role="status">'+regText("Чтение файлов…","Reading files…","正在读取文件…")+'</p>';
+    report.innerHTML='<p role="status">'+(seconds?esc(pkg)+" · "+seconds+" "+regText("с. Откройте приложение на Android и выполните проверяемое действие.","s. Open the app on Android and perform the action to check.","秒。请在 Android 上打开应用并执行待检查的操作。"):regText("Чтение файлов…","Reading files…","正在读取文件…"))+'</p>';
     $("#actions").innerHTML=btn("cancel",regText("Отмена","Cancel","取消"),"outline");
     body.scrollTop=0;
     let error="";
     const result=await task(async()=>{
-      try{return await localPrivacy(pkg?"privacy_scan":"privacy_file",pkg?{...selected,package:pkg}:{})}
+      try{return seconds?await localPrivacy("privacy_watch",{...selected,package:pkg,seconds}):await localPrivacy(pkg?"privacy_scan":"privacy_file",pkg?{...selected,package:pkg}:{})}
       catch(e){error=String(e);throw e}
     });
     if(!dialog.open)return;
     $("#actions").innerHTML=closeButton;
     report.innerHTML='<button data-reg-back="1" class="outline">← '+regText("Назад","Back","返回")+'</button>'+
-      (result?localPrivacyPanel(result,source):'<p role="alert">'+esc(error==="cancelled"?regText("Отменено","Cancelled","已取消"):error)+'</p>');
+      (result?(seconds?watchPanel(result):localPrivacyPanel(result,source)):'<p role="alert">'+esc(error==="cancelled"?regText("Отменено","Cancelled","已取消"):error)+'</p>');
     report.querySelector("button").focus();
   }
   let selectedPackage=id;
@@ -138,7 +138,12 @@ async function showRegistry(id) {
         esc(x.history.length?[...new Set(x.history.map(h=>regLabel(h.topic)))].join(" · "):regLabel(x.status))+
         '</summary><code>'+esc(x.package)+'</code> '+esc(x.versionCode??"")+' '+(x.state?stateName(x.state):"")+
         (snapshot?.profile.rows[x.package]?'<p><button class="primary" data-analyze="'+esc(x.package)+'">'+
-          regText("Анализировать APK и DEX","Analyze APK and DEX","分析 APK 和 DEX")+'</button></p>':"")+
+          regText("Анализировать APK и DEX","Analyze APK and DEX","分析 APK 和 DEX")+'</button></p>'+
+          '<div class="row"><label>'+regText("Время наблюдения, с","Observation time, s","观察时间（秒）")+
+          ' <input type="number" min="5" max="60" value="15" class="watchSeconds" required></label>'+
+          '<button class="outline" data-watch="'+esc(x.package)+'">'+regText("Начать наблюдение","Start observation","开始观察")+'</button></div>'+
+          '<small>'+regText("Запустите приложение сами. Android может скрывать события. Для наблюдения нужен отдельный UID приложения.",
+          "Open the app yourself. Android may hide events. A unique app UID is required.","请自行打开应用。Android 可能隐藏事件。需要独立的应用 UID。")+'</small>':"")+
         (x.publisher?'<p>'+source(x.publisher.url,x.publisher.name)+'</p>':"")+
         x.history.map(h=>'<article><b>'+regLabel(h.kind)+'</b> · '+regLabel(h.topic)+' · '+(h.date||"")+
           '<p>'+esc(h.text)+'</p>'+source(h.url,h.author+(h.page?" · "+regText("стр.","p.","页")+h.page:""))+'</article>').join("")+
@@ -146,10 +151,15 @@ async function showRegistry(id) {
           '<button class="outline" data-peer="'+esc(s.package)+'">'+esc(s.name)+" · "+(s.studied?regText("Исследование","Study","研究"):regLabel("related"))+'</button>').join(""):"")+
         '</details>').join("");
   }
-  body.oninput=()=>{selectedPackage="";refresh()};
+  body.oninput=e=>{if(e.target.matches(".watchSeconds"))return;selectedPackage="";refresh()};
   body.onclick=e=>{
     const button=e.target.closest("button");if(!button)return;
     if(busy)return;
+    if(button.dataset.watch){
+      const seconds=button.closest("details").querySelector(".watchSeconds");
+      if(seconds.reportValidity())return analyze(button.dataset.watch,seconds.valueAsNumber).catch(toast);
+      return;
+    }
     if(button.hasAttribute("data-analyze"))return analyze(button.dataset.analyze).catch(toast);
     if(button.dataset.regBack){report.innerHTML="";content.hidden=false;$("#regQuery").focus();return}
     if(button.dataset.source)file("registry_source",button.dataset.source).catch(e=>toast(String(e)));

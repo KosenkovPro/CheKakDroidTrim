@@ -337,7 +337,9 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
         match spec["type"].as_str() {
             Some("string") => v.as_str().is_some_and(|s| valid_string(spec, s)),
             Some("integer") => v.as_u64().is_some_and(|n| {
-                n <= u32::MAX as u64 && n >= spec["minimum"].as_u64().unwrap_or(0)
+                n <= u32::MAX as u64
+                    && n >= spec["minimum"].as_u64().unwrap_or(0)
+                    && n <= spec["maximum"].as_u64().unwrap_or(u64::MAX)
             }),
             Some("boolean") => v.is_boolean(),
             Some("array") => v.as_array().is_some_and(|a| {
@@ -1281,7 +1283,7 @@ mod tool_contracts {
             return values[0].clone();
         }
         match spec["type"].as_str().unwrap() {
-            "integer" => json!(0),
+            "integer" => json!(spec["minimum"].as_u64().unwrap_or(0)),
             "boolean" => json!(false),
             "string" => match spec["pattern"].as_str() {
                 Some("^[0-9]+$") => json!("23"),
@@ -1298,7 +1300,7 @@ mod tool_contracts {
     #[test]
     fn registry_to_cli_and_rpc() {
         let policy = Access::parse(&[]).unwrap();
-        assert_eq!(policy.tools.len(), 87);
+        assert_eq!(policy.tools.len(), 88);
         let mut supported = 0;
         for tool in &policy.tools {
             let name = tool["name"].as_str().unwrap();

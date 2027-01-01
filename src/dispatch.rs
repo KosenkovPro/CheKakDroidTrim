@@ -20,6 +20,12 @@ pub(crate) fn fixture_plan(
 #[serde(tag = "kind")]
 pub(super) enum Job {
     PrivacyFile,
+    PrivacyWatch {
+        user: u32,
+        generation: u32,
+        package: String,
+        seconds: u32,
+    },
     PrivacyScan {
         user: u32,
         generation: u32,
@@ -222,6 +228,15 @@ pub(super) fn run(
     if matches!(job, Job::PrivacyFile) {
         return privacy_scan::choose();
     }
+    if let Job::PrivacyWatch {
+        user,
+        generation,
+        ref package,
+        seconds,
+    } = job
+    {
+        return privacy_watch::observe(t, s, user, generation, package, seconds);
+    }
     if let Job::PrivacyScan {
         user,
         generation,
@@ -419,6 +434,7 @@ pub(super) fn run(
             })
         }
         Job::Reactivations { .. }
+        | Job::PrivacyWatch { .. }
         | Job::PrivacyScan { .. }
         | Job::PrivacyFile
         | Job::InspectArchive { .. }

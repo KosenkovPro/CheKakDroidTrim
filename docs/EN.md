@@ -1,4 +1,6 @@
-# CheKakDroidTrim 2.12.0
+# CheKakDroidTrim 2.13.0
+
+Open Privacy, expand an installed app, set 5–60 seconds and select Start observation. Exercise the app manually. The report separates Android AppOps access, rejection and active operations from per-UID byte deltas. Only unique application UIDs are supported. Missing measurements are unknown. No packet contents or destinations are recorded. Use privacy_watch over MCP or CLI with serial, user, package, optional seconds (default 15) and language.
 
 Open Privacy, expand an installed app and choose Analyze APK and DEX. Alternatively, use Open APK or DEX to select a base with its splits or a single DEX. Run `CheKakDroidTrim --call privacy_scan '{"serial":"emulator-5584","user":0,"package":"com.android.egg","language":"en"}' --access inspect` or `CheKakDroidTrim --call privacy_file '{}'`. The same tools and arguments are available over MCP. The file picker requires local interaction. References, declarations and library namespaces do not establish execution or disclosure. The comparison uses historical topics, not a verified build match.
 

@@ -20,7 +20,13 @@ function Get-LabElements {
 }
 $elements=Get-LabElements
 function Invoke-LabButton($label) {
-  $button=Get-LabElements | Where-Object {$_.Current.Name -eq $label -and $_.Current.ControlType.ProgrammaticName -eq "ControlType.Button"} | Select-Object -First 1
+  Write-Output "Waiting for $label"
+  for ($attempt=0;$attempt -lt 20;$attempt++){
+    $button=Get-LabElements | Where-Object {$_.Current.Name -eq $label -and $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq "ControlType.Button"} | Select-Object -First 1
+    if($button){break}
+    Start-Sleep -Milliseconds 500
+  }
+  if(!$button){throw "Missing enabled button $label"}
   $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
   Start-Sleep -Milliseconds 800
 }
@@ -47,6 +53,15 @@ for ($i=0;$i -lt 35;$i++) {
 if(!$result) {throw "Missing privacy report"}
 if(!(Get-LabElements | Where-Object {$_.Current.Name -match "classes.dex"})) {throw "No DEX evidence"}
 Write-Output "PASS WebView2 installed APK and DEX"
+Invoke-LabButton "← Back"
+Invoke-LabButton "Start observation"
+for ($i=0;$i -lt 55;$i++) {
+    $observed=Get-LabElements | Where-Object {$_.Current.Name -match "Observation.*com.android.egg"}
+    if($observed){break}
+    Start-Sleep -Milliseconds 400
+}
+if(!$observed -or !(Get-LabElements | Where-Object {$_.Current.Name -match "Session traffic"})) {throw "Missing observation"}
+Write-Output "PASS WebView2 dynamic observation and UID traffic"
 Invoke-LabButton "← Back"
 (Get-Field "regScope").GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
 Start-Sleep -Milliseconds 400

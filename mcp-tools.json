@@ -1114,6 +1114,22 @@
     }
   },
   {
+    "name": "privacy_watch",
+    "description": "Observe AppOps and UID traffic deltas for a synchronized installed package. Read only. Exercise the app manually. Optional seconds 5-60 (default 15), language ru/en/zh. No payloads or destinations.",
+    "inputSchema": {
+      "type":"object",
+      "properties":{
+        "serial":{"type":"string"},
+        "user":{"type":"integer"},
+        "package":{"type":"string"},
+        "seconds":{"type":"integer","minimum":5,"maximum":60},
+        "language":{"type":"string"}
+      },
+      "required":["serial","user","package"],
+      "additionalProperties":false
+    }
+  },
+  {
     "name": "privacy_scan",
     "description": "Static privacy evidence for installed base and split APKs in the active profile. Compare with bundled research. Does not execute code or confirm collection. Optional language ru, en, zh.",
     "inputSchema": {

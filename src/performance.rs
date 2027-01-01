@@ -170,7 +170,7 @@ fn processes(text: &str) -> Option<(usize, Vec<Value>)> {
     rows.sort_unstable_by_key(|r| std::cmp::Reverse(r.0));
     Some((count,rows.into_iter().take(12).map(|(rss,pid,name)|json!({"rssKiB":rss,"pid":pid,"name":name.chars().take(160).collect::<String>()})).collect()))
 }
-fn boot(t: &mut impl Transport, s: &str) -> R<String> {
+pub(super) fn boot(t: &mut impl Transport, s: &str) -> R<String> {
     let id = shell(t, s, "cat /proc/sys/kernel/random/boot_id")?;
     if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
         return Err("Unknown boot identity".into());

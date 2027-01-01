@@ -102,7 +102,7 @@ fn permissions(dump: &str, p: &str, user: u32) -> R<Value> {
     Ok(json!({"install":install,"runtime":runtime}))
 }
 
-fn appops(dump: &str) -> R<Value> {
+pub(super) fn appops(dump: &str) -> R<Value> {
     let mut modes = vec![];
     let mut events = vec![];
     let mut unknown = 0;

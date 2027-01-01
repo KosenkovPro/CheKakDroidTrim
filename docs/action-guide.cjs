@@ -9,8 +9,9 @@ inspect.add("dex_engines_status");
 inspect.add("build_compare");
 inspect.add("privacy_registry");
 inspect.add("privacy_scan");
+inspect.add("privacy_watch");
 const routes = {
-  "Приватность": "privacy_registry privacy_scan privacy_file",
+  "Приватность": "privacy_registry privacy_scan privacy_watch privacy_file",
   "Центр → проверка сборок": "build_compare dex_engines_status",
   "Устройство и профиль": "status sync profile reboot",
   "Приложения → список": "packages select view details metadata trash",
@@ -72,9 +73,9 @@ function consent(n,a) {
     default: return "Без подтверждения плана";
   }
 }
-const lines=["# Сценарии UI, CLI и MCP для 2.12.0","",
+const lines=["# Сценарии UI, CLI и MCP для 2.13.0","",
   "Шаблоны параметров, а не команды для массового запуска. Замените поля в угловых скобках, укажите числовой user и дополните параметры конкретного действия по mcp-tools.json. Часть сочетаний предназначена для проверки отказов. Права процесса и режим доступа приложения проверяются отдельно. Для recovery_kit в inspect дополнительно требуется verifyKit.",
-  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.12.0.md).", "",
+  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.13.0.md).", "",
   "Раздел UI | CLI | MCP tools/call | Доступ процесса | Контроль",
   "--- | --- | --- | --- | ---"];
 for(const t of tools){

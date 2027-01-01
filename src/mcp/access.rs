@@ -32,6 +32,7 @@ fn inspect(tool: &mut Value) -> bool {
         | "changes"
         | "ota_report"
         | "trash"
+        | "privacy_watch"
         | "privacy_scan"
         | "privacy_registry"
         | "knowledge"

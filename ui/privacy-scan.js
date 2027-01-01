@@ -64,20 +64,23 @@ function privacySummary(raw,language,record,version){
 async function localPrivacy(name,a){
   const language=a.language??regLang();
   if(!["ru","en","zh"].includes(language))throw Error("Invalid language");
-  const installed=name==="privacy_scan";
+  const watch=name==="privacy_watch", installed=watch||name==="privacy_scan";
   let raw;
   if(installed){
     const scan=d, profile=user, generation=profileGeneration(scan,a.user);
     if(stale||!a.serial||a.serial!==serial||scan?.serial!==serial||profile?.id!==a.user||
        !Number.isInteger(a.user)||profile.cached||generation===null||!a.package)
       throw Error("Sync profile first");
-    raw=await run("PrivacyScan",{package:a.package,user:a.user,generation});
+    const seconds=a.seconds??15;
+    if(watch&&(!Number.isInteger(seconds)||seconds<5||seconds>60))throw Error("Expected 5–60 seconds");
+    raw=await run(watch?"PrivacyWatch":"PrivacyScan",{package:a.package,user:a.user,generation,...(watch?{seconds}:{})});
     if(stale||scan!==d||profile!==user||serial!==a.serial||raw.package!==a.package)
       throw Error("Profile or package changed");
   }else{
     raw=await invoke("run",{id:++op,serial:"",job:{kind:"PrivacyFile"}});
   }
   if(stop)throw "cancelled";
+  if(watch)return watchSummary({...raw,serial:a.serial},language);
   const record=raw.package?registrySearch({package:raw.package,language}).items[0]:null;
   return {...privacySummary(raw,language,record,privacyRegistry.version),
     ...(installed?{serial:a.serial,user:a.user}:{})};
@@ -109,4 +112,32 @@ function localPrivacyPanel(r,source){
      group(t("Только в истории","Historical evidence only","仅历史记录"),c.historicalOnly)+
      c.history.map(h=>'<p>'+source(h.url,h.author+(h.page?" · "+h.page:""))+' '+esc(h.date||"")+' · '+regLabel(h.kind)+' · '+esc(h.text)+'</p>').join(""))+
     '<h4>'+t("Основания по файлам","Evidence by file","按文件查看证据")+'</h4>'+r.parts.map(part).join("");
+}
+
+function watchSummary(raw,language){
+  const t=(ru,en,zh)=>({ru,en,zh})[language];
+  const labels={
+    access:t("Доступ","Access","访问"),
+    rejection:t("Отказ","Rejected","拒绝"),
+    running:t("Активно при замере","Active at sample","采样时正在运行")
+  };
+  return {...raw,language,events:raw.events.map(e=>({...e,label:labels[e.kind]})),
+    limits:t("Показано первое обнаружение каждой операции и результата. Активная операция могла начаться раньше. AppOps может пропускать события. Объём трафика UID не раскрывает адреса, содержимое, проверку VPN или передачу списка приложений.",
+    "Only the first detection per operation and outcome is shown. Active operations may predate observation. AppOps can miss events. UID traffic totals do not identify destinations, content, VPN checks or transmission of an app list.",
+    "仅显示每种操作和结果的首次发现。运行中的操作可能更早开始。AppOps 可能漏报。UID 流量不能确定目的地址、内容、VPN 检测或应用列表传输。")};
+}
+function watchPanel(r){
+  const t=regText, missing=t("Нет данных","Unavailable","不可用");
+  const bytes=v=>v?("↓ "+esc(v.rxBytes)+" · ↑ "+esc(v.txBytes)):missing;
+  return '<h3>'+t("Наблюдение","Observation","观察")+" · "+esc(r.package)+'</h3>'+
+    '<p>UID '+esc(r.uid)+' · AppOps '+r.appOpsSamples+'/'+r.timeline.length+' · '+
+    t("Не распознано","Unparsed","未解析")+" "+r.unparsed+'</p><p>'+
+    t("Трафик за сеанс, байт","Session traffic, bytes","会话流量（字节）")+" "+bytes(r.traffic)+'</p>'+
+    '<p>'+esc(r.limits)+'</p><h4>'+t("События Android","Android events","Android 事件")+'</h4>'+
+    (r.events.length?r.events.map(e=>'<article><b>'+esc(e.op)+'</b> · '+esc(e.label)+' · '+esc(e.sampleMs)+' ms</article>').join(""):
+      '<p>'+(r.appOpsSamples?t("События не обнаружены","No events detected","未检测到事件"):missing)+'</p>')+
+    '<table><thead><tr><th>'+t("Замер, мс","Sample, ms","采样（毫秒）")+'</th><th>AppOps</th><th>'+
+    t("За интервал, байт","Interval, bytes","区间流量（字节）")+'</th></tr></thead><tbody>'+
+    r.timeline.map((v,i)=>'<tr><td>'+esc(v.sampleMs)+'</td><td>'+(v.appOpsAvailable?"✓":missing)+'</td><td>'+
+      (i?bytes(v.traffic):v.networkAvailable?t("Начало","Baseline","基线"):missing)+'</td></tr>').join("")+'</tbody></table>';
 }

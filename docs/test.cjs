@@ -573,6 +573,12 @@ const { chromium } = require("playwright-core"),
                 path: "adb",
                 cats: [{ data, format: "NG", rejected: [] }],
               };
+            if (cmd === "run" && a.job.kind==="PrivacyWatch"){
+              if(a.job.seconds!==7)throw Error("Wrong duration");
+              return {package:a.job.package,user:0,uid:10151,seconds:7,appOpsSamples:2,unparsed:0,
+                events:[{op:"CAMERA<script>",kind:"access",sampleMs:7000}],
+                timeline:[{sampleMs:0,appOpsAvailable:true,networkAvailable:true},{sampleMs:7000,appOpsAvailable:true,traffic:null}],traffic:null};
+            }
             if (cmd === "run" && ["PrivacyScan","PrivacyFile"].includes(a.job.kind))
               return {package:a.job.package??null,dexCount:1,parts:[{bytes:200,sha256:"a".repeat(64),split:"",
                 dex:[{name:"classes.dex",sha256:"b".repeat(64),signals:[["vpnAction","android.net.VpnService"],["services","queryIntentServices"],["sdk","<script>test</script>"]]}]}]};
@@ -642,6 +648,12 @@ const { chromium } = require("playwright-core"),
     await page.click('[data-analyze="ru.ozon.app.android"]');
     await page.waitForSelector("#regReport article");
     assert.match(await page.innerText("#regReport"),/RKS Global/);
+    assert.equal(await page.locator("#regReport script").count(),0);
+    await page.click("[data-reg-back]");
+    await page.fill("#regList details[open] .watchSeconds","7");
+    await page.click('[data-watch="ru.ozon.app.android"]');
+    await page.waitForSelector("#regReport table");
+    assert.match(await page.innerText("#regReport"),/CAMERA/);
     assert.equal(await page.locator("#regReport script").count(),0);
     await page.click("[data-reg-back]");
     await page.click('[data-analyze=""]');

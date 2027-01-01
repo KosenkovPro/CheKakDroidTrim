@@ -33,6 +33,7 @@ mod performance;
 mod picker;
 mod privacy;
 mod privacy_scan;
+mod privacy_watch;
 mod privacy_profile;
 mod profile_links;
 mod reactivation;
