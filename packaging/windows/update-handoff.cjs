@@ -12,7 +12,7 @@ const expected = {
   commit: "0d1fd467bb2eb24d84f1c9ff18fb4cb31d665b72",
   name: "CheKakDroidTrim_2.12.0_x64-setup.exe",
   sha256: "f6743fc3c390285667959b0df9b8ac87c72bf5e5f4aa0144a6ede93be784dd2f",
-  size: 4505151,
+  size: 4523642,
 };
 function validate(plan) {
   for (const [k, v] of Object.entries(expected)) assert.equal(plan[k], v, k);

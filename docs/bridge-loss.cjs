@@ -80,7 +80,9 @@ async function exercise() {
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", check],
       {
-        timeout: 8000,
+        // Allow for cold PowerShell and CIM startup on hosted runners.
+        // The separate eight-second deadline after browser loss is unchanged.
+        timeout: 20000,
         windowsHide: true,
         env: { ...process.env, TRIM_HOST_PATH: exe },
       },
