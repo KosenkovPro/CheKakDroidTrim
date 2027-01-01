@@ -637,6 +637,11 @@ const { chromium } = require("playwright-core"),
     await page.click('[data-peer="ru.ozon.app.android"]');
     assert.match(await page.innerText("#regList"),/queryIntentServices/);
     await page.fill("#regQuery","");
+    await page.fill("#regQuery","otello.dgis.ru");
+    await page.click('[data-peer="ru.dublgis.dgismobile"]');
+    assert.equal(await page.locator("#regList details").count(),1);
+    assert.match(await page.innerText("#regList"),/TRANSPORT_VPN/);
+    await page.fill("#regQuery","");
     await page.selectOption("#regKind","observed");
     assert.equal(await page.locator("#regList details").count(),3);
     await page.click('dialog.registry [data-do="no"]');

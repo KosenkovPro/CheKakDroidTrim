@@ -17,7 +17,7 @@ async function run(){
   }});
   for(const [args,data] of calls){
     guard();
-    const out=execFileSync(process.env.TRIM_COVERAGE_EXE,["--access","inspect","--call",name,JSON.stringify(args),"--allow-tools",name],
+    const out=execFileSync(process.env.TRIM_COVERAGE_EXE,["--call",name,JSON.stringify(args),"--access","inspect","--allow-tools",name],
       {encoding:"utf8",timeout:90000,maxBuffer:16000000});
     assert.deepEqual(JSON.parse(out),data);
     console.log("PASS CLI/MCP",args,data.matched);

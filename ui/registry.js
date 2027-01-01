@@ -79,8 +79,11 @@ function showRegistry(id) {
     filter("regTopic",regText("Все темы","All topics","全部主题"),regTopics)+'</div><p id="regCounts" role="status"></p><div id="regList"></div>';
   $("#actions").innerHTML=btn("no",regText("Закрыть","Close","关闭"),"outline");
   const source=(url,label)=>'<button type="button" class="outline" data-source="'+esc(url)+'" title="'+esc(url)+'">'+esc(label)+' ↗</button>';
+  // A package can be a prefix of a sibling (for example 2GIS and its beta).
+  let selectedPackage=id;
   function refresh(){
     const a={query:$("#regQuery").value,kind:$("#regKind").value||undefined,topic:$("#regTopic").value||undefined};
+    if(selectedPackage)a.package=selectedPackage;
     if($("#regScope").value==="device")Object.assign(a,{serial,user:user?.id});
     let result;
     try{result=registrySearch(a)}catch(e){dialog.close();toast(String(e));return}
@@ -98,12 +101,13 @@ function showRegistry(id) {
           '<button class="outline" data-peer="'+esc(s.package)+'">'+esc(s.name)+" · "+(s.studied?regText("Исследование","Study","研究"):regLabel("related"))+'</button>').join(""):"")+
         '</details>').join("");
   }
-  body.oninput=refresh;
+  body.oninput=()=>{selectedPackage="";refresh()};
   body.onclick=e=>{
     const button=e.target.closest("button");if(!button)return;
     if(button.dataset.source)file("registry_source",button.dataset.source).catch(e=>toast(String(e)));
     if(button.dataset.peer){
-      $("#regQuery").value=button.dataset.peer;
+      selectedPackage=button.dataset.peer;
+      $("#regQuery").value=selectedPackage;
       $("#regScope").value="all";$("#regKind").value=$("#regTopic").value="";
       refresh();body.scrollTop=0;
     }
