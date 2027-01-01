@@ -10,6 +10,17 @@ use windows_sys::Win32::{
 pub(crate) const RECOVERY: &str = "bridge-recovery";
 pub(crate) const LAST: &str = "bridge-recovery-final";
 const MARKER: &str = "webview-early-exit";
+static DESKTOP_READY: AtomicBool = AtomicBool::new(false);
+
+// Called under WINDOW, which also serializes the decision to replace a lost page.
+pub(super) fn desktop_ready() {
+    DESKTOP_READY.store(true, Ordering::Release);
+}
+
+fn eligible(configured: bool, desktop_ready: bool, age: Duration) -> bool {
+    configured || (!desktop_ready && age < Duration::from_secs(15))
+}
+
 static CLOSING: AtomicBool = AtomicBool::new(false);
 static STARTED: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -22,7 +33,10 @@ fn starts_with_picker(request: &Value) -> bool {
         .get("name")
         .or_else(|| request.pointer("/params/name"))
         .and_then(Value::as_str);
-    matches!(name, Some("inspect_archive" | "archive_transfer"))
+    matches!(
+        name,
+        Some("inspect_archive" | "archive_transfer" | "privacy_file")
+    )
 }
 
 fn remaining(age: Duration, last_failure: Option<Duration>, guarded: bool) -> Duration {
@@ -60,9 +74,9 @@ pub(super) fn settle(app: &AppHandle, label: &str) -> Duration {
 fn replacement(
     label: &str,
     state: Option<&Bridge>,
-    configured: bool,
+    starting: bool,
 ) -> Option<(&'static str, u64)> {
-    if state.is_some() || !configured {
+    if state.is_some() || !starting {
         return None;
     }
     match label {
@@ -111,7 +125,12 @@ pub fn watch(window: tauri::WebviewWindow) {
                 if *active != label {
                     return;
                 }
-                let next = replacement(&label, BRIDGE.get(), ACCESS.get().is_some());
+                let starting = eligible(
+                    ACCESS.get().is_some(),
+                    DESKTOP_READY.load(Ordering::Acquire),
+                    started.elapsed(),
+                );
+                let next = replacement(&label, BRIDGE.get(), starting);
                 if let Some((name, _)) = next {
                     *active = name;
                 }
@@ -168,7 +187,7 @@ mod tests {
     use super::*;
     #[test]
     fn picker_grace_period_covers_both_transports() {
-        for name in ["archive_transfer", "inspect_archive"] {
+        for name in ["archive_transfer", "inspect_archive", "privacy_file"] {
             assert!(starts_with_picker(&json!({"name":name})));
             assert!(starts_with_picker(&json!({"params":{"name":name}})));
         }
@@ -185,6 +204,13 @@ mod tests {
         assert_eq!(remaining(secs(1), Some(secs(86399)), false), secs(4));
         assert_eq!(remaining(secs(1), None, true), secs(4));
         assert_eq!(remaining(secs(8), Some(secs(0)), true), Duration::ZERO);
+    }
+    #[test]
+    fn desktop_retry_ends_at_readiness_or_timeout() {
+        assert!(eligible(false, false, Duration::from_secs(1)));
+        assert!(!eligible(false, true, Duration::ZERO));
+        assert!(!eligible(false, false, Duration::from_secs(15)));
+        assert!(eligible(true, false, Duration::from_secs(30)));
     }
     #[test]
     fn replacements_only_before_dispatch_and_inside_startup() {

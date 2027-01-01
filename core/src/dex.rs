@@ -150,6 +150,35 @@ impl Symbols {
     }
 }
 
+/// Enumerate defined class descriptors and owner-qualified method IDs.
+/// A method ID alone is not evidence that an instruction ran.
+pub fn visit_members(
+    buf: &[u8],
+    stopped: impl Fn() -> bool,
+    mut visit: impl FnMut(&str, Option<&str>),
+) -> R<()> {
+    let t = tables(buf)?;
+    let owner = |id| t.types.get(id).map(String::as_str).ok_or("DEX type index");
+    for i in 0..t.classes.0 {
+        if i % 1024 == 0 && stopped() {
+            return Err("cancelled".into());
+        }
+        visit(owner(u32_at(buf, t.classes.1 + 32 * i)?)?, None);
+    }
+    for i in 0..t.methods.0 {
+        if i % 1024 == 0 && stopped() {
+            return Err("cancelled".into());
+        }
+        let offset = t.methods.1 + i * 8;
+        if short(buf, offset + 2)? >= t.np {
+            return Err("DEX method prototype".into());
+        }
+        let name = string(buf, t.strings, u32_at(buf, offset + 4)?)?;
+        visit(owner(short(buf, offset)?)?, Some(&name));
+    }
+    Ok(())
+}
+
 pub fn inspect(buf: &[u8], names: &mut BTreeSet<String>) -> R<Value> {
     let Tables {
         strings,
@@ -287,6 +316,48 @@ mod symbols_test {
         let len = b.len();
         write(&mut b, 32, len);
         b
+    }
+    #[test]
+    fn member_evidence_uses_qualified_ids() {
+        let mut b = dex(&[
+            "Lapp/Main;",
+            "Landroid/net/NetworkCapabilities;",
+            "hasTransport",
+        ]);
+        let proto = b.len();
+        let method = proto + 12;
+        b.resize(method + 8, 0);
+        for (off, value) in [
+            (32, method + 8),
+            (72, 1),
+            (76, proto),
+            (88, 1),
+            (92, method),
+            (method, 1),
+            (method + 4, 2),
+        ] {
+            write(&mut b, off, value);
+        }
+        let mut found = vec![];
+        visit_members(
+            &b,
+            || false,
+            |ty, name| found.push(format!("{ty}{}", name.unwrap_or(""))),
+        )
+        .unwrap();
+        assert_eq!(
+            found,
+            [
+                "Lapp/Main;",
+                "Landroid/net/NetworkCapabilities;hasTransport"
+            ]
+        );
+        assert!(visit_members(&b, || true, |_, _| {}).is_err());
+        b[method + 2] = 1;
+        assert!(visit_members(&b, || false, |_, _| {}).is_err());
+        b[method + 2] = 0;
+        b[method] = 3;
+        assert!(visit_members(&b, || false, |_, _| {}).is_err());
     }
     #[test]
     fn class_edges_member_owners_and_bad_indices() {

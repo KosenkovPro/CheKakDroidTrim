@@ -8,8 +8,9 @@ const inspect = new Set(fs.readFileSync(path.join(__dirname,"access-30fbccf.txt"
 inspect.add("dex_engines_status");
 inspect.add("build_compare");
 inspect.add("privacy_registry");
+inspect.add("privacy_scan");
 const routes = {
-  "Приватность": "privacy_registry",
+  "Приватность": "privacy_registry privacy_scan privacy_file",
   "Центр → проверка сборок": "build_compare dex_engines_status",
   "Устройство и профиль": "status sync profile reboot",
   "Приложения → список": "packages select view details metadata trash",
@@ -65,14 +66,15 @@ function consent(n,a) {
     case "presets": return {save:"При замене",load:"Если профиль не подтверждён",delete:"Перед удалением",list:"Без диалога"}[a.action];
     case "wireless": return ["discover","list"].includes(a.action)?"Без диалога":"Действие и адрес ADB";
     case "knowledge_update": return ["install","reset"].includes(a.action)?"Редакция и изменения":"Проверка без установки";
+    case "privacy_file": return "Локальный выбор APK или DEX";
     case "inspect_archive": return "Выбор источника архива";
     case "dex_export": return "Путь сохранения";
     default: return "Без подтверждения плана";
   }
 }
-const lines=["# Сценарии UI, CLI и MCP для 2.11.0","",
+const lines=["# Сценарии UI, CLI и MCP для 2.12.0","",
   "Шаблоны параметров, а не команды для массового запуска. Замените поля в угловых скобках, укажите числовой user и дополните параметры конкретного действия по mcp-tools.json. Часть сочетаний предназначена для проверки отказов. Права процесса и режим доступа приложения проверяются отдельно. Для recovery_kit в inspect дополнительно требуется verifyKit.",
-  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.11.0.md).", "",
+  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.12.0.md).", "",
   "Раздел UI | CLI | MCP tools/call | Доступ процесса | Контроль",
   "--- | --- | --- | --- | ---"];
 for(const t of tools){

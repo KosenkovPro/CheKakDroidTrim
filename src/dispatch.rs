@@ -19,6 +19,12 @@ pub(crate) fn fixture_plan(
 #[derive(Deserialize)]
 #[serde(tag = "kind")]
 pub(super) enum Job {
+    PrivacyFile,
+    PrivacyScan {
+        user: u32,
+        generation: u32,
+        package: String,
+    },
     RegistryInventory {
         user: u32,
         generation: u32,
@@ -213,6 +219,17 @@ pub(super) fn run(
     if let Job::Reactivations { acknowledge } = job {
         return reactivation::history(dir, s, acknowledge.as_deref());
     }
+    if matches!(job, Job::PrivacyFile) {
+        return privacy_scan::choose();
+    }
+    if let Job::PrivacyScan {
+        user,
+        generation,
+        ref package,
+    } = job
+    {
+        return privacy_scan::installed(t, s, user, generation, package);
+    }
     if let Job::InspectArchive { country, groups } = job {
         let scenario = containers::selection::Scenario::new(s, country, groups)?;
         let mut report = containers::choose(dir)?;
@@ -402,6 +419,8 @@ pub(super) fn run(
             })
         }
         Job::Reactivations { .. }
+        | Job::PrivacyScan { .. }
+        | Job::PrivacyFile
         | Job::InspectArchive { .. }
         | Job::Transfer { .. }
         | Job::RecoveryKit { .. }

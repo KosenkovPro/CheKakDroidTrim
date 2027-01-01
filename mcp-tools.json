@@ -1114,6 +1114,31 @@
     }
   },
   {
+    "name": "privacy_scan",
+    "description": "Static privacy evidence for installed base and split APKs in the active profile. Compare with bundled research. Does not execute code or confirm collection. Optional language ru, en, zh.",
+    "inputSchema": {
+      "type":"object",
+      "properties":{
+        "serial":{"type":"string"},
+        "user":{"type":"integer"},
+        "package":{"type":"string"},
+        "language":{"type":"string"}
+      },
+      "required":["serial","user","package"],
+      "additionalProperties":false
+    }
+  },
+  {
+    "name": "privacy_file",
+    "description": "Choose one local DEX or a base APK and splits in a native picker. Static analysis only. No path arguments, no upload. Optional language ru, en, zh.",
+    "inputSchema": {
+      "type":"object",
+      "properties":{"language":{"type":"string"}},
+      "required":[],
+      "additionalProperties":false
+    }
+  },
+  {
     "name": "privacy_registry",
     "description": "Search the offline privacy registry. For synchronized profile matches pass both serial and user. Results are historical, never a verdict on this build. Filters: kind (static, observed, report, limited, declared, related, unknown), topic (vpn, clients, restriction, inventory), language (ru, en, zh).",
     "inputSchema": {

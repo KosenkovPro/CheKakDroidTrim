@@ -32,6 +32,7 @@ fn inspect(tool: &mut Value) -> bool {
         | "changes"
         | "ota_report"
         | "trash"
+        | "privacy_scan"
         | "privacy_registry"
         | "knowledge"
         | "archive_versions"
@@ -220,6 +221,7 @@ mod tests {
             "metadata",
             "view",
             "activity",
+            "privacy_file",
             "inspect_archive",
             "archive_transfer",
             "install_apk",

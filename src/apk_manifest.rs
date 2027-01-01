@@ -252,13 +252,24 @@ mod split_validation {
                 "apk_components",
             )
         };
+        let scan = |ids: &[usize]| {
+            let paths: Vec<_> = ids
+                .iter()
+                .map(|i| dir.path().join(format!("{i}.apk")))
+                .collect();
+            privacy_scan::files(&paths)
+        };
         apk(dir.path(), 0, 1, "");
         assert!(run(2).is_err());
         apk(dir.path(), 1, 2, "en");
+        assert!(scan(&[0, 1]).is_err());
         assert!(run(2).unwrap_err().contains("mismatch"));
         apk(dir.path(), 1, 1, "en");
         assert_eq!(run(2).unwrap()["parts"][1]["split"], "en");
+        assert_eq!(scan(&[1, 0]).unwrap()["parts"][1]["split"], "en");
+        assert!(scan(&[1]).is_err());
         apk(dir.path(), 2, 1, "en");
+        assert!(scan(&[0, 1, 2]).is_err());
         assert!(run(3).unwrap_err().contains("mismatch"));
     }
 }

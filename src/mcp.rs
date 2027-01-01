@@ -637,11 +637,13 @@ pub async fn mcp_preflight(_app: AppHandle, _window: tauri::WebviewWindow) {
 
 #[tauri::command]
 pub fn mcp_ready(app: AppHandle, window: tauri::WebviewWindow) -> bool {
-    if ACCESS.get().is_none() {
-        return false;
-    }
     let active = WINDOW.lock().unwrap();
     if *active != window.label() {
+        return false;
+    }
+    if ACCESS.get().is_none() {
+        #[cfg(windows)]
+        browser::desktop_ready();
         return false;
     }
     if BRIDGE.set(Bridge::Ready).is_err() {
@@ -1296,7 +1298,7 @@ mod tool_contracts {
     #[test]
     fn registry_to_cli_and_rpc() {
         let policy = Access::parse(&[]).unwrap();
-        assert_eq!(policy.tools.len(), 85);
+        assert_eq!(policy.tools.len(), 87);
         let mut supported = 0;
         for tool in &policy.tools {
             let name = tool["name"].as_str().unwrap();

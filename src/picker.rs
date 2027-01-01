@@ -78,7 +78,7 @@ impl Drop for Apartment {
     }
 }
 
-fn choose(limit: usize) -> R<Vec<PathBuf>> {
+fn choose(limit: usize, privacy: bool) -> R<Vec<PathBuf>> {
     if stopped() {
         return Err("cancelled".into());
     }
@@ -89,7 +89,12 @@ fn choose(limit: usize) -> R<Vec<PathBuf>> {
     let _apartment = Apartment;
     let dialog: IFileOpenDialog =
         unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }.map_err(err)?;
-    let spec = if limit == 1 {
+    let spec = if privacy {
+        COMDLG_FILTERSPEC {
+            pszName: w!("APK / split APK / DEX"),
+            pszSpec: w!("*.apk;*.dex"),
+        }
+    } else if limit == 1 {
         COMDLG_FILTERSPEC {
             pszName: w!("CheKakDroidTrim"),
             pszSpec: w!("*.age"),
@@ -166,19 +171,23 @@ fn choose(limit: usize) -> R<Vec<PathBuf>> {
     }
 }
 
-fn pick(limit: usize) -> R<Vec<PathBuf>> {
+fn pick(limit: usize, privacy: bool) -> R<Vec<PathBuf>> {
     std::thread::Builder::new()
         .name("archive-picker".into())
-        .spawn(move || choose(limit))
+        .spawn(move || choose(limit, privacy))
         .map_err(err)?
         .join()
         .map_err(|_| "File picker thread failed".to_owned())?
 }
 
 pub fn encrypted() -> R<PathBuf> {
-    pick(1)?.pop().ok_or_else(|| "cancelled".into())
+    pick(1, false)?.pop().ok_or_else(|| "cancelled".into())
 }
 
 pub fn apks(limit: usize) -> R<Vec<PathBuf>> {
-    pick(limit)
+    pick(limit, false)
+}
+
+pub fn privacy_files(limit: usize) -> R<Vec<PathBuf>> {
+    pick(limit, true)
 }

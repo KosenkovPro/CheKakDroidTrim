@@ -573,6 +573,9 @@ const { chromium } = require("playwright-core"),
                 path: "adb",
                 cats: [{ data, format: "NG", rejected: [] }],
               };
+            if (cmd === "run" && ["PrivacyScan","PrivacyFile"].includes(a.job.kind))
+              return {package:a.job.package??null,dexCount:1,parts:[{bytes:200,sha256:"a".repeat(64),split:"",
+                dex:[{name:"classes.dex",sha256:"b".repeat(64),signals:[["vpnAction","android.net.VpnService"],["services","queryIntentServices"],["sdk","<script>test</script>"]]}]}]};
             if (cmd === "run" && a.job.kind === "RegistryInventory")
               return {rows:{"ru.ozon.app.android":"Enabled","ru.ozon.seller_app":"Disabled"},versions:{}};
             if (cmd === "run" && a.job.kind === "Scan" && a.serial === "TEST-B")
@@ -635,6 +638,16 @@ const { chromium } = require("playwright-core"),
     await page.click('[data-do="registry"]');
     assert.equal(await page.inputValue("#regScope"),"device");
     assert.equal(await page.locator("#regList details").count(),2);
+    await page.locator("#regList summary").first().click();
+    await page.click('[data-analyze="ru.ozon.app.android"]');
+    await page.waitForSelector("#regReport article");
+    assert.match(await page.innerText("#regReport"),/RKS Global/);
+    assert.equal(await page.locator("#regReport script").count(),0);
+    await page.click("[data-reg-back]");
+    await page.click('[data-analyze=""]');
+    await page.waitForSelector("#regReport article");
+    assert.match(await page.innerText("#regReport"),/DEX/);
+    await page.click("[data-reg-back]");
     await page.selectOption("#regScope","all");
     await page.fill("#regQuery","Ozon Seller");
     assert.equal(await page.locator("#regList details").count(),1);

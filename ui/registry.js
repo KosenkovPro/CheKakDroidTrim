@@ -57,7 +57,7 @@ function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
 }
 function registryLink(id) {
   const app=privacyRegistry?.apps.find(x=>x.package===id);
-  return app?btn("registryCard",regTitle()+" · "+(app.history.length?app.name:regLabel("related")),"outline"):"";
+  return btn("registryCard",regTitle()+(app?" · "+(app.history.length?app.name:regLabel("related")):""),"outline");
 }
 async function registryInventory(a) {
   const scan=d, profile=user, generation=profileGeneration(scan,a.user);
@@ -98,6 +98,31 @@ async function showRegistry(id) {
   $("#actions").innerHTML=btn("no",regText("Закрыть","Close","关闭"),"outline");
   const source=(url,label)=>'<button type="button" class="outline" data-source="'+esc(url)+'" title="'+esc(url)+'">'+esc(label)+' ↗</button>';
   // A package can be a prefix of a sibling (for example 2GIS and its beta).
+  const content=document.createElement("div");
+  content.id="regBrowser";
+  while(body.firstChild)content.append(body.firstChild);
+  content.insertAdjacentHTML("afterbegin",'<button class="outline" data-analyze="">'+
+    regText("Открыть APK или DEX","Open APK or DEX","打开 APK 或 DEX")+'</button>');
+  const report=document.createElement("div");
+  report.id="regReport";
+  body.append(content,report);
+  const closeButton=$("#actions").innerHTML;
+  async function analyze(pkg){
+    content.hidden=true;
+    report.innerHTML='<p role="status">'+regText("Чтение файлов…","Reading files…","正在读取文件…")+'</p>';
+    $("#actions").innerHTML=btn("cancel",regText("Отмена","Cancel","取消"),"outline");
+    body.scrollTop=0;
+    let error="";
+    const result=await task(async()=>{
+      try{return await localPrivacy(pkg?"privacy_scan":"privacy_file",pkg?{...selected,package:pkg}:{})}
+      catch(e){error=String(e);throw e}
+    });
+    if(!dialog.open)return;
+    $("#actions").innerHTML=closeButton;
+    report.innerHTML='<button data-reg-back="1" class="outline">← '+regText("Назад","Back","返回")+'</button>'+
+      (result?localPrivacyPanel(result,source):'<p role="alert">'+esc(error==="cancelled"?regText("Отменено","Cancelled","已取消"):error)+'</p>');
+    report.querySelector("button").focus();
+  }
   let selectedPackage=id;
   function refresh(){
     const a={query:$("#regQuery").value,kind:$("#regKind").value||undefined,topic:$("#regTopic").value||undefined};
@@ -112,6 +137,8 @@ async function showRegistry(id) {
       .map(x=>'<details '+(items.length===1?"open":"")+'><summary><strong>'+esc(x.name)+'</strong> · '+
         esc(x.history.length?[...new Set(x.history.map(h=>regLabel(h.topic)))].join(" · "):regLabel(x.status))+
         '</summary><code>'+esc(x.package)+'</code> '+esc(x.versionCode??"")+' '+(x.state?stateName(x.state):"")+
+        (snapshot?.profile.rows[x.package]?'<p><button class="primary" data-analyze="'+esc(x.package)+'">'+
+          regText("Анализировать APK и DEX","Analyze APK and DEX","分析 APK 和 DEX")+'</button></p>':"")+
         (x.publisher?'<p>'+source(x.publisher.url,x.publisher.name)+'</p>':"")+
         x.history.map(h=>'<article><b>'+regLabel(h.kind)+'</b> · '+regLabel(h.topic)+' · '+(h.date||"")+
           '<p>'+esc(h.text)+'</p>'+source(h.url,h.author+(h.page?" · "+regText("стр.","p.","页")+h.page:""))+'</article>').join("")+
@@ -122,6 +149,9 @@ async function showRegistry(id) {
   body.oninput=()=>{selectedPackage="";refresh()};
   body.onclick=e=>{
     const button=e.target.closest("button");if(!button)return;
+    if(busy)return;
+    if(button.hasAttribute("data-analyze"))return analyze(button.dataset.analyze).catch(toast);
+    if(button.dataset.regBack){report.innerHTML="";content.hidden=false;$("#regQuery").focus();return}
     if(button.dataset.source)file("registry_source",button.dataset.source).catch(e=>toast(String(e)));
     if(button.dataset.peer){
       selectedPackage=button.dataset.peer;
@@ -130,7 +160,9 @@ async function showRegistry(id) {
       refresh();body.scrollTop=0;
     }
   };
+  dialog.oncancel=e=>{if(busy){e.preventDefault();action("cancel").catch(toast)}};
   dialog.onclose=()=>{
+    dialog.oncancel=null;
     body.oninput=body.onclick=dialog.onclose=null;
     dialog.classList.remove("registry");body.innerHTML="";
   };

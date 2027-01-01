@@ -43,7 +43,7 @@ fn signatures(path: &Path) -> R<BTreeSet<String>> {
     signing_certificates(&result)
 }
 
-fn read_dex(f: impl Read) -> R<Vec<u8>> {
+pub(super) fn read_dex(f: impl Read) -> R<Vec<u8>> {
     let mut bytes = Vec::new();
     f.take(128 * 1024 * 1024 + 1)
         .read_to_end(&mut bytes)

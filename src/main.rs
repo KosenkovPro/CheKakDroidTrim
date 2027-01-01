@@ -32,6 +32,7 @@ mod performance;
 #[cfg(windows)]
 mod picker;
 mod privacy;
+mod privacy_scan;
 mod privacy_profile;
 mod profile_links;
 mod reactivation;

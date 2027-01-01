@@ -1,27 +1,22 @@
-# CheKakDroidTrim 2.11.0
+# CheKakDroidTrim 2.12.0
 
-[Изменения с 2.10.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.10.0...v2.11.0) · [Реестр](https://github.com/KosenkovPro/CheKakPrivacyRegistry/releases/tag/v2.11.0) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.11.0.md)
+[Изменения с 2.11.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.11.0...v2.12.0) · [Инструкции](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v2.12.0/docs/MCP.md) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.12.0.md)
 
-В разделе «Приватность» можно проверить системные и пользовательские приложения выбранного профиля или изучить каталог без подключения телефона. Сопоставление выполняется локально.
+В разделе «Приватность» раскройте установленное приложение и нажмите «Анализировать APK и DEX». Для локальных файлов выберите «Открыть APK или DEX». Можно проверить базовый APK с частями или отдельный DEX. Проверяемый код не запускается.
 
-- 30 карточек по исследованию RKS Global и ещё 12 продуктов общих издателей. Для RuStore отдельно приведена политика конфиденциальности.
-- Поиск по приложению, пакету и издателю. Фильтры по теме и виду доказательств, история наблюдений, переходы к источникам и связанным продуктам.
-- Русские, английские и китайские пояснения. В MCP и CLI доступен новый инструмент privacy_registry с правами чтения.
+- В отчёте видны запрошенные разрешения, правила видимости пакетов, ссылки на API перечня приложений, истории использования и сетевых интерфейсов, признаки VPN и библиотеки аналитики. У каждой части и каждого DEX есть SHA-256.
+- Сравнение со снимком CheKakPrivacyRegistry 2.11.0 показывает общие темы, локальные признаки и сведения только из истории. Доступны русские, английские и китайские пояснения.
+- В MCP и CLI добавлены privacy_scan для выбранного профиля и privacy_file с системным выбором файлов. Всего 87 инструментов, из них 53 доступны в режиме inspect.
+- В Windows при потере WebView2 в начале запуска приложение может пересоздать окно до двух раз, пока интерфейс не готов. Уже принятые команды не повторяются. На тестовой системе наблюдались аварии стороннего модуля RTSSHooks64.dll.
 
-Совпадение пакета не подтверждает поведение установленной версии. Общий издатель не доказывает сбор данных. Реестр не меняет рекомендации по удалению. Автоматической загрузки обновлений реестра нет.
+Статические признаки не подтверждают фактический сбор или отправку данных. Нативный и динамически загружаемый код не исследуется. Совпадение пакета с реестром не подтверждает подлинность сборки.
 
-Испытания Android только на эмуляторах. Проверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
-
-На локальном стенде Windows наблюдались отдельные сбои запуска WebView2 в стороннем модуле RTSSHooks64.dll. Повторные проверки прошли. Подробности в протоколе приёмки.
+Android проверялся только на эмуляторах. Сверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
 
 ## English
 
-Privacy now checks both system and user-installed apps locally. Explore 30 historical research records and 12 publisher links in the UI or with privacy_registry in MCP and CLI. Search, filter evidence and inspect source history in Russian, English or Simplified Chinese. Matching a package or publisher cannot establish behavior on this build. The snapshot is bundled and does not change removal advice.
-
-Android tests used emulators only. Verify SHA256SUMS.txt and GitHub attestations. No Windows publisher signature, Apple Developer ID signature or notarization. MSIX is for testing.
-
-The Windows lab saw intermittent WebView2 startup failures in the third-party RTSSHooks64.dll module. Repeat tests passed.
+Open Privacy to analyze an installed app, local APK set or standalone DEX. Inspect manifest declarations, qualified API references, SDK indicators and SHA-256 per file. Compare local topics with historical registry observations. Use privacy_scan and privacy_file from MCP or CLI. Static evidence cannot establish runtime behavior, data transfer or authenticity. Windows can recover a lost browser during initial desktop startup. Android tests used emulators only. Verify GitHub attestations and SHA256SUMS.txt. No Windows publisher signature, Apple Developer ID or notarization. MSIX is for testing.
 
 ## 中文
 
-新增隐私页面，可在本地查询系统应用和用户安装的应用。收录 30 款研究样本及 12 款同一发布者的相关产品。支持来源追溯、历史记录、主题和证据筛选。MCP 和 CLI 提供 privacy_registry 工具。包名匹配不代表验证了当前版本，同一发布者也不代表行为相同。
+在隐私页面可分析已安装的应用、本地 APK 和拆分包或独立 DEX。查看权限、软件包可见性、API 引用、SDK 迹象及 SHA-256，并与历史研究对照。MCP 和 CLI 提供 privacy_scan 和 privacy_file。静态迹象无法证实实际收集或传输数据，也无法验证应用真实性。
