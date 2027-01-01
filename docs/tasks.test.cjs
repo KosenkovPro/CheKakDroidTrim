@@ -149,6 +149,7 @@ test("direct MCP handlers route every declared choice and respect local refusals
     toolsExtra: new Set(),
     access: () => "read",
     opts: () => options,
+    languages: Object.fromEntries(["ru", "en", "zh-Hans", "zh-Hant", "es", "de", "fr", "pt", "it", "ja", "ko", "tr", "pl"].map(code=>[code,code])),
     layouts: ["simple","advanced","expert"],
     layout: () => env.pref.interfaceMode || "simple",
     quickPages: ["all_apps","recommendations","disabled","removed"],
@@ -158,6 +159,7 @@ test("direct MCP handlers route every declared choice and respect local refusals
       if (id === "interfaceMode") env.pref.interfaceMode = value;
       else {
         env.pref.autoLanguage = value === "auto";
+        env.pref.locale = value;
         env.pref.en = value === "en";
       }
     },
@@ -238,6 +240,8 @@ test("direct MCP handlers route every declared choice and respect local refusals
       await result;
       assert.equal(calls[0][1], "policy");
       assert.equal(calls[0][2].mode, "expert");
+    } else if (key.startsWith("language.")) {
+      assert.equal((await result).settings.language,key.slice(9));
     } else if (["en", "light", "autoLanguage"].includes(key)) {
       assert.equal((await result).settings[key], true);
     } else {

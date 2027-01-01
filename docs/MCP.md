@@ -1,5 +1,18 @@
 # Локальный MCP
 
+## Язык интерфейса в 2.9.0
+
+Вызовите settings в полной сессии MCP с аргументами из примеров CLI для PowerShell. Настройка общая для приложения. Она не меняет язык Android, разрешения или профиль. Коды протокола и имена полей остаются прежними.
+
+    .\CheKakDroidTrim.exe --call settings '{"key":"language.zh-Hans","value":true}'
+    .\CheKakDroidTrim.exe --call settings '{"key":"language.zh-Hant","value":true}'
+    .\CheKakDroidTrim.exe --call status '{}'
+    .\CheKakDroidTrim.exe --call settings '{"key":"autoLanguage","value":true}'
+
+Вместо zh-Hans (упрощённый китайский) и zh-Hant (традиционный) доступны ru, en, es, de, fr, pt, it, ja, ko, tr и pl. Значение false у любого ключа language.CODE включает автоматический выбор. Отдельный ключ autoLanguage со значением false фиксирует текущую локаль. Старый ключ en по-прежнему явно выбирает английский или русский.
+
+В status поле settings.languages содержит список кодов, settings.language содержит выбранный код или auto, settings.resolvedLanguage показывает фактический язык. Для новых переводов settings.en остаётся true как признак английской резервной версии двуязычных материалов. Для определения языка используйте resolvedLanguage. Ответы установленных ранее версий могут не содержать этого поля.
+
 ## Мастер безопасного удаления в 2.8.0
 
 В полной сессии MCP вызовите safe_apply с теми же аргументами, что и в CLI. Пример для одноразового эмулятора в PowerShell.

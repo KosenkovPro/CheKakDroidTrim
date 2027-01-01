@@ -7,16 +7,16 @@ case "$(uname -m):$1" in
     *) exit 1 ;;
 esac
 work=$(mktemp -d "$RUNNER_TEMP/transition.XXXXXX")
-baseline=2.6.0
-next=2.7.0
-if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=2.7.0; next=2.8.0; fi
+baseline=2.7.0
+next=2.8.0
+if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=2.8.0; next=2.9.0; fi
 for version in "$baseline" "$next"; do
     case "$version" in
-        2.6.0) commit=06bca6ec6d5ad6a422a43c91393d753749d83692 ;;
         2.7.0) commit=bf5a8d595fb865c28e5a946a5b5dad6d79b6d257 ;;
+        2.8.0) commit=b78063d1671b3080f1ce5d66e3a866f6a54fa5da ;;
     esac
     name="CheKakDroidTrim_${version}_$1.dmg"
-    if [[ "$version" == 2.8.0 ]]; then
+    if [[ "$version" == 2.9.0 ]]; then
             cp "$TRIM_CANDIDATE/$name" "$work/$name"
         else
             gh release download "v$version" --repo "$repo" --pattern "$name" --dir "$work"

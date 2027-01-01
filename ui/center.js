@@ -287,7 +287,7 @@ async function reviewRemoval(plan) {
       ...plan.items.map(x=>[x.name,x.package].filter(Boolean).join(" · "))],
     [T("Что может перестать работать","What could stop working"),target,
       T("Каталог не гарантирует безопасность. Проверьте каждое приложение.","Ratings cannot guarantee safety. Check every app."),
-      ...plan.items.map(x=>[x.package,x.rating,x.impact,
+      ...plan.items.map(x=>[x.package,translations[pref.locale]?.[x.rating] ?? x.rating,x.impact,
         x.role && T("Защищено","Protected")+" · "+x.role,
         x.linked.length && T("Зависят","Required by")+" · "+x.linked.join(", "),
         x.flags.join(", ")].filter(Boolean).join(" — ")),

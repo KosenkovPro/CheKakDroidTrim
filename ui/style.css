@@ -986,3 +986,11 @@ body[data-layout=simple] aside .row button { flex: 1 1 auto; padding-inline: 6px
 }
 [data-do$=Wizard] { color: var(--blue); border-color: var(--blue); }
 #confirmText { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+#language { max-width: min(185px, 85vw); }
+:lang(zh), :lang(ja), :lang(ko) { line-break: strict; }
+nav select, .guide button, .appCard button, #actions button, .quick button {
+  max-width: 100%; overflow-wrap: anywhere; white-space: normal;
+}
+.modeChoice { min-width: 0; }
+body:not(:lang(ru)):not(:lang(en)) .grid.item > span { overflow: hidden; text-overflow: ellipsis; }

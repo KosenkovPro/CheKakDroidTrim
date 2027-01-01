@@ -255,7 +255,7 @@
   },
   {
     "name": "settings",
-    "description": "Change one setting. en selects English (true) or Russian (false). autoLanguage=true follows the system locale with English fallback. Optional serial and user bind the request to the current device and profile. Changing expert mode requires an explicit serial. Setting expert=false outside expert mode leaves access unchanged. Sensitive changes require desktop confirmation.",
+    "description": "Change one setting. en selects English (true) or Russian (false). Use language.CODE=true to select a language (e.g. language.zh-Hans), false to return to automatic selection. autoLanguage=true follows the system locale with English fallback. Optional serial and user bind the request to the current device and profile. Changing expert mode requires an explicit serial. Setting expert=false outside expert mode leaves access unchanged. Sensitive changes require desktop confirmation.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -267,6 +267,20 @@
             "en",
             "light",
             "autoLanguage",
+            "language.ru",
+            "language.en",
+            "language.zh-Hans",
+            "language.zh-Hant",
+            "language.es",
+            "language.de",
+            "language.fr",
+            "language.pt",
+            "language.it",
+            "language.ja",
+            "language.ko",
+            "language.tr",
+            "language.pl",
+
             "manual",
             "all",
             "disable",

@@ -57,7 +57,9 @@ const overview = () => ({
     ...opts(),
     interfaceMode: layout(),
     autoLanguage: !!pref.autoLanguage,
-    language: pref.autoLanguage ? "auto" : pref.en ? "en" : "ru",
+    language: pref.autoLanguage ? "auto" : pref.locale,
+    resolvedLanguage: pref.locale,
+    languages: Object.keys(languages),
   },
   selected: [...selected],
   focus,
@@ -228,6 +230,10 @@ async function mcpTool(name, a) {
       }));
     }
     case "settings": {
+      if (a.key.startsWith("language.")) {
+        appearance("language",a.value ? a.key.slice(9) : "auto");
+        break;
+      }
       const global = ["autoLanguage", "en", "light", "manual"].includes(a.key);
       if (!global && (!serial || !d || !user || stale)) throw "Sync first";
       if (a.key === "expert") {
@@ -246,7 +252,7 @@ async function mcpTool(name, a) {
         throw "cancelled";
       if (a.key === "autoLanguage" || a.key === "en")
         appearance("language", a.key === "autoLanguage" && a.value ? "auto" :
-          (a.key === "en" ? a.value : pref.en) ? "en" : "ru");
+          a.key === "en" ? (a.value ? "en" : "ru") : pref.locale);
       else if (global) pref[a.key] = a.value;
       else opts()[a.key] = a.value;
       save();

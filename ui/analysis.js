@@ -284,7 +284,7 @@ function privacyPanel(data) {
     data.profile +
     "</h3>" +
     "<p>" +
-    esc(new Date(data.observedAt).toLocaleString(pref.en ? "en-US" : "ru-RU")) +
+    esc(new Date(data.observedAt).toLocaleString(pref.locale || (pref.en ? "en-US" : "ru-RU"))) +
     " · " +
     data.parts.length +
     " APK</p>" +
@@ -405,12 +405,12 @@ function performancePanel(data) {
       : T("Устройство", "Device");
   const fmt = (n) =>
     Number.isFinite(n)
-      ? n.toLocaleString(pref.en ? "en-US" : "ru-RU", {
+      ? n.toLocaleString(pref.locale || (pref.en ? "en-US" : "ru-RU"), {
           maximumFractionDigits: 2,
         })
       : "—";
   const stamp = (ms) =>
-    esc(new Date(ms).toLocaleString(pref.en ? "en-US" : "ru-RU"));
+    esc(new Date(ms).toLocaleString(pref.locale || (pref.en ? "en-US" : "ru-RU")));
   const heading = (row) =>
     targetName(row) +
     " · " +

@@ -10,17 +10,23 @@ const layout = () => layouts.includes(pref.interfaceMode) ? pref.interfaceMode :
 const simple = () => layout() === "simple";
 function setLanguage(language) {
   pref.autoLanguage = language === "auto";
-  let locale = "";
-  try { locale = globalThis.navigator?.language || ""; } catch {}
-  pref.en = pref.autoLanguage ? !/^ru(?:[-_]|$)/i.test(locale) : language === "en";
+  let locale = language;
+  if (pref.autoLanguage) {
+    try { locale = systemLanguage(globalThis.navigator?.language); }
+    catch { locale = "en"; }
+  }
+  pref.locale = locale;
+  // Older builds and bilingual package sources still use this flag.
+  pref.en = locale !== "ru";
 }
-if (pref.autoLanguage || typeof pref.en !== "boolean") setLanguage("auto");
+setLanguage(pref.autoLanguage ? "auto" : pref.locale ??
+  (typeof pref.en === "boolean" ? pref.en ? "en" : "ru" : "auto"));
 function appearance(id, value) {
   if (id === "interfaceMode") {
     if (!layouts.includes(value)) throw "Invalid interface mode";
     pref.interfaceMode = value;
   } else {
-    if (!["ru","en","auto"].includes(value)) throw "Invalid language";
+    if (value !== "auto" && !Object.hasOwn(languages,value)) throw "Invalid language";
     setLanguage(value);
     refresh();
   }
@@ -31,8 +37,8 @@ function viewSelectors() {
   return '<label class="modeChoice">'+view+
     select("interfaceMode", [["simple",T("Простой","Simple")],["advanced",T("Расширенный","Advanced")],
       ["expert",T("Экспертный","Expert")]],layout(),view)+'</label>'+
-    select("language",[["auto",T("Авто · RU","Auto · EN")],["ru","Русский"],["en","English"]],
-      pref.autoLanguage ? "auto" : pref.en ? "en" : "ru",T("Язык","Language"));
+    select("language",[["auto",T("Авто","Auto")+" · "+pref.locale.toUpperCase()],...Object.entries(languages)],
+      pref.autoLanguage ? "auto" : pref.locale,T("Язык","Language"));
 }
 function quickFilter(page) {
   if (!d || !user) throw "Sync first";
@@ -84,7 +90,7 @@ function rating(r) {
 }
 function simpleCard(r) {
   const info=assess(r), desc=r.a.find(x=>x.description)?.description;
-  const summary=typeof desc==="string"?desc:desc?.[pref.en?"en":"ru"] || desc?.en;
+  const summary=typeof desc==="string"?desc:desc?.[pref.locale] || desc?.[pref.en?"en":"ru"] || desc?.en;
   const reason=r.s==="Uninstalled"?T("Попробуйте «Вернуть». Если система не сохранила пакет, проверьте архив APK.","Try Restore. If the package is missing, check your APK archive."):
     info.role?T("Системная роль защищена от удаления.","Protected system role."):
     r.unsafe?T("Есть ограничения. Проверьте зависимости.","Restricted. Check dependencies."):
@@ -111,7 +117,7 @@ function preferencesNotice() {
       "Damaged settings were repaired. The original is saved locally in settings.recovery. Review your settings before applying changes.");
   return "";
 }
-const T = (ru, en) => (pref.en ? en : ru),
+const T = (ru, en) => !pref.en ? ru : translations[pref.locale]?.[en] ?? en,
   esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (x) => "&#" + x.charCodeAt(0) + ";");
 const icon = (k) =>
@@ -166,7 +172,7 @@ const stateName = (s) =>
 function toast(s) {
   if (!s || s === "cancelled") return;
   let el = $("#toast");
-  el.textContent = String(s);
+  el.textContent = translations[pref.locale]?.[String(s)] ?? String(s);
   el.hidden = false;
   clearTimeout(timer);
   timer = setTimeout(() => (el.hidden = true), 7500);
@@ -497,7 +503,7 @@ function importTxt(data) {
 }
 const exportedSelection = () => [...selected].join("\r\n");
 function diagnosticReport() {
-  return shareableDiagnostics("2.8.0", adb, d, events, serial);
+  return shareableDiagnostics("2.9.0", adb, d, events, serial);
 }
 function render() {
   document.body.dataset.layout = layout();
@@ -521,7 +527,7 @@ function render() {
     Math.max(84, Math.min(240, v.width || 128)) + "px",
   );
   document.body.classList.toggle("light", !!pref.light);
-  document.documentElement.lang = pref.en ? "en" : "ru";
+  document.documentElement.lang = pref.en ? (pref.locale === "ru" ? "en" : pref.locale) : "ru";
   $(".skipMain").textContent = T("К содержимому", "Skip to content");
   $("main").setAttribute("aria-busy", String(busy));
   const nav = $("nav");
@@ -548,7 +554,7 @@ function render() {
       .join("") +
     viewSelectors() +
     (simple() ? "" : btn("store", "CheKakStore ↗", "accent push")) +
-    btn("version", "v2.8.0", simple() ? "muted push" : "muted") +
+    btn("version", "v2.9.0", simple() ? "muted push" : "muted") +
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -725,7 +731,7 @@ function table() {
   const values = (k) =>
     [...new Set(rows.map((r) => r[k]))]
       .sort()
-      .map((v) => [v, k === "s" ? stateName(v) : v]);
+      .map((v) => [v, k === "s" ? stateName(v) : translations[pref.locale]?.[v] ?? v]);
   $("main").innerHTML =
     `<div class="work"><div class="list">${simple()?simpleDashboard():""}<div class="tools"><input type="search" class="grow" id="query" aria-label="${T("Поиск по ID или имени", "Find ID or name")}" placeholder="${T("Поиск по ID или имени", "Find ID or name")}" value="${esc(query)}">
 ${select("state", [["", T("Состояние", "State")], ...values("s")], state)}
@@ -811,7 +817,7 @@ function paint() {
         .slice(first, end)
         .map(
           (r, i) =>
-            `<div role="option" aria-selected="${selected.has(r.p)}" aria-posinset="${first + i + 1}" aria-setsize="${filtered.length}" aria-label="${esc([r.name, r.p, stateName(r.s), r.cat, r.risk].filter(Boolean).join(" · "))}" id="pkg${first + i}" data-i="${first + i}" class="grid item ${cursor === first + i ? "cursor" : ""} ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input tabindex="-1" aria-hidden="true" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${cachedMedia(r.p)?.icon ? '<img class="apk" src="' + esc(cachedMedia(r.p).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(simple() ? rating(r) : r.risk)}</span></div>`,
+            `<div role="option" aria-selected="${selected.has(r.p)}" aria-posinset="${first + i + 1}" aria-setsize="${filtered.length}" aria-label="${esc([r.name, r.p, stateName(r.s), r.cat, r.risk].filter(Boolean).join(" · "))}" id="pkg${first + i}" data-i="${first + i}" class="grid item ${cursor === first + i ? "cursor" : ""} ${focus === r.p ? "on" : ""}" style="top:${(first + i) * height}px"><input tabindex="-1" aria-hidden="true" type="checkbox" ${selected.has(r.p) ? "checked" : ""}><b title="${esc(r.p)}">${cachedMedia(r.p)?.icon ? '<img class="apk" src="' + esc(cachedMedia(r.p).icon) + '">' : ""}${opts().view?.star?.includes(r.p) ? "★ " : ""}${r.name ? esc(r.name) + "<br><small>" + esc(r.p) + "</small>" : esc(r.p)}</b><span class="${r.s}">${{ Enabled: "●", Disabled: "Ⅱ", Unknown: "?", Uninstalled: "−" }[r.s]} ${stateName(r.s)}</span><span>${esc(translations[pref.locale]?.[r.cat] ?? r.cat)}</span><span class="${r.unsafe ? "warn" : "muted"}">${esc(simple() ? rating(r) : translations[pref.locale]?.[r.risk] ?? r.risk)}</span></div>`,
         )
         .join("")
     : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
@@ -846,7 +852,7 @@ function details() {
       "",
       busy || user.id === null || stale,
     ) +
-    `<h3>${esc(r.p)}</h3><p>${esc(r.risk)} · ${stateName(r.s)}</p>` +
+    `<h3>${esc(r.p)}</h3><p>${esc(translations[pref.locale]?.[r.risk] ?? r.risk)} · ${stateName(r.s)}</p>` +
     "<p>" +
     esc(assess(r).flags.join(" · ")) +
     "</p>" +
@@ -902,7 +908,7 @@ function details() {
     (r.a
       .map(
         (x) =>
-          `<b>${x.source} · ${esc(x.removal)}</b><p>${esc(typeof x.description === "object" ? x.description?.[pref.en ? "en" : "ru"] || x.description?.en : x.description)}</p><p>${esc(
+          `<b>${x.source} · ${esc(x.removal)}</b><p>${esc(typeof x.description === "object" ? x.description?.[pref.locale] || x.description?.[pref.en ? "en" : "ru"] || x.description?.en : x.description)}</p><p>${esc(
             ["dependencies", "neededBy", "labels"]
               .filter((k) => x[k]?.length)
               .map((k) => k + " · " + x[k].join(", "))
@@ -1116,7 +1122,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 2.8.0",
+    "CheKakDroidTrim · 2.9.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }

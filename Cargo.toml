@@ -8,7 +8,7 @@ name="CheKakDroidTrim"
 authors= ["Kosenkov Ivan <support@chekak.store>"]
 description="Manage Android system packages over ADB without root"
 edition="2024"
-version="2.8.0"
+version="2.9.0"
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
 [dependencies]

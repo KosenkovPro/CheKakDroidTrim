@@ -1,7 +1,7 @@
 name: Desktop release
 on:
   push:
-    branches: [main, codex/release-2.8.0]
+    branches: [main, codex/release-2.9.0]
     paths-ignore:
       - .github/workflows/android.yml
       - docs/avd-ci.sh
@@ -101,7 +101,7 @@ jobs:
           python -I docs/test-bridge-trace.py
           python -I docs/test-xapk-download.py
       - name: Test diagnostics, firmware, comparison, dependencies, impact, DEX navigation, tasks and knowledge
-        run: node --test docs/build-evidence.test.cjs docs/privacy-group.test.cjs docs/preferences.test.cjs docs/diagnostics.test.cjs docs/firmware.test.cjs docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
+        run: node --test docs/i18n.test.cjs docs/build-evidence.test.cjs docs/privacy-group.test.cjs docs/preferences.test.cjs docs/diagnostics.test.cjs docs/firmware.test.cjs docs/compare.test.cjs docs/dependencies.test.cjs docs/impact.test.cjs docs/methods.test.cjs docs/tasks.test.cjs docs/knowledge.test.cjs
       - if: matrix.os == 'windows-2022'
         shell: pwsh
         run: |
@@ -225,7 +225,7 @@ jobs:
           fi
           mkdir dist
           root="target/$TARGET/release/bundle"
-          base=dist/CheKakDroidTrim_2.8.0
+          base=dist/CheKakDroidTrim_2.9.0
           case "$TARGET" in
             x86_64-unknown-linux-gnu)
               python3 -I packaging/linux/deb-epoch.py "$root"/deb/*.deb "${base}_amd64.deb"
@@ -302,7 +302,7 @@ jobs:
           set -eu
           sudo apt-get install -y ./dist/*.deb
           name=$(dpkg-deb -f dist/*.deb Package)
-          test "$(dpkg-query -W -f='${Version}' "$name")" = 2.8.0
+          test "$(dpkg-query -W -f='${Version}' "$name")" = 2.9.0
           test -x "$(dpkg -L "$name" | grep '^/usr/bin/.' | head -1)"
           chmod +x dist/*.AppImage
           dist/*.AppImage --appimage-extract >/dev/null
@@ -441,15 +441,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
-          path: reference-2.8.0
+          path: reference-2.9.0
           persist-credentials: false
           sparse-checkout: |
             docs
             packaging
       - uses: actions/checkout@v6
         with:
-          ref: bf5a8d595fb865c28e5a946a5b5dad6d79b6d257
-          path: reference-2.7.0
+          ref: b78063d1671b3080f1ce5d66e3a866f6a54fa5da
+          path: reference-2.8.0
           persist-credentials: false
           sparse-checkout: |
             docs
@@ -477,7 +477,7 @@ jobs:
 
   preview:
     needs: candidate-transition
-    if: github.event_name == 'workflow_dispatch' && inputs.preview && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/release-2.8.0')
+    if: github.event_name == 'workflow_dispatch' && inputs.preview && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/release-2.9.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -506,7 +506,7 @@ jobs:
           gh release create "v$version-preview.$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "CheKakDroidTrim $version preview" --notes "Test build only. No publisher signature or notarization. Verify GitHub attestations and SHA256SUMS.txt." ./*
   publish:
     needs: candidate-transition
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.8.0')
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v2.9.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -529,8 +529,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(jq -r .version tauri.conf.json)" = 2.8.0
+          test "$(jq -r .version tauri.conf.json)" = 2.9.0
           cd dist
           sha256sum CheKakDroidTrim_* > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release create v2.8.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 2.8.0" --notes-file ../docs/RELEASE.md --latest ./*
+          gh release create v2.9.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CheKakDroidTrim 2.9.0" --notes-file ../docs/RELEASE.md --latest ./*

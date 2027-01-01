@@ -461,7 +461,7 @@ function otaPanel(data) {
 
 function reactivationPanel(data) {
   const stamp = (at) =>
-    esc(new Date(at).toLocaleString(pref.en ? "en-US" : "ru-RU"));
+    esc(new Date(at).toLocaleString(pref.locale || (pref.en ? "en-US" : "ru-RU")));
   const watch = data.watch;
   const profileList = (ids) => ids.map((id) => "#" + (id ?? "?")).join(", ");
   return (

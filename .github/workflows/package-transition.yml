@@ -38,16 +38,16 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: 06bca6ec6d5ad6a422a43c91393d753749d83692
-          path: reference-2.6.0
+          ref: bf5a8d595fb865c28e5a946a5b5dad6d79b6d257
+          path: reference-2.7.0
           persist-credentials: false
           sparse-checkout: |
             docs
             packaging
       - uses: actions/checkout@v6
         with:
-          ref: bf5a8d595fb865c28e5a946a5b5dad6d79b6d257
-          path: reference-2.7.0
+          ref: b78063d1671b3080f1ce5d66e3a866f6a54fa5da
+          path: reference-2.8.0
           persist-credentials: false
           sparse-checkout: |
             docs

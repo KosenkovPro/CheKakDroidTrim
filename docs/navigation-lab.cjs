@@ -43,7 +43,9 @@ async function run() {
         check(JSON.parse(reply.content[0].text), tab < sections.length ? tab : 0, page);
         check(await status(), tab < sections.length ? tab : 0, page.startsWith('apps_') ? page : undefined);
       }
-      for (const [key,value,language] of [["en",false,"ru"],["en",true,"en"],["autoLanguage",true,"auto"]]) {
+      const languages = (await status()).settings.languages;
+      assert.equal(languages.length,13);
+      for (const [key,value,language] of [...languages.map(code=>["language."+code,true,code]),["en",false,"ru"],["en",true,"en"],["autoLanguage",true,"auto"]]) {
         guard();
         const reply = await rpc("tools/call",{name:"settings",arguments:{key,value}});
         assert.equal(reply.isError,false);
@@ -71,6 +73,8 @@ async function run() {
     console.log("PASS CLI", page);
   }
   for (const [tool,args,language] of [
+    ...["ru","en","zh-Hans","zh-Hant","es","de","fr","pt","it","ja","ko","tr","pl"].map(code=>["settings",{key:"language."+code,value:true},code]),
+    ["settings",{key:"language.zh-Hant",value:true},"zh-Hant"],["status",{},"zh-Hant"],
     ["settings",{key:"en",value:false},"ru"],["status",{},"ru"],
     ["settings",{key:"autoLanguage",value:true},"auto"],["navigate",{page:"apps_simple"},"auto"]
   ]) {
@@ -78,6 +82,7 @@ async function run() {
     const result = JSON.parse(execFileSync(exe,["--call",tool,JSON.stringify(args),"--allow-tools",tool],
       {encoding:"utf8",timeout:90000}));
     assert.equal(result.settings.language,language);
+    console.log("PASS CLI locale",language);
     assert.equal(result.policy,"read");
   }
   console.log("PASS CLI language persistence, reset to automatic and simple");

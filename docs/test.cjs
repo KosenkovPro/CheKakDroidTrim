@@ -650,7 +650,6 @@ const { chromium } = require("playwright-core"),
     await page.waitForFunction(()=>!busy);
     assert.equal(await page.evaluate(()=>access()),initialPolicy);
     console.log("PASS removal wizard target, risk, back and cancellation before changes");
-    await page.click(".item b");
     for (const state of ["Disabled","Uninstalled","Enabled"])
       assert(await page.isDisabled('[data-do="single'+state+'"]'));
     await page.evaluate(() => {
@@ -658,8 +657,30 @@ const { chromium } = require("playwright-core"),
       setLanguage("auto");
       render();
     });
-    assert.equal(await page.getAttribute("html","lang"),"en");
+    assert.equal(await page.getAttribute("html","lang"),"zh-Hans");
+    assert.equal(await page.innerText('[data-do="singleUninstalled"]'),"移除");
     await page.evaluate(() => { delete navigator.language; });
+    const locales = await page.evaluate(()=>Object.keys(languages));
+    assert.equal(locales.length,13);
+    for (const locale of locales) {
+      await page.selectOption("#language",locale);
+      assert.equal(await page.getAttribute("html","lang"),locale);
+      const state = await page.evaluate(()=>overview());
+      assert.equal(state.settings.resolvedLanguage,locale);
+      assert.equal(state.policy,initialPolicy);
+      for (const width of [400,1280]) {
+        if (page.viewportSize()) await page.setViewportSize({width,height:720});
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),locale+" "+width);
+      }
+      await page.click('[data-do="singleWizard"]');
+      await page.waitForSelector("dialog[open]");
+      assert.match(await page.innerText("#confirmText"), /org.example.app0001/);
+      await page.click('dialog [data-do="no"]');
+      await page.waitForFunction(()=>!busy);
+    }
+    await page.selectOption("#language","zh-Hant");
+    assert.equal(await page.innerText('[data-do="singleUninstalled"]'),"移除");
+    console.log("PASS 13 locales, 26 layouts and wizard cancellation");
     await page.selectOption("#language","en");
     assert.equal(await page.getAttribute("html","lang"), "en");
     await page.selectOption("#language","auto");
