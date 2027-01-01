@@ -12,11 +12,15 @@
 
 Испытания Android только на эмуляторах. Проверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
 
+На локальном стенде Windows наблюдались отдельные сбои запуска WebView2 в стороннем модуле RTSSHooks64.dll. Повторные проверки прошли. Подробности в протоколе приёмки.
+
 ## English
 
 Privacy now checks both system and user-installed apps locally. Explore 30 historical research records and 12 publisher links in the UI or with privacy_registry in MCP and CLI. Search, filter evidence and inspect source history in Russian, English or Simplified Chinese. Matching a package or publisher cannot establish behavior on this build. The snapshot is bundled and does not change removal advice.
 
 Android tests used emulators only. Verify SHA256SUMS.txt and GitHub attestations. No Windows publisher signature, Apple Developer ID signature or notarization. MSIX is for testing.
+
+The Windows lab saw intermittent WebView2 startup failures in the third-party RTSSHooks64.dll module. Repeat tests passed.
 
 ## 中文
 
