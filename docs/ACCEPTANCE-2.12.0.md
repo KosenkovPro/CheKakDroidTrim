@@ -15,3 +15,11 @@
 ## Границы интерпретации
 
 Для сопоставления используется неизменённый снимок CheKakPrivacyRegistry 2.11.0. На образе не было APK исследованных продуктов. Сопоставление по темам и связи издателей проверялись на тестовых данных. Реальные пакеты эмулятора использованы для проверки извлечения признаков. Эти тесты не подтверждают передачу данных и не воспроизводят исследования RKS Global.
+
+## Приёмка и публикация на GitHub
+
+Коммит [0d1fd46](https://github.com/KosenkovPro/CheKakDroidTrim/commit/0d1fd467bb2eb24d84f1c9ff18fb4cb31d665b72) прошёл [матрицу эмуляторов Android API 26–37](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53171658032), [проверку обновления Windows](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53171658054) и [проверку сборок и переходов между версиями](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53171658188) на Windows, Linux и macOS для x64 и ARM64.
+
+Из того же коммита выполнена [релизная сборка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53174465331). [Проверка обновления и отката опубликованных пакетов](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53174465327) прошла после перезапуска задания macOS ARM64, для которого GitHub не выделил исполнителя с первой попытки.
+
+Из [стабильного релиза](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v2.12.0) скачаны 27 файлов и SHA256SUMS.txt. У всех 27 совпали SHA-256 со списком, контрольными суммами GitHub и [обеими сборками](BUILD-COMPARE-2.12.0.json). Для каждого проверена аттестация GitHub по коммиту, ветке main и release.yml. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
