@@ -45,6 +45,7 @@ async function main(matrix) {
   let seq = 0;
   createInterface({ input: proc.stdout }).on("line", (line) => {
     const msg = JSON.parse(line);
+    if(process.env.TRIM_TRACE_RPC)console.log("response",msg.id, msg.error?.code??"ok");
     const entry = pending.get(msg.id);
     assert(entry, "Unexpected response " + msg.id);
     pending.delete(msg.id);
@@ -55,6 +56,7 @@ async function main(matrix) {
   const rpc = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = ++seq;
+      if(process.env.TRIM_TRACE_RPC)console.log("request",id,method);
       pending.set(id, { resolve, reject });
       proc.stdin.write(
         JSON.stringify({ jsonrpc: "2.0", method, id, params }) + "\n",
@@ -119,7 +121,15 @@ async function main(matrix) {
         });
         assert.equal(task.status, "working");
         const key = { taskId: task.taskId };
-        const result = await rpc("tasks/result", key);
+        const polls = [];
+        const heartbeat = setInterval(() => {
+          polls.push(rpc("tasks/get", key).then(
+            state => console.log("POLL", name, state.status),
+            error => error,
+          ));
+        }, 15000);
+        const result = await rpc("tasks/result", key).finally(() => clearInterval(heartbeat));
+        for (const error of await Promise.all(polls)) if (error) throw error;
         assert.equal(
           result._meta["io.modelcontextprotocol/related-task"].taskId,
           key.taskId,

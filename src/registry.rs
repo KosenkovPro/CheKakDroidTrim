@@ -183,10 +183,10 @@ fn status(dir: &Path, reset: bool) -> R<Value> {
     let base = builtin()?;
     let current = active(dir)?;
     let pref = read(dir, PREF).unwrap_or_default();
-    let days = match pref["intervalDays"].as_u64() {
-        Some(n @ (1 | 7)) => n,
-        _ => 0,
-    };
+    let days = pref["intervalDays"]
+        .as_u64()
+        .filter(|n| matches!(n, 1 | 7))
+        .unwrap_or_default();
     let last = pref["checked"].as_u64().unwrap_or(0);
     let mut out = json!({"mode":"registry_update","source":DATA,"pin":PIN,"builtin":base["version"],"current":current["version"],"intervalDays":days,"checked":last,"due":days>0 && now().saturating_sub(last as u128)>=days as u128*86400000,"available":false,"invalid":dir.join(ACTIVE).exists()&&base==current,"changes":[]});
     let (target, digest) = if reset {

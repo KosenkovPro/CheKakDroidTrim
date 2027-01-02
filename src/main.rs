@@ -548,6 +548,7 @@ fn main() {
             mcp::mcp_result_ready,
             mcp::mcp_reply,
             mcp::mcp_accept_delivery,
+            mcp::mcp_waiting,
             mcp::mcp_status_stage,
             mcp::mcp_task_reply,
             knowledge::knowledge_update,

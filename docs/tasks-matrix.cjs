@@ -121,11 +121,18 @@ async function run() {
         "apk_components",
         "compare_packages",
         "privacy_report",
+        "privacy_watch",
         "profile_dependencies",
         "apk_certificates",
         "apk_resources",
       ],
       async run(check) {
+        await check("privacy_watch",{...target,seconds:5,scenario:"idle"},v=>{
+          assert.equal(v.package,pkg);
+          assert.equal(v.payloadInspected,false);
+          assert(v.timeline.at(-1).sampleMs>=5000);
+          return {samples:v.timeline.length,seconds:v.seconds};
+        });
         const splitTarget = { ...base, package: split };
         const paths = adb("pm", "path", "--user", "0", split)
           .split(/\r?\n/)

@@ -340,13 +340,20 @@ fn healthy(t: &mut impl Transport, d: &Scan, user: u32) -> R<health::Report> {
 fn permitted(
     t: &mut impl Transport,
     d: &Scan,
-    user: u32,
+    req: &Request,
     packages: &[String],
     to: Status,
     dir: &Path,
     caps: &Caps,
-    once: Option<&str>,
 ) -> R<()> {
+    // This grant exists only inside this locked call. No policy file is
+    // modified, even if the operation is cancelled or the process crashes.
+    let once = req.once.then_some(if req.to == Disabled {
+        "safe"
+    } else {
+        "advanced"
+    });
+    let user = req.user;
     let (roles, missing) = guard::role_report(t, &d.serial, user);
     if !missing.is_empty() {
         return Err(format!("Unavailable roles: {}", missing.join(", ")));
@@ -418,14 +425,7 @@ pub fn run(
         );
     }
     let caps = Caps::read(t, &d.serial);
-    // This grant exists only inside this locked call. No policy file is
-    // modified, even if the operation is cancelled or the process crashes.
-    let once = req.once.then_some(if req.to == Disabled {
-        "safe"
-    } else {
-        "advanced"
-    });
-    permitted(t, d, user, ids, req.to, dir, &caps, once)?;
+    permitted(t, d, &req, ids, req.to, dir, &caps)?;
     if req.once {
         confirm(if req.to == Disabled {
             "once-disable"
@@ -583,16 +583,7 @@ pub fn run(
                 let current = lab::inspect(t, &state, user, id, dir, "apk_manifest")?;
                 check_apks(&current, archive)?;
                 healthy(t, &state, user)?;
-                permitted(
-                    t,
-                    &state,
-                    user,
-                    std::slice::from_ref(id),
-                    to,
-                    dir,
-                    &caps,
-                    once,
-                )?;
+                permitted(t, &state, &req, std::slice::from_ref(id), to, dir, &caps)?;
                 // Manifest and health probes may take seconds. Never use the
                 // pre-probe scan to authorize a write or mark a target touched.
                 let state = refresh(t, d, user, context)?;

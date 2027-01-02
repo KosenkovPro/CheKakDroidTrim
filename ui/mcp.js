@@ -412,7 +412,7 @@ async function connectMcp(first) {
     let work;
     const admitted = admission.then(async () => {
       if (p.deliveryToken && !(await invoke("mcp_accept_delivery", {
-        token: p.deliveryToken, id: p.id,
+        token: p.deliveryToken, id: p.id, waitResult: p.taskMethod === "tasks/result",
       }))) return;
       work = dispatchRequest(p);
     });

@@ -31,6 +31,14 @@ async function run() {
       assert.deepEqual(review.map(x=>x.package).sort(),all.filter(x=>x.review).map(x=>x.package).sort());
       assert(review.every(x=>x.description && !x.role && !x.linked.length && x.state==="Enabled"));
       console.log("Review:",review.map(x=>x.package));
+      const unused=["payments","auto","watch","assistant","printing","family","cloud","work"];
+      for(const preset of ["cautious","standard","privacy","battery","child","gaming","custom"]){
+        const args={...target,preset,unused,...(preset==="custom"?{packages:["com.android.egg","com.android.settings"]}:{})};
+        const items=await tool("recommend",args,true);
+        assert(items.every(x=>x.state==="Enabled"&&x.review&&!x.role&&!x.linked.length));
+        if(preset==="custom")assert(items.every(x=>x.package==="com.android.egg"));
+        console.log("PASS preset",preset,items.length);
+      }
       await tool("packages",{risk:""});
       const protectedApp=all.find(x=>x.package==="com.android.settings");
       assert.equal(protectedApp.decision,"keep");

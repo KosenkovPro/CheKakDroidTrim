@@ -370,3 +370,30 @@ test("delivery preserves queued cancellation and rejects stale task events befor
     assert.deepEqual(replies, [[42, true, "cancelled"]]);
     assert.deepEqual(calls, ["tasks/list"]);
   });
+
+test("tasks/result keeps a single receipt alive until the task resolves", async () => {
+  const vm = require("node:vm");
+  const calls = [];
+  let tick;
+  const env = vm.createContext({
+    crypto:require("node:crypto"),
+    setInterval(fn,ms){assert.equal(ms,10000);tick=fn;return 7;},
+    clearInterval(id){assert.equal(id,7);tick=null;},
+    async invoke(name,args){calls.push([name,args]);},
+  });
+  vm.runInContext(require("node:fs").readFileSync(require.resolve("../ui/tasks.js"),"utf8"),env);
+  const t = vm.runInContext('sessionTasks.create("privacy_watch",1800000,true)',env);
+  const pending = env.receiveTask({id:42,taskMethod:"tasks/result",taskId:t.state.taskId,deliveryToken:"17"});
+  tick();
+  assert.equal(calls[0][0],"mcp_waiting");
+  assert.equal(calls[0][1].token,"17");
+  assert.equal(calls[0][1].id,42);
+  env.t=t;
+  vm.runInContext('sessionTasks.finish(t,"completed",{})',env);
+  await pending;
+  assert.equal(t.waiters,0);
+  assert.equal(tick,null);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1][0],"mcp_task_reply");
+  assert.equal(calls[1][1].waitToken,"17");
+});

@@ -77,6 +77,84 @@ pub(super) fn accept(token: u64, id: &Value) -> bool {
     DELIVERY.lock().unwrap().claim(token, id)
 }
 
+// A tasks/result request can legitimately span a 30-minute observation.
+// Bound silence from the WebView, not the execution time of the operation.
+// Delivery tokens remain unique even when clients reuse JSON-RPC ids.
+type Waiters = BTreeMap<u64, (Value, tokio::sync::watch::Sender<()>)>;
+static WAITERS: Mutex<Waiters> = Mutex::new(BTreeMap::new());
+
+pub(super) fn take_waiter(token: u64, id: &Value) -> bool {
+    let mut pending = WAITERS.lock().unwrap();
+    if pending.get(&token).is_some_and(|(saved, _)| saved == id) {
+        pending.remove(&token);
+        return true;
+    }
+    false
+}
+
+pub(super) fn pulse(token: u64, id: &Value) {
+    if let Some((saved, tx)) = WAITERS.lock().unwrap().get(&token)
+        && saved == id
+    {
+        let _ = tx.send(());
+    }
+}
+
+pub(super) fn watch_result(app: AppHandle, token: u64, id: Value) -> bool {
+    let (tx, mut rx) = tokio::sync::watch::channel(());
+    {
+        let mut pending = WAITERS.lock().unwrap();
+        if pending.len() >= 256 {
+            drop(pending);
+            queue_output(app, move |app| {
+                send(&app, error(&id, -32603, "Too many pending task requests"));
+            });
+            return false;
+        }
+        pending.insert(token, (id.clone(), tx));
+    }
+    tauri::async_runtime::spawn(async move {
+        use tokio::time::{Duration, timeout};
+        // Background WebViews can coalesce timers to one tick per minute.
+        while let Ok(changed) = timeout(Duration::from_secs(90), rx.changed()).await {
+            if changed.is_err() {
+                return;
+            }
+        }
+        if take_waiter(token, &id) {
+            let mut lost = error(
+                &id,
+                -32001,
+                "WebView stopped responding. Check the existing task with tasks/get.",
+            );
+            lost["error"]["data"] = json!({"lastStage":"WaitingForTask","retrySafe":false});
+            queue_output(app, move |app| {
+                send(&app, lost);
+            });
+        }
+    });
+    true
+}
+
+#[test]
+fn waiting_task_ignores_late_heartbeat_and_reused_id() {
+    let (tx, mut rx) = tokio::sync::watch::channel(());
+    let id = json!("reused");
+    let token = u64::MAX;
+    WAITERS.lock().unwrap().insert(token, (id.clone(), tx));
+    pulse(token - 1, &id);
+    pulse(token, &Value::Null);
+    assert!(!rx.has_changed().unwrap());
+    pulse(token, &id);
+    assert!(rx.has_changed().unwrap());
+    rx.borrow_and_update();
+    assert!(!take_waiter(token - 1, &id));
+    assert!(!take_waiter(token, &Value::Null));
+    assert!(take_waiter(token, &id));
+    assert!(rx.has_changed().is_err());
+    assert!(!take_waiter(token, &id));
+}
+
 static REPLIES: std::sync::LazyLock<Mutex<Pending>> = std::sync::LazyLock::new(Default::default);
 
 pub(super) fn ready(app: AppHandle, id: Value) -> Option<String> {

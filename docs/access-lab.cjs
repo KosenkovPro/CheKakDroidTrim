@@ -34,7 +34,7 @@ async function session(flags, check) {
   const finished = once(proc, "exit");
   const timer = setTimeout(
     () => proc.kill(),
-    process.argv.includes("--matrix") ? 600000 : 90000,
+    process.argv.includes("--matrix") || process.argv.includes("--compare-cli") ? 600000 : 90000,
   );
   const out = createInterface({ input: proc.stdout })[Symbol.asyncIterator]();
   let id = 0;
@@ -140,6 +140,10 @@ async function matrix() {
   const evidence = run=>JSON.stringify({format:1,run,commit:"1".repeat(40),target:"x86_64-pc-windows-msvc",executable:"1".repeat(64),files:{"CheKakDroidTrim_demo.msi":"2".repeat(64)}});
   const args = {
     build_compare:{left:evidence("1"),right:evidence("2")},
+    demo:{steps:["game","backup","disable","remove","cancel","restore"]},
+    privacy_scan:{...target,package:pkg},
+    privacy_watch:{...target,package:pkg,seconds:5},
+    privacy_registry:{category:"security",language:"en"},
     sync: { serial },
     profile: target,
     packages: { query: pkg },
@@ -213,7 +217,7 @@ async function matrix() {
   });
   assert.deepEqual(failures, []);
   if (!process.argv.includes("--compare-cli")) return;
-  assert.equal(samples.size, 50);
+  assert.equal(samples.size, 54);
   const type = (x) => x === null ? "null" : Array.isArray(x) ? "array" : typeof x;
   const shape = (x) => type(x) === "object"
     ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, type(v)]))

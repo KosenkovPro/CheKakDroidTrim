@@ -29,9 +29,14 @@ async function run(){
     assert(first.versionCode&&first.session&&first.additional[0].session);
     console.log("PASS joint observation + APK",first.versionCode,first.timeline.length);
     idle=first.session;
-    const taskId=await call({seconds:5,saveSession:true,scenario:"active"},true);
+    // Exercise the WebView heartbeat beyond its 90-second silence limit.
+    const seconds=process.argv.includes("--long")?100:5;
+    const started=Date.now();
+    const taskId=await call({seconds,saveSession:true,scenario:"active"},true);
     const result=await rpc("tasks/result",{taskId});
     assert(!result.isError,result.content[0].text.slice(0,200));
+    assert(Date.now()-started>=seconds*1000);
+    console.log("PASS tasks/result",seconds,"seconds");
     active=JSON.parse(result.content[0].text).session;
     const history=await call({action:"history"});
     assert(history.sessions.some(x=>x.session===idle));

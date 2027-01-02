@@ -7,7 +7,7 @@ const names = new Set(tools.map(t => t.name));
 assert.equal(names.size,tools.length);
 const passed = {inspect:new Set(),CLI:new Set()};
 const read = file => fs.readFileSync(path.join(__dirname,file),"utf8").replaceAll("\r\n","\n");
-for(const line of read("access-30fbccf.txt").trim().split("\n")){
+for(const line of read("access-3.0.0.txt").trim().split("\n")){
   const match = /^PASS (CLI|inspect) ([a-z_]+)$/.exec(line);
   assert(match,line);
   const [,channel,name] = match;
@@ -15,8 +15,8 @@ for(const line of read("access-30fbccf.txt").trim().split("\n")){
   passed[channel].add(name);
 }
 assert.deepEqual(new Set([...passed.CLI,"cancel"]),passed.inspect);
-assert.equal(passed.CLI.size,48);
-const tasks = new Set(JSON.parse(read("tasks-30fbccf.json")).results.map(r => r.name));
+assert.equal(passed.CLI.size,54);
+const tasks = new Set(JSON.parse(read("tasks-3.0.0.json")).results.map(r => r.name));
 assert.deepEqual(tasks,new Set(tools.filter(t=>t.execution?.taskSupport==="optional").map(t=>t.name)));
 const selectors = {
   preview:{to:"Disabled"}, snapshot:{action:"list"},performance:{action:"history"},
@@ -40,12 +40,12 @@ for(const {name,inputSchema} of tools){
     tested||"—",tasks.has(name)?"✓":"—"].join(" | "));
 }
 const output = [
-  "# Матрица проверок 30fbccf","",
-  tools.length+" инструмента. Значений перечислимых параметров по всем схемам — "+variants+". Комбинации параметров здесь не подсчитываются.","",
-  "✓ означает один успешный сценарий в [режиме чтения](access-30fbccf.txt) или [фоновом тесте](tasks-30fbccf.json). Прочерк означает отсутствие свидетельства в этих двух прогонах. Другие испытания описаны в [протоколе](ACCEPTANCE-2.0.0.md).",
+  "# Матрица проверок 3.0.0","",
+  tools.length+" инструментов. Значений перечислимых параметров по всем схемам — "+variants+". Комбинации параметров здесь не подсчитываются.","",
+  "✓ означает один успешный сценарий в [режиме чтения](access-3.0.0.txt) или [фоновом тесте](tasks-3.0.0.json). Прочерк означает отсутствие свидетельства в этих двух прогонах. Другие испытания описаны в [протоколе](ACCEPTANCE-3.0.0.md).",
   "Сравнение CLI и MCP проверяет структуру ответа и отдельные поля. Варианты из столбца параметров не засчитываются автоматически. Локальные подтверждения и прямой запуск из UI проверяются отдельно.","",
   "Инструмент | Параметры | MCP | CLI | Явный вариант в inspect | Задача",
   "--- | --- | --- | --- | --- | ---", ...rows,"",
 ].join("\n");
-if(process.argv.includes("--check"))assert.equal(read("MATRIX-30fbccf.md"),output);
+if(process.argv.includes("--check"))assert.equal(read("MATRIX-3.0.0.md"),output);
 else process.stdout.write(output);

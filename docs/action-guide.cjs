@@ -3,14 +3,9 @@ const tools = require("../mcp-tools.json");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const inspect = new Set(fs.readFileSync(path.join(__dirname,"access-30fbccf.txt"),"utf8")
+const inspect = new Set(fs.readFileSync(path.join(__dirname,"access-3.0.0.txt"),"utf8")
   .split(/\r?\n/).filter(s=>s.startsWith("PASS inspect ")).map(s=>s.split(" ")[2]));
-inspect.add("dex_engines_status");
-inspect.add("build_compare");
-inspect.add("privacy_registry");
-inspect.add("privacy_scan");
-inspect.add("privacy_watch");
-inspect.add("demo");
+assert.equal(inspect.size,55);
 const routes = {
   "Демонстрация": "demo",
   "Приватность": "privacy_registry privacy_scan privacy_watch privacy_file",
@@ -47,6 +42,10 @@ function casesFor({name,inputSchema:s}) {
   let rows = [{}];
   for (const k of keys) rows=rows.flatMap(row=>(values[k].enum||[false,true]).map(v=>({...row,[k]:v})));
   if(name==="privacy_profile")rows.push(...rows.filter(r=>r.preset==="background").map(r=>({...r,additionalPackages:["<second>"]})));
+  if(name==="knowledge_update"){
+    rows=rows.filter(r=>r.action!=="schedule");
+    rows.push({registry:true,action:"status"},{registry:true,action:"check"},{registry:true,action:"install",digest:"<digest>"},{registry:true,action:"reset"},{registry:true,action:"schedule",intervalDays:7});
+  }
   if(name==="policy")rows.unshift({});
   return rows.map(row=>{
     for(const k of s.required)if(!(k in row))row[k]=values[k].type==="array"?["<"+k+">"]:"<"+k+">";
@@ -68,16 +67,16 @@ function consent(n,a) {
     case "restore_selected": case "rollback": return "План возврата и дополнительные опасные операции";
     case "presets": return {save:"При замене",load:"Если профиль не подтверждён",delete:"Перед удалением",list:"Без диалога"}[a.action];
     case "wireless": return ["discover","list"].includes(a.action)?"Без диалога":"Действие и адрес ADB";
-    case "knowledge_update": return ["install","reset"].includes(a.action)?"Редакция и изменения":"Проверка без установки";
+    case "knowledge_update": return a.action==="schedule"?"Период проверки":["install","reset"].includes(a.action)?"Редакция и изменения":"Проверка без установки";
     case "privacy_file": return "Локальный выбор APK или DEX";
     case "inspect_archive": return "Выбор источника архива";
     case "dex_export": return "Путь сохранения";
     default: return "Без подтверждения плана";
   }
 }
-const lines=["# Сценарии UI, CLI и MCP для 2.13.0","",
+const lines=["# Сценарии UI, CLI и MCP для 3.0.0","",
   "Шаблоны параметров, а не команды для массового запуска. Замените поля в угловых скобках, укажите числовой user и дополните параметры конкретного действия по mcp-tools.json. Часть сочетаний предназначена для проверки отказов. Права процесса и режим доступа приложения проверяются отдельно. Для recovery_kit в inspect дополнительно требуется verifyKit.",
-  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-2.13.0.md).", "",
+  "", "Столбец контроля указывает, что наблюдать в диалоге. Наличие строки не доказывает успешное выполнение. Фактические результаты приведены в [протоколе](ACCEPTANCE-3.0.0.md).", "",
   "Раздел UI | CLI | MCP tools/call | Доступ процесса | Контроль",
   "--- | --- | --- | --- | ---"];
 for(const t of tools){

@@ -173,8 +173,9 @@ async function trackedAnalysis(name, operation) {
   }
 }
 async function receiveTask(p, first, entry) {
+  const waitToken = p.taskMethod === "tasks/result" ? p.deliveryToken : undefined;
   const reply = (result, code = null, terminal = false, id = p.id) =>
-    invoke("mcp_task_reply", { id, result, code, terminal });
+    invoke("mcp_task_reply", { id, result, code, terminal, waitToken });
   if (p.taskMethod) {
     if (p.taskMethod === "tasks/list")
       return reply({ tasks: sessionTasks.list() });
@@ -189,9 +190,13 @@ async function receiveTask(p, first, entry) {
     }
     if (t.waiters >= 8) return reply("Too many result waiters", -32603);
     t.waiters++;
+    const pulse = setInterval(() => {
+      if (waitToken) invoke("mcp_waiting", { token: waitToken, id: p.id }).catch(() => {});
+    }, 10000);
     try {
       return await reply(await t.done);
     } finally {
+      clearInterval(pulse);
       t.waiters--;
     }
   }

@@ -2004,6 +2004,8 @@ async function start() {
         const once=v.point==="once-disable"||v.point==="once-remove";
         accept = once ? await confirmPlan([
           v.serial+" · "+model()+" · #"+v.user,
+          v.point==="once-remove"&&v.packages.every(id=>user.rows[id]==="Disabled")?
+            T("Продолжить после пробного отключения","Continue after trial disable")+" · "+T("Проверить копию","Verify backup"):
           v.point==="once-disable"?T("Создать копии и отключить эти приложения?","Back up and disable these apps?"):
             T("Создать копии и попробовать отключение? Перед удалением запросим отдельное подтверждение.","Back up and try disabling? Removal will require separate confirmation."),
           ...v.packages,
@@ -2013,6 +2015,9 @@ async function start() {
             v.serial + " · #" + v.user,
             v.point,
             ...v.packages,
+            v.packages.every(id=>user.rows[id]==="Disabled")?
+              T("Удаление требует отдельного подтверждения. Можно потерять настройки, авторизацию, локальные документы и сохранения игр. Копия APK их не восстановит.","Removal requires separate approval. Settings, sign-ins, local documents and game saves may be lost. An APK backup cannot restore them.")+"\n"+
+              T("Отмена","Cancel")+" → "+stateName("Disabled"):
             T(
               "Проверка после отключения пройдена. Удалить пакеты для профиля? Данные могут быть потеряны. Отмена запускает возврат.",
               "Checks after disabling passed. Remove for this profile? Data may be lost. Cancel to roll back.",

@@ -303,10 +303,10 @@ fn persist_session(dir: &Path, row: &Value) -> R<String> {
     let id = hash(&bytes);
     save(&dir.join(format!("{id}.json")), &bytes)?;
     for v in sessions(dir)?.iter().skip(30) {
-        if let Some(old) = v["session"].as_str() {
-            if old != id {
-                fs::remove_file(dir.join(format!("{old}.json"))).map_err(err)?;
-            }
+        if let Some(old) = v["session"].as_str()
+            && old != id
+        {
+            fs::remove_file(dir.join(format!("{old}.json"))).map_err(err)?;
         }
     }
     Ok(id)

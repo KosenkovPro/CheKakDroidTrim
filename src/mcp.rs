@@ -752,7 +752,19 @@ fn queue_output(app: AppHandle, work: impl FnOnce(AppHandle) + Send + 'static) -
     true
 }
 #[tauri::command]
-pub fn mcp_task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, terminal: bool) {
+pub fn mcp_task_reply(
+    app: AppHandle,
+    id: Value,
+    result: Value,
+    code: Option<i32>,
+    terminal: bool,
+    wait_token: Option<String>,
+) {
+    if let Some(token) = wait_token
+        && !token.parse().is_ok_and(|t| status::take_waiter(t, &id))
+    {
+        return;
+    }
     queue_output(app, move |app| task_reply(app, id, result, code, terminal));
 }
 fn task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, terminal: bool) {
@@ -770,8 +782,23 @@ fn task_reply(app: AppHandle, id: Value, result: Value, code: Option<i32>, termi
     }
 }
 #[tauri::command]
-pub fn mcp_accept_delivery(token: String, id: Value) -> bool {
-    token.parse().is_ok_and(|t| status::accept(t, &id))
+pub fn mcp_accept_delivery(
+    app: AppHandle,
+    token: String,
+    id: Value,
+    wait_result: Option<bool>,
+) -> bool {
+    let Ok(t) = token.parse() else { return false };
+    if !status::accept(t, &id) {
+        return false;
+    }
+    !wait_result.unwrap_or(false) || status::watch_result(app, t, id)
+}
+#[tauri::command]
+pub fn mcp_waiting(token: String, id: Value) {
+    if let Ok(t) = token.parse() {
+        status::pulse(t, &id);
+    }
 }
 #[tauri::command]
 pub fn mcp_status_stage(synced: bool, token: Option<String>) -> bool {

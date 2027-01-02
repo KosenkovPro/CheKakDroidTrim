@@ -781,6 +781,53 @@ pub(super) fn run(
     }
 }
 
+// Separate, transient inventory. Do not mix third-party applications into
+// removal candidates, automatic snapshots or the reactivation history.
+fn registry_inventory(
+    t: &mut impl Transport,
+    serial: &str,
+    user: u32,
+    generation: u32,
+    versions: bool,
+) -> R<Value> {
+    let check = |t: &mut _| -> R<()> {
+        if identity::generations(t, serial)?.get(&user) != Some(&generation) {
+            return Err("Android profile was replaced".into());
+        }
+        Ok(())
+    };
+    check(t)?;
+    let mut rows = json!({});
+    let mut codes = json!({});
+    let option = if versions { " --show-versioncode" } else { "" };
+    for (flag, state) in [("-e", "Enabled"), ("-d", "Disabled")] {
+        let cmd = format!("pm list packages {flag}{option} --user {user}");
+        let output = shell(t, serial, &cmd)?;
+        for line in output.lines().map(str::trim).filter(|s| !s.is_empty()) {
+            if line.starts_with("Warning:") {
+                continue;
+            }
+            let raw = line.strip_prefix("package:").ok_or("Malformed inventory")?;
+            let package = if let Some((id, code)) = raw.split_once(" versionCode:") {
+                code.parse::<u64>().map_err(err)?;
+                codes[id] = json!(code);
+                id
+            } else {
+                raw
+            };
+            if !valid(package) || rows.get(package).is_some() {
+                return Err("Invalid or changing package inventory".into());
+            }
+            rows[package] = json!(state);
+        }
+    }
+    check(t)?;
+    if rows == json!({}) {
+        return Err("Empty inventory".into());
+    }
+    Ok(json!({"rows":rows,"versions":codes}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1499,51 +1546,4 @@ mod tests {
         assert_eq!(t.writes.len(), 2);
         assert!(!t.disabled);
     }
-}
-
-// Separate, transient inventory. Do not mix third-party applications into
-// removal candidates, automatic snapshots or the reactivation history.
-fn registry_inventory(
-    t: &mut impl Transport,
-    serial: &str,
-    user: u32,
-    generation: u32,
-    versions: bool,
-) -> R<Value> {
-    let check = |t: &mut _| -> R<()> {
-        if identity::generations(t, serial)?.get(&user) != Some(&generation) {
-            return Err("Android profile was replaced".into());
-        }
-        Ok(())
-    };
-    check(t)?;
-    let mut rows = json!({});
-    let mut codes = json!({});
-    let option = if versions { " --show-versioncode" } else { "" };
-    for (flag, state) in [("-e", "Enabled"), ("-d", "Disabled")] {
-        let cmd = format!("pm list packages {flag}{option} --user {user}");
-        let output = shell(t, serial, &cmd)?;
-        for line in output.lines().map(str::trim).filter(|s| !s.is_empty()) {
-            if line.starts_with("Warning:") {
-                continue;
-            }
-            let raw = line.strip_prefix("package:").ok_or("Malformed inventory")?;
-            let package = if let Some((id, code)) = raw.split_once(" versionCode:") {
-                code.parse::<u64>().map_err(err)?;
-                codes[id] = json!(code);
-                id
-            } else {
-                raw
-            };
-            if !valid(package) || rows.get(package).is_some() {
-                return Err("Invalid or changing package inventory".into());
-            }
-            rows[package] = json!(state);
-        }
-    }
-    check(t)?;
-    if rows == json!({}) {
-        return Err("Empty inventory".into());
-    }
-    Ok(json!({"rows":rows,"versions":codes}))
 }

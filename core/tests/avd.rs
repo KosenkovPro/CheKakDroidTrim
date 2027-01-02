@@ -56,7 +56,33 @@ fn system_inventory_and_health() {
         format!("TrimMatrix{api}")
     );
     check_counters(&mut t, serial, api);
-    let d = scan(&mut t, serial).unwrap();
+    // A cold boot may switch packages between the four PackageManager queries.
+    // Preserve the failed snapshot and require independent, complete new evidence.
+    let mut d = scan(&mut t, serial).unwrap();
+    if d.users.iter().any(|u| !u.conflicts.is_empty()) {
+        let diagnostic = health::diagnose(&mut t, &d, 0);
+        let evidence = serde_json::to_value(&diagnostic).unwrap();
+        println!("Cold boot inventory conflict: {evidence}");
+        assert_ne!(diagnostic.verdict, health::State::Ok);
+        assert!(d.users.iter().all(|u| u.issues.is_empty()));
+        assert!(evidence["inventory"].as_array().is_some_and(
+            |rows| !rows.is_empty() && rows.iter().all(|row| row["recheck"] == "consistent")
+        ));
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let fresh = scan(&mut t, serial).unwrap();
+        assert_eq!(fresh.current, d.current);
+        assert_eq!(
+            fresh.props.get("ro.build.fingerprint"),
+            d.props.get("ro.build.fingerprint")
+        );
+        assert!(
+            fresh
+                .users
+                .iter()
+                .all(|u| u.conflicts.is_empty() && u.issues.is_empty())
+        );
+        d = fresh;
+    }
     assert_eq!(d.sdk, Some(api));
     assert_eq!(d.current, Some(0));
     let identities = trim_core::identity::generations(&mut t, serial).unwrap();
