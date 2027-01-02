@@ -509,7 +509,7 @@ function importTxt(data) {
 }
 const exportedSelection = () => [...selected].join("\r\n");
 function diagnosticReport() {
-  return shareableDiagnostics("2.13.0", adb, d, events, serial);
+  return shareableDiagnostics("3.0.0", adb, d, events, serial);
 }
 function render() {
   document.body.dataset.layout = layout();
@@ -562,7 +562,7 @@ function render() {
     btn("demo",T("Демонстрация","Demo"),"outline","",busy) +
     viewSelectors() +
     (simple() ? "" : btn("store", "CheKakStore ↗", "accent push")) +
-    btn("version", "v2.13.0", simple() ? "muted push" : "muted") +
+    btn("version", "v3.0.0", simple() ? "muted push" : "muted") +
     (latest && !pref.manual && releasePlan?.channel === "stable"
       ? btn("install", T("Обновить ", "Update ") + latest, "primary")
       : "");
@@ -1195,7 +1195,7 @@ function page() {
       )
     );
   return card(
-    "CheKakDroidTrim · 2.13.0",
+    "CheKakDroidTrim · 3.0.0",
     `<p>${T("Разработчик — Косенков Иван", "Developer — Kosenkov Ivan")}\nKosenkov Ivan · store.chekak.droidtrim</p><div class="row">${btn("store", "https://chekak.store/", "accent") + btn("github", "github.com/KosenkovPro/CheKakDroidTrim", "accent") + btn("telegram", "t.me/chekakstore", "accent") + btn("mail", "support@chekak.store", "accent")}</div><div class="row">${links}</div>`,
   );
 }

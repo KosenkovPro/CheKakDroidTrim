@@ -1,19 +1,19 @@
-# CheKakDroidTrim 2.13.0
+# CheKakDroidTrim 3.0.0
 
-[Изменения с 2.12.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.12.0...v2.13.0) · [Инструкции](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v2.13.0/docs/MCP.md) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-2.13.0.md)
+[Изменения с 2.13.0](https://github.com/KosenkovPro/CheKakDroidTrim/compare/v2.13.0...v3.0.0) · [Руководство](https://github.com/KosenkovPro/CheKakDroidTrim/blob/v3.0.0/docs/MCP.md) · [Приёмка](https://github.com/KosenkovPro/CheKakDroidTrim/blob/main/docs/ACCEPTANCE-3.0.0.md)
 
-В разделе «Приватность» раскройте установленное приложение, выберите время от 5 до 60 секунд и нажмите «Начать наблюдение». Откройте приложение на Android и выполните интересующее действие. Для сравнения повторите сеанс в покое.
+- В простом режиме можно выбрать профиль очистки и указать ненужные функции. Для знакомства без телефона есть учебный профиль. Поиск по большим спискам использует ограниченный кеш.
+- Мастер поддерживает разовое разрешение без смены постоянной политики. Центр восстановления напоминает о пробном отключении через 1–30 дней при синхронизации. Перед продолжением удаления приложение проверяет профиль, прошивку и сохранённые APK. Решение об удалении остаётся за пользователем. Копии APK не содержат личных данных.
+- Карточка приватности сопоставляет публикации с локальным анализом APK и DEX и наблюдениями Android. В реестре 48 пакетов. Проверка обновлений по расписанию включается вручную, доступны сравнение и возврат. База знаний содержит 87 описаний.
+- Можно наблюдать до пяти приложений в течение 5–1800 секунд, отменять задание, сохранять и сравнивать сеансы, экспортировать JSON, HTML и PDF. Сбор удалённых IP и портов отключён по умолчанию и зависит от доступа Android. При сохранении такие адреса остаются в отчёте. Содержание трафика не анализируется. Разрешение или соединение не доказывает отправку списка приложений.
+- Доступны 13 языков, 89 инструментов MCP и CLI, из них 55 в режиме inspect. Переводы частично машинные. Android проверяется на эмуляторах.
 
-- В отчёте отдельно показаны новые обращения и отказы AppOps, операции, активные при замере, и изменения входящего и исходящего трафика по UID. Пропуски в данных отмечены в таблице.
-- В MCP и CLI доступен privacy_watch в режиме inspect. Время по умолчанию составляет 15 секунд. Есть отмена и пояснения на русском, английском и китайском языках.
-- Нужен отдельный UID приложения. Наблюдение не требует root или установки агента. Оно не перехватывает содержимое соединений и не определяет адресатов. AppOps может пропускать события. Объём трафика не доказывает проверку VPN или передачу списка приложений.
-
-Android проверялся только на эмуляторах. Сверяйте SHA256SUMS.txt и аттестации GitHub. Подписи издателя Windows, Apple Developer ID и нотарификация macOS отсутствуют. MSIX предназначен для испытаний.
+Пакеты для Windows, Linux и macOS на x64 и ARM64 сопровождаются SHA‑256 и аттестациями GitHub. Подписи издателя Authenticode и Apple Developer ID и нотариализации macOS нет.
 
 ## English
 
-Open Privacy and select Start observation for an installed app. Exercise the app manually for 5–60 seconds. Review Android AppOps accesses, rejections, active operations and per-UID byte deltas. Use privacy_watch via MCP or CLI in inspect mode. A unique app UID is required. Events can be missed. Traffic totals reveal neither content nor destinations. Android tests used emulators only. Verify GitHub attestations and SHA256SUMS.txt. No Windows publisher signature, Apple Developer ID or notarization. MSIX is for testing.
+Try cleanup and recovery in Demo. Personalize recommendations, grant one-time approval, set a trial reminder and review verified APKs before deciding whether to remove an app. APK backups exclude app data. Compare registry sources, APK evidence and runtime events. Monitor up to five apps for 30 minutes and export JSON, HTML or PDF. Optional IP and port observations may be unavailable and do not show payloads. Scheduled registry checks are opt-in. The interface supports 13 languages with some machine translation. All Android tests use emulators. GitHub attestations and SHA-256 are provided. No Windows publisher signature, Apple Developer ID signature or macOS notarization.
 
 ## 中文
 
-在隐私页面展开已安装的应用，选择开始观察，在 5 至 60 秒内手动操作应用。报告分别显示 AppOps 访问、拒绝、正在运行的操作和 UID 流量变化。MCP 和 CLI 均支持 privacy_watch。需要独立的应用 UID。事件可能漏报，流量统计无法确定内容或目的地址。仅使用 Android 模拟器测试。
+可在演示模式中练习清理与恢复。支持一次性授权、试停用提醒和删除前的 APK 验证。APK 备份不包含个人数据。隐私页面可对照来源、静态分析和运行记录，最多同时观察五个应用，最长 30 分钟，可导出 JSON、HTML 和 PDF。远程地址记录和定期更新检查默认关闭。仅使用 Android 模拟器测试。提供 GitHub 构建证明和 SHA-256，无 Windows 发布者签名、Apple Developer ID 签名或 macOS 公证。
