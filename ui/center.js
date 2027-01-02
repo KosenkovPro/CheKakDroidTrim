@@ -360,7 +360,11 @@ async function extra(name, a = {}) {
   if (name === "jadx_setup")
     return invoke("update", { kind: "jadx", install: "" });
   if (name === "activity") return activity.map(row=>({...row}));
-  if (name === "privacy_watch" || name === "privacy_scan" || name === "privacy_file") return localPrivacy(name,a);
+  if(name==="privacy_watch"){
+    const data=await localPrivacy(name,a);
+    return !a.format||a.format==="json"?data:observationExport(data,a.format);
+  }
+  if(name==="privacy_scan"||name==="privacy_file")return localPrivacy(name,a);
   if (name === "privacy_registry") return registryReport(a);
   if (name === "knowledge") return searchKnowledge(a);
   if (name === "knowledge_update") return updateKnowledge(a);

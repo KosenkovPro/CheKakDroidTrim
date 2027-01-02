@@ -581,6 +581,8 @@ const { chromium } = require("playwright-core"),
             if (cmd === "run" && a.job.kind==="PrivacyWatch"){
               if(a.job.seconds!==7)throw Error("Wrong duration");
               return {package:a.job.package,user:0,uid:10151,seconds:7,appOpsSamples:2,unparsed:0,
+                ...(a.job.connections?{connections:{tablesRead:7,tablesExpected:8,peers:[{protocol:"tcp",remote:"10.0.2.2:4567",firstSampleMs:100,lastSampleMs:120}]}}:{}),
+                ...(a.job.includeScan?{scan:{package:a.job.package,dexCount:1,parts:[{bytes:100,split:"",sha256:"c".repeat(64),dex:[{name:"classes.dex",sha256:"b".repeat(64),signals:[["inventory","getInstalledPackages"]]}]}]}}:{}),
                 events:[{op:"CAMERA<script>",kind:"access",sampleMs:7000}],
                 timeline:[{sampleMs:0,appOpsAvailable:true,networkAvailable:true},{sampleMs:7000,appOpsAvailable:true,traffic:null}],traffic:null};
             }
@@ -670,9 +672,22 @@ const { chromium } = require("playwright-core"),
     await page.click("[data-reg-back]");
     await page.fill("#regList details[open] .watchSeconds","7");
     await page.click('[data-watch="ru.ozon.app.android"]');
-    await page.waitForSelector("#regReport table");
+    await page.waitForSelector("#regReport .trafficChart");
     assert.match(await page.innerText("#regReport"),/CAMERA/);
     assert.equal(await page.locator("#regReport script").count(),0);
+    assert.doesNotMatch(await page.innerText("#regReport"),/10\.0\.2\.2/);
+    await page.click("[data-reg-back]");
+    await page.check("#regList details[open] .watchConnections");
+    await page.click('[data-combine="ru.ozon.app.android"]');
+    await page.waitForSelector("#regReport .trafficChart");
+    const cardText=await page.innerText("#regReport");
+    assert.match(cardText,/10\.0\.2\.2:4567/);
+    assert.match(cardText,/RKS Global/);
+    assert.match(cardText,/CAMERA/);
+    assert.equal(await page.locator("[data-observation-export]").count(),3);
+    assert.equal(await page.locator("#regReport script").count(),0);
+    await page.click("[data-repeat]");
+    await page.waitForSelector("#regReport .trafficChart");
     await page.click("[data-reg-back]");
     await page.click('[data-analyze=""]');
     await page.waitForSelector("#regReport article");

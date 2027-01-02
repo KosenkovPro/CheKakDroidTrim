@@ -7,21 +7,21 @@ tools=sdk/"build-tools/36.0.0"
 android=sdk/"platforms/android-36/android.jar"
 exe=Path("target/debug/CheKakDroidTrim.exe").resolve()
 serial="emulator-5584"
-pkg="org.chekak.lab.traffic213"
+pkg="org.chekak.lab.traffic319"
 
 def guard():
     subprocess.run(["node","-e",'require("./docs/tasks-lab.cjs").guard()'],check=True)
 
 def adb(*args):
     guard()
-    return subprocess.check_output(["adb","-s",serial,*args],text=True,timeout=45).strip()
+    return subprocess.check_output(["adb","-s",serial,*args],text=True,timeout=180).strip()
 
 guard()
 assert not adb("shell","pm","list","packages",pkg)
 with tempfile.TemporaryDirectory() as temp, socket.socket() as server:
     server.bind(("127.0.0.1",0))
     server.listen(1)
-    server.settimeout(35)
+    server.settimeout(75)
     port=server.getsockname()[1]
     work=Path(temp)
     def run(*cmd):
@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as temp, socket.socket() as server:
       <uses-permission android:name="android.permission.INTERNET"/>
       <application><activity android:name=".Probe" android:exported="true"/></application>
     </manifest>""")
-    (work/"Probe.java").write_text("""package org.chekak.lab.traffic213;
+    (work/"Probe.java").write_text("""package org.chekak.lab.traffic319;
     public class Probe extends android.app.Activity implements Runnable {
       public void onCreate(android.os.Bundle b){super.onCreate(b);new Thread(this).start();}
       public void run(){
@@ -49,19 +49,23 @@ with tempfile.TemporaryDirectory() as temp, socket.socket() as server:
         z.write(work/"classes.dex","classes.dex")
     run("keytool","-genkeypair","-alias","lab","-keystore","lab.p12","-storepass","localtest","-keyalg","RSA","-dname","CN=Disposable","-validity","1")
     run(tools/"apksigner.bat","sign","--ks","lab.p12","--ks-pass","pass:localtest","probe.apk")
-    print(adb("install",work/"probe.apk"))
+    print(adb("install","--no-incremental",work/"probe.apk"))
     def start():
-        time.sleep(8)
+        time.sleep(14)
         print(adb("shell","am","start","-n",pkg+"/.Probe"))
-    args=dict(serial=serial,user=0,package=pkg,seconds=20,language="en")
+    args=dict(serial=serial,user=0,package=pkg,seconds=30,language="en",connections=True)
     with subprocess.Popen([exe,"--call","privacy_watch",json.dumps(args),"--access","inspect"],stdout=subprocess.PIPE) as proc:
         threading.Thread(target=start,daemon=True).start()
         with server.accept()[0] as conn:
             conn.settimeout(10)
             with conn.makefile("rb") as stream:
                 assert stream.read(65536)==bytes(65536)
+            time.sleep(6)
             conn.sendall(bytes(131072))
         report=json.loads(proc.communicate(timeout=90)[0])
+    print("UID tables",report["connections"]["tablesRead"],report["connections"]["tablesExpected"])
+    assert report["destinationsObserved"] and any(p["remote"]==f"10.0.2.2:{port}" and p["protocol"]=="tcp" for p in report["connections"]["peers"])
+    print("PASS emulator loopback peer matched by UID")
     traffic=report["traffic"]
     print(traffic)
     assert traffic["rxBytes"]>=131072 and traffic["txBytes"]>=65536

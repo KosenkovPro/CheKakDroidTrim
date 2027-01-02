@@ -1405,7 +1405,7 @@ mod tool_contracts {
             reject(&args);
             assert!(matches!(launch("--call", &args), Startup::Reply(_, 2)));
         }
-        assert_eq!(supported, 23);
+        assert_eq!(supported, 24);
     }
 
     // Compare the two protocol entry points without invoking a device handler.
@@ -1432,7 +1432,8 @@ mod tool_contracts {
                     let mut args = required.clone();
                     args[key] = value.clone();
                     let readable = match (name, key.as_str(), value.as_str().unwrap()) {
-                        ("recommend", "preset", _)
+                        ("privacy_watch", "scenario" | "action" | "format", _)
+                        | ("recommend", "preset", _)
                         | ("ota_report", "transition", _)
                         | ("preview" | "validate_plan", "to", _)
                         | ("knowledge" | "analyze_device", "evidence", _)
@@ -1483,7 +1484,7 @@ mod tool_contracts {
                 }
             }
         }
-        assert_eq!(choices, 164);
-        assert_eq!(inspect_allowed, 36);
+        assert_eq!(choices, 174);
+        assert_eq!(inspect_allowed, 46);
     }
 }

@@ -21,10 +21,8 @@ pub(crate) fn fixture_plan(
 pub(super) enum Job {
     PrivacyFile,
     PrivacyWatch {
-        user: u32,
-        generation: u32,
-        package: String,
-        seconds: u32,
+        #[serde(flatten)]
+        request: privacy_watch::Request,
     },
     PrivacyScan {
         user: u32,
@@ -228,14 +226,8 @@ pub(super) fn run(
     if matches!(job, Job::PrivacyFile) {
         return privacy_scan::choose();
     }
-    if let Job::PrivacyWatch {
-        user,
-        generation,
-        ref package,
-        seconds,
-    } = job
-    {
-        return privacy_watch::observe(t, s, user, generation, package, seconds);
+    if let Job::PrivacyWatch { request } = job {
+        return privacy_watch::observe(t, dir, s, request, event);
     }
     if let Job::PrivacyScan {
         user,

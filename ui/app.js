@@ -77,6 +77,7 @@ function simpleDashboard() {
     '</p>'+(unavailable?'<small class="warn">'+adviceLabel("incomplete")+'</small>':"")+'</div>'+
     '<div class="row">'+btn("cleanupGuide",T("Подобрать приложения","Personalize cleanup"),"primary","",busy||unavailable)+
     btn("privacyHome",regTitle(),"outline","",busy)+
+    (completedWatch&&completedWatch.scan===d&&completedWatch.profile===user?btn("watchResult",regText("Результат наблюдения","Observation result","观察结果"),"outline","",busy):"")+
     btn("recoveryHome",T("Восстановление","Recovery"),"outline","",busy)+
     (access()!=="read"?btn("x:policy:read",T("Только чтение","Read only"),"outline","",busy):"")+'</div></section>'+
     '<div class="quick">'+labels.map((label,i)=>'<button data-do="quick:'+quickPages[i]+'" aria-pressed="'+(i===chosen)+'">'+
@@ -1606,6 +1607,7 @@ async function action(k) {
     return;
   }
   if (k === "cleanupGuide") return showCleanupGuide();
+  if (k === "watchResult")return showCompletedWatch();
   if (k === "privacyHome") return showRegistry("");
   if (k === "recoveryHome") return action("tab1");
   if (k === "registry" || k === "registryCard") return showRegistry(k === "registryCard" ? focus : "");
@@ -2020,6 +2022,17 @@ async function start() {
     events.push(v);
     if (events.length > 1500) events.shift();
     let e = v.entry;
+    if (Number.isFinite(e.privacyElapsedMs)) {
+      const duration=e.privacyDurationMs, elapsed=Math.min(duration,e.privacyElapsedMs);
+      const progress=$("#watchProgress"), countdown=$("#watchRemaining");
+      if(progress){progress.max=duration;progress.value=elapsed}
+      phase=elapsed===duration?T("Завершение проверки…","Finishing checks…"):
+        T("Осталось, с","Seconds remaining")+" · "+Math.ceil((duration-elapsed)/1000);
+      if(countdown)countdown.textContent=phase;
+      taskProgress(phase);
+      if($("#phase"))$("#phase").textContent=phase;
+      return;
+    }
     if (e.transfer) transferProgress = e;
     phase = e.stage === "reboot" && e.status === "waiting"
       ? T("Ожидание записи настроек перед перезагрузкой · 12 с", "Waiting for settings before reboot · 12 s")

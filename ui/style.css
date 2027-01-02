@@ -1029,3 +1029,9 @@ dialog.registry { width: min(940px,95vw); }
 #cleanupItems article { overflow-wrap: anywhere; }
 #cleanupItems label, .registry fieldset label { cursor: pointer; min-height: 32px; }
 .registry fieldset { border: 1px solid var(--line); margin: 16px 0; border-radius: 12px; min-width: 0; }
+.registry .trafficChart { margin: 18px 0; }
+.trafficChart svg { width:100%; height:104px; border-bottom:1px solid var(--line); margin-top:10px; }
+#watchProgress { width:100%; accent-color:var(--blue); }
+.registry .watchSeconds { width: 7em; }
+.registry .watchMore, .registry select { max-width:100%; }
+.registry .row label { min-width:0; }

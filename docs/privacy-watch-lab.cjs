@@ -7,7 +7,7 @@ async function run(){
   await main({names:[name],async session({rpc,status,pause,notifyCancel,lastId}){
     assert.equal((await status()).policy,"read");
     const call=(overrides)=>rpc("tools/call",{name,arguments:{...args,...overrides}});
-    for(const bad of [{seconds:4},{seconds:61},{package:"bad;exit"},{package:"com.android.settings"}]){
+    for(const bad of [{seconds:4},{seconds:1801},{package:"bad;exit"},{package:"com.android.settings"}]){
       const r=await call(bad).catch(e=>{if(!e.message.includes("-32602"))throw e;return {isError:true}});
       assert(r.isError);
       console.log("PASS rejected",bad);

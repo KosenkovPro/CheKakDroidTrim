@@ -85,6 +85,14 @@ async function registryReport(a) {
   const local=await registryInventory(a);
   return registrySearch(a,privacyRegistry,local.scan,local.profile);
 }
+async function openObservationAction(selected,pkg,actionName){
+  if(selected.serial!==serial||selected.user!==user?.id||stale||busy)throw Error("Sync profile first");
+  if(actionName==="wizard")return startWizard([pkg],null);
+  return task(async()=>{
+    const plan=await extra("privacy_profile",{...selected,package:pkg,preset:actionName,action:"preview"});
+    report=JSON.stringify(plan,null,2);tab=5;
+  });
+}
 async function showRegistry(id) {
   const dialog=$("dialog"), body=dialog.querySelector("section");
   if(busy||dialog.open||dialog.onclose||!privacyRegistry)return;
@@ -122,21 +130,46 @@ async function showRegistry(id) {
   report.id="regReport";
   body.append(content,report);
   const closeButton=$("#actions").innerHTML;
-  async function analyze(pkg,seconds){
+  let currentWatch=null, pendingAction=null, exportData=null;
+  const scanAtOpen=d,profileAtOpen=user;
+  async function analyze(pkg,seconds,options={}){
+    const measuring=seconds&&!options.action;
+    if(measuring)currentWatch={pkg,seconds,options};
+    else if(seconds)currentWatch={pkg};
+    if(pkg&&(scanAtOpen!==d||profileAtOpen!==user||stale))throw Error("Sync profile first");
     content.hidden=true;
-    report.innerHTML='<p role="status">'+(seconds?esc(pkg)+" · "+seconds+" "+regText("с. Откройте приложение на Android и выполните проверяемое действие.","s. Open the app on Android and perform the action to check.","秒。请在 Android 上打开应用并执行待检查的操作。"):regText("Чтение файлов…","Reading files…","正在读取文件…"))+'</p>';
+    report.innerHTML='<p role="status">'+(measuring?esc(pkg)+" · "+seconds+" "+regText("с. Откройте приложение на Android и выполните проверяемое действие.","s. Open the app on Android and perform the action to check.","秒。请在 Android 上打开应用并执行待检查的操作。"):regText("Чтение файлов…","Reading files…","正在读取文件…"))+'</p>';
+    if(measuring)report.insertAdjacentHTML("beforeend",'<progress id="watchProgress" aria-label="AppOps"></progress><p id="watchRemaining"></p><button class="outline" data-background>'+regText("В фон","Run in background","后台运行")+'</button>');
     $("#actions").innerHTML=btn("cancel",regText("Отмена","Cancel","取消"),"outline");
     body.scrollTop=0;
     let error="";
     const result=await task(async()=>{
-      try{return seconds?await localPrivacy("privacy_watch",{...selected,package:pkg,seconds}):await localPrivacy(pkg?"privacy_scan":"privacy_file",pkg?{...selected,package:pkg}:{})}
+      try{
+        const observe=()=>localPrivacy("privacy_watch",{...selected,package:pkg,seconds,...options});
+        return measuring?await trackedAnalysis("privacy_watch",observe):seconds?await observe():
+          await localPrivacy(pkg?"privacy_scan":"privacy_file",pkg?{...selected,package:pkg}:{});
+      }
       catch(e){error=String(e);throw e}
     });
-    if(!dialog.open)return;
+    if(!dialog.open){
+      if(measuring&&result)completedWatch={result,scan:scanAtOpen,profile:profileAtOpen};
+      if(measuring)render();
+      return;
+    }
     $("#actions").innerHTML=closeButton;
+    exportData=seconds?result:null;
     report.innerHTML='<button data-reg-back="1" class="outline">← '+regText("Назад","Back","返回")+'</button>'+
-      (result?(seconds?watchPanel(result):localPrivacyPanel(result,source)):'<p role="alert">'+esc(registryError(error))+'</p>'+
+      (result?(seconds?watchPanel(result,source):localPrivacyPanel(result,source)):'<p role="alert">'+esc(registryError(error))+'</p>'+
         (error&&error!=="cancelled"?'<details><summary>'+regText("Подробности","Details","详情")+'</summary><code>'+esc(error)+'</code></details>':""));
+    if(seconds&&result&&!result.sessions){
+      const row=rows.find(x=>x.p===pkg);
+      report.insertAdjacentHTML("beforeend",'<div class="row">'+
+        (measuring?'<button data-repeat>'+regText("Повторить проверку","Repeat check","重新检查")+'</button>':"")+
+        '<button class="outline" data-history="'+esc(pkg)+'">'+regText("История","History","历史记录")+'</button>'+
+        (row?'<button data-next="background">'+regText("Проверить ограничение фона","Preview background limit","预览后台限制")+'</button>'+
+        (row.s==="Enabled"?'<button data-next="wizard">'+T("Мастер удаления","Removal wizard")+'</button>':""):"")+'</div>');
+    }
+    if(exportData)report.insertAdjacentHTML("beforeend",exportButtons());
     report.querySelector("button").focus();
   }
   let selectedPackage=id;
@@ -164,8 +197,15 @@ async function showRegistry(id) {
         (snapshot&&Object.hasOwn(snapshot.profile.rows,x.package)?'<p><button class="primary" data-analyze="'+esc(x.package)+'">'+
           regText("Анализировать APK и DEX","Analyze APK and DEX","分析 APK 和 DEX")+'</button></p>'+
           '<div class="row"><label>'+regText("Время наблюдения, с","Observation time, s","观察时间（秒）")+
-          ' <input type="number" min="5" max="60" value="15" class="watchSeconds" required></label>'+
-          '<button class="outline" data-watch="'+esc(x.package)+'">'+regText("Начать наблюдение","Start observation","开始观察")+'</button></div>'+
+          ' <input type="number" min="5" max="1800" value="15" class="watchSeconds" required></label>'+
+          '<label>'+regText("Сценарий","Scenario","场景")+' <select class="watchScenario"><option value="active">'+regText("Использование","Active use","使用中")+'</option><option value="idle">'+regText("Покой","Idle","空闲")+'</option><option value="update">'+regText("После обновления","After update","更新后")+'</option></select></label>'+
+          '<button class="outline" data-watch="'+esc(x.package)+'">'+regText("Начать наблюдение","Start observation","开始观察")+'</button>'+
+          '<button data-combine="'+esc(x.package)+'">'+regText("Наблюдение и анализ APK","Observe and scan APK","观察并分析 APK")+'</button>'+
+          '<button data-history="'+esc(x.package)+'">'+regText("История","History","历史记录")+'</button></div>'+
+          '<div class="row"><label><input type="checkbox" class="watchSave"> '+regText("Сохранить локально до 30 сеансов на приложение","Keep up to 30 local sessions per app","每个应用在本地保留最多 30 次会话")+'</label>'+
+          '<label><input type="checkbox" class="watchConnections"> '+regText("Читать IP и порты соединений. Они попадут в отчёт и при сохранении в историю.",
+          "Read connection IPs and ports. These will appear in the report and any saved session.","读取连接 IP 和端口。地址将显示在报告和保存的会话中。")+'</label>'+
+          '<label>'+regText("Ещё до 4 ID пакетов через запятую","Up to 4 more package IDs, comma separated","最多再输入 4 个包名，以逗号分隔")+' <input class="watchMore"></label></div>'+
           '<small>'+regText("Запустите приложение сами. Android может скрывать события. Для наблюдения нужен отдельный UID приложения.",
           "Open the app yourself. Android may hide events. A unique app UID is required.","请自行打开应用。Android 可能隐藏事件。需要独立的应用 UID。")+'</small>':"")+
         (x.publisher?'<p>'+source(x.publisher.url,x.publisher.name)+'</p>':"")+
@@ -175,17 +215,32 @@ async function showRegistry(id) {
           '<button class="outline" data-peer="'+esc(s.package)+'">'+esc(s.name)+" · "+(s.studied?regText("Исследование","Study","研究"):regLabel("related"))+'</button>').join(""):"")+
         '</details>').join("");
   }
-  body.oninput=e=>{if(e.target.matches(".watchSeconds"))return;selectedPackage="";refresh()};
+  body.oninput=e=>{if(e.target.closest("#regReport")||e.target.matches(".watchSeconds,.watchSave,.watchConnections,.watchScenario,.watchMore"))return;selectedPackage="";refresh()};
   body.onclick=e=>{
     const button=e.target.closest("button");if(!button)return;
+    if(button.hasAttribute("data-background")&&busy){dialog.close("background");return}
     if(busy)return;
+    if(button.dataset.observationExport&&exportData)return saveObservation(exportData,button);
+    if(button.dataset.history)return analyze(button.dataset.history,15,{action:"history"}).catch(toast);
+    if(button.dataset.session)return analyze(currentWatch.pkg,15,{action:button.dataset.session,session:$("#watchOne").value,
+      otherSession:button.dataset.session==="compare"?$("#watchTwo").value:undefined}).catch(toast);
+    if(button.hasAttribute("data-repeat"))return analyze(currentWatch.pkg,currentWatch.seconds,currentWatch.options).catch(toast);
+    if(button.dataset.next){
+      pendingAction={pkg:currentWatch.pkg,action:button.dataset.next};
+      dialog.close("next");return;
+    }
     if(button.hasAttribute("data-reset-search")){
       selectedPackage=$("#regQuery").value=$("#regKind").value=$("#regTopic").value="";
       refresh();$("#regQuery").focus();return;
     }
-    if(button.dataset.watch){
-      const seconds=button.closest("details").querySelector(".watchSeconds");
-      if(seconds.reportValidity())return analyze(button.dataset.watch,seconds.valueAsNumber).catch(toast);
+    if(button.dataset.watch||button.dataset.combine){
+      const card=button.closest("details"),seconds=card.querySelector(".watchSeconds");
+      const additionalPackages=card.querySelector(".watchMore").value.split(/[\s,]+/).filter(Boolean);
+      if(additionalPackages.length>4)return toast(regText("Не больше четырёх дополнительных пакетов","At most four additional packages","最多四个附加包"));
+      if(seconds.reportValidity())return analyze(button.dataset.watch||button.dataset.combine,seconds.valueAsNumber,{
+        connections:card.querySelector(".watchConnections").checked,additionalPackages,includeScan:!!button.dataset.combine,saveSession:card.querySelector(".watchSave").checked,
+        scenario:card.querySelector(".watchScenario").value
+      }).catch(toast);
       return;
     }
     if(button.hasAttribute("data-analyze"))return analyze(button.dataset.analyze).catch(toast);
@@ -203,6 +258,30 @@ async function showRegistry(id) {
     dialog.oncancel=null;
     body.oninput=body.onclick=dialog.onclose=null;
     dialog.classList.remove("registry");body.innerHTML="";
+    if(pendingAction&&scanAtOpen===d&&profileAtOpen===user)
+      openObservationAction(selected,pendingAction.pkg,pendingAction.action).catch(e=>toast(String(e)));
   };
   dialog.showModal();refresh();$("#regQuery")?.focus();
+}
+
+let completedWatch=null;
+function showCompletedWatch(){
+  const dialog=$("dialog"),body=dialog.querySelector("section");
+  if(busy||dialog.open||dialog.onclose||stale||completedWatch?.scan!==d||completedWatch?.profile!==user)return;
+  dialog.classList.add("registry");
+  body.setAttribute("aria-label",regTitle());
+  const source=(url,label)=>'<button data-source="'+esc(url)+'">'+esc(label)+'</button>';
+  const data=completedWatch.result;
+  body.innerHTML=watchPanel(data,source)+exportButtons();
+  body.onclick=e=>{
+    const button=e.target.closest("[data-observation-export]");
+    if(button)return saveObservation(data,button);
+    const url=e.target.closest("[data-source]")?.dataset.source;
+    if(url)file("registry_source",url).catch(e=>toast(String(e)));
+  };
+  $("#actions").innerHTML=btn("no",regText("Закрыть","Close","关闭"),"outline");
+  dialog.onclose=()=>{
+    body.onclick=dialog.onclose=null;dialog.classList.remove("registry");body.innerHTML="";
+  };
+  dialog.showModal();
 }

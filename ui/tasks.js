@@ -1,6 +1,7 @@
 "use strict";
 const taskTools = new Set([
   "performance",
+  "privacy_watch",
   "compare_packages",
   "profile_dependencies",
   "package_links",

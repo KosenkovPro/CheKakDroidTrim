@@ -1118,14 +1118,24 @@
   },
   {
     "name": "privacy_watch",
-    "description": "Observe AppOps and UID traffic deltas for a synchronized installed package. Read only. Exercise the app manually. Optional seconds 5-60 (default 15), language ru/en/zh. No payloads or destinations.",
+    "execution": {"taskSupport":"optional"},
+    "description":"Observe AppOps and UID traffic for up to 5 packages over 5–1800 seconds. Optional includeScan adds APK evidence for the primary app. Set saveSession to keep local measurements. scenario is idle, active or update. For saved data action history lists sessions, show takes session, compare takes session and otherSession. No payload inspection.",
     "inputSchema": {
       "type":"object",
       "properties":{
         "serial":{"type":"string"},
         "user":{"type":"integer"},
         "package":{"type":"string"},
-        "seconds":{"type":"integer","minimum":5,"maximum":60},
+        "seconds":{"type":"integer","minimum":5,"maximum":1800},
+        "includeScan":{"type":"boolean"},
+        "connections":{"type":"boolean","description":"Opt in to remote IP and port observations attributed to each UID. Off by default. Saving sessions retains these addresses. Unavailable tables and short connections can cause gaps."},
+        "format":{"type":"string","enum":["json","html","pdf"],"description":"Default json returns structured results. HTML is text, PDF is base64. Neither writes an arbitrary path."},
+        "additionalPackages":{"type":"array","maxItems":4,"uniqueItems":true,"items":{"type":"string"}},
+        "saveSession":{"type":"boolean"},
+        "scenario":{"type":"string","enum":["idle","active","update"]},
+        "action":{"type":"string","enum":["record","history","show","compare"]},
+        "session":{"type":"string"},
+        "otherSession":{"type":"string"},
         "language":{"type":"string"}
       },
       "required":["serial","user","package"],

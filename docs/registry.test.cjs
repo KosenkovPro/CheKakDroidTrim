@@ -46,3 +46,26 @@ test("Static topics need combined indicators and do not inherit claims",()=>{
   assert.equal(other.comparison.status,"related");
   assert.match(other.limits,/代码/);
 });
+test("Joint evidence distinguishes operating system events, references and third-party claims",()=>{
+  const obs=require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../ui/privacy-scan.js"),"utf8")+"\n;({combinedEvidence,compareObservations})");
+  const live={package:"org.example",serial:"avd",user:0,generation:1,versionCode:"12",uid:10001,
+    timeline:[{sampleMs:0},{sampleMs:1000}],appOpsSamples:2,traffic:{rxBytes:100,txBytes:50},
+    events:[{op:"CAMERA",kind:"rejection"},{op:"READ_CONTACTS",kind:"access"}]};
+  const scan={package:live.package,signals:[{id:"vpnMarker"}],comparison:{
+    sharedTopics:[],localOnly:[],history:[{topic:"vpn",kind:"observed",author:"researcher"}]}};
+  const joint=obs.combinedEvidence(live,scan);
+  assert.equal(joint.transmissionVerified,false);
+  assert.equal(joint.registryBuildVerified,false);
+  assert.equal(joint.topics.find(x=>x.id==="vpn").operations.length,0);
+  assert.equal(joint.topics.find(x=>x.id==="camera").attention,"context");
+  assert.equal(joint.topics.find(x=>x.id==="contacts").attention,"review");
+  assert.throws(()=>obs.combinedEvidence(live,{...scan,package:"other"}));
+  for(const key of ["serial","generation","user","package","device"])
+    assert.throws(()=>obs.compareObservations(live,{...live,[key]:"wrong"}));
+  const result=obs.compareObservations(live,{...live,versionCode:"13",events:[],traffic:null});
+  assert(result.comparison.versionChanged);
+  assert(result.comparison.incomplete);
+  assert.equal(result.comparison.onlyBefore.length,2);
+  assert.equal(result.comparison.bytesPerSecond[0].rxBytes,100);
+  assert.equal(result.comparison.bytesPerSecond[1],null);
+});

@@ -451,6 +451,32 @@ fn file_action(
                 .map_err(err)?
             ));
         }
+        "observation_json" | "observation_html" | "observation_pdf" => {
+            use base64::{Engine, engine::general_purpose::STANDARD};
+            let ext = &op["observation_".len()..];
+            if value.len() > 32 * 1024 * 1024 {
+                return Err("Report too large".into());
+            }
+            let bytes = match ext {
+                "pdf" => STANDARD.decode(value).map_err(err)?,
+                "json" => {
+                    serde_json::from_str::<Value>(&value).map_err(err)?;
+                    value.into_bytes()
+                }
+                _ => value.into_bytes(),
+            };
+            if (ext == "pdf" && !bytes.starts_with(b"%PDF-"))
+                || (ext == "html" && !bytes.starts_with(b"<!doctype html>"))
+            {
+                return Err("Invalid observation export".into());
+            }
+            let p = pick(dialog.set_file_name(format!("observation.{ext}"))
+                .add_filter(ext.to_uppercase(), &[ext]), true)?;
+            if p.extension().and_then(|v| v.to_str()) != Some(ext) {
+                return Err(format!("Expected .{ext}"));
+            }
+            save(&p, &bytes)?;
+        }
         "export" | "report" => {
             let p = pick(
                 dialog
