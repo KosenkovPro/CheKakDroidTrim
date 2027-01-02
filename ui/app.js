@@ -1960,6 +1960,7 @@ async function start() {
   cats = init.cats;
   loadKnowledge(init.knowledge);
   privacyRegistry = init.registry;
+  if(init.registryScheduler)startRegistryScheduler();
   await window.__TAURI__.event.listen(
     "safe-confirm",
     async ({ payload: v }) => {

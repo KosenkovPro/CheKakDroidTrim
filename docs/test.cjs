@@ -572,6 +572,10 @@ const { chromium } = require("playwright-core"),
                 result: { Ok: goal.to },
               }));
             }
+            if (cmd === "registry_update"){
+              if(a.action==="schedule")window.schedule=a.approval.intervalDays;
+              return {catalog:registry,current:registry.version,builtin:registry.version,intervalDays:window.schedule||0,changes:[]};
+            }
             if (cmd === "files")
               return {
                 knowledge,registry,
@@ -660,6 +664,15 @@ const { chromium } = require("playwright-core"),
     await page.click("[data-reset-search]");
     assert.equal(await page.inputValue("#regQuery"),"");
     assert(await page.locator("#regList details").count()>0);
+    await page.selectOption("#regCategory","security");
+    assert.equal(await page.locator("#regList details").count(),4);
+    await page.click("#regUpdates summary");
+    await page.click('[data-registry-action="schedule"][data-days="7"]');
+    await page.waitForSelector("#confirmText");
+    await page.click('dialog [data-do="yes"]');
+    await page.waitForSelector('[data-registry-action="schedule"][data-days="0"]');
+    assert.equal(await page.evaluate(()=>window.schedule),7);
+    console.log("PASS registry category and opt-in interval confirmation");
     await page.click('dialog [data-do="no"]');
     await page.click('[data-do="registry"]');
     assert.equal(await page.inputValue("#regScope"),"device");

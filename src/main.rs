@@ -42,6 +42,7 @@ mod safe;
 mod selection;
 mod transfer;
 mod updates;
+mod registry;
 mod vault;
 static BUSY: Mutex<()> = Mutex::new(());
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -333,9 +334,6 @@ async fn files(app: AppHandle, op: String, value: String) -> R<Value> {
     .await
     .map_err(err)?
 }
-fn privacy_registry() -> R<Value> {
-    serde_json::from_str(include_str!("../knowledge/privacy.json")).map_err(err)
-}
 
 fn file_action(
     dir: PathBuf,
@@ -349,11 +347,11 @@ fn file_action(
             let v = fs::read_to_string(dir.join("adb.txt")).unwrap_or_default();
             *ADB.lock().unwrap() = v;
             let knowledge = knowledge::active(&dir)?.0;
-            let registry = privacy_registry()?;
-            return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge,"registry":registry}));
+            let registry = registry::active(&dir)?;
+            return Ok(json!({"path":path(),"cats":catalogs(&dir),"knowledge":knowledge,"registry":registry,"registryScheduler":true}));
         }
         "registry_source" => {
-            let registry = privacy_registry()?;
+            let registry = registry::active(&dir)?;
             let allowed = ["sources", "publishers"].iter().any(|key| {
                 registry[*key].as_object().is_some_and(|entries| {
                     entries.values().any(|entry| entry["url"] == value)
@@ -544,6 +542,7 @@ fn main() {
             mcp::mcp_status_stage,
             mcp::mcp_task_reply,
             knowledge::knowledge_update,
+            registry::registry_update,
             updates::update
         ])
         .run(tauri::generate_context!())

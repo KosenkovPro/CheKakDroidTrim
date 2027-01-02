@@ -17,7 +17,7 @@ async function run(){
         assert.equal(data.total,versions.size);
         for(const row of data.items)assert.equal(row.versionCode,versions.get(row.package),row.package);
       }
-      else assert.equal(data.total,42);
+      else assert.equal(data.total,require("../knowledge/privacy.json").apps.length);
       calls.push([args,data]);
     }
   }});

@@ -337,7 +337,9 @@ function catalogDiff(plan) {
     )
     .join(" · ");
 }
-async function updateKnowledge({ action, digest }) {
+async function updateKnowledge({ action, digest, registry, intervalDays }) {
+  if(registry)return updateRegistry({action,digest,intervalDays});
+  if(action==="schedule"||intervalDays!==undefined)throw Error("Use registry=true");
   const call = (action, approval = null) =>
     invoke("knowledge_update", { action, approval });
   if (action === "status" || action === "check") {

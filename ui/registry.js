@@ -3,7 +3,18 @@ let privacyRegistry;
 const regLang = () => pref.locale?.startsWith("zh") ? "zh" : pref.locale==="ru" ? "ru":"en";
 const regText = (ru,en,zh) => ({ru,en,zh})[regLang()];
 const regTitle = () => regText("Приватность","Privacy","隐私");
+const regCategories=["finance","commerce","communication","utilities","travel","media","security","stores"];
 const regLabels = {
+  reply:["Ответ издателя","Publisher response","发布者回应"],
+  correction:["Исправление","Correction","更正"],
+  finance:["Финансы","Finance","金融"],
+  commerce:["Торговля","Commerce","购物"],
+  communication:["Связь","Communication","通信"],
+  utilities:["Сервисы","Utilities","实用工具"],
+  travel:["Поездки","Travel","出行"],
+  media:["Медиа","Media","媒体"],
+  security:["Защита","Security","安全"],
+  stores:["Магазины приложений","App stores","应用商店"],
   static:["Признаки в коде","Code evidence","代码迹象"],
   observed:["Наблюдалось в тесте","Observed in test","测试中已观察"],
   declared:["Заявлено издателем","Publisher disclosure","发布者声明"],
@@ -16,12 +27,13 @@ const regLabels = {
   inventory:["Установленные приложения","Installed apps","已安装应用"],
   restriction:["Ограничение доступа","Restricted access","限制访问"],
 };
-const regKinds = ["static","observed","declared","limited","report","related","unknown"];
+const regKinds = ["static","observed","declared","reply","correction","limited","report","related","unknown"];
 const regTopics = ["clients","vpn","inventory","restriction"];
 const regLabel = id => regText(...regLabels[id]);
 function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
   const language=a.language ?? regLang();
   if (!["ru","en","zh"].includes(language) ||
+      (a.category!==undefined && !regCategories.includes(a.category)) ||
       (a.kind!==undefined && !regKinds.includes(a.kind)) ||
       (a.topic!==undefined && !regTopics.includes(a.topic))) throw Error("Invalid registry filter");
   const inventory = a.serial!==undefined || a.user!==undefined;
@@ -36,18 +48,19 @@ function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
     const publisher=app ? db.publishers[app.publisher] : null;
     const status=!app?"unknown":app.history.length?"studied":"related";
     counts[status]++;
+    if(a.category && app?.category!==a.category)continue;
     if(a.package!==undefined && id!==a.package) continue;
     if(![id,app?.name,publisher?.name].some(x=>x?.toLowerCase().includes(q))) continue;
     const history=(app?.history||[]).map(h=>{
       const f=db.findings[h.finding], source=db.sources[f.source];
-      return {id:h.finding,kind:f.kind,topic:f.topic,date:f.date,text:f[language],
-              ...source,page:h.page??f.page};
+      return {id:h.finding,kind:f.kind,topic:f.topic,date:f.date,text:f[language],reviewedVersion:h.reviewedVersion??app.reviewedVersion??null,
+              url:source.url,author:source.author,page:h.page??f.page};
     });
     if((a.kind||a.topic) && !(status===a.kind&&!a.topic) &&
       !history.some(h=>(!a.kind||h.kind===a.kind)&&(!a.topic||h.topic===a.topic)))continue;
     const siblings=app?db.apps.filter(x=>x.publisher===app.publisher&&x!==app)
       .map(x=>({package:x.package,name:x.name,studied:!!x.history.length})):[];
-    items.push({package:id,name:app?.name??id,publisher,status,history,siblings,
+    items.push({package:id,category:app?.category??null,name:app?.name??id,publisher,status,history,siblings,
       reviewedVersion:app?.reviewedVersion??null,apkSha256:app?.apkSha256??null,
       signerSha256:app?.signerSha256??null,buildVerified:false,
       ...(inventory?{state:profile.rows[id],versionCode:scan.meta.versions?.[a.user]?.[id]??null}:{})});
@@ -116,6 +129,7 @@ async function showRegistry(id) {
       "当前仅提供离线数据库。请连接设备并刷新列表以分析已安装的应用。")+'</p>':"")+
     '<div class="row">'+select("regScope",canScan?[["all",all],["device",local+" #"+user.id]]:[["all",all]],canScan&&(!id||Object.hasOwn(snapshot.profile.rows,id))?"device":"all",regTitle())+
     '<input type="search" class="grow" id="regQuery" aria-label="'+search+'" placeholder="'+search+'" value="'+esc(id)+'">'+
+    filter("regCategory",regText("Все категории","All categories","所有类别"),regCategories)+
     filter("regKind",regText("Все источники","All evidence","全部证据"),regKinds)+
     filter("regTopic",regText("Все темы","All topics","全部主题"),regTopics)+'</div><p id="regCounts" role="status"></p><div id="regList"></div>';
   $("#actions").innerHTML=btn("no",regText("Закрыть","Close","关闭"),"outline");
@@ -130,6 +144,15 @@ async function showRegistry(id) {
   report.id="regReport";
   body.append(content,report);
   const closeButton=$("#actions").innerHTML;
+  let nextUpdate=null;
+  content.insertAdjacentHTML("afterbegin",'<details id="regUpdates"><summary>'+regText("Обновления реестра","Registry updates","数据库更新")+'</summary><div role="status"></div></details>');
+  const controls=$("#regUpdates");
+  controls.ontoggle=async()=>{
+    if(!controls.open)return;
+    const target=controls.querySelector("div");
+    try{target.innerHTML=registryPanel(await registryCall("status"))}
+    catch(e){target.textContent=String(e)}
+  };
   let currentWatch=null, pendingAction=null, exportData=null;
   const scanAtOpen=d,profileAtOpen=user;
   async function analyze(pkg,seconds,options={}){
@@ -174,7 +197,7 @@ async function showRegistry(id) {
   }
   let selectedPackage=id;
   function refresh(){
-    const a={query:$("#regQuery").value,kind:$("#regKind").value||undefined,topic:$("#regTopic").value||undefined};
+    const a={query:$("#regQuery").value,category:$("#regCategory").value||undefined,kind:$("#regKind").value||undefined,topic:$("#regTopic").value||undefined};
     if(selectedPackage)a.package=selectedPackage;
     if($("#regScope").value==="device")Object.assign(a,selected);
     let result;
@@ -209,7 +232,7 @@ async function showRegistry(id) {
           '<small>'+regText("Запустите приложение сами. Android может скрывать события. Для наблюдения нужен отдельный UID приложения.",
           "Open the app yourself. Android may hide events. A unique app UID is required.","请自行打开应用。Android 可能隐藏事件。需要独立的应用 UID。")+'</small>':"")+
         (x.publisher?'<p>'+source(x.publisher.url,x.publisher.name)+'</p>':"")+
-        x.history.map(h=>'<article><b>'+regLabel(h.kind)+'</b> · '+regLabel(h.topic)+' · '+(h.date||"")+
+        x.history.map(h=>'<article><b>'+regLabel(h.kind)+'</b> · '+regLabel(h.topic)+' · '+esc(h.date||"")+(h.reviewedVersion?" · "+esc(h.reviewedVersion):"")+
           '<p>'+esc(h.text)+'</p>'+source(h.url,h.author+(h.page?" · "+regText("стр.","p.","页")+h.page:""))+'</article>').join("")+
         (x.siblings.length?'<h4>'+regText("Тот же издатель","Same publisher","同一发布者")+'</h4>'+x.siblings.map(s=>
           '<button class="outline" data-peer="'+esc(s.package)+'">'+esc(s.name)+" · "+(s.studied?regText("Исследование","Study","研究"):regLabel("related"))+'</button>').join(""):"")+
@@ -220,6 +243,10 @@ async function showRegistry(id) {
     const button=e.target.closest("button");if(!button)return;
     if(button.hasAttribute("data-background")&&busy){dialog.close("background");return}
     if(busy)return;
+    if(button.dataset.registryAction){
+      nextUpdate={action:button.dataset.registryAction,digest:button.dataset.digest,intervalDays:Number(button.dataset.days)};
+      dialog.close("update");return;
+    }
     if(button.dataset.observationExport&&exportData)return saveObservation(exportData,button);
     if(button.dataset.history)return analyze(button.dataset.history,15,{action:"history"}).catch(toast);
     if(button.dataset.session)return analyze(currentWatch.pkg,15,{action:button.dataset.session,session:$("#watchOne").value,
@@ -230,7 +257,7 @@ async function showRegistry(id) {
       dialog.close("next");return;
     }
     if(button.hasAttribute("data-reset-search")){
-      selectedPackage=$("#regQuery").value=$("#regKind").value=$("#regTopic").value="";
+      selectedPackage=$("#regQuery").value=$("#regCategory").value=$("#regKind").value=$("#regTopic").value="";
       refresh();$("#regQuery").focus();return;
     }
     if(button.dataset.watch||button.dataset.combine){
@@ -249,7 +276,7 @@ async function showRegistry(id) {
     if(button.dataset.peer){
       selectedPackage=button.dataset.peer;
       $("#regQuery").value=selectedPackage;
-      $("#regScope").value="all";$("#regKind").value=$("#regTopic").value="";
+      $("#regScope").value="all";$("#regCategory").value=$("#regKind").value=$("#regTopic").value="";
       refresh();body.scrollTop=0;
     }
   };
@@ -258,6 +285,10 @@ async function showRegistry(id) {
     dialog.oncancel=null;
     body.oninput=body.onclick=dialog.onclose=null;
     dialog.classList.remove("registry");body.innerHTML="";
+    if(nextUpdate)task(()=>updateRegistry(nextUpdate)).then(async()=>{
+      await showRegistry(id);
+      const panel=$("#regUpdates");if(panel)panel.open=true;
+    }).catch(e=>toast(String(e)));
     if(pendingAction&&scanAtOpen===d&&profileAtOpen===user)
       openObservationAction(selected,pendingAction.pkg,pendingAction.action).catch(e=>toast(String(e)));
   };
@@ -284,4 +315,58 @@ function showCompletedWatch(){
     body.onclick=dialog.onclose=null;dialog.classList.remove("registry");body.innerHTML="";
   };
   dialog.showModal();
+}
+
+const registryCall=(action,approval=null)=>invoke("registry_update",{action,approval});
+function registryInterval(days){
+  return days===1?regText("Ежедневно","Daily","每天"):days===7?regText("Еженедельно","Weekly","每周"):regText("Вручную","Manual","手动");
+}
+function registryChanges(plan){
+  return plan.changes.map(x=>({added:"+",removed:"−",changed:"~"})[x.change]+" "+x.package).join("\n");
+}
+function registryPanel(plan){
+  const button=(action,label,days="")=>'<button type="button" class="outline" data-registry-action="'+action+'" data-days="'+days+'" data-digest="'+esc(plan.digest||"")+'">'+label+'</button>';
+  return (plan.invalid?'<p>'+regText("Локальная копия повреждена или устарела. Используется встроенная.","Invalid or old local copy. Using built-in data.","本地副本无效或过期，正在使用内置数据。")+'</p>':"")+
+    '<p>'+regText("Проверка на GitHub при открытом приложении. Список пакетов остаётся здесь. Установка только вручную.","Checks GitHub while open. Your package list stays local. Install manually.","仅在运行期间检查 GitHub。应用列表保留在本地。手动安装。")+'</p>'+
+    '<p>'+registryInterval(plan.intervalDays)+" · "+(plan.checked?esc(new Date(plan.checked).toLocaleString()):"—")+'</p>'+
+    '<div class="row">'+[0,1,7].filter(n=>n!==plan.intervalDays).map(n=>button("schedule",registryInterval(n),n)).join("")+
+    button("check",regText("Проверить","Check now","检查"))+
+    (plan.invalid||plan.current!==plan.builtin?button("reset",regText("Вернуть встроенный реестр","Restore built-in registry","恢复内置数据库")):"")+'</div>'+
+    (plan.target?'<p>'+esc(plan.current+" → "+plan.target)+'</p><pre>'+esc(registryChanges(plan))+'</pre>':"")+
+    (plan.available?button("install",regText("Установить","Install","安装")):"");
+}
+async function updateRegistry({action,digest,intervalDays}){
+  if(action==="status"||action==="check")return registryCall(action);
+  const schedule=action==="schedule",reset=action==="reset";
+  if(schedule&&![0,1,7].includes(intervalDays))throw Error("intervalDays: 0, 1, 7");
+  if(!schedule&&!reset&&action!=="install")throw Error("action");
+  const plan=schedule?{intervalDays}:await registryCall(reset?"preview_reset":"status");
+  if(!schedule&&!reset&&(!digest||digest!==plan.digest))throw Error("Check registry again");
+  if(!schedule&&!plan.available)return plan;
+  const message=schedule?
+    regText("Проверять реестр на GitHub при открытом приложении? Автоустановка отключена.","Check GitHub while the app is open? No automatic installation.","应用运行时检查 GitHub？不会自动安装。")+"\n"+registryInterval(intervalDays):
+    [reset?regText("Вернуть встроенный реестр?","Restore built-in registry?","恢复内置数据库？"):regText("Обновить реестр?","Update registry?","更新数据库？"),
+    plan.current+" → "+plan.target,registryChanges(plan),"SHA-256 "+plan.digest].join("\n");
+  if(stop||!await confirmPlan(message)||stop)throw "cancelled";
+  const {catalog,...result}=await registryCall(action,plan);
+  privacyRegistry=catalog;
+  refresh();
+  return result;
+}
+function startRegistryScheduler(){
+  let notified="",running=false;
+  async function check(){
+    if(running||busy||mcpActive!==null)return;
+    running=true;
+    try{
+      const data=await registryCall("tick");
+      if(data.available&&data.digest!==notified&&!busy){
+        notified=data.digest;
+        toast(regText("Есть обновление реестра. Откройте «Приватность».","Registry update available under Privacy.","隐私数据库有更新。"));
+      }
+    }catch{ /* Keep the last verified registry offline. */ }
+    finally{running=false}
+  }
+  setTimeout(check,10000);
+  setInterval(check,3600000);
 }

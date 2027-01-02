@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.11.0",
+  "version": "3.0.0",
   "sources": {
     "rks": {
       "author": "RKS Global",
@@ -9,6 +9,30 @@
     "policy": {
       "author": "RuStore",
       "url": "https://www.rustore.ru/help/legal/privacy-policy-users"
+    },
+    "record43": {
+      "author": "F-Droid",
+      "url": "https://f-droid.org/packages/eu.faircode.netguard/"
+    },
+    "record44": {
+      "author": "F-Droid",
+      "url": "https://f-droid.org/packages/net.kollnig.missioncontrol.fdroid/"
+    },
+    "record45": {
+      "author": "F-Droid",
+      "url": "https://f-droid.org/packages/com.aurora.store/"
+    },
+    "record46": {
+      "author": "Google",
+      "url": "https://support.google.com/files/answer/9765112?hl=en"
+    },
+    "record47": {
+      "author": "Kaspersky",
+      "url": "https://support.kaspersky.ru/help/Kaspersky%20Free/Android_11.90/ru-RU/211816.htm"
+    },
+    "record48": {
+      "author": "Kaspersky",
+      "url": "https://support.kaspersky.ru/help/KSMM/5.0/ru-RU/274791.htm"
     }
   },
   "publishers": {
@@ -87,6 +111,26 @@
     "30": {
       "name": "АО «НСПК»",
       "url": "https://www.rustore.ru/catalog/app/ru.nspk.mirpay"
+    },
+    "43": {
+      "name": "Marcel Bokhorst",
+      "url": "https://f-droid.org/packages/eu.faircode.netguard/"
+    },
+    "44": {
+      "name": "Konrad Kollnig",
+      "url": "https://f-droid.org/packages/net.kollnig.missioncontrol.fdroid/"
+    },
+    "45": {
+      "name": "Rahul Kumar Patel",
+      "url": "https://f-droid.org/packages/com.aurora.store/"
+    },
+    "46": {
+      "name": "Google LLC",
+      "url": "https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.files"
+    },
+    "47": {
+      "name": "Лаборатория Касперского",
+      "url": "https://support.kaspersky.ru/"
     }
   },
   "findings": {
@@ -239,6 +283,66 @@
       "ru": "Политика перечисляет ID и версии установленных приложений, вход и время использования.",
       "en": "The policy lists installed app identifiers, versions, launches and usage time.",
       "zh": "隐私政策列出已安装应用的标识符、版本、启动及使用时间。"
+    },
+    "record43": {
+      "kind": "static",
+      "topic": "inventory",
+      "source": "record43",
+      "date": null,
+      "page": null,
+      "ru": "В карточке F-Droid указано разрешение на просмотр всех установленных пакетов. Фактическое чтение и передача не проверялись.",
+      "en": "F-Droid lists permission to see all installed packages. Actual access and transmission were not tested.",
+      "zh": "F-Droid 列出了查看所有已安装软件包的权限。未测试是否实际读取或发送数据。"
+    },
+    "record44": {
+      "kind": "static",
+      "topic": "inventory",
+      "source": "record44",
+      "date": null,
+      "page": null,
+      "ru": "В карточке F-Droid указано разрешение на просмотр всех установленных пакетов. Фактическое чтение и передача не проверялись.",
+      "en": "F-Droid lists permission to see all installed packages. Actual access and transmission were not tested.",
+      "zh": "F-Droid 列出了查看所有已安装软件包的权限。未测试是否实际读取或发送数据。"
+    },
+    "record45": {
+      "kind": "static",
+      "topic": "inventory",
+      "source": "record45",
+      "date": null,
+      "page": null,
+      "ru": "В карточке F-Droid указано разрешение на просмотр всех установленных пакетов. Фактическое чтение и передача не проверялись.",
+      "en": "F-Droid lists permission to see all installed packages. Actual access and transmission were not tested.",
+      "zh": "F-Droid 列出了查看所有已安装软件包的权限。未测试是否实际读取或发送数据。"
+    },
+    "record46": {
+      "kind": "declared",
+      "topic": "inventory",
+      "source": "record46",
+      "date": null,
+      "page": null,
+      "ru": "Для поиска неиспользуемых приложений Google предлагает разрешить доступ к статистике использования. Из инструкции нельзя сделать вывод о передаче списка.",
+      "en": "Google describes granting usage access to find unused apps. The guide does not establish transmission of the list.",
+      "zh": "Google 说明可授予使用情况访问权以查找闲置应用。该说明不能证明已上传列表。"
+    },
+    "record47": {
+      "kind": "declared",
+      "topic": "inventory",
+      "source": "record47",
+      "date": null,
+      "page": null,
+      "ru": "Справка Kaspersky Free для Android 11.90 описывает доступ к истории использования и показ установленных приложений в разделе «Мои приложения». Передача не подтверждена.",
+      "en": "Kaspersky Free Android 11.90 help describes usage access and displaying installed apps in My Apps. Transmission is unverified.",
+      "zh": "Kaspersky Free Android 11.90 帮助介绍了使用情况访问权限及在“我的应用”中显示已安装的应用。未证实上传。"
+    },
+    "record48": {
+      "kind": "declared",
+      "topic": "inventory",
+      "source": "record48",
+      "date": null,
+      "page": null,
+      "ru": "Для корпоративного отчёта администратор может включить отправку данных об установленных приложениях и сохранение событий на сервере администрирования. Настройки конкретного устройства неизвестны.",
+      "en": "For managed devices an administrator can enable installed app reporting and event storage on the administration server. The device configuration is unknown.",
+      "zh": "对于受管理的设备，管理员可以启用已安装应用报告并在管理服务器上保存事件。具体设备的配置未知。"
     }
   },
   "apps": [
@@ -261,7 +365,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "finance"
     },
     {
       "package": "ru.megamarket.marketplace",
@@ -279,7 +384,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "commerce"
     },
     {
       "package": "com.vkontakte.android",
@@ -297,7 +403,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "communication"
     },
     {
       "package": "ru.ok.android",
@@ -315,7 +422,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "communication"
     },
     {
       "package": "ru.sberbankmobile",
@@ -333,7 +441,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "finance"
     },
     {
       "package": "com.yandex.browser",
@@ -351,7 +460,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "utilities"
     },
     {
       "package": "ru.yandex.yandexmaps",
@@ -369,7 +479,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "travel"
     },
     {
       "package": "ru.vtb24.mobilebanking.android",
@@ -390,7 +501,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "finance"
     },
     {
       "package": "ru.rutube.app",
@@ -408,7 +520,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "media"
     },
     {
       "package": "ru.alfabank.mobile.android",
@@ -426,7 +539,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "finance"
     },
     {
       "package": "ru.mts.mymts",
@@ -444,7 +558,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "communication"
     },
     {
       "package": "ru.ozon.app.android",
@@ -462,7 +577,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "commerce"
     },
     {
       "package": "com.wildberries.ru",
@@ -480,7 +596,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "commerce"
     },
     {
       "package": "ru.sbcs.store",
@@ -498,7 +615,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "commerce"
     },
     {
       "package": "ru.kinopoisk",
@@ -516,7 +634,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "media"
     },
     {
       "package": "ru.vk.store",
@@ -537,7 +656,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "stores"
     },
     {
       "package": "ru.yandex.music",
@@ -555,7 +675,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "media"
     },
     {
       "package": "com.uma.musicvk",
@@ -573,7 +694,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "media"
     },
     {
       "package": "com.vk.vkvideo",
@@ -591,7 +713,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "media"
     },
     {
       "package": "ru.dublgis.dgismobile",
@@ -612,7 +735,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "travel"
     },
     {
       "package": "ru.rostel",
@@ -630,7 +754,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "utilities"
     },
     {
       "package": "ru.zen.android",
@@ -648,7 +773,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "media"
     },
     {
       "package": "ru.foodfox.client",
@@ -669,7 +795,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "commerce"
     },
     {
       "package": "com.avito.android",
@@ -687,7 +814,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "commerce"
     },
     {
       "package": "ru.oneme.app",
@@ -705,7 +833,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "communication"
     },
     {
       "package": "ru.megafon.mlk",
@@ -723,7 +852,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "communication"
     },
     {
       "package": "ru.beru.android",
@@ -741,7 +871,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "commerce"
     },
     {
       "package": "ru.mail.mailapp",
@@ -759,7 +890,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "communication"
     },
     {
       "package": "ru.yandex.taxi",
@@ -780,7 +912,8 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "travel"
     },
     {
       "package": "ru.nspk.mirpay",
@@ -798,79 +931,176 @@
       ],
       "reviewedVersion": null,
       "apkSha256": null,
-      "signerSha256": null
+      "signerSha256": null,
+      "category": "finance"
     },
     {
       "package": "ru.mail.cloud",
       "name": "Облако Mail",
       "publisher": 3,
-      "history": []
+      "history": [],
+      "category": "utilities"
     },
     {
       "package": "com.yandex.aliceapp",
       "name": "Алиса AI",
       "publisher": 6,
-      "history": []
+      "history": [],
+      "category": "utilities"
     },
     {
       "package": "com.yandex.bank",
       "name": "Яндекс Пэй",
       "publisher": 6,
-      "history": []
+      "history": [],
+      "category": "finance"
     },
     {
       "package": "ru.mts.smarthome",
       "name": "МТС Умный дом",
       "publisher": 11,
-      "history": []
+      "history": [],
+      "category": "utilities"
     },
     {
       "package": "ru.ozon.seller_app",
       "name": "Ozon Seller",
       "publisher": 12,
-      "history": []
+      "history": [],
+      "category": "commerce"
     },
     {
       "package": "travel.ozon.mobile",
       "name": "Ozon Travel",
       "publisher": 12,
-      "history": []
+      "history": [],
+      "category": "travel"
     },
     {
       "package": "ru.ozon.hire",
       "name": "Ozon Job",
       "publisher": 12,
-      "history": []
+      "history": [],
+      "category": "commerce"
     },
     {
       "package": "ru.wb.courier",
       "name": "WB Курьер",
       "publisher": 13,
-      "history": []
+      "history": [],
+      "category": "commerce"
     },
     {
       "package": "ru.wildberries.team",
       "name": "WB Job",
       "publisher": 13,
-      "history": []
+      "history": [],
+      "category": "commerce"
     },
     {
       "package": "otello.dgis.ru",
       "name": "Отелло",
       "publisher": 20,
-      "history": []
+      "history": [],
+      "category": "travel"
     },
     {
       "package": "ru.dublgis.dgismobile4preview",
       "name": "2ГИС beta",
       "publisher": 20,
-      "history": []
+      "history": [],
+      "category": "travel"
     },
     {
       "package": "ru.dublgis.delo",
       "name": "2ГИС для бизнеса",
       "publisher": 20,
-      "history": []
+      "history": [],
+      "category": "travel"
+    },
+    {
+      "package": "eu.faircode.netguard",
+      "name": "NetGuard",
+      "publisher": 43,
+      "category": "security",
+      "history": [
+        {
+          "finding": "record43"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "net.kollnig.missioncontrol.fdroid",
+      "name": "TrackerControl",
+      "publisher": 44,
+      "category": "security",
+      "history": [
+        {
+          "finding": "record44"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.aurora.store",
+      "name": "Aurora Store",
+      "publisher": 45,
+      "category": "stores",
+      "history": [
+        {
+          "finding": "record45"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.google.android.apps.nbu.files",
+      "name": "Files by Google",
+      "publisher": 46,
+      "category": "utilities",
+      "history": [
+        {
+          "finding": "record46"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.kms.free",
+      "name": "Kaspersky",
+      "publisher": 47,
+      "category": "security",
+      "history": [
+        {
+          "finding": "record47"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
+    },
+    {
+      "package": "com.kaspersky.kes",
+      "name": "Kaspersky Endpoint Security",
+      "publisher": 47,
+      "category": "security",
+      "history": [
+        {
+          "finding": "record48"
+        }
+      ],
+      "reviewedVersion": null,
+      "apkSha256": null,
+      "signerSha256": null
     }
   ]
 }

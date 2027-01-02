@@ -522,3 +522,7 @@ Use dex_compare to examine controlFlow counts and review.preferred. The review s
 The activity tool lists up to 100 calls received by this window, with timestamps, state and elapsed milliseconds for finished calls. No arguments or returned data are logged. Native queries and other windows are outside its scope. ResultReady indicates a 30-second timeout transferring a completed ordinary call from the WebView. Check the actual state before retrying. Tasks and status use separate protocols.
 
 On Windows, if inspect_archive or archive_transfer opens the first window, dispatch waits for five seconds of WebView2 uptime. The application can recreate a failed browser before dispatch. It never automatically repeats a dispatched operation.
+
+## Registry updates
+
+Use Privacy → Registry updates or knowledge_update with registry=true. The offline status includes cached changes. Check downloads the public registry and verifies its SHA-256 against the app repository. No inventory is sent. Pass the checked digest to install. Reset restores bundled data. Schedule accepts intervalDays 0 (default, manual), 1 or 7 while running. Scheduling, installation and reset require local consent. With privacy_registry, filter by category (finance, commerce, communication, utilities, travel, media, security, stores) or kind (including correction and reply). History may include the build reviewed by a source. Permission declarations alone do not establish use or transmission.

@@ -5,7 +5,7 @@ const ctx={privacyRegistry:db,stale:false,d:null,user:null,pref:{locale:"zh-Hans
 const search=require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../ui/registry.js"),"utf8")+
   "\nprivacyRegistry=db;registrySearch", {...ctx,db});
 test("Separate publisher links, dated claims and observed evidence",()=>{
-  assert.deepEqual({...search().counts},{studied:30,related:12,unknown:0});
+  assert.deepEqual({...search().counts},{studied:36,related:12,unknown:0});
   assert.equal(search({topic:"clients"}).matched,8);
   assert.equal(search({kind:"observed"}).matched,3);
   assert.equal(search({kind:"declared",topic:"clients"}).matched,0);
@@ -68,4 +68,18 @@ test("Joint evidence distinguishes operating system events, references and third
   assert.equal(result.comparison.onlyBefore.length,2);
   assert.equal(result.comparison.bytesPerSecond[0].rxBytes,100);
   assert.equal(result.comparison.bytesPerSecond[1],null);
+});
+
+test("Category, historical build, correction and publisher reply",()=>{
+  const data=structuredClone(db);
+  const a=data.apps.find(a=>a.package==="com.kms.free");
+  assert.equal(search({category:"security",kind:"declared"}).matched,2);
+  assert.throws(()=>search({category:"__proto__"}));
+  for(const kind of ["correction","reply"]){
+    data.findings[kind]={...data.findings[a.history[0].finding],kind};
+    a.history.push({finding:kind,reviewedVersion:"example"});
+    const result=search({kind},data);
+    assert.equal(result.matched,1);
+    assert.equal(result.items[0].history.at(-1).reviewedVersion,"example");
+  }
 });

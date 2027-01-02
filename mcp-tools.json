@@ -1102,14 +1102,16 @@
   },
   {
     "name": "knowledge_update",
-    "description": "Local catalog status, check the project main branch, install the checked digest or reset to the built-in version. Installation and reset need local consent. Pass the SHA-256 digest from check to install.",
+    "description": "Local catalog status, check the project main branch, install the checked digest or reset to the built-in version. Installation and reset need local consent. Pass the SHA-256 digest from check to install. With registry=true manage the privacy registry instead. Status includes cached changes. Schedule requires registry=true and intervalDays 0 (off), 1 or 7. Only checks run automatically.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "action": {
           "type": "string",
-          "enum": ["status", "check", "install", "reset"]
+          "enum": ["status", "check", "install", "reset", "schedule"]
         },
+        "registry": {"type":"boolean"},
+        "intervalDays": {"type":"integer","minimum":0,"maximum":7},
         "digest": { "type": "string" }
       },
       "required": ["action"],
@@ -1169,7 +1171,7 @@
   },
   {
     "name": "privacy_registry",
-    "description": "Search the offline privacy registry. For synchronized profile matches pass both serial and user. Results are historical, never a verdict on this build. Filters: kind (static, observed, report, limited, declared, related, unknown), topic (vpn, clients, restriction, inventory), language (ru, en, zh).",
+    "description": "Search the offline privacy registry. For synchronized profile matches pass both serial and user. Results are historical, never a verdict on this build. Filters: kind (static, observed, report, limited, declared, correction, reply, related, unknown), topic (vpn, clients, restriction, inventory), language (ru, en, zh).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1178,6 +1180,7 @@
         "package": {"type":"string"},
         "query": {"type":"string"},
         "kind": {"type":"string"},
+        "category": {"type":"string","description":"finance, commerce, communication, utilities, travel, media, security or stores"},
         "topic": {"type":"string"},
         "language": {"type":"string"}
       },
