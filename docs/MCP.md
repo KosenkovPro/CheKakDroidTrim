@@ -1107,3 +1107,12 @@ activity возвращает до 100 вызовов текущего окна 
     .\CheKakDroidTrim.exe --call knowledge_update '{"registry":true,"action":"status"}' --access inspect
     .\CheKakDroidTrim.exe --call knowledge_update '{"registry":true,"action":"check"}'
     .\CheKakDroidTrim.exe --call knowledge_update '{"registry":true,"action":"schedule","intervalDays":7}'
+
+## Центр восстановления
+
+В простом режиме выберите включённые пакеты, откройте «Восстановление» и задайте срок от 1 до 30 дней. При синхронизации после этого срока появится напоминание. Автоматического удаления нет. Список операций показывает текущие состояния, смену сборки и перезагрузку при доступности данных. Снимок и APK не сохраняют личные данные приложений.
+
+    .\CheKakDroidTrim.exe --call rollback '{"serial":"emulator-5584","user":0,"action":"list","recoveryCenter":true}' --access inspect
+    .\CheKakDroidTrim.exe --call safe_apply '{"serial":"emulator-5584","user":0,"packages":["com.android.egg"],"to":"Disabled","wizard":true,"once":true,"trialDays":3,"preview":true}'
+
+Для пробного отключения уберите preview после проверки. Для продолжения удаления укажите to=Uninstalled и resume с идентификатором snapshot пробного отключения вместо trialDays. Повторно проверяются поколение профиля, сборка, текущее отключённое состояние, исходный архив и все части APK. Новая операция требует явного согласия. При отказе от удаления пакет остаётся отключённым. Для возврата используйте emergency_restore по исходному снимку в режиме safe или выше. Для обычных партий доступны rollback preview и apply с expectedDigest. В MCP передавайте те же параметры в tools/call.

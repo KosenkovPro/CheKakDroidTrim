@@ -1120,6 +1120,8 @@ mod tests {
         );
         let guarded = Job::Guarded {
             request: safe::Request {
+                trial_days: None,
+                resume: None,
                 once: false,
                 user: 10,
                 packages: vec![goal().package],

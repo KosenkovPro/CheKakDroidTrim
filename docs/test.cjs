@@ -334,6 +334,7 @@ const { chromium } = require("playwright-core"),
                 meta:{profileGenerations:{[profile]:42},bootDigest:(id==="a.json"?"1":"2").repeat(64)},
                 users:[{id:profile,packages:[{name:"org.example.fixture",state:after?"Enabled":"Disabled"}]}]};
             }
+            if (cmd === "files" && a.op === "recoveryHistory") return window.recoveryRowsFixture||[];
             if (cmd === "files" && a.op === "batches") return window.batchRows || [];
             if (cmd === "files" && a.op === "rollbackDigest") {
               const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a.value));
@@ -652,6 +653,28 @@ const { chromium } = require("playwright-core"),
     assert.equal(await page.inputValue("#interfaceMode"), "simple");
     assert.equal(await page.inputValue("#language"), "auto");
     assert.equal(await page.getAttribute("html","lang"), "ru");
+    await page.evaluate(()=>{
+      window.recoveryRowsFixture=[{time:1,snapshot:"test",generation:12,build:"old",applied:true,to:"Disabled",
+        archives:[{package:"org.example.app0002"}],reviewAfter:2,bootDigest:"a".repeat(64)}];
+    });
+    await page.click('[data-do="recoveryHome"]');
+    await page.waitForSelector("[data-recovery]");
+    assert.match(await page.innerText("dialog[open] section"),/Сборка изменилась/);
+    const recoveryTests=await page.evaluate(async()=>{
+      const scan=structuredClone(d);
+      scan.meta.bootDigest="b".repeat(64);
+      const profile={id:10,rows:{"org.example.app0002":"Disabled"}};
+      const trial={...window.recoveryRowsFixture[0],build:"test-build"};
+      const [valid,obsolete]=recoveryRows([trial,trial],scan,profile,3);
+      const [other]=recoveryRows([{...trial,generation:99}],scan,profile,3);
+      const data=await extra("rollback",{serial,user:user.id,action:"list",recoveryCenter:true});
+      return [valid.due,valid.bootChanged,valid.resume.length,obsolete.resume.length,other.restore.length,data.operations[0].resume.length];
+    });
+    assert.deepEqual(recoveryTests,[true,true,1,0,0,0]);
+    await page.click('dialog [data-do="no"]');
+    await page.waitForFunction(()=>!document.querySelector("dialog").onclose);
+    await page.evaluate(()=>{window.recoveryRowsFixture=[]});
+    console.log("PASS recovery, trial identity, reboot and OTA checks");
     await page.evaluate(()=>showRegistry("org.example.app0002"));
     assert.equal(await page.inputValue("#regScope"),"device");
     assert.equal(await page.locator("#regList details[open]").count(),1);

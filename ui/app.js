@@ -78,7 +78,7 @@ function simpleDashboard() {
     '<div class="row">'+btn("cleanupGuide",T("Подобрать приложения","Personalize cleanup"),"primary","",busy||unavailable)+
     btn("privacyHome",regTitle(),"outline","",busy)+
     (completedWatch&&completedWatch.scan===d&&completedWatch.profile===user?btn("watchResult",regText("Результат наблюдения","Observation result","观察结果"),"outline","",busy):"")+
-    btn("recoveryHome",T("Восстановление","Recovery"),"outline","",busy)+
+    btn("recoveryHome",T("Восстановление","Recovery")+(typeof recoveryBadge==="function"?recoveryBadge():""),"outline","",busy)+
     (access()!=="read"?btn("x:policy:read",T("Только чтение","Read only"),"outline","",busy):"")+'</div></section>'+
     '<div class="quick">'+labels.map((label,i)=>'<button data-do="quick:'+quickPages[i]+'" aria-pressed="'+(i===chosen)+'">'+
       label+' <b>'+counts[i]+'</b></button>').join("")+'</div>'+
@@ -460,6 +460,7 @@ async function sync(wait = false) {
   }
   refresh();
   selected = new Set(rows.filter((r) => selected.has(r.p)).map((r) => r.p));
+  if(typeof updateRecoveryBadge==="function")await updateRecoveryBadge();
   if (user.issues.length)
     toast(
       T(
@@ -1609,7 +1610,7 @@ async function action(k) {
   if (k === "cleanupGuide") return showCleanupGuide();
   if (k === "watchResult")return showCompletedWatch();
   if (k === "privacyHome") return showRegistry("");
-  if (k === "recoveryHome") return action("tab1");
+  if (k === "recoveryHome") return recoveryHome();
   if (k === "registry" || k === "registryCard") return showRegistry(k === "registryCard" ? focus : "");
   if (k === "sessionTasks") return showSessionTasks();
   if (k === "sessionClose") return $("#sessionDialog").close();

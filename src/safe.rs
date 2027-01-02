@@ -73,6 +73,10 @@ fn wait_for_decision(id: u64, timeout: Duration, send: impl FnOnce() -> bool) ->
 pub struct Request {
     #[serde(default)]
     pub once: bool,
+    #[serde(default, rename = "trialDays")]
+    pub trial_days: Option<u32>,
+    #[serde(default)]
+    pub resume: Option<String>,
     pub user: u32,
     pub packages: Vec<String>,
     pub to: Status,
@@ -97,7 +101,22 @@ fn check_scope(d: &Scan, req: &Request) -> R<()> {
     }
     let rows = &profile(d, req.user)?.rows;
     build(d)?;
-    if req.snapshot.is_some() {
+    if let Some(days) = req.trial_days
+        && (req.to != Disabled || !(1..=30).contains(&days))
+    {
+        return Err("Trial requires disabling for 1 to 30 days".into());
+    }
+    if req.resume.is_some() {
+        if req.to != Uninstalled
+            || req.snapshot.is_some()
+            || req
+                .packages
+                .iter()
+                .any(|id| rows.get(id) != Some(&Disabled))
+        {
+            return Err("Only disabled trial packages can continue".into());
+        }
+    } else if req.snapshot.is_some() {
         if req.once {
             return Err("One-time approval cannot restore snapshots".into());
         }
@@ -417,33 +436,99 @@ pub fn run(
             return Err("cancelled".into());
         }
         let current = refresh(t, d, user, context)?;
-        check_batch(d, &current, &req, Disabled, 0)?;
+        check_batch(
+            d,
+            &current,
+            &req,
+            if req.resume.is_some() {
+                Uninstalled
+            } else {
+                Disabled
+            },
+            0,
+        )?;
     }
     let before = healthy(t, d, user)?;
     let mut meta = inventory_meta(t, d, dir);
     if meta["profileGenerations"][user.to_string()] != expected {
         return Err("Profile identity changed during backup".into());
     }
-    let mut settings = json!({});
-    for id in ids {
-        if let Some(mode) = enabled_setting(t, d, user, id) {
-            if mode > 1 {
-                return Err(format!("Unexpected enabled setting: {id}"));
-            }
-            settings[id] = json!(mode);
+    let boot = meta["bootDigest"].clone();
+    let (point_id, settings) = if let Some(source) = &req.resume {
+        let saved = load_snapshot(dir, &d.serial, source)?;
+        original(d, &req, &saved)?;
+        if recovery::saved_generation(&saved, user)? != expected
+            || saved["meta"]["safe"]["to"] != "Disabled"
+            || saved["meta"]["safe"]["trialDays"].as_u64().is_none()
+        {
+            return Err("Not a trial for this profile".into());
         }
-    }
-    meta["safe"] = json!({"user":user,"packages":ids,"to":req.to,"enabledSettings":settings});
-    let path = backup(dir, d, meta)?;
-    let point = Path::new(&path)
-        .file_name()
-        .and_then(|x| x.to_str())
-        .ok_or("Snapshot id")?;
-    original(d, &req, &load_snapshot(dir, &d.serial, point)?)?;
+        let history = trial_history(dir, &d.serial, user);
+        let trial = history
+            .iter()
+            .find(|row| {
+                row["snapshot"] == *source && row["applied"] == true && row["to"] == "Disabled"
+            })
+            .ok_or("Trial report missing")?;
+        for id in ids {
+            let latest = history.iter().find(|row| {
+                row["applied"] == true
+                    && row["generation"] == expected
+                    && row["archives"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|entry| entry["package"] == *id))
+            });
+            if latest != Some(trial) {
+                return Err("Trial superseded by another operation".into());
+            }
+            let archive = trial["archives"]
+                .as_array()
+                .and_then(|list| list.iter().find(|a| a["package"] == *id))
+                .ok_or("Missing trial archive")?;
+            let checked = archive::verify(
+                t,
+                dir,
+                d,
+                user,
+                id,
+                Some(archive["archiveId"].as_str().ok_or("Archive ID")?),
+                None,
+            )?;
+            if checked["archiveDigest"] != archive["digest"] {
+                return Err("Trial archive changed".into());
+            }
+            check_apks(&lab::inspect(t, d, user, id, dir, "apk_manifest")?, archive)?;
+        }
+        (
+            source.clone(),
+            saved["meta"]["safe"]["enabledSettings"].clone(),
+        )
+    } else {
+        let mut settings = json!({});
+        for id in ids {
+            if let Some(mode) = enabled_setting(t, d, user, id) {
+                if mode > 1 {
+                    return Err(format!("Unexpected enabled setting: {id}"));
+                }
+                settings[id] = json!(mode);
+            }
+        }
+        meta["safe"] = json!({"user":user,"packages":ids,"to":req.to,"enabledSettings":settings,"trialDays":req.trial_days});
+        let path = backup(dir, d, meta)?;
+        let point = Path::new(&path)
+            .file_name()
+            .and_then(|x| x.to_str())
+            .ok_or("Snapshot id")?;
+        original(d, &req, &load_snapshot(dir, &d.serial, point)?)?;
+        (point.to_owned(), settings)
+    };
+    let point = point_id.as_str();
     let mut archives = vec![];
     for id in ids {
         // Prove both trial and recovery commands exist before the first write.
-        plan(d, &goal(user, id, Enabled, Disabled), &caps)?;
+        if req.resume.is_none() {
+            plan(d, &goal(user, id, Enabled, Disabled), &caps)?;
+        }
         let mut simulated = d.clone();
         for from in [Disabled, req.to] {
             let u = simulated
@@ -476,6 +561,9 @@ pub fn run(
     let mut steps = vec![];
     let result = (|| -> R<()> {
         for to in [Disabled, Uninstalled] {
+            if req.resume.is_some() && to == Disabled {
+                continue;
+            }
             if to == Uninstalled {
                 if req.to == Disabled {
                     break;
@@ -524,7 +612,7 @@ pub fn run(
                     dir,
                     &json!({"time":now(),"serial":d.serial,"entry":{"start":g,"safePoint":point}}),
                 )?;
-                if to == Disabled {
+                if to == Disabled || req.resume.is_some() {
                     touched.push(id.clone())
                 }
                 execute(t, &state, &g, &caps)?;
@@ -538,16 +626,45 @@ pub fn run(
         Ok(())
     })();
     let mut report = json!({"mode":"safe_apply","kit":kit,"snapshot":point,"profile":user,"before":before,"archives":archives,"steps":steps,"applied":result.is_ok(),"error":result.err()});
+    report["to"] = json!(req.to);
+    report["generation"] = json!(expected);
+    report["build"] = json!(build(d)?);
+    report["bootDigest"] = boot;
+    if report["applied"] == true
+        && let Some(days) = req.trial_days
+    {
+        report["reviewAfter"] = json!(now() + u128::from(days) * 86400000);
+    }
     if report["applied"] == false && !touched.is_empty() {
         report["recovery"] = restore(rollback, d, user, context, &touched, &settings);
     }
-    let _ = log(
+    if let Err(e) = log(
         dir,
         &json!({"time":now(),"serial":d.serial,"entry":{"safe":report}}),
-    );
+    ) {
+        report["historyError"] = json!(e);
+    }
     Ok(report)
 }
 
+pub(super) fn trial_history(dir: &Path, serial: &str, user: u32) -> Vec<Value> {
+    fs::read_to_string(dir.join("logs/history.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .rev()
+        .filter(|l| l.contains("\"safe\""))
+        .filter_map(|line| {
+            let mut v: Value = serde_json::from_str(line).ok()?;
+            if v["serial"] != serial || v["entry"]["safe"]["profile"] != user {
+                return None;
+            }
+            let mut row = v["entry"]["safe"].take();
+            row["time"] = v["time"].take();
+            Some(row)
+        })
+        .take(500)
+        .collect()
+}
 #[cfg(test)]
 mod avd;
 
@@ -575,6 +692,8 @@ mod tests {
         let mut v = snapshot(&d, 0);
         v["meta"] = json!({"safe":{"user":10,"packages":["one","off"]}});
         let req = Request {
+            trial_days: None,
+            resume: None,
             once: false,
             user: 10,
             packages: vec!["one".into()],
@@ -591,6 +710,9 @@ mod tests {
         req.to = Uninstalled;
         let mut live = initial.clone();
         for to in [Disabled, Uninstalled] {
+            if req.resume.is_some() && to == Disabled {
+                continue;
+            }
             for done in 0..=2 {
                 if done > 0 {
                     live.users[0]

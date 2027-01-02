@@ -507,6 +507,8 @@ fn guarded_split_roundtrip() {
         let mut rollback = t.clone();
         let d = scan(&mut t, DEVICE).unwrap();
         let request = |to, snapshot: Option<String>| safe::Request {
+            trial_days: None,
+            resume: None,
             once: once && snapshot.is_none(),
             user: 10,
             packages: vec![PACKAGE.into()],

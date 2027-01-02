@@ -424,6 +424,8 @@ fn exercise(case: Case) {
         writes: vec![],
     };
     let req = Request {
+        trial_days: None,
+        resume: None,
         once: false,
         user: 0,
         packages: vec![A.into(), B.into()],
@@ -500,6 +502,8 @@ fn exercise(case: Case) {
         let current = inspect([Disabled, Enabled]);
         online.set(true);
         let req = Request {
+            trial_days: None,
+            resume: None,
             once: false,
             user: 0,
             packages: vec![A.into()],
@@ -520,4 +524,88 @@ fn exercise(case: Case) {
     }
     inspect([Enabled; 2]);
     println!("PASS {case:?} writes={:?} both enabled", t.writes);
+}
+
+#[test]
+#[ignore = "TRIM_SAFE_AVD=emulator-5584, disposable Api36, trial and restore egg"]
+fn trial_and_resume() {
+    let _exclusive = AVD.lock().unwrap();
+    let d = inspect([Enabled; 2]);
+    let initial = enabled_setting(&mut adb(), &d, 0, A).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("logs")).unwrap();
+    let request = |to, snapshot, resume| Request {
+        user: 0,
+        packages: vec![A.into()],
+        to,
+        snapshot,
+        resume,
+        once: to != Enabled,
+        trial_days: (to == Disabled).then_some(1),
+    };
+    let context = crate::dispatch::fixture_plan(&d, [(0, 0)].into());
+    let trial = run(
+        &mut adb(),
+        &mut adb(),
+        &d,
+        dir.path(),
+        request(Disabled, None, None),
+        &context,
+        |point| {
+            assert_eq!(point, "once-disable");
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(trial["applied"], true, "{trial}");
+    assert!(trial["reviewAfter"].as_u64().unwrap() > now() as u64);
+    let source = trial["snapshot"].as_str().unwrap();
+    let current = inspect([Disabled, Enabled]);
+    for approve in [false, true] {
+        let calls = Cell::new(0);
+        let report = run(
+            &mut adb(),
+            &mut adb(),
+            &current,
+            dir.path(),
+            request(Uninstalled, None, Some(source.into())),
+            &context,
+            |point| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 1 {
+                    assert_eq!(point, "once-remove");
+                    return Ok(());
+                }
+                assert_eq!(point, source);
+                if approve {
+                    Ok(())
+                } else {
+                    Err("refused".into())
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(calls.get(), 2);
+        assert_eq!(report["applied"], approve, "{report}");
+        inspect([if approve { Uninstalled } else { Disabled }, Enabled]);
+        assert_eq!(guard::mode(dir.path(), S), "read");
+    }
+    guard::change(dir.path(), S, "safe").unwrap();
+    let removed = inspect([Uninstalled, Enabled]);
+    let restored = run(
+        &mut adb(),
+        &mut adb(),
+        &removed,
+        dir.path(),
+        request(Enabled, Some(source.into()), None),
+        &context,
+        |_| unreachable!(),
+    )
+    .unwrap();
+    assert_eq!(restored["recovery"]["complete"], true, "{restored}");
+    let final_scan = inspect([Enabled; 2]);
+    assert_eq!(
+        enabled_setting(&mut adb(), &final_scan, 0, A),
+        Some(initial)
+    );
 }

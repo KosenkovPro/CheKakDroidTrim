@@ -383,6 +383,15 @@ fn file_action(
             return Ok(json!(path()));
         }
         "logs" | "backups" => open::that(dir.join(op)).map_err(err)?,
+        "recoveryHistory" => {
+            let (serial,user):(String,u32)=serde_json::from_str(&value).map_err(err)?;
+            let records=safe::trial_history(&dir,&serial,user);
+            return Ok(json!(records.into_iter().map(|r|json!({
+                "time":r["time"],"to":r["to"],"generation":r["generation"],"build":r["build"],
+                "bootDigest":r["bootDigest"],"snapshot":r["snapshot"],"applied":r["applied"],
+                "reviewAfter":r["reviewAfter"],"archives":r["archives"].as_array().map(|a|a.iter().map(|v|json!({"package":v["package"],"archiveId":v["archiveId"],"digest":v["digest"]})).collect::<Vec<_>>())
+            })).collect::<Vec<_>>()));
+        }
         "batches" => return Ok(json!(selection::history(&dir, &value))),
         "rollbackDigest" => return Ok(json!(hash(value.as_bytes()))),
         "history" => {

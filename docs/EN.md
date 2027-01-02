@@ -526,3 +526,7 @@ On Windows, if inspect_archive or archive_transfer opens the first window, dispa
 ## Registry updates
 
 Use Privacy → Registry updates or knowledge_update with registry=true. The offline status includes cached changes. Check downloads the public registry and verifies its SHA-256 against the app repository. No inventory is sent. Pass the checked digest to install. Reset restores bundled data. Schedule accepts intervalDays 0 (default, manual), 1 or 7 while running. Scheduling, installation and reset require local consent. With privacy_registry, filter by category (finance, commerce, communication, utilities, travel, media, security, stores) or kind (including correction and reply). History may include the build reviewed by a source. Permission declarations alone do not establish use or transmission.
+
+## Recovery center
+
+Select enabled apps in simple mode and open Recovery. A trial lasts 1–30 days. The reminder appears on sync. Nothing is removed automatically. With rollback, pass action=list, recoveryCenter=true, serial and user for history, build and reboot evidence. With safe_apply, set wizard=true, to=Disabled and trialDays. Use preview=true to review without changes. To continue, replace trialDays with resume set to the trial snapshot and use to=Uninstalled. The app verifies the original APKs, generation, build and disabled state before requesting fresh consent. Use emergency_restore in safe mode to restore the apps. APK backups exclude app data.

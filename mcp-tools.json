@@ -788,10 +788,11 @@
   },
   {
     "name": "rollback",
-    "description": "List, preview or revert verified changes. Set user to restrict to the active profile. Omitting user includes all profiles in the batch. Omit batch for the latest matching batch. Apply requires serial and local confirmation. Pass the preview digest as expectedDigest to reject a changed plan.",
+    "description": "List, preview or revert verified changes. With action=list, recoveryCenter=true, serial and user, include trial reminders, reboot/build comparisons and current package states. Set user to restrict to the active profile. Omitting user includes all profiles in the batch. Omit batch for the latest matching batch. Apply requires serial and local confirmation. Pass the preview digest as expectedDigest to reject a changed plan.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "recoveryCenter": {"type":"boolean"},
         "serial": {
           "type": "string"
         },
@@ -2271,6 +2272,8 @@
       "properties": {
         "preview": { "type": "boolean" },
         "wizard": { "type": "boolean" },
+        "trialDays": {"type":"integer","minimum":1,"maximum":30,"description":"With wizard and Disabled, remind after this many days. Never removes automatically."},
+        "resume": {"type":"string","description":"With wizard and Uninstalled, continue a previously disabled trial from its snapshot. Requires fresh checks and approval."},
         "once": { "type": "boolean", "description": "Use with wizard=true for one locally confirmed operation without persisting an elevated device policy. Final removal needs separate confirmation." },
         "serial": {
           "type": "string"

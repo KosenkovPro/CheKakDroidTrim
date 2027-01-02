@@ -261,10 +261,10 @@ async function transferArchive(a) {
     },
   });
 }
-function startWizard(packages, recovery, to = "Uninstalled") {
+function startWizard(packages, recovery, to = "Uninstalled", options={}) {
   const request = recovery
     ? { serial: recovery.serial, user: recovery.profile, packages, snapshot: recovery.snapshot }
-    : { serial, user: user.id, packages, to, wizard:true,
+    : { serial, user: user.id, packages, to, wizard:true, ...options,
         once:access()==="read"||(access()==="safe"&&to==="Uninstalled") };
   return task(async () => {
     const result = await extra(recovery ? "emergency_restore" : "safe_apply", request);
@@ -273,13 +273,13 @@ function startWizard(packages, recovery, to = "Uninstalled") {
   });
 }
 
-function removalPlan(packages,to,profile) {
+function removalPlan(packages,to,profile,resume) {
   const items = packages.map(id => {
     const row = rows.find(r=>r.p===id);
     return { ...assess(row), name: row.name, unsafe: row.unsafe };
   });
   const blocked = items.filter(x=>x.role || x.unsafe || x.linked.length ||
-    x.state !== "Enabled").map(x=>x.package);
+    x.state !== (resume?"Disabled":"Enabled")).map(x=>x.package);
   return { mode:"removal_preview", serial, profile, generation:profileGeneration(d,profile),
     to, items, blocked, policy:access(), required:to==="Disabled"?"safe":"advanced",
     steps:["target","risk","backup","disable","health",
@@ -293,7 +293,7 @@ async function reviewRemoval(plan) {
   const pages = [
     [T("Проверьте профиль и приложения","Check profile and apps"),target,
       T("Только этот профиль. Приложений","Only this profile. Apps")+" · "+plan.items.length,
-      remove ? T("Пробное отключение → проверка → удаление","Trial disable → check → remove") :
+      plan.resume ? T("Продолжить после пробного отключения","Continue after trial disable")+" · "+plan.resume : remove ? T("Пробное отключение → проверка → удаление","Trial disable → check → remove") :
         T("Отключение без удаления","Disable without removal"),
       ...plan.items.map(x=>[x.name,x.package].filter(Boolean).join(" · "))],
     [T("Что может перестать работать","What could stop working"),target,
@@ -309,10 +309,15 @@ async function reviewRemoval(plan) {
       T("Локальные APK не зашифрованы. Личные данные не копируются. При сбое попробуем вернуть приложения.","Local APKs are unencrypted. App data is excluded. Rollback will be attempted on failure."),
       remove ? T("Удаление требует отдельного подтверждения. Можно потерять настройки, авторизацию, локальные документы и сохранения игр. Копия APK их не восстановит.","Removal requires separate approval. Settings, sign-ins, local documents and game saves may be lost. An APK backup cannot restore them.") : ""],
   ];
+  if(plan.trialDays)pages[0].push(T("Напомнить через указанное число дней при синхронизации. Удаление вручную.","Remind on sync after this many days. Removal is manual.")+" "+plan.trialDays);
+  if(plan.resume){
+    pages[2][0]=T("Повторная проверка","Verify again");
+    pages[2][3+plan.items.length]=T("Проверим исходную копию и установленный APK. Сохраним новую копию без личных данных. При сбое возврат может включить приложение.","Verify the original backup and installed APK. Save a new backup without app data. Recovery may enable the app on failure.");
+  }
   for (let i=0;i<pages.length;) {
     const blocked = i===1 && plan.blocked.length;
     const answer = await confirmPlan(pages[i].filter(Boolean).join("\n\n"),
-      blocked ? T("Закрыть","Close") : i===2 ? T("Сохранить и отключить","Back up and disable") :
+      blocked ? T("Закрыть","Close") : i===2&&plan.resume ? T("Проверить копию","Verify backup") : i===2 ? T("Сохранить и отключить","Back up and disable") :
       T("Далее","Next"),["wizardTarget","wizardRisk","wizardBackup"][i],i>0);
     if (!answer || (blocked && answer!=="back")) throw "cancelled";
     i += answer==="back" ? -1 : 1;
@@ -619,10 +624,15 @@ async function extra(name, a = {}) {
       const snapshot = restore ? a.snapshot : null;
       if (restore && !snapshot) throw "Safe snapshot ID required";
       const guided = !restore && (a.preview || a.wizard);
+      if((a.trialDays!==undefined||a.resume!==undefined)&&!guided)throw Error("Wizard required");
       if(a.once&&!guided)throw "One-time approval requires the wizard";
       const once=guided&&a.once===true;
       if (guided) {
-        const plan = removalPlan(packages,to,profile);
+        if(a.trialDays!==undefined&&(to!=="Disabled"||!Number.isInteger(a.trialDays)||a.trialDays<1||a.trialDays>30))throw Error("trialDays");
+        if(a.resume!==undefined&&(!a.resume||to!=="Uninstalled"))throw Error("resume");
+        const plan = removalPlan(packages,to,profile,a.resume);
+        if(a.trialDays)plan.trialDays=a.trialDays;
+        if(a.resume){plan.resume=a.resume;plan.steps=["target","risk","verifyTrial","backup","confirmRemoval","remove","health","result"]}
         plan.once=once;
         if (a.preview) return plan;
         if (!once && (access()==="read" || (to==="Uninstalled" && access()==="safe")))
@@ -631,7 +641,7 @@ async function extra(name, a = {}) {
         await reviewRemoval(plan);
       }
       if (!once && access() === "read") throw "Read only";
-      if (!restore && ids.some((id) => user.rows[id] !== "Enabled"))
+      if (!restore && ids.some((id) => user.rows[id] !== (a.resume?"Disabled":"Enabled")))
         throw "Select enabled packages";
       if (!once && to === "Uninstalled" && !["advanced", "expert"].includes(access()))
         throw "Requires advanced mode";
@@ -668,7 +678,7 @@ async function extra(name, a = {}) {
       try {
         return await run("Guarded", {
           context,
-          request: { user: profile, packages, to, snapshot, ...(once?{once:true}:{}) },
+          request: { user: profile, packages, to, snapshot, ...(a.trialDays?{trialDays:a.trialDays}:{}), ...(a.resume?{resume:a.resume}:{}), ...(once?{once:true}:{}) },
         });
       } finally {
         if (!stop)
@@ -1193,6 +1203,10 @@ async function extra(name, a = {}) {
       return { mode: name, action: a.action, request, ...plan, ...result, digest };
     }
     case "rollback": {
+      if(a.recoveryCenter){
+        if(a.action!=="list"||a.serial!==serial||a.user!==profile||user.cached||user.issues.length)throw Error("Explicit live target required");
+        return recoveryView();
+      }
       if (mcpActive !== null && a.action === "apply" && a.serial !== serial)
         throw "Explicit serial required";
       if (a.user !== undefined && (!Number.isInteger(a.user) || a.user !== profile))
