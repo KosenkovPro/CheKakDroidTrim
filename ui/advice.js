@@ -100,3 +100,115 @@ function advicePanel(info) {
     (info.linked.length?'<p class="warn">'+esc(info.linked.join(", "))+'</p>':"")+
     '<small>'+esc(info.sources.map(pair=>pair.join(" · ")).join(" / "))+'</small></section>';
 }
+
+// A profile can only narrow the existing review set. Do not infer use from
+// process activity, or treat a package name as evidence of collection.
+const cleanupFeatures = [
+  ["payments","Бесконтактная оплата","Contactless payments",/wallet|gms\.pay|tapandpay|samsungpay|spay|nfc|mirpay|payment/],
+  ["auto","Android Auto","Android Auto",/projection\.gearhead|androidauto|carlink|carmode|carconnect|automotive/],
+  ["watch","Умные часы","Smartwatch",/wearable|wearos|wearplugin|watch|health|fitness|huawei\.bone|mifit|hm\.health/],
+  ["assistant","Голосовой помощник","Voice assistant",/assistant|bixby|quicksearchbox|voiceinteraction|voiceassist|hotword/],
+  ["printing","Печать","Printing",/print|mopria/],
+  ["family","Родительский контроль","Parental controls",/familylink|kids|parental|supervision|family\.link|familyservices/],
+  ["cloud","Облачная синхронизация","Cloud sync",/cloud|backup|sync|skydrive|dropbox|google\.android\.apps\.(docs|photos)/],
+  ["work","Рабочий профиль","Work profile",/managedprovisioning|devicepolicy|enterprise|intune|workprofile|knox|\.mdm/],
+];
+const cleanupPresets=[
+  ["cautious","Осторожный","Cautious"],
+  ["standard","Обычный","Standard"],
+  ["privacy","Приватность","Privacy"],
+  ["battery","Меньше фоновых служб","Fewer background services"],
+  ["child","Детский смартфон","Child’s phone"],
+  ["gaming","Игровой смартфон","Gaming phone"],
+  ["custom","Свой список","Custom list"]
+];
+function cleanupCandidates(items,{preset,unused=[],packages}={}){
+  if(preset!==undefined&&!cleanupPresets.some(([key])=>key===preset))throw Error("Unknown cleanup preset");
+  if(!Array.isArray(unused)||unused.some(key=>!cleanupFeatures.some(([id])=>id===key))||
+    (unused.length&&!preset))throw Error("Invalid unused features");
+  if(preset==="custom"?(!Array.isArray(packages)||!packages.length):packages!==undefined)
+    throw Error("Provide package IDs only for a custom list");
+  const requested=new Set(packages);
+  return items.filter(x=>{
+    if(!x.review)return false;
+    if(!preset)return true;
+    const id=x.package.toLowerCase();
+    if(cleanupFeatures.some(([key,,,pattern])=>pattern.test(id)&&
+      (!unused.includes(key)||(key==="family"&&preset==="child"))))return false;
+    const optional=optionalFeatures.has(id);
+    const telemetry=/analytics|telemetry|diagnostic|feedback|bugreport|logservice|statistic|userexperience/.test(id);
+    const background=/news|weather|widget|wallpaper|feedservice|briefing|dreams|magazine|tipsservice/.test(id);
+    switch(preset){
+      case "custom":return requested.has(x.package);
+      case "cautious":return optional;
+      case "privacy":return telemetry;
+      case "battery":return background||telemetry;
+      case "child":return /game|shopping|video|social|facebook|tiktok|instagram|youtube/.test(id);
+      case "gaming":return !/game|gaming|playgames/.test(id)&&(background||telemetry||optional);
+      default:return true;
+    }
+  }).sort((a,b)=>b.sources.length-a.sources.length||a.package.localeCompare(b.package));
+}
+
+function showCleanupGuide(){
+  const dialog=$("dialog"), body=dialog.querySelector("section");
+  if(busy||dialog.open||dialog.onclose||!d||!user||stale||user.cached||user.issues.length)return;
+  const scan=d, profile=user, assessments=rows.map(assess);
+  const title=T("Подобрать приложения","Personalize cleanup");
+  dialog.classList.add("registry");
+  body.setAttribute("aria-label",title);
+  body.innerHTML='<h2>'+title+' · #'+user.id+'</h2><label>'+T("Профиль очистки","Cleanup preset")+" "+
+    select("cleanupPreset",cleanupPresets.map(([id,ru,en])=>[id,T(ru,en)]),"standard",title)+'</label>'+
+    '<fieldset><legend>'+T("Какие функции вы не используете?","Which features do you NOT use?")+'</legend>'+
+    '<div class="row">'+cleanupFeatures.map(([key,ru,en])=>'<label><input type="checkbox" value="'+key+'"> '+T(ru,en)+'</label>').join("")+'</div></fieldset>'+
+    '<p>'+T("Если сомневаетесь, оставьте поле пустым. Отбор по названию пакета приблизительный. Он не подтверждает сбор данных или расход батареи.",
+      "Leave uncertain features unchecked. Package name matches are approximate and cannot establish data collection or battery use.")+'</p>'+
+    '<label id="cleanupCustom" hidden>'+T("ID пакетов через пробел или запятую","Package IDs separated by spaces or commas")+
+    '<textarea id="cleanupIds"></textarea></label>'+
+    '<input type="search" id="cleanupQuery" aria-label="'+T("Поиск","Search")+'" placeholder="'+T("Поиск","Search")+'">'+
+    '<p id="cleanupCount" role="status"></p><div id="cleanupItems"></div>';
+  $("#actions").innerHTML=btn("no",T("Закрыть","Close"),"outline")+
+    '<button id="cleanupReview" class="primary" disabled>'+T("Проверить отключение","Review disabling")+'</button>';
+  const chosen=new Set();
+  const review=$("#cleanupReview");
+  let limit=50, visible=[];
+  function count(){
+    review.disabled=!chosen.size;
+    $("#cleanupCount").textContent=visible.length+" · "+T("Выбрано","Selected")+" "+chosen.size+
+      (!visible.length?" · "+(d.roleIssues?.[user.id]?.length!==0||profileGeneration(d,user.id)===null?
+        adviceLabel("incomplete"):T("Кандидатов нет. Измените условия.","No candidates. Adjust the filters.")):"");
+  }
+  function update(){
+    const preset=$("#cleanupPreset").value;
+    $("#cleanupCustom").hidden=preset!=="custom";
+    const packages=preset==="custom"?[...new Set($("#cleanupIds").value.split(/[\s,]+/).filter(Boolean))]:undefined;
+    const unused=[...body.querySelectorAll("fieldset input:checked")].map(el=>el.value);
+    const query=$("#cleanupQuery").value.trim().toLowerCase();
+    visible=packages?.length===0?[]:cleanupCandidates(assessments,{preset,unused,packages}).filter(x=>
+      [x.package,x.name,x.description?.text].some(v=>v?.toLowerCase().includes(query)));
+    $("#cleanupItems").innerHTML=visible.slice(0,limit).map(x=>'<article><label><input type="checkbox" value="'+esc(x.package)+'"'+
+      (chosen.has(x.package)?" checked":"")+'> <b>'+esc(x.name||x.package)+'</b></label><p>'+esc(x.package)+'</p>'+
+      advicePanel(x)+'</article>').join("")+(visible.length>limit?'<button id="cleanupMore" class="outline">'+T("Показать ещё","Show more")+'</button>':"");
+    count();
+  }
+  body.oninput=e=>{
+    if(e.target.closest("#cleanupItems")){
+      if(e.target.checked)chosen.add(e.target.value);else chosen.delete(e.target.value);
+      count();return;
+    }
+    chosen.clear();limit=50;update();
+  };
+  body.onclick=e=>{if(e.target.id==="cleanupMore"){limit+=50;update();$("#cleanupMore")?.focus()}};
+  review.onclick=()=>dialog.close("reviewCleanup");
+  dialog.returnValue="";
+  dialog.onclose=()=>{
+    body.oninput=body.onclick=dialog.onclose=null;
+    dialog.classList.remove("registry");body.innerHTML="";
+    if(dialog.returnValue!=="reviewCleanup"||!chosen.size)return;
+    if(scan!==d||profile!==user||stale||busy)return toast(adviceLabel("incomplete"));
+    const ids=[...chosen];
+    if(ids.some(id=>!rows.some(r=>r.p===id&&assess(r).review)))return toast(adviceLabel("incomplete"));
+    startWizard(ids,null,"Disabled").catch(e=>toast(String(e)));
+  };
+  update();dialog.showModal();$("#cleanupPreset").focus();
+}

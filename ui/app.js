@@ -66,17 +66,19 @@ function simpleDashboard() {
   const labels = [T("Все","All"),T("Найти лишнее","Find apps to review"),T("Отключённые","Disabled"),T("Удалённые","Removed")];
   const counts = quickCounts();
   const accessText = {
-    read:T("Только просмотр. Чтобы отключать приложения, разрешите изменения.","Viewing only. Allow changes to disable apps."),
-    safe:T("Можно отключать и возвращать приложения. Для удаления нужен расширенный доступ.","Disable or restore apps. Removal requires advanced access."),
+    read:T("Только просмотр. В мастере можно разрешить одно действие.","Read only. You can approve one action in the wizard."),
+    safe:T("Можно отключать и возвращать приложения. Мастер отдельно спросит об удалении.","You can disable and restore apps. The wizard asks separately before removal."),
     advanced:T("Удаление действует для выбранных профилей. Возможна потеря данных.","Removal affects selected profiles. App data may be lost."),
     expert:T("Экспертный доступ включён. Проверьте профиль и последствия.","Expert access is active. Check the profile and impact.")
   };
-  const next=access()==="read"?"safe":access()==="safe"?"advanced":null;
-  return '<section class="guide"><div><strong>'+T("Очистка телефона","Phone cleanup")+'</strong><p>'+
+  const unavailable=stale||user.cached||user.id===null||!!user.issues.length;
+  return '<section class="guide"><div><strong>'+T("Очистка телефона","Phone cleanup")+' · '+esc(model())+'</strong><p>'+
     accessText[access()]+(opts().view?.favorites ? T(' Только избранные.',' Favorites only.') : '')+(opts().all ? ' <b class="warn">'+T("Выбраны все профили","All profiles selected")+'</b>' : '')+
-    '</p></div>'+(next ? btn("x:policy:"+next,next==="safe"?T("Отключение и возврат","Allow disable and restore"):
-    T("Разрешить удаление","Allow removal"),"outline","",busy||stale||user.cached||user.id===null) :
-    btn("x:policy:read",T("Только чтение","Read only"),"outline","",busy))+'</section>'+
+    '</p>'+(unavailable?'<small class="warn">'+adviceLabel("incomplete")+'</small>':"")+'</div>'+
+    '<div class="row">'+btn("cleanupGuide",T("Подобрать приложения","Personalize cleanup"),"primary","",busy||unavailable)+
+    btn("privacyHome",regTitle(),"outline","",busy)+
+    btn("recoveryHome",T("Восстановление","Recovery"),"outline","",busy)+
+    (access()!=="read"?btn("x:policy:read",T("Только чтение","Read only"),"outline","",busy):"")+'</div></section>'+
     '<div class="quick">'+labels.map((label,i)=>'<button data-do="quick:'+quickPages[i]+'" aria-pressed="'+(i===chosen)+'">'+
       label+' <b>'+counts[i]+'</b></button>').join("")+'</div>'+
     (chosen===1 && (stale || user.cached || user.issues.length || profileGeneration(d,user.id)===null || d.roleIssues?.[user.id]?.length !== 0)
@@ -96,6 +98,8 @@ function simpleCard(r) {
     (r.s==="Uninstalled"?'<p>'+T("Попробуйте «Вернуть». Если система не сохранила пакет, проверьте архив APK.","Try Restore. If the package is missing, check your APK archive.")+'</p>':
      r.s==="Disabled"?'<p>'+T("Приложение уже отключено. Чтобы снова включить его, выберите «Вернуть».","Already disabled. Choose Restore to enable it again.")+'</p>':"")+
     '<div class="row">'+buttons([r],"single")+'</div>'+
+    (access()==="read"&&["Disabled","Uninstalled"].includes(r.s)?
+      btn("x:policy:safe",T("Разрешить отключение и возврат на устройстве","Allow disable and restore on this device"),"outline","",busy||stale||user.cached):"")+
     btn("x:metadata",T("Загрузить значок и имя","Load icon and name"),"outline","",busy||stale)+
     btn("x:predict_impact",T("Последствия удаления","Removal impact"),"outline","",busy||stale)+
     (r.s==="Uninstalled"?btn("x:archive_versions",T("Архив APK","APK archive"),"outline","",busy||stale):"")+
@@ -614,6 +618,20 @@ function render() {
               "Enable USB debugging. Check the data cable, driver and ADB path in Settings.",
             );
     m.innerHTML = `<div class="empty">${icon("phone")}<h1>${busy ? T("Поиск устройства…", "Looking for devices…") : esc(status() || T("Подключите устройство", "Connect a device"))}</h1><p>${msg}</p>${simple() && !busy ? "<p>"+T("1. Включите отладку по USB в параметрах разработчика.<br>2. Подключите телефон кабелем для передачи данных.<br>3. Разблокируйте экран и разрешите отладку для этого компьютера.","1. Enable USB debugging in Developer options.<br>2. Connect your phone using a data cable.<br>3. Unlock the screen and authorize this computer.")+"</p>" : ""}<div class="row">${btn("wait", T("Ждать подключения", "Wait for connection"), "primary grow", "", busy) + btn("tab3", T("Настройки", "Settings"), "outline grow")}</div></div>`;
+    if(simple()&&!busy){
+      const help=document.createElement("details");
+      help.className="connectionHelp";
+      help.innerHTML='<summary>'+T("Телефон не подключается?","Having trouble connecting?")+'</summary><ol>'+
+        [T("В сведениях о телефоне нажмите семь раз на номер сборки. На некоторых устройствах выберите версию оболочки.",
+           "In About phone, tap Build number seven times. Some devices use the system software version instead."),
+         T("В параметрах разработчика включите отладку по USB. Пробуйте кабель передачи данных и прямой порт компьютера.",
+           "Enable USB debugging in Developer options. Try a data cable and a direct USB port on the computer."),
+         T("Разрешайте отладку только на доверенном компьютере. Закройте другие программы управления телефоном и повторите синхронизацию.",
+           "Only authorize a trusted computer. Close other device management tools and sync again."),
+         T("Если ADB не найден, укажите путь к нему в настройках. В Windows проверьте драйвер устройства.",
+           "If ADB is missing, choose its location in Settings. On Windows check the device driver.")].map(s=>'<li>'+s+'</li>').join("")+'</ol>';
+      m.querySelector(".empty").append(help);
+    }
   } else table();
   footer();
 }
@@ -639,7 +657,7 @@ function can(r, to) {
   );
 }
 function buttons(a, prefix, hidden = 0) {
-  const guide = btn(prefix+"Wizard",T("Мастер удаления","Removal wizard"),"outline","",
+  const guide = btn(prefix+"Wizard",T("Мастер удаления","Removal wizard"),simple()?"primary":"outline","",
     busy || stale || hidden || !a.length || user?.cached || user?.issues.length || a.some(r=>r.s!=="Enabled"));
   if (simple()) return guide + [
     ["Disabled", T("Отключить", "Disable")],
@@ -649,7 +667,7 @@ function buttons(a, prefix, hidden = 0) {
     const allowed = !(to === "Uninstalled" && access() === "safe") &&
       !hidden && a.length && a.every(r => can(r,to) &&
         !(r.s === "Uninstalled" && to === "Disabled"));
-    return btn(prefix + to,label,to === "Disabled" ? "primary" : "outline","",busy || !allowed);
+    return btn(prefix + to,label,"outline","",busy || !allowed);
   }).join("");
   return guide + [
     [
@@ -793,6 +811,39 @@ function closeDetails() {
   if (filtered.length) moveCursor(opened < 0 ? cursor : opened);
   else $("#query").focus();
 }
+// Read one visible base APK at a time after scrolling settles. A sync,
+// profile change or foreground operation invalidates pending results.
+let mediaReady=false, previewPending=false, previewTimer, noAapt=false;
+const mediaMisses=new Set();
+function scheduleMedia(first,end){
+  clearTimeout(previewTimer);
+  const idle=()=>mediaReady&&!noAapt&&!mcpEnabled&&!busy&&!stale&&!tab&&simple()&&
+    d&&user&&!user.cached&&!user.issues.length&&Number.isInteger(user.id)&&
+    !$("dialog").open&&!document.hidden&&profileGeneration(d,user.id)!==null;
+  if(previewPending||!idle())return;
+  const scan=d, profile=user;
+  previewTimer=setTimeout(async()=>{
+    if(!idle()||scan!==d||profile!==user)return;
+    const r=filtered.slice(first,end).find(x=>["Enabled","Disabled"].includes(x.s)&&
+      !cachedMedia(x.p)&&!mediaMisses.has(mediaKey(x.p)));
+    if(!r)return;
+    const key=mediaKey(r.p);
+    previewPending=true;
+    try{
+      const v=await invoke("preview_media",{serial,user:user.id,generation:profileGeneration(d,user.id),package:r.p});
+      if(scan!==d||profile!==user||!idle()||key!==mediaKey(r.p))return;
+      if(!v||v.error)throw Error("No metadata");
+      cacheMedia(r.p,v);
+      r.name=row([r.p,r.s]).name;
+    }catch(e){
+      if(String(e)==="No AAPT")noAapt=true;
+      else if(!busy&&!/cancelled|busy/.test(String(e)))mediaMisses.add(key);
+    }finally{
+      previewPending=false;
+      if(idle())paint();
+    }
+  },420);
+}
 function paint() {
   let el = $("#scroll");
   if (!el || !el.clientHeight) return;
@@ -819,6 +870,7 @@ function paint() {
     : `<div class="empty">${T("Нет строк. Сбросьте фильтры или проверьте журнал.", "No rows. Reset filters or check the log.")}</div>`;
   if (filtered.length) el.setAttribute("aria-activedescendant", "pkg" + cursor);
   else el.removeAttribute("aria-activedescendant");
+  scheduleMedia(Math.floor(offset/height),Math.ceil((offset+el.clientHeight)/height));
 }
 function details() {
   let r = rows.find((x) => x.p === focus),
@@ -1553,6 +1605,9 @@ async function action(k) {
     $("#query")?.focus();
     return;
   }
+  if (k === "cleanupGuide") return showCleanupGuide();
+  if (k === "privacyHome") return showRegistry("");
+  if (k === "recoveryHome") return action("tab1");
   if (k === "registry" || k === "registryCard") return showRegistry(k === "registryCard" ? focus : "");
   if (k === "sessionTasks") return showSessionTasks();
   if (k === "sessionClose") return $("#sessionDialog").close();
@@ -1852,7 +1907,7 @@ document.onchange = (e) => {
   if (id === "zrefPrompt") return referenceAction("choose").catch(toast);
   if (id === "zperfBefore")
     return action("x:performance:history").then(() => $("#zperfBefore")?.focus()).catch(toast);
-  if (!id || id.startsWith("reg") || id.startsWith("z") || ["query", "note"].includes(id)) return;
+  if (!id || id.startsWith("cleanup") || id.startsWith("reg") || id.startsWith("z") || ["query", "note"].includes(id)) return;
   if (["interfaceMode", "language"].includes(id)) {
     $("#toast").hidden = true;
     appearance(id, value);
@@ -1919,7 +1974,14 @@ async function start() {
       }, 175000);
       let accept = false;
       try {
-        accept = await confirmPlan(
+        const once=v.point==="once-disable"||v.point==="once-remove";
+        accept = once ? await confirmPlan([
+          v.serial+" · "+model()+" · #"+v.user,
+          v.point==="once-disable"?T("Создать копии и отключить эти приложения?","Back up and disable these apps?"):
+            T("Создать копии и попробовать отключение? Перед удалением запросим отдельное подтверждение.","Back up and try disabling? Removal will require separate confirmation."),
+          ...v.packages,
+          T("Разрешение действует только на эту операцию. Режим доступа не изменится.","Approval covers only this operation. Device policy stays unchanged.")
+        ].join("\n"),T("Разрешить один раз","Allow once"),"guardedOnce") : await confirmPlan(
           [
             v.serial + " · #" + v.user,
             v.point,
@@ -1974,6 +2036,8 @@ async function start() {
   // Complete initial inventory before handing the stdio session to this window.
   await first;
   await connectMcp(first);
+  mediaReady=!mcpEnabled;
+  if(mediaReady)paint();
   if (preferences.state) toast(preferencesNotice());
   if (!mcpEnabled) {
     update();

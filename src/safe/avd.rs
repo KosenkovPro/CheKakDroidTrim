@@ -424,6 +424,7 @@ fn exercise(case: Case) {
         writes: vec![],
     };
     let req = Request {
+        once: false,
         user: 0,
         packages: vec![A.into(), B.into()],
         to: Uninstalled,
@@ -499,6 +500,7 @@ fn exercise(case: Case) {
         let current = inspect([Disabled, Enabled]);
         online.set(true);
         let req = Request {
+            once: false,
             user: 0,
             packages: vec![A.into()],
             to: Enabled,

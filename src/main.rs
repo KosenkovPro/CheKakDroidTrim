@@ -503,6 +503,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             files,
+            lab::preview_media,
             run,
             cancel,
             safe::safe_decision,

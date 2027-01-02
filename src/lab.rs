@@ -48,6 +48,69 @@ pub fn aapt() -> R<PathBuf> {
     tools.sort();
     tools.pop().ok_or("aapt".into())
 }
+// Background reads never take the primary operation slot or reset STOP.
+// Only fetch the base file for visible rows and reject stale identities.
+#[tauri::command]
+pub async fn preview_media(
+    serial: String,
+    user: u32,
+    generation: u32,
+    package: String,
+) -> R<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        static PREVIEW: Mutex<()> = Mutex::new(());
+        let _slot = PREVIEW.try_lock().map_err(|_| "busy")?;
+        if !valid(&package) || serial.is_empty() {
+            return Err("Invalid target".into());
+        }
+        if aapt().is_err() {
+            return Err("No AAPT".into());
+        }
+        let mut t = Adb {
+            path: super::path(),
+            cancelled: || BUSY.try_lock().is_err(),
+            report: |_: &str, _: u128, _: i32, _: usize, _: &str, _: &str| {},
+        };
+        let base = |t: &mut _| -> R<String> {
+            if identity::generations(t, &serial)?.get(&user) != Some(&generation) {
+                return Err("Android profile was replaced".into());
+            }
+            apk_paths(t, &serial, user, &package)?
+                .into_iter()
+                .next()
+                .ok_or("Missing base".into())
+        };
+        let remote = base(&mut t)?;
+        let size = shell(&mut t, &serial, &format!("stat -c %s {remote}"))?
+            .parse::<u64>()
+            .map_err(err)?;
+        if !(1..=64 * 1024 * 1024).contains(&size) {
+            return Err("Preview size limit".into());
+        }
+        let tmp = tempfile::tempdir().map_err(err)?;
+        let local = tmp.path().join("base.apk");
+        t.run(&[
+            "-s",
+            &serial,
+            "pull",
+            &remote,
+            local.to_str().ok_or("path")?,
+        ])?;
+        if local.metadata().map_err(err)?.len() != size || base(&mut t)? != remote {
+            return Err("APK changed".into());
+        }
+        let data = metadata(&local)?;
+        if !data["package"]
+            .as_str()
+            .is_some_and(|s| s.starts_with(&format!("name='{package}' ")))
+        {
+            return Err("Unexpected package".into());
+        }
+        Ok(data)
+    })
+    .await
+    .map_err(err)?
+}
 pub(super) fn metadata(path: &Path) -> R<Value> {
     let mut cmd = std::process::Command::new(aapt()?);
     #[cfg(windows)]
@@ -55,15 +118,38 @@ pub(super) fn metadata(path: &Path) -> R<Value> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    let out = cmd
+    let mut child = cmd
         .args(["dump", "badging"])
         .arg(path)
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
         .map_err(err)?;
-    if !out.status.success() {
+    let stdout = child.stdout.take().ok_or("Missing badging output")?;
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout
+            .take(4 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map(|_| bytes)
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(err)? {
+            break status;
+        }
+        if started.elapsed().as_secs() >= 12 {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Metadata timeout".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let bytes = reader.join().map_err(|_| "Metadata reader")?.map_err(err)?;
+    if !status.success() || bytes.len() > 4 * 1024 * 1024 {
         return Err("badging".into());
     }
-    let b = String::from_utf8_lossy(&out.stdout);
+    let b = String::from_utf8_lossy(&bytes);
     let label = |key: &str| {
         b.lines()
             .find_map(|l| l.strip_prefix(key))

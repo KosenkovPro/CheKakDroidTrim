@@ -4,10 +4,11 @@ const activity = [],
 let report = "";
 const mediaKey = (p) =>
   JSON.stringify([
-    2,
+    3,
     serial,
     d?.props["ro.build.fingerprint"],
     user?.id,
+    user&&d?profileGeneration(d,user.id):null,
     p,
     d?.meta?.versions?.[user?.id]?.[p],
   ]);
@@ -263,7 +264,8 @@ async function transferArchive(a) {
 function startWizard(packages, recovery, to = "Uninstalled") {
   const request = recovery
     ? { serial: recovery.serial, user: recovery.profile, packages, snapshot: recovery.snapshot }
-    : { serial, user: user.id, packages, to, wizard:true };
+    : { serial, user: user.id, packages, to, wizard:true,
+        once:access()==="read"||(access()==="safe"&&to==="Uninstalled") };
   return task(async () => {
     const result = await extra(recovery ? "emergency_restore" : "safe_apply", request);
     report = JSON.stringify(result,null,2);
@@ -302,11 +304,10 @@ async function reviewRemoval(plan) {
         x.flags.join(", ")].filter(Boolean).join(" — ")),
       plan.blocked.length ? T("Мастер останавливает операцию. Исключите эти пакеты","Wizard stopped. Exclude these packages")+" · "+plan.blocked.join(", ") : ""],
     [T("Копия и пробное отключение","Backup and trial disable"),target+" → "+plan.to,...plan.items.map(x=>x.package),
-      (plan.policy==="read" || (remove && plan.policy==="safe")) ?
-        T("Следующим шагом подтвердите изменение прав для устройства. Права сохранятся после завершения.","Next, confirm a device-wide permission change. The policy persists after completion.") : "",
+      plan.once?T("Разрешение действует только на эту операцию. Режим доступа не изменится.","Approval covers only this operation. Device policy stays unchanged."):"",
       T("Сначала проверим Android, сохраним снимок, APK и комплект восстановления на компьютере. Затем отключим приложения и проверим систему.","Check Android, save a snapshot, APKs and recovery kit on this computer, then disable apps and check system health."),
       T("Локальные APK не зашифрованы. Личные данные не копируются. При сбое попробуем вернуть приложения.","Local APKs are unencrypted. App data is excluded. Rollback will be attempted on failure."),
-      remove ? T("Удаление может стереть данные. Для него потребуется отдельное подтверждение.","Removal may erase data and requires separate confirmation.") : ""],
+      remove ? T("Удаление требует отдельного подтверждения. Можно потерять настройки, авторизацию, локальные документы и сохранения игр. Копия APK их не восстановит.","Removal requires separate approval. Settings, sign-ins, local documents and game saves may be lost. An APK backup cannot restore them.") : ""],
   ];
   for (let i=0;i<pages.length;) {
     const blocked = i===1 && plan.blocked.length;
@@ -560,8 +561,7 @@ async function extra(name, a = {}) {
     case "assess_risk":
       return (ids.length ? ids.map(resolve) : rows).map(assess);
     case "recommend":
-      return rows.map(assess).filter((x) => x.review)
-        .sort((a,b)=>b.sources.length-a.sources.length || a.package.localeCompare(b.package));
+      return cleanupCandidates(rows.map(assess),a);
     case "trash":
       return rows
         .filter((r) => ["Disabled", "Uninstalled"].includes(r.s))
@@ -615,20 +615,21 @@ async function extra(name, a = {}) {
       const snapshot = restore ? a.snapshot : null;
       if (restore && !snapshot) throw "Safe snapshot ID required";
       const guided = !restore && (a.preview || a.wizard);
+      if(a.once&&!guided)throw "One-time approval requires the wizard";
+      const once=guided&&a.once===true;
       if (guided) {
         const plan = removalPlan(packages,to,profile);
+        plan.once=once;
         if (a.preview) return plan;
-        if (mcpActive !== null && (access()==="read" || (to==="Uninstalled" && access()==="safe")))
+        if (!once && (access()==="read" || (to==="Uninstalled" && access()==="safe")))
           throw "Set device policy first";
         planContext([profile]);
         await reviewRemoval(plan);
-        if (access()==="read" || (to==="Uninstalled" && access()==="safe"))
-          await extra("policy",{serial,mode:plan.required});
       }
-      if (access() === "read") throw "Read only";
+      if (!once && access() === "read") throw "Read only";
       if (!restore && ids.some((id) => user.rows[id] !== "Enabled"))
         throw "Select enabled packages";
-      if (to === "Uninstalled" && !["advanced", "expert"].includes(access()))
+      if (!once && to === "Uninstalled" && !["advanced", "expert"].includes(access()))
         throw "Requires advanced mode";
       const context = planContext([profile]);
       const message = restore
@@ -663,7 +664,7 @@ async function extra(name, a = {}) {
       try {
         return await run("Guarded", {
           context,
-          request: { user: profile, packages, to, snapshot },
+          request: { user: profile, packages, to, snapshot, ...(once?{once:true}:{}) },
         });
       } finally {
         if (!stop)

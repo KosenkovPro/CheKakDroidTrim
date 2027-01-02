@@ -568,10 +568,13 @@
   },
   {
     "name": "recommend",
-    "description": "Review candidates with localized descriptions, reasons and provenance. Excludes incomplete role scans, dependencies and unknowns. No changes.",
+    "description": "Review candidates with descriptions, reasons and provenance. Without a preset returns the original catalog list. With a preset, omit apps tied to features unless marked unused (payments, auto, watch, assistant, printing, family, cloud, work). Custom requires package IDs. Read only.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "preset":{"type":"string","enum":["cautious","standard","privacy","battery","child","gaming","custom"]},
+        "unused":{"type":"array","items":{"type":"string"},"uniqueItems":true,"maxItems":8},
+        "packages":{"type":"array","items":{"type":"string"},"uniqueItems":true},
         "serial": {
           "type": "string"
         },
@@ -2255,6 +2258,7 @@
       "properties": {
         "preview": { "type": "boolean" },
         "wizard": { "type": "boolean" },
+        "once": { "type": "boolean", "description": "Use with wizard=true for one locally confirmed operation without persisting an elevated device policy. Final removal needs separate confirmation." },
         "serial": {
           "type": "string"
         },

@@ -1020,3 +1020,12 @@ dialog.registry { width: min(940px,95vw); }
 .registry #regReport li { margin: 6px 0; }
 .registry #regReport code { user-select: text; }
 .registry #regBrowser[hidden] { display: none; }
+.connectionHelp { text-align: start; margin-top: 16px; }
+.connectionHelp summary { cursor: pointer; color: var(--blue); }
+.connectionHelp li { margin: 8px 0; line-height: 1.45; }
+.guide > div:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+#cleanupCustom:not([hidden]) { display: grid; gap: 6px; margin-bottom: 12px; }
+#cleanupIds { min-height: 72px; }
+#cleanupItems article { overflow-wrap: anywhere; }
+#cleanupItems label, .registry fieldset label { cursor: pointer; min-height: 32px; }
+.registry fieldset { border: 1px solid var(--line); margin: 16px 0; border-radius: 12px; min-width: 0; }

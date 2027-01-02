@@ -1128,6 +1128,7 @@ mod tests {
         );
         let guarded = Job::Guarded {
             request: safe::Request {
+                once: false,
                 user: 10,
                 packages: vec![goal().package],
                 to: Status::Disabled,

@@ -124,6 +124,11 @@ const { chromium } = require("playwright-core"),
         },
         core: {
           invoke: async (cmd, a) => {
+            if(cmd==="preview_media"){
+              if(!window.previewCalls)throw "No AAPT";
+              window.previewCalls.push(a);
+              return {label:"Visible preview",icon:"data:image/png;base64,AA=="};
+            }
             if (cmd === "mcp_preflight" && window.holdStartup)
               return new Promise((resolve) => { window.releaseStartup = resolve; });
             if (cmd === "mcp_ready" && window.holdStartup) window.startedBridge++;
@@ -714,6 +719,36 @@ const { chromium } = require("playwright-core"),
     assert.deepEqual(adviceCheck.slice(0,6),[0,true,"keep",["org.example.app0002"],"org.example.app0001",3332]);
     assert.match(adviceCheck[6],/Synthetic test data/);
     console.log("PASS incomplete roles, reverse dependency exclusion and recommendation evidence");
+    const savedIssues=await page.evaluate(()=>{const old=d.roleIssues[user.id];d.roleIssues[user.id]=[];return old});
+    const custom=await page.evaluate(()=>mcpTool("recommend",{preset:"custom",packages:["org.example.app0002"]}));
+    await page.click('[data-do="cleanupGuide"]');
+    await page.selectOption("#cleanupPreset","custom");
+    await page.fill("#cleanupIds","org.example.app0002");
+    assert.deepEqual(custom.map(x=>x.package),["org.example.app0002"]);
+    assert.equal(await page.locator("#cleanupItems input").count(),custom.length);
+    await page.check("#cleanupItems input");
+    assert(await page.isEnabled("#cleanupReview"));
+    await page.fill("#cleanupQuery","no-such-package");
+    assert(await page.isDisabled("#cleanupReview"));
+    await page.click('dialog [data-do="no"]');
+    await page.evaluate(v=>{d.roleIssues[user.id]=v},savedIssues);
+    console.log("PASS cleanup preset parity and hidden selection reset");
+    await page.evaluate(()=>{
+      window.previewCalls=[];
+      window.oldMediaSettings=[mcpEnabled,mediaReady,noAapt];
+      mcpEnabled=false;mediaReady=true;noAapt=false;
+      paint();
+    });
+    await page.waitForFunction(()=>window.previewCalls.length>0);
+    const previewCheck=await page.evaluate(()=>{
+      const {package:id,generation}=window.previewCalls[0];
+      [mcpEnabled,mediaReady,noAapt]=window.oldMediaSettings;
+      clearTimeout(previewTimer);
+      const result=[generation,cachedMedia(id)?.label,document.querySelector("#space").innerText.includes("Visible preview")];
+      localStorage.removeItem("media:"+mediaKey(id));media.delete(mediaKey(id));delete window.previewCalls;
+      refresh();render();return result;
+    });
+    assert.deepEqual(previewCheck,[12,"Visible preview",true]);
     for (const name of ["recommendations","removed","disabled","all_apps"]) {
       await page.click('[data-do="quick:'+name+'"]');
       assert(await page.evaluate(name => filtered.every(r =>

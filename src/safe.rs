@@ -71,6 +71,8 @@ fn wait_for_decision(id: u64, timeout: Duration, send: impl FnOnce() -> bool) ->
 
 #[derive(Deserialize)]
 pub struct Request {
+    #[serde(default)]
+    pub once: bool,
     pub user: u32,
     pub packages: Vec<String>,
     pub to: Status,
@@ -96,6 +98,9 @@ fn check_scope(d: &Scan, req: &Request) -> R<()> {
     let rows = &profile(d, req.user)?.rows;
     build(d)?;
     if req.snapshot.is_some() {
+        if req.once {
+            return Err("One-time approval cannot restore snapshots".into());
+        }
         if req.to != Enabled {
             return Err("Restore can only enable".into());
         }
@@ -321,13 +326,16 @@ fn permitted(
     to: Status,
     dir: &Path,
     caps: &Caps,
+    once: Option<&str>,
 ) -> R<()> {
     let (roles, missing) = guard::role_report(t, &d.serial, user);
     if !missing.is_empty() {
         return Err(format!("Unavailable roles: {}", missing.join(", ")));
     }
     let cats = catalogs(dir);
-    let mode = guard::mode(dir, &d.serial);
+    let mode = once
+        .map(str::to_owned)
+        .unwrap_or_else(|| guard::mode(dir, &d.serial));
     for id in packages {
         let from = *profile(d, user)?.rows.get(id).ok_or("Missing package")?;
         let g = goal(user, id, from, to);
@@ -362,7 +370,7 @@ pub fn run(
     check_scope(d, &req)?;
     let user = req.user;
     let ids = &req.packages;
-    if guard::mode(dir, &d.serial) == "read" {
+    if !req.once && guard::mode(dir, &d.serial) == "read" {
         return Err("Read only".into());
     }
     let expected = context.generation(user)?;
@@ -391,7 +399,26 @@ pub fn run(
         );
     }
     let caps = Caps::read(t, &d.serial);
-    permitted(t, d, user, ids, req.to, dir, &caps)?;
+    // This grant exists only inside this locked call. No policy file is
+    // modified, even if the operation is cancelled or the process crashes.
+    let once = req.once.then_some(if req.to == Disabled {
+        "safe"
+    } else {
+        "advanced"
+    });
+    permitted(t, d, user, ids, req.to, dir, &caps, once)?;
+    if req.once {
+        confirm(if req.to == Disabled {
+            "once-disable"
+        } else {
+            "once-remove"
+        })?;
+        if stopped() {
+            return Err("cancelled".into());
+        }
+        let current = refresh(t, d, user, context)?;
+        check_batch(d, &current, &req, Disabled, 0)?;
+    }
     let before = healthy(t, d, user)?;
     let mut meta = inventory_meta(t, d, dir);
     if meta["profileGenerations"][user.to_string()] != expected {
@@ -468,7 +495,16 @@ pub fn run(
                 let current = lab::inspect(t, &state, user, id, dir, "apk_manifest")?;
                 check_apks(&current, archive)?;
                 healthy(t, &state, user)?;
-                permitted(t, &state, user, std::slice::from_ref(id), to, dir, &caps)?;
+                permitted(
+                    t,
+                    &state,
+                    user,
+                    std::slice::from_ref(id),
+                    to,
+                    dir,
+                    &caps,
+                    once,
+                )?;
                 // Manifest and health probes may take seconds. Never use the
                 // pre-probe scan to authorize a write or mark a target touched.
                 let state = refresh(t, d, user, context)?;
@@ -539,6 +575,7 @@ mod tests {
         let mut v = snapshot(&d, 0);
         v["meta"] = json!({"safe":{"user":10,"packages":["one","off"]}});
         let req = Request {
+            once: false,
             user: 10,
             packages: vec!["one".into()],
             to: Enabled,

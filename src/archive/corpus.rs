@@ -497,15 +497,17 @@ fn guarded_split_roundtrip() {
             self.0.borrow_mut().run(a)
         }
     }
-    for accept in [false, true] {
+    for (once, accept) in [(false, false), (false, true), (true, false), (true, true)] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         fs::create_dir(dir.join("logs")).unwrap();
-        guard::change(dir, DEVICE, "advanced").unwrap();
+        let initial_mode = if once { "read" } else { "advanced" };
+        guard::change(dir, DEVICE, initial_mode).unwrap();
         let mut t = Channel::default();
         let mut rollback = t.clone();
         let d = scan(&mut t, DEVICE).unwrap();
-        let request = |to, snapshot| safe::Request {
+        let request = |to, snapshot: Option<String>| safe::Request {
+            once: once && snapshot.is_none(),
             user: 10,
             packages: vec![PACKAGE.into()],
             to,
@@ -513,6 +515,23 @@ fn guarded_split_roundtrip() {
         };
         let context = crate::dispatch::fixture_plan(&d, [(10, 42)].into());
         let rollback_state = t.clone();
+        if once {
+            let denied = safe::run(
+                &mut t,
+                &mut rollback,
+                &d,
+                dir,
+                request(Status::Disabled, None),
+                &context,
+                |point| {
+                    assert_eq!(point, "once-disable");
+                    Err("declined".into())
+                },
+            );
+            assert_eq!(denied.unwrap_err(), "declined");
+            assert_eq!(guard::mode(dir, DEVICE), "read");
+            assert!(!t.0.borrow().disabled);
+        }
         let report = safe::run(
             &mut t,
             &mut rollback,
@@ -521,6 +540,10 @@ fn guarded_split_roundtrip() {
             request(Status::Uninstalled, None),
             &context,
             |point| {
+                if point == "once-remove" {
+                    assert!(once && !rollback_state.0.borrow().disabled);
+                    return Ok(());
+                }
                 assert!(rollback_state.0.borrow().disabled);
                 assert!(load_snapshot(dir, DEVICE, point).is_ok());
                 if accept {
@@ -532,8 +555,10 @@ fn guarded_split_roundtrip() {
         )
         .unwrap();
         assert_eq!(report["applied"], accept, "{report}");
+        assert_eq!(guard::mode(dir, DEVICE), initial_mode);
         assert_eq!(t.0.borrow().removed, accept);
         if accept {
+            guard::change(dir, DEVICE, "advanced").unwrap();
             let removed = scan(&mut t, DEVICE).unwrap();
             let point = report["snapshot"].as_str().unwrap().to_string();
             assert_eq!(report["kit"]["manifest"]["profileGeneration"], 42);

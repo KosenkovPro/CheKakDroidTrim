@@ -41,3 +41,18 @@ test("A matching translation outranks generic text and records its source",()=>{
   assert.equal(ctx.packageDescription([{description:"  "}],"ru"),null);
   assert.equal(ctx.packageDescription([{description:"a".repeat(3000)}],"en").text.length,2000);
 });
+test("Personalization only narrows a verified review set and protects unanswered features",()=>{
+  const rows=["com.android.egg","com.android.printspooler","app.analytics","app.weather","app.game","app.wallet","app.kids.video","app.devicepolicy","app.protected"].map((id,i)=>({package:id,sources:[],review:i!==8}));
+  const ids=(preset,unused=[],packages)=>Array.from(ctx.cleanupCandidates(rows,{preset,unused,packages}),r=>r.package);
+  assert.deepEqual(ids("cautious"),["com.android.egg"]);
+  assert.deepEqual(ids("privacy"),["app.analytics"]);
+  assert.deepEqual(ids("battery"),["app.analytics","app.weather"]);
+  assert.deepEqual(ids("gaming"),["app.analytics","app.weather","com.android.egg"]);
+  assert.deepEqual(ids("child",["family"]),["app.game"]);
+  assert.deepEqual(ids("custom",["printing"],["app.protected","com.android.printspooler"]),["com.android.printspooler"]);
+  assert.equal(ids("standard").includes("app.wallet"),false);
+  assert.equal(ids("standard",["work"]).includes("app.devicepolicy"),true);
+  assert.throws(()=>ids("custom"));
+  assert.throws(()=>ids("unknown"));
+  assert.throws(()=>ids("privacy",["bad"]));
+});

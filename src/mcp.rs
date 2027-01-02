@@ -1432,7 +1432,8 @@ mod tool_contracts {
                     let mut args = required.clone();
                     args[key] = value.clone();
                     let readable = match (name, key.as_str(), value.as_str().unwrap()) {
-                        ("ota_report", "transition", _)
+                        ("recommend", "preset", _)
+                        | ("ota_report", "transition", _)
                         | ("preview" | "validate_plan", "to", _)
                         | ("knowledge" | "analyze_device", "evidence", _)
                         | ("snapshot", "action", "list")
@@ -1482,7 +1483,7 @@ mod tool_contracts {
                 }
             }
         }
-        assert_eq!(choices, 157);
-        assert_eq!(inspect_allowed, 29);
+        assert_eq!(choices, 164);
+        assert_eq!(inspect_allowed, 36);
     }
 }
