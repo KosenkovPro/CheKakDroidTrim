@@ -834,6 +834,14 @@ const { chromium } = require("playwright-core"),
     for (const locale of locales) {
       await page.selectOption("#language",locale);
       assert.equal(await page.getAttribute("html","lang"),locale);
+      const localized=await page.evaluate(()=>{
+        const first=registrySearch({category:"security",kind:"declared"}).items[0].history[0];
+        return [regTitle(),regText("Начать наблюдение","Start observation","开始观察"),first.text];
+      });
+      if(!["ru","en"].includes(locale)){
+        assert.notEqual(localized[1],"Start observation",locale);
+        assert(!localized[2].startsWith("Kaspersky Free Android 11.90 help describes"),locale);
+      }
       const state = await page.evaluate(()=>overview());
       assert.equal(state.settings.resolvedLanguage,locale);
       assert.equal(state.policy,initialPolicy);

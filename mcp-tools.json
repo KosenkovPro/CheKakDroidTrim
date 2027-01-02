@@ -1172,7 +1172,7 @@
   },
   {
     "name": "privacy_registry",
-    "description": "Search the offline privacy registry. For synchronized profile matches pass both serial and user. Results are historical, never a verdict on this build. Filters: kind (static, observed, report, limited, declared, correction, reply, related, unknown), topic (vpn, clients, restriction, inventory), language (ru, en, zh).",
+    "description": "Search the offline privacy registry. For synchronized profile matches pass both serial and user. Results are historical, never a verdict on this build. Filters: kind (static, observed, report, limited, declared, correction, reply, related, unknown), topic (vpn, clients, restriction, inventory), language (all UI locales, zh aliases zh-Hans).",
     "inputSchema": {
       "type": "object",
       "properties": {

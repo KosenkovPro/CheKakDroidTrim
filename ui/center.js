@@ -27,7 +27,7 @@ function assess(r) {
 function assessProfile(r, profile) {
   const role = packageRole(r.p, profile);
   const linked = enabledConsumers(r.p,cats,profile);
-  const impact = localInfo(r.p)[pref.en ? 3 : 2];
+  const impact = localizedKnowledge(localInfo(r.p)[pref.en ? 3 : 2]);
   const vendor = d?.oem?.prefixes?.some((prefix) => r.p.startsWith(prefix));
   const flags = [
     role,
@@ -50,7 +50,7 @@ function assessProfile(r, profile) {
         d.roleIssues?.[profile.id]?.length === 0 && Number.isInteger(profile.id) &&
         profileGeneration(d,profile.id)!==null,
       description: packageDescription(r.a,pref.locale) ||
-        (impact ? {text:impact,language:pref.en?"en":"ru",source:"knowledge"} : null)}),
+        (impact ? {text:impact,language:pref.locale??(pref.en?"en":"ru"),source:"knowledge"} : null)}),
     name: r.name,
     knowledge: impact ? adviceSource(r.p) : null,
     sources: r.a.map((x) => [x.source, x.removal]),

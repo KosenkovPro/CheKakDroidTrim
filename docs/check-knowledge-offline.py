@@ -49,13 +49,14 @@ def main():
                 host.wait()
     refs = [row["packageReference"] for row in cli["entries"] if row["packageReference"]]
     assert sum(r["kind"] == "aospManifest" for r in refs) == 16
-    assert sum(r["kind"] == "playListing" for r in refs) == 5
+    assert sum(r["kind"] == "playListing" for r in refs) == 20
     assert sum(r["kind"] == "aospSource" for r in refs) == 3
     assert sum(r["kind"] == "vendorDocumentation" for r in refs) == 12
     assert sum(r["kind"] == "integrationSource" for r in refs) == 3
     assert sum(r["kind"] == "community" for r in refs) == 4
-    assert len(cli["entries"]) == 44 and len(refs) == 43
-    assert [row["package"] for row in cli["entries"] if not row["packageReference"]] == ["com.huawei.hms"]
+    assert len(cli["entries"]) == 87 and len(refs) == 58
+    assert all(row["recovery"]["ru"] and row["recovery"]["en"] for row in cli["entries"])
+    assert any(e["package"]=="com.huawei.hms" and not e["packageReference"] for e in cli["entries"])
     assert "inventory" not in cli and all("observation" not in row for row in cli["entries"])
     guide = (Path(__file__).resolve().parents[1] / "knowledge" / "README.md").read_text("utf-8")
     expected = dict(re.findall(r"^\| `([^\x60]+)` \| \[.+?\]\((https://\S+)\) \|$", guide, re.M))

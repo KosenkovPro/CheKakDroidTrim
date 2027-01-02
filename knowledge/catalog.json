@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2027.01.01.1",
+  "version": "2027.01.02.1",
   "sources": {
     "original": "https://github.com/KosenkovPro/CheKakDroidTrim/blob/0f2938bbecf1b1ccd1386c09c1d8c8369d7902b2/ui/center.js",
     "project": "knowledge/catalog.json",
@@ -1013,6 +1013,216 @@
       },
       "updated": "2027-01-01",
       "source": "project",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.sec.android.app.voicenote",
+      "ru": {
+        "name": "Диктофон Samsung",
+        "impact": "Сохраните записи отдельно и проверьте другой диктофон. Пропадут запись и просмотр через этот интерфейс."
+      },
+      "en": {
+        "name": "Samsung Voice Recorder",
+        "impact": "Export recordings and test another recorder first. Recording and browsing through this app will be unavailable."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.sec.android.app.myfiles",
+      "ru": {
+        "name": "Мои файлы Samsung",
+        "impact": "Сначала проверьте другой файловый менеджер. Быстрый доступ к папкам и облаку через «Мои файлы» исчезнет."
+      },
+      "en": {
+        "name": "Samsung My Files",
+        "impact": "Try a different file manager first. Folder and cloud shortcuts in My Files will disappear."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.samsung.android.oneconnect",
+      "ru": {
+        "name": "SmartThings",
+        "impact": "Оставьте, если управляете домом с телефона. Команды и оповещения SmartThings на нём могут перестать работать."
+      },
+      "en": {
+        "name": "SmartThings",
+        "impact": "Keep if you control home devices from this phone. SmartThings commands and alerts on it may stop."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.samsung.android.calendar",
+      "ru": {
+        "name": "Календарь Samsung",
+        "impact": "Экспортируйте локальные события и проверьте напоминания в другом календаре. Виджеты и уведомления этого приложения пропадут."
+      },
+      "en": {
+        "name": "Samsung Calendar",
+        "impact": "Export local events and test another calendar. This app's widgets and reminders will stop."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.samsung.android.email.provider",
+      "ru": {
+        "name": "Почта Samsung",
+        "impact": "Проверьте рабочую почту и сохраните черновики. Уведомления и синхронизация через этот клиент прекратятся."
+      },
+      "en": {
+        "name": "Samsung Email",
+        "impact": "Check work accounts and save drafts first. This client will stop syncing and notifying you."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.samsung.android.app.watchmanager",
+      "ru": {
+        "name": "Galaxy Wearable",
+        "impact": "Оставьте для сопряжённых часов и наушников. Может стать недоступна настройка аксессуаров и установка их обновлений."
+      },
+      "en": {
+        "name": "Galaxy Wearable",
+        "impact": "Keep for paired watches or earbuds. Accessory settings and firmware updates may become unavailable."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.mi.android.globalFileexplorer",
+      "ru": {
+        "name": "Проводник Xiaomi",
+        "impact": "Проверьте альтернативу для открытия загрузок и архивов. Быстрый доступ к ним через Проводник исчезнет."
+      },
+      "en": {
+        "name": "Xiaomi File Manager",
+        "impact": "Test another app for downloads and archives first. File Manager shortcuts will stop working."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.miui.calculator",
+      "ru": {
+        "name": "Калькулятор Xiaomi",
+        "impact": "Проверьте замену, если пользуетесь конвертером. Перестанут открываться калькулятор и его инструменты."
+      },
+      "en": {
+        "name": "Xiaomi Calculator",
+        "impact": "Check for a replacement converter first. This calculator and its tools will no longer open."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.miui.player",
+      "ru": {
+        "name": "Музыка Xiaomi",
+        "impact": "Если слушаете музыку другим плеером, проверьте открытие аудиофайлов. Заранее сохраните важные плейлисты."
+      },
+      "en": {
+        "name": "Mi Music",
+        "impact": "Check audio file handling in another player. Export any playlists you need before losing access."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.motorola.camera3",
+      "ru": {
+        "name": "Камера Moto 3",
+        "impact": "Оставьте, если это основная камера. Проверьте запуск съёмки жестом и из других приложений до отключения."
+      },
+      "en": {
+        "name": "Moto Camera 3",
+        "impact": "Keep if this is your main camera. Check gestures and camera launch from other apps before disabling."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.motorola.moto",
+      "ru": {
+        "name": "Moto",
+        "impact": "Сначала проверьте, какие жесты и функции экрана включены в Moto. Они могут перестать работать."
+      },
+      "en": {
+        "name": "Moto",
+        "impact": "Review the gestures and display features enabled in Moto. They may stop working."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.coloros.filemanager",
+      "ru": {
+        "name": "Мои файлы ColorOS",
+        "impact": "Проверьте альтернативу для документов. Категории файлов и управление хранилищем через этот интерфейс станут недоступны."
+      },
+      "en": {
+        "name": "ColorOS My Files",
+        "impact": "Test a different document browser. File categories and storage management in this interface will be unavailable."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.oplus.games",
+      "ru": {
+        "name": "Игры HeyTap",
+        "impact": "Проверьте запуск игр вне игрового центра. Его ярлыки и игровые настройки могут стать недоступны."
+      },
+      "en": {
+        "name": "HeyTap Games",
+        "impact": "Test launching games outside the hub. Its shortcuts and gaming preferences may become unavailable."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.apps.nbu.files",
+      "ru": {
+        "name": "Files от Google",
+        "impact": "Проверьте другой способ открытия файлов. Очистка и подсказки этого приложения станут недоступны."
+      },
+      "en": {
+        "name": "Files by Google",
+        "impact": "Try another file browser. Cleanup and suggestions from this app will be unavailable."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
+      "evidence": "editorial"
+    },
+    {
+      "package": "com.google.android.apps.fitness",
+      "ru": {
+        "name": "Google Fit",
+        "impact": "Оставьте, если учитываете активность через Fit. Проверьте синхронизацию часов и сохраните локальные записи до изменений."
+      },
+      "en": {
+        "name": "Google Fit",
+        "impact": "Keep if you track activity with Fit. Check watch sync and save local records before making changes."
+      },
+      "source": "project",
+      "updated": "2027-01-02",
       "evidence": "editorial"
     }
   ]

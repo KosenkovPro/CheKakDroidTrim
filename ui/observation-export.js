@@ -1,7 +1,7 @@
 "use strict";
 // Build a printable summary entirely offline. JSON retains exact sample values.
 function observationLines(data){
-  const t=(ru,en,zh)=>({ru,en,zh})[data.language]??en;
+  const t=(...words)=>regTranslate(data.language,...words);
   const rows=[];
   const add=(...parts)=>rows.push(parts.join("  ·  "));
   const volume=x=>x?"↓ "+x.rxBytes+" B   ↑ "+x.txBytes+" B":"—";

@@ -1,7 +1,14 @@
 "use strict";
 let privacyRegistry;
-const regLang = () => pref.locale?.startsWith("zh") ? "zh" : pref.locale==="ru" ? "ru":"en";
-const regText = (ru,en,zh) => ({ru,en,zh})[regLang()];
+const regLang = () => pref.locale==="zh-Hans"?"zh":pref.locale??"en";
+function regTranslate(language,ru,en,zh){
+  if(language==="ru")return ru;
+  if(language==="zh"||language==="zh-Hans")return zh??en;
+  if(language==="en")return en;
+  return (typeof translations!=="undefined"&&Object.hasOwn(translations,language)&&Object.hasOwn(translations[language],en))?translations[language][en]:en;
+}
+const registryLanguage = lang => ["ru","en","zh","zh-Hans","zh-Hant","es","de","fr","pt","it","ja","ko","tr","pl"].includes(lang);
+const regText = (...args) => regTranslate(regLang(),...args);
 const regTitle = () => regText("Приватность","Privacy","隐私");
 const regCategories=["finance","commerce","communication","utilities","travel","media","security","stores"];
 const regLabels = {
@@ -32,7 +39,7 @@ const regTopics = ["clients","vpn","inventory","restriction"];
 const regLabel = id => regText(...regLabels[id]);
 function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
   const language=a.language ?? regLang();
-  if (!["ru","en","zh"].includes(language) ||
+  if (!registryLanguage(language) ||
       (a.category!==undefined && !regCategories.includes(a.category)) ||
       (a.kind!==undefined && !regKinds.includes(a.kind)) ||
       (a.topic!==undefined && !regTopics.includes(a.topic))) throw Error("Invalid registry filter");
@@ -53,7 +60,7 @@ function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
     if(![id,app?.name,publisher?.name].some(x=>x?.toLowerCase().includes(q))) continue;
     const history=(app?.history||[]).map(h=>{
       const f=db.findings[h.finding], source=db.sources[f.source];
-      return {id:h.finding,kind:f.kind,topic:f.topic,date:f.date,text:f[language],reviewedVersion:h.reviewedVersion??app.reviewedVersion??null,
+      return {id:h.finding,kind:f.kind,topic:f.topic,date:f.date,text:regTranslate(language,f.ru,f.en,f.zh),reviewedVersion:h.reviewedVersion??app.reviewedVersion??null,
               url:source.url,author:source.author,page:h.page??f.page};
     });
     if((a.kind||a.topic) && !(status===a.kind&&!a.topic) &&

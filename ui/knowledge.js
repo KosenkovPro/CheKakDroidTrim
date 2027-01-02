@@ -52,7 +52,25 @@ const communityReferences = new Map(Object.entries({
   "com.oneplus.launcher": "https://github.com/reiryuki/OPlus-Launcher-34-Magisk-Module/blob/main/customize.sh",
   "com.bbk.launcher2": "https://github.com/sakumuc/vivo-theme-pack-for-funtouch-os/blob/main/BlueArchiveTheme.itz/com.bbk.launcher2"
 }));
+const reviewedListings = new Set([
+  "com.sec.android.app.voicenote",
+  "com.sec.android.app.myfiles",
+  "com.samsung.android.oneconnect",
+  "com.samsung.android.calendar",
+  "com.samsung.android.email.provider",
+  "com.samsung.android.app.watchmanager",
+  "com.mi.android.globalFileexplorer",
+  "com.miui.calculator",
+  "com.miui.player",
+  "com.motorola.camera3",
+  "com.motorola.moto",
+  "com.coloros.filemanager",
+  "com.oplus.games",
+  "com.google.android.apps.nbu.files",
+  "com.google.android.apps.fitness"
+]);
 function packageReference(id) {
+  if(reviewedListings.has(id))return {url:"https://play.google.com/store/apps/details?id="+id,kind:"playListing",checked:"2027-01-02"};
   if (communityReferences.has(id)) return {url:communityReferences.get(id),kind:"community",checked:"2026-12-29"};
   const url = packageReferences.get(id);
   if (!url) return null;
@@ -86,11 +104,23 @@ function adviceSource(id) {
 function localInfo(id) {
   return knowledgeIndex.get(id) || [];
 }
+function localizedKnowledge(value){
+  const locale=typeof pref==="undefined"?"en":pref.locale;
+  if(typeof translations==="undefined"||!Object.hasOwn(translations,locale))return value;
+  return Object.hasOwn(translations[locale],value)?translations[locale][value]:value;
+}
 function knowledgeRecord(id) {
   const entry = knowledgeCatalog.entries.find((item) => item.package === id);
   return entry
     ? {
         ...entry,
+        recovery: entry.evidence==="guard" ? {
+          ru:"Не отключайте защищённый компонент. Если его состояние уже изменено, проверьте системную роль и обратитесь к документации изготовителя.",
+          en:"Keep protected components enabled. If already changed, check the system role and consult the manufacturer's recovery instructions."
+        } : {
+          ru:"Сначала попробуйте отключение. Для возврата откройте «Восстановление», найдите операцию и выберите «Вернуть». После обновления прошивки проверьте пакет заново. Данные приложения в копию APK не входят.",
+          en:"Try disabling first. Open Recovery, find the operation and choose Restore. Recheck the package after a system update. APK backups exclude app data."
+        },
         source: knowledgeCatalog.sources[entry.source],
         packageReference: packageReference(id),
         ruleSource:
@@ -151,7 +181,7 @@ function searchKnowledge({
   const matches = knowledgeCatalog.entries.filter(
     (entry) =>
       (evidence === "all" || entry.evidence === evidence) &&
-      [entry.package, ...localInfo(entry.package)]
+      [entry.package, ...localInfo(entry.package).map(localizedKnowledge), ...localInfo(entry.package)]
         .join(" ")
         .toLowerCase()
         .includes(needle),
@@ -290,11 +320,11 @@ function knowledgePanel(data) {
 
         return (
           "<article><strong>" +
-          esc(item.name) +
+          esc(localizedKnowledge(item.name)) +
           "</strong> · <code>" +
           esc(entry.package) +
           "</code>" + knowledgeObservation(entry.observation) + "<p>" +
-          esc(item.impact) +
+          esc(localizedKnowledge(item.impact)) + (entry.recovery?"</p><p>"+esc(localizedKnowledge(entry.recovery[lang])):"") +
           "</p><small>" +
           esc(knowledgeLabel(entry.evidence)) +
           " · " +

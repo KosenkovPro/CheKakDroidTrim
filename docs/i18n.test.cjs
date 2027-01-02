@@ -41,3 +41,21 @@ test("Preferences reject corrupt language values",()=>{
     assert.equal(openPreferences(()=>storage).pref.locale,["zh-Hant","pl"].includes(locale)?locale:undefined);
   }
 });
+
+test("All cleanup labels, registry evidence, exports and recovery actions have local entries",()=>{
+  const keys=new Set(["Recovery center","Allow once","Review disabling","Continue removal","Registry updates","Start observation"]);
+  for(const [,ru,en] of vm.runInNewContext(code("advice")+"\n;[...cleanupFeatures,...cleanupPresets]"))keys.add(en);
+  const registry=require("../knowledge/privacy.json");
+  for(const f of Object.values(registry.findings))keys.add(f.en);
+  for(const row of require("../knowledge/catalog.json").entries){
+    keys.add(row.en.name);
+    keys.add(row.en.impact);
+  }
+  for(const [lang,table] of Object.entries(translations)){
+    for(const key of keys)assert(Object.hasOwn(table,key),lang+" missing "+key);
+    const lookup=vm.runInNewContext(code("registry")+"\n;registrySearch",{pref:{locale:lang},d:null,user:null,translations});
+    const result=lookup({language:lang},registry);
+    const finding=result.items.find(r=>r.history.length).history[0];
+    assert.equal(finding.text,lang==="zh-Hans"?registry.findings[finding.id].zh:table[registry.findings[finding.id].en]);
+  }
+});

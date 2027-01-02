@@ -29,7 +29,7 @@ const privacyLabels={
 function privacySummary(raw,language,record,version){
   const kinds=new Set(), sdks=new Set();
   let skippedStrings=0;
-  const label=words=>words[["ru","en","zh"].indexOf(language)];
+  const label=words=>["ru","en","zh"].includes(language)?words[["ru","en","zh"].indexOf(language)]:regTranslate(language,...words);
   for(const part of raw.parts) {
     for(const src of [part.manifest,...part.dex].filter(Boolean)){
       skippedStrings+=src.skippedStrings||0;
@@ -63,7 +63,7 @@ function privacySummary(raw,language,record,version){
 }
 async function localPrivacy(name,a){
   const language=a.language??regLang();
-  if(!["ru","en","zh"].includes(language))throw Error("Invalid language");
+  if(!registryLanguage(language))throw Error("Invalid language");
   const watch=name==="privacy_watch", installed=watch||name==="privacy_scan";
   let raw;
   if(installed){
@@ -135,7 +135,7 @@ function localPrivacyPanel(r,source){
 }
 
 function watchSummary(raw,language){
-  const t=(ru,en,zh)=>({ru,en,zh})[language];
+  const t=(...words)=>regTranslate(language,...words);
   const labels={
     access:t("Доступ","Access","访问"),
     rejection:t("Отказ","Rejected","拒绝"),

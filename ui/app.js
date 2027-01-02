@@ -273,6 +273,7 @@ async function task(fn) {
       tab = 5;
       phase = T("Группа прервана. Проверьте отчёт.", "Group interrupted. Review the report.");
     }
+    if(pref.en&&Object.hasOwn(translations[pref.locale]??{},phase))phase=translations[pref.locale][phase];
     toast(phase);
     if (mcpActive !== null) throw e;
   } finally {
@@ -305,7 +306,7 @@ function row([p, s]) {
     name:
       (pref.en ? null : cachedMedia(p)?.ru) ||
       cachedMedia(p)?.label ||
-      localInfo(p)[pref.en ? 1 : 0] ||
+      localizedKnowledge(localInfo(p)[pref.en ? 1 : 0]) ||
       (typeof a[0]?.name === "string" ? a[0].name : ""),
     cat: a[0]?.list || "Unlisted",
     risk: r.size > 1 ? "Conflict" : a[0]?.removal || "Unlisted",

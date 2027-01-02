@@ -91,7 +91,7 @@ test("legacy shape, bilingual queries and evidence filters", () => {
 test("exact package references remain separate from protection and catalog updates", () => {
   const entries = query({ detailed: true }).entries;
   const refs = entries.filter((row) => row.packageReference);
-  assert.equal(refs.length, 43);
+  assert.equal(refs.length, 58);
   const sources = read("../knowledge/README.md");
   assert.equal(refs.filter((r) => r.packageReference.kind === "aospSource").length, 3);
   assert.equal(refs.filter((r) => r.packageReference.kind === "vendorDocumentation").length, 12);
@@ -100,7 +100,7 @@ test("exact package references remain separate from protection and catalog updat
   assert.equal(aosp.length, 16);
   for (const row of refs) {
     const { url, kind, checked } = row.packageReference;
-    assert.equal(checked, kind==="community"?"2026-12-29":"2026-12-24");
+    assert.equal(checked, kind==="community"?"2026-12-29":row.updated==="2027-01-02"?"2027-01-02":"2026-12-24");
     const link = new URL(url);
     assert.equal(link.protocol, "https:");
     if (kind === "aospManifest") {
