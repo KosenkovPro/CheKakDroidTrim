@@ -1,5 +1,26 @@
 # Локальный MCP
 
+## Каталоги 3.1.0
+
+В базе знаний доступны 1000 пакетов. Введите точный ID, часть названия или источник UAD-ng, F-Droid, CheKakPrivacyRegistry. Поиск по источнику включает также текстовые совпадения. Для точной выборки проверьте packageReference.kind в подробной выдаче. Для 29 прежних записей поле packageReference равно null.
+
+В разделе «Приватность» выберите все записи. Поле поиска поддерживает имя, ID, издателя, источник, техническое обозначение разрешения, проверенную версию и SHA-256 APK или сертификата. В реестре 300 пакетов. Для 252 новых записей используется манифест по индексу F-Droid. Чтобы посмотреть только эти записи, выберите «Признаки в коде», «Установленные приложения» и введите QUERY_ALL_PACKAGES. В режиме устройства сравнение выполняется по ID. Проверяйте версию и подпись отдельно. В выдаче buildVerified остаётся false.
+
+Примеры CLI для PowerShell и bash без подключения телефона
+
+```sh
+CheKakDroidTrim --call knowledge '{"query":"org.fdroid.fdroid","detailed":true}' --access inspect
+CheKakDroidTrim --call knowledge '{"query":"UAD-ng","detailed":true}' --access inspect
+CheKakDroidTrim --call privacy_registry '{"query":"QUERY_ALL_PACKAGES","kind":"static","topic":"inventory","language":"ru"}' --access inspect
+CheKakDroidTrim --call privacy_registry '{"query":"dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959"}' --access inspect
+```
+
+В MCP передайте те же имена в name и объекты в arguments метода tools/call. Пример параметров
+
+```json
+{"name":"privacy_registry","arguments":{"package":"org.fdroid.fdroid","language":"ru"}}
+```
+
 ## Персональная очистка в 3.0.0
 
 В простом режиме нажмите «Подобрать приложения». Отметьте только те функции, которые не используете. Если сомневаетесь, оставьте флажок снятым. Ответы действуют в пределах диалога. Смена условий или поиска сбрасывает выбор, чтобы не затронуть скрытые позиции. Для отмеченных приложений «Проверить отключение» открывает мастер с проверкой рисков и подтверждениями.

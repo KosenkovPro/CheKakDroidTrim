@@ -54,7 +54,7 @@ def main():
     assert sum(r["kind"] == "vendorDocumentation" for r in refs) == 12
     assert sum(r["kind"] == "integrationSource" for r in refs) == 3
     assert sum(r["kind"] == "community" for r in refs) == 4
-    assert len(cli["entries"]) == 87 and len(refs) == 58
+    assert len(cli["entries"]) == 1000 and len(refs) == 971
     assert all(row["recovery"]["ru"] and row["recovery"]["en"] for row in cli["entries"])
     assert any(e["package"]=="com.huawei.hms" and not e["packageReference"] for e in cli["entries"])
     assert "inventory" not in cli and all("observation" not in row for row in cli["entries"])

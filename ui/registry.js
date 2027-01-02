@@ -47,6 +47,11 @@ function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
   if (inventory && (!a.serial || !Number.isInteger(a.user) || stale || scan?.serial!==a.serial ||
       profile?.id!==a.user || profile.cached || profile.issues.length)) throw Error("Sync profile first");
   const byId=new Map(db.apps.map(x=>[x.package,x]));
+  const byPublisher=new Map();
+  for(const record of db.apps) {
+    if(!byPublisher.has(record.publisher))byPublisher.set(record.publisher,[]);
+    byPublisher.get(record.publisher).push(record);
+  }
   const keys=inventory ? Object.keys(profile.rows).filter(k=>["Enabled","Disabled"].includes(profile.rows[k])) : [...byId.keys()];
   const items=[], counts={studied:0,related:0,unknown:0};
   const q=(a.query??"").trim().toLowerCase();
@@ -57,7 +62,11 @@ function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
     counts[status]++;
     if(a.category && app?.category!==a.category)continue;
     if(a.package!==undefined && id!==a.package) continue;
-    if(![id,app?.name,publisher?.name].some(x=>x?.toLowerCase().includes(q))) continue;
+    if(q&&![id,app?.name,publisher?.name,app?.reviewedVersion,app?.apkSha256,app?.signerSha256,
+      ...(app?.history||[]).flatMap(h=>{
+        const f=db.findings[h.finding];
+        return [db.sources[f.source].author,...(f.en.match(/\b[A-Z]+(?:_[A-Z]+)+\b/g)||[])];
+      })].some(x=>x?.toLowerCase().includes(q))) continue;
     const history=(app?.history||[]).map(h=>{
       const f=db.findings[h.finding], source=db.sources[f.source];
       return {id:h.finding,kind:f.kind,topic:f.topic,date:f.date,text:regTranslate(language,f.ru,f.en,f.zh),reviewedVersion:h.reviewedVersion??app.reviewedVersion??null,
@@ -65,7 +74,7 @@ function registrySearch(a={}, db=privacyRegistry, scan=d, profile=user) {
     });
     if((a.kind||a.topic) && !(status===a.kind&&!a.topic) &&
       !history.some(h=>(!a.kind||h.kind===a.kind)&&(!a.topic||h.topic===a.topic)))continue;
-    const siblings=app?db.apps.filter(x=>x.publisher===app.publisher&&x!==app)
+    const siblings=app?byPublisher.get(app.publisher).filter(x=>x!==app)
       .map(x=>({package:x.package,name:x.name,studied:!!x.history.length})):[];
     items.push({package:id,category:app?.category??null,name:app?.name??id,publisher,status,history,siblings,
       reviewedVersion:app?.reviewedVersion??null,apkSha256:app?.apkSha256??null,
@@ -239,6 +248,8 @@ async function showRegistry(id) {
           '<small>'+regText("Запустите приложение сами. Android может скрывать события. Для наблюдения нужен отдельный UID приложения.",
           "Open the app yourself. Android may hide events. A unique app UID is required.","请自行打开应用。Android 可能隐藏事件。需要独立的应用 UID。")+'</small>':"")+
         (x.publisher?'<p>'+source(x.publisher.url,x.publisher.name)+'</p>':"")+
+        (x.apkSha256?'<p>APK SHA-256 · <code>'+esc(x.apkSha256)+'</code></p>':"")+
+        (x.signerSha256?'<p>'+regText("Сертификат","Certificate","证书")+' SHA-256 · <code>'+esc(x.signerSha256)+'</code></p>':"")+
         x.history.map(h=>'<article><b>'+regLabel(h.kind)+'</b> · '+regLabel(h.topic)+' · '+esc(h.date||"")+(h.reviewedVersion?" · "+esc(h.reviewedVersion):"")+
           '<p>'+esc(h.text)+'</p>'+source(h.url,h.author+(h.page?" · "+regText("стр.","p.","页")+h.page:""))+'</article>').join("")+
         (x.siblings.length?'<h4>'+regText("Тот же издатель","Same publisher","同一发布者")+'</h4>'+x.siblings.map(s=>

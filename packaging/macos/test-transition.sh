@@ -9,6 +9,7 @@ esac
 work=$(mktemp -d "$RUNNER_TEMP/transition.XXXXXX")
 baseline=2.13.0
 next=3.0.0
+if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=3.0.0; next=3.1.0; fi
 for version in "$baseline" "$next"; do
     case "$version" in
         3.0.0) commit=f92e5639b5b9490a2e92029a27a3a42d8c7388b8 ;;

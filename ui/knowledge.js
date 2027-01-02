@@ -3,6 +3,8 @@ let knowledgeCatalog;
 let knowledgeQuery = "",
   knowledgeEvidence = "all";
 const knowledgeIndex = new Map();
+const knowledgeById = new Map();
+const sourceLabels = {fdroid:"F-Droid", uad:"UAD-ng", privacy:"CheKakPrivacyRegistry"};
 // These links document the exact package identifier only. Catalog updates
 // cannot supply or override links to external sites.
 const packageReferences = new Map(Object.entries({
@@ -70,6 +72,14 @@ const reviewedListings = new Set([
   "com.google.android.apps.fitness"
 ]);
 function packageReference(id) {
+  const line=typeof catalogSources==="undefined"?undefined:catalogSources.get(id);
+  if (line!==undefined) {
+    const kind=line===0?"fdroid":line>0?"uad":"privacy";
+    const url=line===0 ? "https://f-droid.org/packages/"+id+"/" :
+      line>0 ? "https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation/blob/eeff282b7faced0b9a082ce80d76c3ff9f6b8908/resources/assets/uad_lists.json#L"+line :
+      "https://github.com/KosenkovPro/CheKakPrivacyRegistry/blob/45cca3cbbbf97a942372eeae181189e353b9a924/registry.json#L"+(-line);
+    return {kind,url,checked:"2027-01-02"};
+  }
   if(reviewedListings.has(id))return {url:"https://play.google.com/store/apps/details?id="+id,kind:"playListing",checked:"2027-01-02"};
   if (communityReferences.has(id)) return {url:communityReferences.get(id),kind:"community",checked:"2026-12-29"};
   const url = packageReferences.get(id);
@@ -91,13 +101,15 @@ function loadKnowledge(data) {
   if (data.schema !== 1) throw Error("Unsupported catalog schema");
   knowledgeCatalog = data;
   knowledgeIndex.clear();
+  knowledgeById.clear();
   for (const entry of data.entries) {
     const { package: id, ru, en } = entry;
+    knowledgeById.set(id,entry);
     knowledgeIndex.set(id, [ru.name, en.name, ru.impact, en.impact]);
   }
 }
 function adviceSource(id) {
-  const entry = knowledgeCatalog.entries.find(item=>item.package===id);
+  const entry = knowledgeById.get(id);
   return {version:knowledgeCatalog.version,updated:entry.updated,
     evidence:entry.evidence,source:entry.source};
 }
@@ -110,7 +122,7 @@ function localizedKnowledge(value){
   return Object.hasOwn(translations[locale],value)?translations[locale][value]:value;
 }
 function knowledgeRecord(id) {
-  const entry = knowledgeCatalog.entries.find((item) => item.package === id);
+  const entry = knowledgeById.get(id);
   return entry
     ? {
         ...entry,
@@ -159,6 +171,7 @@ function knowledgeSources(entry) {
       ? "<p>" +
         T("Источник идентификатора пакета", "Package ID source") +
         " · " + esc({
+          ...sourceLabels,
           aospManifest: "AOSP",
           playListing: "Google Play",
           aospSource: T("Исходники и метки AOSP", "AOSP source and tags"),
@@ -181,7 +194,7 @@ function searchKnowledge({
   const matches = knowledgeCatalog.entries.filter(
     (entry) =>
       (evidence === "all" || entry.evidence === evidence) &&
-      [entry.package, ...localInfo(entry.package).map(localizedKnowledge), ...localInfo(entry.package)]
+      [entry.package, sourceLabels[packageReference(entry.package)?.kind] || "", ...localInfo(entry.package).map(localizedKnowledge), ...localInfo(entry.package)]
         .join(" ")
         .toLowerCase()
         .includes(needle),

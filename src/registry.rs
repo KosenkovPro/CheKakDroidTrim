@@ -336,7 +336,8 @@ mod tests {
             false
         );
         let mut candidate = builtin().unwrap();
-        candidate["version"] = json!("3.0.1");
+        let [major, minor, patch] = revision(&candidate).unwrap();
+        candidate["version"] = json!(format!("{major}.{minor}.{}", patch + 1));
         candidate["sources"]["rks"]["author"] = json!("Updated attribution");
         let data = candidate.to_string().into_bytes();
         let pin = hash(&data);

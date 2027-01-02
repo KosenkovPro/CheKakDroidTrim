@@ -42,10 +42,15 @@ Start-Sleep -Milliseconds 400
 $all=Get-LabElements | Where-Object {$_.Current.Name -eq "All records"} | Select-Object -First 1
 $all.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 Start-Sleep -Milliseconds 500
+(Get-Field "regQuery").GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959")
+Start-Sleep -Milliseconds 700
+if ((Get-Result) -notmatch "^1 / 300 " -or !(Get-LabElements | Where-Object {$_.Current.Name -match "QUERY_ALL_PACKAGES"})) {throw "Missing F-Droid build"}
+Write-Output "PASS WebView2 F-Droid static inventory evidence by APK digest"
+Start-Sleep -Milliseconds 500
 (Get-Field "regQuery").GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("otello.dgis.ru")
 Start-Sleep -Milliseconds 500
-if ((Get-Result) -notmatch "^1 / 48 .*Studied 36 .*Same publisher 12") {throw "Unexpected publisher card"}
+if ((Get-Result) -notmatch "^1 / 300 .*Studied 288 .*Same publisher 12") {throw "Unexpected publisher card"}
 Invoke-LabButton "2ГИС · Study"
-if ((Get-Result) -notmatch "^1 / 48 " -or !(Get-LabElements | Where-Object {$_.Current.Name -match "TRANSPORT_VPN"})) {throw "Exact link did not open the study"}
+if ((Get-Result) -notmatch "^1 / 300 " -or !(Get-LabElements | Where-Object {$_.Current.Name -match "TRANSPORT_VPN"})) {throw "Exact link did not open the study"}
 Write-Output "PASS WebView2 locale en, live profile, catalog, publisher, exact match and technical evidence"
 } finally {if (!$proc.HasExited) {$proc.Kill()}}

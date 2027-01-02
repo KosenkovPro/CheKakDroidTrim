@@ -740,7 +740,7 @@ const { chromium } = require("playwright-core"),
     assert.equal(await page.inputValue("#regQuery"),"");
     assert(await page.locator("#regList details").count()>0);
     await page.selectOption("#regCategory","security");
-    assert.equal(await page.locator("#regList details").count(),4);
+    assert.equal(await page.locator("#regList details").count(),require("../knowledge/privacy.json").apps.filter(a=>a.category==="security").length);
     await page.click("#regUpdates summary");
     await page.click('[data-registry-action="schedule"][data-days="7"]');
     await page.waitForSelector("#confirmText");
@@ -782,6 +782,11 @@ const { chromium } = require("playwright-core"),
     assert.match(await page.innerText("#regReport"),/DEX/);
     await page.click("[data-reg-back]");
     await page.selectOption("#regScope","all");
+    await page.fill("#regQuery","dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959");
+    assert.equal(await page.locator("#regList details").count(),1);
+    assert.match(await page.innerText("#regList"),/QUERY_ALL_PACKAGES/);
+    assert.match(await page.innerText("#regList"),/2\.0\.3 \(2000053\)/);
+    assert.match(await page.innerText("#regList"),/43238d512c1e5eb2/);
     await page.fill("#regQuery","Ozon Seller");
     assert.equal(await page.locator("#regList details").count(),1);
     await page.click('[data-peer="ru.ozon.app.android"]');
@@ -1326,6 +1331,13 @@ const { chromium } = require("playwright-core"),
     assert.equal(ota.recovery.restored[0].package,"org.example.fixture");
     await page.click('[data-do="x:close"]');
     console.log("PASS firmware form, three snapshots and recovery");
+    await page.fill("#zsearch", "org.fdroid.fdroid");
+    await page.selectOption("#zevidence","all");
+    await page.click('[data-do="x:knowledge"]');
+    await page.waitForSelector("#knowledgeResults article");
+    assert.match(await page.innerText("#knowledgeResults"),/org\.fdroid\.fdroid/);
+    await page.click("#knowledgeResults summary");
+    assert.match(await page.innerText("#knowledgeResults"),/f-droid\.org\/packages\/org\.fdroid\.fdroid/);
     await page.fill("#zsearch", "SYSTEMUI");
     await page.selectOption("#zevidence", "guard");
     await page.click('[data-do="x:knowledge"]');

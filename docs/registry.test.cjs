@@ -5,7 +5,7 @@ const ctx={privacyRegistry:db,stale:false,d:null,user:null,pref:{locale:"zh-Hans
 const search=require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../ui/registry.js"),"utf8")+
   "\nprivacyRegistry=db;registrySearch", {...ctx,db});
 test("Separate publisher links, dated claims and observed evidence",()=>{
-  assert.deepEqual({...search().counts},{studied:36,related:12,unknown:0});
+  assert.deepEqual({...search().counts},{studied:288,related:12,unknown:0});
   assert.equal(search({topic:"clients"}).matched,8);
   assert.equal(search({kind:"observed"}).matched,3);
   assert.equal(search({kind:"declared",topic:"clients"}).matched,0);
@@ -82,4 +82,25 @@ test("Category, historical build, correction and publisher reply",()=>{
     assert.equal(result.matched,1);
     assert.equal(result.items[0].history.at(-1).reviewedVersion,"example");
   }
+});
+
+test("Static manifest records are searchable without claiming a local build match",()=>{
+  const results=search({query:"query_all_packages",kind:"static",topic:"inventory",language:"zh"});
+  assert.equal(results.matched,252);
+  const known=new Set(db.apps.map(x=>x.package));
+  assert.equal(known.size,300);
+  for(const entry of results.items){
+    assert.equal(entry.buildVerified,false);
+    assert.match(entry.apkSha256,/^[a-f0-9]{64}$/);
+    assert.match(entry.signerSha256,/^[a-f0-9]{64}$/);
+    assert.match(entry.history[0].text,/QUERY_ALL_PACKAGES/);
+    assert(entry.reviewedVersion);
+    assert.equal(entry.history[0].url,"https://f-droid.org/packages/"+entry.package+"/");
+  }
+  const sample=results.items[0];
+  assert.equal(search({query:sample.apkSha256.toUpperCase()}).items[0].package,sample.package);
+  for(const query of [sample.signerSha256,sample.reviewedVersion]){
+    assert(search({query}).items.some(e=>e.package===sample.package));
+  }
+  assert.equal(search({query:"QUERY_ALL_PACKAGES",kind:"observed"}).matched,0);
 });

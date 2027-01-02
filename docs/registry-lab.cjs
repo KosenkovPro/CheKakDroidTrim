@@ -5,7 +5,11 @@ const name="privacy_registry", calls=[];
 async function run(){
   await main({names:[name],async session({rpc,status}){
     assert.equal((await status()).policy,"read");
-    for(const args of [{language:"ru"},{kind:"related",language:"zh"},{topic:"clients",language:"en"},{serial,user:0}]){
+    const fd=require("../knowledge/privacy.json").apps.find(a=>a.package==="org.fdroid.fdroid");
+    for(const args of [{language:"ru"},{kind:"related",language:"zh"},{topic:"clients",language:"en"},
+      {query:"QUERY_ALL_PACKAGES",kind:"static",topic:"inventory",language:"zh"},
+      {query:fd.apkSha256.toUpperCase(),language:"ru"},{query:fd.signerSha256,language:"en"},
+      {query:fd.reviewedVersion,language:"ru"},{serial,user:0}]){
       guard();
       const r=await rpc("tools/call",{name,arguments:args});
       assert(!r.isError,r.content[0].text.slice(0,200));
@@ -18,6 +22,14 @@ async function run(){
         for(const row of data.items)assert.equal(row.versionCode,versions.get(row.package),row.package);
       }
       else assert.equal(data.total,require("../knowledge/privacy.json").apps.length);
+      if(args.query==="QUERY_ALL_PACKAGES"){
+        assert.equal(data.matched,252);
+        assert(data.items.every(item=>!item.buildVerified&&item.history.some(h=>h.text.includes(args.query))));
+      }else if(args.query){
+        const match=data.items.find(x=>x.package===fd.package);
+        assert.equal(match.apkSha256,fd.apkSha256);
+        assert.equal(match.buildVerified,false);
+      }
       calls.push([args,data]);
     }
   }});

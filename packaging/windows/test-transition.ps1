@@ -10,7 +10,9 @@ $versions = [ordered]@{
 }
 $sequence = '2.13.0','3.0.0','2.13.0'
 if ($env:TRIM_CANDIDATE) {
-    $versions['3.0.0'] = $env:GITHUB_SHA
+    $versions.Remove('2.13.0')
+    $versions['3.1.0'] = $env:GITHUB_SHA
+    $sequence = '3.0.0','3.1.0','3.0.0'
 }
 $repo = $env:GITHUB_REPOSITORY
 $dest = Join-Path $env:RUNNER_TEMP 'trim-msi-transition'
@@ -25,7 +27,7 @@ foreach ($version in $versions.Keys) {
     foreach ($suffix in $suffixes) {
         $name = "CheKakDroidTrim_${version}_${Architecture}$suffix"
         $path = Join-Path $dest $name
-        if ($env:TRIM_CANDIDATE -and $version -eq '3.0.0') {
+        if ($env:TRIM_CANDIDATE -and $version -eq '3.1.0') {
             Copy-Item -LiteralPath (Join-Path $env:TRIM_CANDIDATE $name) -Destination $path
             continue
         }

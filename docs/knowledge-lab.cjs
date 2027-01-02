@@ -18,7 +18,7 @@ function cli(name, input, inspect = true, failure = false) {
       "--allow-tools",
       name,
     ],
-    { encoding: "utf8", timeout: 90000 },
+    { encoding: "utf8", timeout: 90000, maxBuffer: 8*1024*1024 },
   );
   if (result.error) throw result.error;
   assert.equal(result.signal, null);

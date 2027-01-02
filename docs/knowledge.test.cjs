@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const data = require("../knowledge/catalog.json");
 const read = (path) => fs.readFileSync(require.resolve(path), "utf8");
 const ctx = vm.createContext({});
+vm.runInContext(read("../ui/catalog-sources.js"),ctx);
 vm.runInContext(read("../ui/knowledge.js"), ctx);
 ctx.loadKnowledge(data);
 const query = (args) => JSON.parse(JSON.stringify(ctx.searchKnowledge(args)));
@@ -91,7 +92,8 @@ test("legacy shape, bilingual queries and evidence filters", () => {
 test("exact package references remain separate from protection and catalog updates", () => {
   const entries = query({ detailed: true }).entries;
   const refs = entries.filter((row) => row.packageReference);
-  assert.equal(refs.length, 58);
+  assert.equal(entries.length,1000);
+  assert.equal(refs.length, 971);
   const sources = read("../knowledge/README.md");
   assert.equal(refs.filter((r) => r.packageReference.kind === "aospSource").length, 3);
   assert.equal(refs.filter((r) => r.packageReference.kind === "vendorDocumentation").length, 12);
@@ -103,7 +105,12 @@ test("exact package references remain separate from protection and catalog updat
     assert.equal(checked, kind==="community"?"2026-12-29":row.updated==="2027-01-02"?"2027-01-02":"2026-12-24");
     const link = new URL(url);
     assert.equal(link.protocol, "https:");
-    if (kind === "aospManifest") {
+    if (kind === "fdroid") {
+      assert.equal(url,"https://f-droid.org/packages/"+row.package+"/");
+    } else if (kind === "uad" || kind === "privacy") {
+      assert.equal(link.host,"github.com");
+      assert.match(link.hash,/^#L[1-9]\d*$/);
+    } else if (kind === "aospManifest") {
       assert.equal(link.host, "android.googlesource.com");
       const tag = row.package === "com.android.providers.media" ? "10" : "14";
       assert(link.pathname.includes("/+/android-" + tag + ".0.0_r1/"));
@@ -182,5 +189,15 @@ test("catalog change labels cover both languages and legacy previews", () => {
     vm.runInContext(read("../ui/knowledge.js"), view);
     assert.equal(view.catalogFields(change), labels);
     assert.equal(view.catalogFields({}), "");
+  }
+});
+
+test("All privacy entries have descriptions and imported IDs have exact source links",()=>{
+  const ids=new Set(query().map(([id])=>id));
+  for(const row of require("../knowledge/privacy.json").apps)assert(ids.has(row.package),row.package);
+  for(const [name,kind,total] of [["UAD-ng","uad",589],["F-Droid","fdroid",277],["CheKakPrivacyRegistry","privacy",47]]){
+    const records=query({query:name,detailed:true}).entries.filter(e=>e.packageReference?.kind===kind);
+    assert.equal(records.length,total);
+    assert(records.every(e=>e.evidence==="editorial"&&!e.ruleSource));
   }
 });
