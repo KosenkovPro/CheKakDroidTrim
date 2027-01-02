@@ -5,15 +5,10 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
     throw 'Only run on the disposable Windows runner for this repository'
 }
 $versions = [ordered]@{
-    '2.13.0' = '6ff2dbbc1c828a506746e5c668f0181bf8a84f5f'
     '3.0.0' = 'f92e5639b5b9490a2e92029a27a3a42d8c7388b8'
+    '3.1.0' = '8b0a21ca94fafb3532c3ee0676fc1ce1d31ba46a'
 }
-$sequence = '2.13.0','3.0.0','2.13.0'
-if ($env:TRIM_CANDIDATE) {
-    $versions.Remove('2.13.0')
-    $versions['3.1.0'] = $env:GITHUB_SHA
-    $sequence = '3.0.0','3.1.0','3.0.0'
-}
+$sequence = '3.0.0','3.1.0','3.0.0'
 $repo = $env:GITHUB_REPOSITORY
 $dest = Join-Path $env:RUNNER_TEMP 'trim-msi-transition'
 $homeDir = Join-Path $env:LOCALAPPDATA 'store.chekak.droidtrim'

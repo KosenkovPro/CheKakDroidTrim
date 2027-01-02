@@ -6,13 +6,12 @@ repo=KosenkovPro/CheKakDroidTrim
 cpu=$(dpkg --print-architecture)
 [[ $cpu == "$1" && ! -e /usr/bin/CheKakDroidTrim ]]
 work=$(mktemp -d)
-baseline=2.13.0
-next=3.0.0
-if [[ -n "${TRIM_CANDIDATE:-}" ]]; then baseline=3.0.0; next=3.1.0; fi
+baseline=3.0.0
+next=3.1.0
 for version in "$baseline" "$next"; do
     case "$version" in
         3.0.0) commit=f92e5639b5b9490a2e92029a27a3a42d8c7388b8 ;;
-        2.13.0) commit=6ff2dbbc1c828a506746e5c668f0181bf8a84f5f ;;
+        3.1.0) commit=8b0a21ca94fafb3532c3ee0676fc1ce1d31ba46a ;;
     esac
     for suffix in "$cpu.deb" "$cpu.AppImage" "$(uname -m).rpm" "$cpu.flatpak"; do
         name="CheKakDroidTrim_${version}_$suffix"

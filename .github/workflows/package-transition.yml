@@ -46,8 +46,8 @@ jobs:
             packaging
       - uses: actions/checkout@v6
         with:
-          ref: 6ff2dbbc1c828a506746e5c668f0181bf8a84f5f
-          path: reference-2.13.0
+          ref: 8b0a21ca94fafb3532c3ee0676fc1ce1d31ba46a
+          path: reference-3.1.0
           persist-credentials: false
           sparse-checkout: |
             docs
