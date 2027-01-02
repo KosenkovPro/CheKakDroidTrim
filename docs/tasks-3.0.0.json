@@ -4,7 +4,7 @@
   "results": [
     {
       "name": "system_health",
-      "ms": 1415,
+      "ms": 1402,
       "evidence": {
         "checks": 13,
         "verdict": "ok"
@@ -12,7 +12,7 @@
     },
     {
       "name": "oem_audit",
-      "ms": 1881,
+      "ms": 1892,
       "evidence": {
         "family": "Google",
         "patch": "2025-07-05"
@@ -20,42 +20,42 @@
     },
     {
       "name": "performance",
-      "ms": 2631,
+      "ms": 2626,
       "evidence": {
         "metrics": 14
       }
     },
     {
       "name": "package_links",
-      "ms": 964,
+      "ms": 959,
       "evidence": {
         "scanned": 249
       }
     },
     {
       "name": "graph",
-      "ms": 954,
+      "ms": 944,
       "evidence": {
         "nodes": 1
       }
     },
     {
       "name": "dependency_tree",
-      "ms": 944,
+      "ms": 946,
       "evidence": {
         "nodes": 2
       }
     },
     {
       "name": "dependency_paths",
-      "ms": 944,
+      "ms": 946,
       "evidence": {
         "nodes": 45
       }
     },
     {
       "name": "predict_impact",
-      "ms": 3967,
+      "ms": 3934,
       "evidence": {
         "targets": 1,
         "verdict": "blocked"
@@ -63,7 +63,7 @@
     },
     {
       "name": "simulate_removal",
-      "ms": 6014,
+      "ms": 6020,
       "evidence": {
         "targets": 2,
         "verdict": "blocked"
@@ -71,7 +71,7 @@
     },
     {
       "name": "validate_plan",
-      "ms": 6012,
+      "ms": 6026,
       "evidence": {
         "targets": 2,
         "verdict": "blocked"
@@ -79,7 +79,7 @@
     },
     {
       "name": "privacy_watch",
-      "ms": 5807,
+      "ms": 5792,
       "evidence": {
         "samples": 4,
         "seconds": 5
@@ -87,35 +87,35 @@
     },
     {
       "name": "apk_manifest",
-      "ms": 4395,
+      "ms": 4491,
       "evidence": {
         "parts": 7
       }
     },
     {
       "name": "apk_components",
-      "ms": 4417,
+      "ms": 4473,
       "evidence": {
         "components": 294
       }
     },
     {
       "name": "compare_packages",
-      "ms": 5411,
+      "ms": 5477,
       "evidence": {
         "rows": 356
       }
     },
     {
       "name": "privacy_report",
-      "ms": 5326,
+      "ms": 5411,
       "evidence": {
         "modes": 42
       }
     },
     {
       "name": "profile_dependencies",
-      "ms": 6503,
+      "ms": 6557,
       "evidence": {
         "inspected": 3,
         "issues": 1
@@ -123,21 +123,21 @@
     },
     {
       "name": "apk_certificates",
-      "ms": 4918,
+      "ms": 4915,
       "evidence": {
         "signers": 1
       }
     },
     {
       "name": "apk_resources",
-      "ms": 5064,
+      "ms": 5093,
       "evidence": {
         "strings": 582
       }
     },
     {
       "name": "dex_scan",
-      "ms": 1198,
+      "ms": 1205,
       "evidence": {
         "dex": 1,
         "classes": 2885
@@ -145,21 +145,21 @@
     },
     {
       "name": "dex_classes",
-      "ms": 5248,
+      "ms": 5061,
       "evidence": {
         "methods": 3
       }
     },
     {
       "name": "dex_methods",
-      "ms": 5269,
+      "ms": 5210,
       "evidence": {
         "descriptor": "Landroidx/core/app/RemoteActionCompatParcelizer;->read(Landroidx/versionedparcelable/VersionedParcel;)Landroidx/core/app/RemoteActionCompat;"
       }
     },
     {
       "name": "dex_compare",
-      "ms": 6493,
+      "ms": 6297,
       "evidence": {
         "java": 1829,
         "smali": 7621
@@ -167,14 +167,14 @@
     },
     {
       "name": "dex_references",
-      "ms": 5244,
+      "ms": 5199,
       "evidence": {
         "references": 13
       }
     },
     {
       "name": "decompile_dex",
-      "ms": 10435,
+      "ms": 9890,
       "evidence": {
         "javaFiles": 1865,
         "partial": true,
