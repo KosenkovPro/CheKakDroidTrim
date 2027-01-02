@@ -16,3 +16,13 @@
 - Все испытания Android ограничены эмуляторами. Проверен механизм поиска и сопоставления. Индивидуальная безопасность отключения 1000 пакетов на произвольных прошивках не установлена.
 
 Подписи издателя Authenticode и Apple Developer ID, а также нотариализация macOS отсутствуют.
+
+## Публикация и повторная проверка
+
+[Релиз v3.1.0](https://github.com/KosenkovPro/CheKakDroidTrim/releases/tag/v3.1.0) соответствует коммиту `8b0a21ca94fafb3532c3ee0676fc1ce1d31ba46a`.
+
+- Прошли [матрица Android](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53303939768), [проверка экранного диктора](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53303939745) и [проверка передачи управления установщику Windows](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53303939761).
+- [Сборка кандидата](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53303939712) и [релизная сборка](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53309675700) совпали по SHA-256 всех шести исполняемых файлов и 27 файлов поставки. [Сравнение сборок](BUILD-COMPARE-3.1.0.json). Для скачанных файлов сверены SHA256SUMS.txt и контрольные суммы GitHub. Все 27 аттестаций проверены с привязкой к release.yml, ветке main и коммиту релиза. Задания macOS ARM64 повторялись после нехватки исполнителей, Windows x64 после тайм-аута. Повторные проверки прошли на том же коммите.
+- [Установка опубликованных пакетов](https://github.com/KosenkovPro/CheKakDroidTrim/actions/runs/53315712873) по схеме 3.0.0 → 3.1.0 → 3.0.0 прошла на Windows, Linux и macOS для x64 и ARM64.
+- [Реестр](https://github.com/KosenkovPro/CheKakPrivacyRegistry/commit/cf7a9f53451d73e041a37ecbeb6d7b1d8734fdd9) прошёл [проверку](https://github.com/KosenkovPro/CheKakPrivacyRegistry/actions/runs/53309621224). SHA-256 совпал с [контрольной суммой](../knowledge/privacy.sha256). Во время обновления кеша клиент отклонил несовпадение. После синхронизации встроенная и опубликованная версии совпали. Для опубликованной базы знаний CLI и MCP подтвердили одинаковый результат поиска, проверки обновления, повторной установки и сброса.
+- Во время повторной сверки на эмуляторе автообновления изменили версии нескольких пакетов между запросами. При временном отключении сети и неизменном составе пакетов все восемь сравнений CLI и MCP прошли. Сеть восстановлена.
