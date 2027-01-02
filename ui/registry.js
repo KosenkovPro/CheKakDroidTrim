@@ -59,6 +59,18 @@ function registryLink(id) {
   const app=privacyRegistry?.apps.find(x=>x.package===id);
   return btn("registryCard",regTitle()+(app?" · "+(app.history.length?app.name:regLabel("related")):""),"outline");
 }
+function registryError(error){
+  if(error==="cancelled")return regText("Отменено","Cancelled","已取消");
+  if(/Shared or privileged UID/.test(error))return regText(
+    "У приложения общий или системный UID. Нельзя отделить его трафик. Вернитесь к карточке и проверьте APK и DEX.",
+    "A shared or system UID prevents traffic attribution. Go back to analyze the APK and DEX.",
+    "共享或系统 UID 无法区分应用流量。请返回分析 APK 和 DEX。");
+  if(/profile|offline|transport|sync|boot|UID changed|UID missing|unauthorized/i.test(error))return regText(
+    "Проверьте соединение и профиль, затем обновите список приложений.",
+    "Check the connection and profile, then refresh the app list.",
+    "请检查连接和用户资料，然后刷新应用列表。");
+  return regText("Не удалось завершить проверку.","Could not finish the check.","无法完成检查。");
+}
 async function registryInventory(a) {
   const scan=d, profile=user, generation=profileGeneration(scan,a.user);
   if(stale||!a.serial||a.serial!==serial||scan?.serial!==serial||profile?.id!==a.user||
@@ -91,7 +103,10 @@ async function showRegistry(id) {
     regText("Сравнение по ID пакета выполняется локально. Версия и подпись не проверены. Общий издатель не доказывает сбор данных.",
     "Package IDs are compared locally. Build and signer are unverified. A shared publisher does not establish collection.",
     "仅在本地匹配包名。未验证版本和签名。同一发布者并不证明收集数据。")+
-    '</p><div class="row">'+select("regScope",canScan?[["all",all],["device",local+" #"+user.id]]:[["all",all]],canScan&&!id?"device":"all",regTitle())+
+    '</p>'+(!canScan?'<p role="status">'+regText("Доступен автономный реестр. Для анализа установленного приложения подключите устройство и обновите список.",
+      "Offline registry only. Connect a device and refresh the list to analyze installed apps.",
+      "当前仅提供离线数据库。请连接设备并刷新列表以分析已安装的应用。")+'</p>':"")+
+    '<div class="row">'+select("regScope",canScan?[["all",all],["device",local+" #"+user.id]]:[["all",all]],canScan&&(!id||Object.hasOwn(snapshot.profile.rows,id))?"device":"all",regTitle())+
     '<input type="search" class="grow" id="regQuery" aria-label="'+search+'" placeholder="'+search+'" value="'+esc(id)+'">'+
     filter("regKind",regText("Все источники","All evidence","全部证据"),regKinds)+
     filter("regTopic",regText("Все темы","All topics","全部主题"),regTopics)+'</div><p id="regCounts" role="status"></p><div id="regList"></div>';
@@ -120,7 +135,8 @@ async function showRegistry(id) {
     if(!dialog.open)return;
     $("#actions").innerHTML=closeButton;
     report.innerHTML='<button data-reg-back="1" class="outline">← '+regText("Назад","Back","返回")+'</button>'+
-      (result?(seconds?watchPanel(result):localPrivacyPanel(result,source)):'<p role="alert">'+esc(error==="cancelled"?regText("Отменено","Cancelled","已取消"):error)+'</p>');
+      (result?(seconds?watchPanel(result):localPrivacyPanel(result,source)):'<p role="alert">'+esc(registryError(error))+'</p>'+
+        (error&&error!=="cancelled"?'<details><summary>'+regText("Подробности","Details","详情")+'</summary><code>'+esc(error)+'</code></details>':""));
     report.querySelector("button").focus();
   }
   let selectedPackage=id;
@@ -133,11 +149,19 @@ async function showRegistry(id) {
     const {counts,items}=result;
     $("#regCounts").textContent=result.matched+" / "+result.total+" · "+regText("Изучены","Studied","已研究")+" "+counts.studied+
       " · "+regLabel("related")+" "+counts.related+" · "+regLabel("unknown")+" "+counts.unknown;
+    if(!items.length){
+      $("#regList").innerHTML='<p>'+regText("Совпадений нет. Измените запрос или область поиска.",
+        "No matches. Change your search or scope.","没有匹配项。请更改搜索条件或范围。")+'</p>'+
+        '<button class="outline" data-reset-search>'+regText("Сбросить фильтры","Reset filters","重置筛选")+'</button>';
+      return;
+    }
     $("#regList").innerHTML=items.sort((a,b)=>Number(!a.publisher)-Number(!b.publisher)||b.history.length-a.history.length)
       .map(x=>'<details '+(items.length===1?"open":"")+'><summary><strong>'+esc(x.name)+'</strong> · '+
         esc(x.history.length?[...new Set(x.history.map(h=>regLabel(h.topic)))].join(" · "):regLabel(x.status))+
         '</summary><code>'+esc(x.package)+'</code> '+esc(x.versionCode??"")+' '+(x.state?stateName(x.state):"")+
-        (snapshot?.profile.rows[x.package]?'<p><button class="primary" data-analyze="'+esc(x.package)+'">'+
+        (x.status==="unknown"?'<p>'+regText("Публикаций в реестре нет. Поведение приложения неизвестно.",
+          "No registry publications. App behavior is unknown.","数据库暂无相关研究，应用行为未知。")+'</p>':"")+
+        (snapshot&&Object.hasOwn(snapshot.profile.rows,x.package)?'<p><button class="primary" data-analyze="'+esc(x.package)+'">'+
           regText("Анализировать APK и DEX","Analyze APK and DEX","分析 APK 和 DEX")+'</button></p>'+
           '<div class="row"><label>'+regText("Время наблюдения, с","Observation time, s","观察时间（秒）")+
           ' <input type="number" min="5" max="60" value="15" class="watchSeconds" required></label>'+
@@ -155,6 +179,10 @@ async function showRegistry(id) {
   body.onclick=e=>{
     const button=e.target.closest("button");if(!button)return;
     if(busy)return;
+    if(button.hasAttribute("data-reset-search")){
+      selectedPackage=$("#regQuery").value=$("#regKind").value=$("#regTopic").value="";
+      refresh();$("#regQuery").focus();return;
+    }
     if(button.dataset.watch){
       const seconds=button.closest("details").querySelector(".watchSeconds");
       if(seconds.reportValidity())return analyze(button.dataset.watch,seconds.valueAsNumber).catch(toast);

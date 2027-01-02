@@ -583,7 +583,7 @@ const { chromium } = require("playwright-core"),
               return {package:a.job.package??null,dexCount:1,parts:[{bytes:200,sha256:"a".repeat(64),split:"",
                 dex:[{name:"classes.dex",sha256:"b".repeat(64),signals:[["vpnAction","android.net.VpnService"],["services","queryIntentServices"],["sdk","<script>test</script>"]]}]}]};
             if (cmd === "run" && a.job.kind === "RegistryInventory")
-              return {rows:{"ru.ozon.app.android":"Enabled","ru.ozon.seller_app":"Disabled"},versions:{}};
+              return {rows:{"ru.ozon.app.android":"Enabled","ru.ozon.seller_app":"Disabled","org.example.app0002":"Enabled"},versions:{}};
             if (cmd === "run" && a.job.kind === "Scan" && a.serial === "TEST-B")
               return {
                 serial: "TEST-B", sdk: 35, props: { "ro.product.model": "<script>bad</script>" },
@@ -641,9 +641,22 @@ const { chromium } = require("playwright-core"),
     assert.equal(await page.inputValue("#interfaceMode"), "simple");
     assert.equal(await page.inputValue("#language"), "auto");
     assert.equal(await page.getAttribute("html","lang"), "ru");
+    await page.evaluate(()=>showRegistry("org.example.app0002"));
+    assert.equal(await page.inputValue("#regScope"),"device");
+    assert.equal(await page.locator("#regList details[open]").count(),1);
+    assert.match(await page.innerText("#regList"),/Публикаций в реестре нет/);
+    assert(await page.isVisible('[data-watch="org.example.app0002"]'));
+    await page.click('[data-analyze="org.example.app0002"]');
+    await page.waitForSelector("#regReport article");
+    await page.click("[data-reg-back]");
+    await page.selectOption("#regScope","all");
+    await page.click("[data-reset-search]");
+    assert.equal(await page.inputValue("#regQuery"),"");
+    assert(await page.locator("#regList details").count()>0);
+    await page.click('dialog [data-do="no"]');
     await page.click('[data-do="registry"]');
     assert.equal(await page.inputValue("#regScope"),"device");
-    assert.equal(await page.locator("#regList details").count(),2);
+    assert.equal(await page.locator("#regList details").count(),3);
     await page.locator("#regList summary").first().click();
     await page.click('[data-analyze="ru.ozon.app.android"]');
     await page.waitForSelector("#regReport article");
