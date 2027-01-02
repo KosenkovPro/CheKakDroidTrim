@@ -10,7 +10,9 @@ inspect.add("build_compare");
 inspect.add("privacy_registry");
 inspect.add("privacy_scan");
 inspect.add("privacy_watch");
+inspect.add("demo");
 const routes = {
+  "Демонстрация": "demo",
   "Приватность": "privacy_registry privacy_scan privacy_watch privacy_file",
   "Центр → проверка сборок": "build_compare dex_engines_status",
   "Устройство и профиль": "status sync profile reboot",

@@ -530,3 +530,7 @@ Use Privacy → Registry updates or knowledge_update with registry=true. The off
 ## Recovery center
 
 Select enabled apps in simple mode and open Recovery. A trial lasts 1–30 days. The reminder appears on sync. Nothing is removed automatically. With rollback, pass action=list, recoveryCenter=true, serial and user for history, build and reboot evidence. With safe_apply, set wizard=true, to=Disabled and trialDays. Use preview=true to review without changes. To continue, replace trialDays with resume set to the trial snapshot and use to=Uninstalled. The app verifies the original APKs, generation, build and disabled state before requesting fresh consent. Use emergency_restore in safe mode to restore the apps. APK backups exclude app data.
+
+## Demo
+
+Choose Demo in navigation or call demo with no arguments. Append an id from actions to steps and repeat the call. Try game, backup, disable, remove, confirm, restore. The system and privacy lessons use synthetic packages. No demo step reads or writes your device.

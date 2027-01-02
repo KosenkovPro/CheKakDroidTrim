@@ -35,6 +35,7 @@ fn inspect(tool: &mut Value) -> bool {
         | "privacy_watch"
         | "privacy_scan"
         | "privacy_registry"
+        | "demo"
         | "knowledge"
         | "archive_versions"
         | "verify_apk"

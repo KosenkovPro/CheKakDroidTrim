@@ -22,16 +22,16 @@ def check(command):
 
     registry = json.loads(read("mcp-tools.json"))
     names = [tool["name"] for tool in registry]
-    assert len(names) == len(set(names)) == 88
+    assert len(names) == len(set(names)) == 89
     assert cli("--permissions")["tools"] == names
     # Keep inspect under the same bounded subprocess checks as the other modes.
     inspect = cli("--permissions", "--access", "inspect")
     assert inspect["mode"] == "inspect" and not inspect["allowList"]
-    assert len(inspect["tools"]) == len(set(inspect["tools"])) == 54
+    assert len(inspect["tools"]) == len(set(inspect["tools"])) == 55
     assert {"privacy_registry", "privacy_scan", "privacy_watch"} <= set(inspect["tools"])
     assert "privacy_file" not in inspect["tools"]
     assert set(inspect["tools"]) <= set(names)
-    print("PASS inspect CLI permissions, 54 tools")
+    print("PASS inspect CLI permissions, 55 tools")
     limited = cli("--permissions", "--access", "inspect", "--allow-tools", "status")
     assert limited == {"mode": "inspect", "allowList": True, "tools": ["status"]}
     # Exercise normal MCP too. No display, Android session or WebView required.

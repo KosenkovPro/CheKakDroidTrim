@@ -1171,6 +1171,14 @@
     }
   },
   {
+    "name": "demo",
+    "description": "Interactive help with synthetic data. Start with no steps. Replay steps plus a returned action id. No device changes or saved state. Example steps game, backup, disable, remove, confirm, restore. Other lessons system and privacy.",
+    "inputSchema": {
+      "type":"object","properties":{"steps":{"type":"array","maxItems":32,"items":{"type":"string"}}},
+      "required":[],"additionalProperties":false
+    }
+  },
+  {
     "name": "privacy_registry",
     "description": "Search the offline privacy registry. For synchronized profile matches pass both serial and user. Results are historical, never a verdict on this build. Filters: kind (static, observed, report, limited, declared, correction, reply, related, unknown), topic (vpn, clients, restriction, inventory), language (all UI locales, zh aliases zh-Hans).",
     "inputSchema": {

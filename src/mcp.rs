@@ -1300,7 +1300,7 @@ mod tool_contracts {
     #[test]
     fn registry_to_cli_and_rpc() {
         let policy = Access::parse(&[]).unwrap();
-        assert_eq!(policy.tools.len(), 88);
+        assert_eq!(policy.tools.len(), 89);
         let mut supported = 0;
         for tool in &policy.tools {
             let name = tool["name"].as_str().unwrap();

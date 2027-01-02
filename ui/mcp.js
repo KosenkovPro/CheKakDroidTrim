@@ -76,6 +76,7 @@ const overview = () => ({
   })),
 });
 async function mcpTool(name, a) {
+  if(name==="demo")return demoLesson(a);
   if (name === "status") return overview();
   if (name === "cancel") {
     if (installing) throw "Installer launch already approved";

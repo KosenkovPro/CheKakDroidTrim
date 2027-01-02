@@ -191,7 +191,7 @@ async function matrix() {
     if (name === "privacy_profile") assert.equal(data.verified, false);
   }
   await session(inspect, async (tools, call, _rpc, cancelRead) => {
-    assert.equal(tools.length, 51);
+    assert.equal(tools.length, 55);
     for (const { name, inputSchema } of tools) {
       if (name === "cancel") continue;
       const request =
@@ -282,7 +282,7 @@ async function main() {
     assert.equal((await rpc("prompts/list")).prompts.length, 5);
   });
   await session(inspect, async (tools, call) => {
-    assert.equal(tools.length, 51);
+    assert.equal(tools.length, 55);
     assert(
       tools
         .find((t) => t.name === "recovery_kit")

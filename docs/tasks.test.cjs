@@ -74,7 +74,7 @@ test("every registered center tool dispatches once through the MCP window", asyn
   const registry = require("../mcp-tools.json").map((tool) => tool.name);
   const center = vm.runInContext("[...toolsExtra]", env);
   const direct = [
-    "status", "sync", "profile", "packages", "details", "select", "preview",
+    "status", "demo", "sync", "profile", "packages", "details", "select", "preview",
     "apply", "reboot", "cancel", "settings", "navigate", "files", "snapshot",
     "history", "update",
   ];

@@ -126,12 +126,24 @@ function renderVector(layers) {
   }
   return rendered ? canvas.toDataURL() : null;
 }
+let storedMediaKeys;
+function rememberMedia(key,data){
+  if(media.size>=256&&!media.has(key))media.delete(media.keys().next().value);
+  media.set(key,data);
+}
+function storedKeys(){
+  return storedMediaKeys??=new Set(Object.keys(localStorage).filter(k=>k.startsWith("media:")));
+}
+if(typeof window!=="undefined")window.addEventListener("storage",e=>{
+  if(!e.key||e.key.startsWith("media:")){storedMediaKeys=undefined;media.clear()}
+});
 function cachedMedia(p) {
   const key = mediaKey(p);
   if (!media.has(key)) {
     try {
+      if(!storedKeys().has("media:"+key))return;
       const data = JSON.parse(localStorage.getItem("media:" + key));
-      media.set(key, data);
+      if(data)rememberMedia(key,data);
     } catch {}
   }
   return media.get(key);
@@ -141,13 +153,16 @@ function cacheMedia(p, v) {
   delete v.layers;
   if (v.error) return;
   const key = mediaKey(p);
-  media.set(key, v);
+  rememberMedia(key,v);
   try {
-    const keys = Object.keys(localStorage).filter((k) =>
-      k.startsWith("media:"),
-    );
-    if (keys.length >= 80) localStorage.removeItem(keys[0]);
-    localStorage.setItem("media:" + key, JSON.stringify(v));
+    const keys=storedKeys(),name="media:"+key;
+    while(keys.size>=80&&!keys.has(name)){
+      const first=keys.values().next().value;
+      localStorage.removeItem(first);
+      keys.delete(first);
+    }
+    localStorage.setItem(name,JSON.stringify(v));
+    keys.add(name);
   } catch {}
 }
 function graph(p, live = { items: [] }) {

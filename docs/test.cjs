@@ -650,8 +650,60 @@ const { chromium } = require("playwright-core"),
       require("url").pathToFileURL(process.cwd() + "/ui/index.html").href,
     );
     await page.waitForSelector(".item", { timeout: 10000 });
+    if(process.env.TRIM_BENCHMARK){
+      const stats=await page.evaluate(()=>{
+        mediaReady=false;
+        const calls=(fn,count)=>{
+          const times=[];
+          for(let i=0;i<count;i++){
+            const start=performance.now();fn(i);times.push(performance.now()-start);
+          }
+          times.sort((a,b)=>a-b);
+          return {median:times[Math.floor(count/2)],p95:times[Math.ceil(count*.95)-1]};
+        };
+        const results=[];
+        for(const count of [5000,20000]){
+          for(let i=5000;i<count;i++){
+            const id="org.example.app"+i;
+            user.rows[id]="Enabled";
+            cats[0].data[id]={description:"Synthetic test data · "+id,removal:"Recommended",list:"OEM"};
+          }
+          const rebuild=calls(()=>refresh(),5);
+          render();
+          const search=calls(i=>{
+            query=["app","Synthetic","app1234","missing"][i%4];
+            filter();
+            if(filtered.length!==[count,count,1+(count>12340?10:0),0][i%4])throw Error("search results");
+          },40);
+          query="";filter();
+          const list=$("#scroll");
+          const scroll=calls(i=>{list.scrollTop=i*count;paint()},40);
+          const visible=document.querySelectorAll(".item").length;
+          if(visible>60||!visible)throw Error("virtual rows");
+          results.push({count,rebuild,search,scroll,visible});
+        }
+        return results;
+      });
+      console.log(JSON.stringify(stats));
+      assert.deepEqual(errors,[]);
+      return;
+    }
     assert.equal(await page.inputValue("#interfaceMode"), "simple");
     assert.equal(await page.inputValue("#language"), "auto");
+    const realBefore=await page.evaluate(()=>JSON.stringify([serial,user,selected.size,access(),localStorage]));
+    await page.focus('[data-do="demo"]');
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("[data-demo=game]");
+    for(const id of ["system","reset","privacy","reset","game","backup","disable","remove","cancel","remove","confirm","restore"]){
+      await page.focus("[data-demo="+id+"]");
+      await page.keyboard.press("Enter");
+      assert(await page.evaluate(()=>document.activeElement.matches('dialog h2')));
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>!document.querySelector("dialog").onclose);
+    assert.equal(await page.evaluate(()=>JSON.stringify([serial,user,selected.size,access(),localStorage])),realBefore);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.do),"demo");
+    console.log("PASS isolated demo and keyboard focus");
     assert.equal(await page.getAttribute("html","lang"), "ru");
     await page.evaluate(()=>{
       window.recoveryRowsFixture=[{time:1,snapshot:"test",generation:12,build:"old",applied:true,to:"Disabled",

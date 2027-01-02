@@ -4,7 +4,7 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 node -e 'require("./docs/tasks-lab.cjs").guard()'
 if ($LASTEXITCODE) {throw "Needs isolated Api36"}
-$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:TEMP "registry-lab-211-isolated"
+$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:TEMP "registry-lab-300-isolated"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--disable-gpu"
 $proc=Start-Process -FilePath "$pwd/target/debug/CheKakDroidTrim.exe" -WindowStyle Hidden -PassThru
 try {
@@ -44,8 +44,8 @@ $all.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern
 Start-Sleep -Milliseconds 500
 (Get-Field "regQuery").GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("otello.dgis.ru")
 Start-Sleep -Milliseconds 500
-if ((Get-Result) -notmatch "^1 / 42 .*Studied 30 .*Same publisher 12") {throw "Unexpected publisher card"}
+if ((Get-Result) -notmatch "^1 / 48 .*Studied 36 .*Same publisher 12") {throw "Unexpected publisher card"}
 Invoke-LabButton "2ГИС · Study"
-if ((Get-Result) -notmatch "^1 / 42 " -or !(Get-LabElements | Where-Object {$_.Current.Name -match "TRANSPORT_VPN"})) {throw "Exact link did not open the study"}
+if ((Get-Result) -notmatch "^1 / 48 " -or !(Get-LabElements | Where-Object {$_.Current.Name -match "TRANSPORT_VPN"})) {throw "Exact link did not open the study"}
 Write-Output "PASS WebView2 locale en, live profile, catalog, publisher, exact match and technical evidence"
 } finally {if (!$proc.HasExited) {$proc.Kill()}}

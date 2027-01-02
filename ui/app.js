@@ -298,14 +298,15 @@ const info = (p) =>
   );
 function row([p, s]) {
   let a = info(p),
+    metadata=cachedMedia(p),
     r = new Set(a.map((x) => x.removal || "Unlisted"));
   return {
     p,
     s,
     a,
     name:
-      (pref.en ? null : cachedMedia(p)?.ru) ||
-      cachedMedia(p)?.label ||
+      (pref.en ? null : metadata?.ru) ||
+      metadata?.label ||
       localizedKnowledge(localInfo(p)[pref.en ? 1 : 0]) ||
       (typeof a[0]?.name === "string" ? a[0].name : ""),
     cat: a[0]?.list || "Unlisted",
@@ -321,6 +322,8 @@ function row([p, s]) {
 }
 function refresh() {
   updateConsumers(cats);
+  searchBytes=0;
+  searchIndex=new WeakMap();
   rows = Object.entries(user?.rows || {})
     .map(row)
     .sort((a, b) => {
@@ -389,6 +392,7 @@ async function sync(wait = false) {
     }
   }
   d = next;
+  mediaMisses.clear();
   opts().expert = access() === "expert";
   if (access() === "safe") opts().disable = true;
   user =
@@ -555,6 +559,7 @@ function render() {
       )
       .join("") +
     btn("registry",regTitle(),"outline","",busy) +
+    btn("demo",T("Демонстрация","Demo"),"outline","",busy) +
     viewSelectors() +
     (simple() ? "" : btn("store", "CheKakStore ↗", "accent push")) +
     btn("version", "v2.13.0", simple() ? "muted push" : "muted") +
@@ -777,16 +782,29 @@ ${restrictions()}${user.work ? T("⚠ Рабочий профиль", "⚠ Work 
   details();
 }
 function matchesFavorites(r) { return !opts().view?.favorites || opts().view.star?.includes(r.p); }
+// Never include these strings in the inventory sent to clients.
+let searchBytes=0,searchIndex=new WeakMap();
+function searchText(r){
+  const cached=searchIndex.get(r);
+  if(cached?.name===r.name&&cached)return cached.text;
+  const text=(r.p+" "+r.name+" "+JSON.stringify(r.a)+" "+localInfo(r.p).join(" ")).toLowerCase();
+  const bytes=text.length*2;
+  if(bytes+searchBytes<=12*1024*1024){
+    searchBytes+=bytes-(cached?.bytes||0);
+    searchIndex.set(r,{name:r.name,text,bytes});
+  }
+  return text;
+}
 function filter() {
+  const needle=query.toLowerCase();
+  const favorites=opts().view?.favorites?new Set(opts().view.star||[]):null;
   filtered = rows.filter(
     (r) =>
       (!state || r.s === state) &&
       (!category || r.cat === category) &&
       (!risk || (risk.startsWith("@") ? assess(r).decision === risk.slice(1) : r.risk === risk)) &&
-      matchesFavorites(r) &&
-      (r.p + " " + r.name + " " + (query ? JSON.stringify(r.a) + " " + localInfo(r.p).join(" ") : ""))
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+      (!favorites||favorites.has(r.p)) &&
+      (!needle||searchText(r).includes(needle)),
   );
   $("#count").textContent = filtered.length + T(" из ", " of ") + rows.length;
   $("#space").style.height =
@@ -840,7 +858,10 @@ function scheduleMedia(first,end){
       r.name=row([r.p,r.s]).name;
     }catch(e){
       if(String(e)==="No AAPT")noAapt=true;
-      else if(!busy&&!/cancelled|busy/.test(String(e)))mediaMisses.add(key);
+      else if(!busy&&!/cancelled|busy/.test(String(e))){
+        if(mediaMisses.size>=512)mediaMisses.delete(mediaMisses.values().next().value);
+        mediaMisses.add(key);
+      }
     }finally{
       previewPending=false;
       if(idle())paint();
@@ -1596,6 +1617,7 @@ async function installRelease(channel, expectedDigest) {
   }
 }
 async function action(k) {
+  if(k==="demo")return openDemo();
   if (["showAdvanced","showExpert"].includes(k)) {
     appearance("interfaceMode",k === "showExpert" ? "expert" : "advanced");
     render();
